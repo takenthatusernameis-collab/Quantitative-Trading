@@ -17,7 +17,7 @@ def _df(prices: list[float]) -> pd.DataFrame:
         "close": prices,
         "volume": [1000000] * len(prices),
     }
-    return pd.DataFrame(data=data, index=dates)
+    return pd.DataFrame(data=data, index=dates)  # type: ignore[return-value]
 
 
 _NON_FINITE_FRAMES = [

@@ -2285,14 +2285,14 @@ class TestOpenReturnsFrame:
         rm.positions = {"AAPL": Position("AAPL", 100, 150.0, 150.0)}
         returns = pd.DataFrame({"AAPL": [0.01, 0.02, 0.03]})
         with pytest.raises(ValueError, match="invalid lookback"):
-            rm._open_returns_frame(returns, lookback)
+            rm._open_returns_frame(returns, cast(int, lookback))
 
     @pytest.mark.parametrize("lookback", [2.0, 1.0, 4.0])
     def test_lookback_coerces_integer_valued_float(self, lookback: float) -> None:
         rm = RiskManager()
         rm.positions = {"AAPL": Position("AAPL", 100, 150.0, 150.0)}
         returns = pd.DataFrame({"AAPL": [0.01, 0.02, 0.03, 0.04, 0.05]})
-        frame = rm._open_returns_frame(returns, lookback)
+        frame = rm._open_returns_frame(returns, cast(int, lookback))
         assert len(frame) == int(lookback)
 
     def test_lookback_limits_rows(self) -> None:
