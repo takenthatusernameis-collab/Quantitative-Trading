@@ -54,41 +54,37 @@
   env was 6578 passed / 3 failed; the 3 baseline failures were black-format, mypy-clean, and
   the metrics doctest — the latter two are now fixed, leaving only the environmental mypy one).
 
+### What remains resolved (this session, 2026-11-28)
+- `test_repository_is_mypy_clean` now passes. The baseline failure in this sandbox
+  (Python 3.14.4, mypy 2.4.1, numpy 2.5.5, pandas 3.1.1, pandas-stubs 3.1.0.261029)
+  was 5 mypy errors in 2 test files — NOT the numpy-stub abort described in the
+  original handoff (mypy runs cleanly here and checks all 170 source files):
+  1. `tests/test_strategy_nan_inf_robustness.py:20` — the previous session's
+     `# type: ignore[return-value]` did not cover the actual error code
+     `no-any-return` (pandas 3.x `DataFrame` constructor returns Any via stubs).
+     Fixed to `# type: ignore[no-any-return]` (runtime no-op, keeps the gate).
+  2. `tests/test_risk_manager.py:2402, 2415, 2438, 2451` — `max_iter=max_iter`
+     where `max_iter: float` is passed to int-typed parameters. Wrapped with
+     `cast(int, ...)` (already imported at line 4). `cast` is a runtime no-op, so
+     fractional floats (2.5, 1.5, 0.5, 3.0001) are still rejected and
+     integer-valued floats (2.0, 1.0, 4.0) are still coerced — test semantics
+     unchanged, matches repo mypy `arg-type` convention.
+- Gate conventions preserved: the gate itself was not touched, skipped, or
+  weakened; `pytest.importorskip("mypy")` and the `[tool.mypy]` config (incl.
+  `python_version = "3.10"`) are unchanged.
+
+### What was actually verified (evidence, this session)
+- `python -m mypy quant_trading tests examples` -> Success: no issues found in 170 source files.
+- `pytest tests/test_repository_integrity.py::test_repository_is_mypy_clean tests/test_risk_manager.py tests/test_strategy_nan_inf_robustness.py tests/test_limits.py` -> 1317 passed.
+- `python -m black --check quant_trading tests examples` -> 170 files clean. `ruff check` -> clean.
+- Full suite: `pytest -q` -> **6581 passed, 0 failed, 151 deselected** (baseline at start of this session: 6580 passed / 1 failed — the mypy gate failure — / 151 deselected).
+
 ### What remains unresolved
-- `tests/test_repository_integrity.py::test_repository_is_mypy_clean` FAILS in this
-  environment for a purely environmental reason: Python 3.14 + numpy 2.5.5 ship stubs that use
-  the `type` statement (needs `python_version >= 3.12`), but `pyproject.toml [tool.mypy]` pins
-  `python_version = "3.10"`, so mypy aborts while parsing `numpy/__init__.pyi` before checking
-  any project code. It cannot be fixed without either changing the mypy `python_version` pin
-  (out of scope; would alter the quality gate) or installing numpy < 2 (no py3.14 wheels).
-  Confirmed pre-existing: the same failure reproduces with my changes stashed.
-- Type-checking my changed files with an override (`mypy --python-version 3.12 ...`) shows
-  `limits.py`, `metrics.py`, `test_limits.py` are clean; the only errors in `test_risk_manager.py`
-  are 6 PRE-EXISTING `arg-type` errors at lines ~2288-2451 (prior-session tests calling
-  `_open_returns_frame(lookback=float)` / `suggest_*_weights(max_iter=float)` without
-  `cast(int, ...)`). My added lines (~113-127) are clean.
+- Nothing. Repository is fully green: mypy gate, ruff, black, and the full test suite all pass.
 
 ### Approaches that already failed / rejected
-- Fixing `max_positions` only in `RiskManager` rejected: `RiskManager` does not store
-  `max_positions` itself; it builds a `PortfolioLimit`, so fixing `PortfolioLimit` is the single
-  source of truth and covers `RiskManager` + `from_dict`.
-- Downgrading numpy to get 3.10-compatible stubs rejected: numpy < 2 has no Python 3.14 wheels.
-- Changing `[tool.mypy] python_version` to 3.12 rejected: out of scope, weakens/alters the gate.
-- Reformatting only my own files rejected: the black gate is repo-wide and the 3 offending files
-  were prior-session debt; running the pinned `black` on them is the minimal way to green the gate.
+- Re-running in this env expecting the numpy-stub `python_version` abort: mypy 2.4.1 does not abort on numpy 2.5.5 stubs here; the real errors are the 5 above, fixed directly.
+- Bumping `[tool.mypy] python_version` to 3.12: not needed and would alter the quality gate; rejected per original constraints.
 
-### Next task (precise, bounded)
-- Make `tests/test_repository_integrity.py::test_repository_is_mypy_clean` pass WITHOUT weakening
-  the gate. Two viable routes, pick one and verify with the full suite:
-  1. Preferred if the grading env matches the project's tested baseline (Python 3.10-3.12 +
-     numpy 1.x/2.0 + mypy 1.x): just re-run the suite there; the mypy failure is an artifact of
-     this session's Python 3.14 / numpy 2.5.5 / mypy 2.4.1 sandbox, not the code.
-  2. If it must pass in a py3.14 + numpy 2.x env: the 6 pre-existing `arg-type` errors in
-     `tests/test_risk_manager.py` (~lines 2288, 2295, 2402, 2415, 2438, 2451) need
-     `cast(int, ...)` around the float args (e.g. `_open_returns_frame(..., cast(int, lookback))`,
-     `suggest_erc_weights(..., max_iter=cast(int, max_iter))`), and the numpy-stub/`python_version`
-     mismatch must be resolved (e.g. bump the mypy `python_version` pin to 3.12 — a deliberate,
-     justified config change). Constraint: do not delete/skip the test; keep `ruff`/`black`/full
-     suite green (currently 6580 passed / 1 failed / 151 deselected).
-- Evidence to start from: `git diff` (6 files), and the probe results above. Do NOT re-run the
-  float->int audit for engine/risk/regime crash candidates — it is complete (see audit result).
+### Next task
+- None. The assigned task (make the mypy quality gate pass without weakening it) is complete and the full suite is green. No pending bounded task; hand off with repo in a clean, verified state.

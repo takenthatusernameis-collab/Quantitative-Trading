@@ -2399,7 +2399,7 @@ class TestSuggestWeightsEdgeCases:
         )
         returns = pd.DataFrame({"AAPL": np.random.normal(0.001, 0.02, 200)})
         with pytest.raises(ValueError, match="invalid max_iter"):
-            rm.suggest_erc_weights(returns, max_iter=max_iter)
+            rm.suggest_erc_weights(returns, max_iter=cast(int, max_iter))
 
     @pytest.mark.parametrize("max_iter", [2.0, 1.0, 4.0])
     def test_suggest_erc_weights_coerces_integer_valued_float_max_iter(
@@ -2412,7 +2412,7 @@ class TestSuggestWeightsEdgeCases:
         )
         returns = pd.DataFrame({"AAPL": np.random.normal(0.001, 0.02, 200)})
         # Should not raise
-        weights = rm.suggest_erc_weights(returns, max_iter=max_iter)
+        weights = rm.suggest_erc_weights(returns, max_iter=cast(int, max_iter))
         assert weights is not None
 
     @pytest.mark.parametrize("max_iter", [-1, 0, -100])
@@ -2435,7 +2435,7 @@ class TestSuggestWeightsEdgeCases:
         )
         returns = pd.DataFrame({"AAPL": np.random.normal(0.001, 0.02, 200)})
         with pytest.raises(ValueError, match="invalid max_iter"):
-            rm.suggest_risk_budget_weights({"AAPL": 1.0}, returns, max_iter=max_iter)
+            rm.suggest_risk_budget_weights({"AAPL": 1.0}, returns, max_iter=cast(int, max_iter))
 
     @pytest.mark.parametrize("max_iter", [2.0, 1.0, 4.0])
     def test_suggest_risk_budget_weights_coerces_integer_valued_float_max_iter(
@@ -2448,7 +2448,9 @@ class TestSuggestWeightsEdgeCases:
         )
         returns = pd.DataFrame({"AAPL": np.random.normal(0.001, 0.02, 200)})
         # Should not raise
-        weights = rm.suggest_risk_budget_weights({"AAPL": 1.0}, returns, max_iter=max_iter)
+        weights = rm.suggest_risk_budget_weights(
+            {"AAPL": 1.0}, returns, max_iter=cast(int, max_iter)
+        )
         assert weights is not None
 
 
