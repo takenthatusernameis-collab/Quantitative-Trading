@@ -157,7 +157,21 @@ class TestValidatePeriodsPerYear:
     """Tests for the _validate_periods_per_year helper."""
 
     @pytest.mark.parametrize(
-        "periods_per_year", [0, -1, -252, float("nan"), float("inf"), float("-inf"), True, "252", 252.5, 2.5, 1.5, 252.0001]
+        "periods_per_year",
+        [
+            0,
+            -1,
+            -252,
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            True,
+            "252",
+            252.5,
+            2.5,
+            1.5,
+            252.0001,
+        ],
     )
     def test_rejects_invalid(self, periods_per_year: Any) -> None:
         with pytest.raises(ValueError, match="invalid periods_per_year"):
