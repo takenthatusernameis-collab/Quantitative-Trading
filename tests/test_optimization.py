@@ -4806,6 +4806,28 @@ class TestBaseOptimizerInitValidation:
         )
         assert optimizer.periods_per_year == periods_per_year
 
+    @pytest.mark.parametrize("periods_per_year", [252.5, 2.5, 1.5, 0.5, 252.0001])
+    def test_rejects_fractional_periods_per_year(self, periods_per_year: float) -> None:
+        # A fractional annualization factor is rejected at construction: the
+        # backtest engine's _validate_periods_per_year would reject it too, but
+        # _evaluate_params swallows that ValueError and scores the combination
+        # -inf, so without this check every combination would fail silently.
+        with pytest.raises(ValueError, match="invalid periods_per_year"):
+            _ConcreteBaseOptimizer(
+                **_base_optimizer_minimal_kwargs(),
+                periods_per_year=cast(int, periods_per_year),
+            )
+
+    @pytest.mark.parametrize("periods_per_year", [252.0, 1.0, 4.0])
+    def test_coerces_integer_valued_float_periods_per_year(self, periods_per_year: float) -> None:
+        # An integer-valued float (e.g. 252.0) is accepted and stored as an int.
+        optimizer = _ConcreteBaseOptimizer(
+            **_base_optimizer_minimal_kwargs(),
+            periods_per_year=cast(int, periods_per_year),
+        )
+        assert optimizer.periods_per_year == int(periods_per_year)
+        assert isinstance(optimizer.periods_per_year, int)
+
     @pytest.mark.parametrize("commission", [-0.1, 1.5])
     def test_rejects_invalid_commission(self, commission: float) -> None:
         with pytest.raises(ValueError, match="invalid commission"):

@@ -1130,7 +1130,9 @@ class BaseOptimizer(ABC):
                 available CPUs and values below ``1`` are clamped to ``1``.
             periods_per_year: Trading periods per year used to annualize the
                 return, volatility, Sharpe, Sortino and Calmar metrics
-                (default 252 for daily data).
+                (default 252 for daily data). Must be integer-valued (a
+                fractional float such as ``252.5`` is rejected); an
+                integer-valued float (e.g. ``252.0``) is coerced to ``int``.
             verbose: Whether to print progress.
 
         """
@@ -1156,6 +1158,19 @@ class BaseOptimizer(ABC):
                 f"invalid periods_per_year: the value must be at least 1 and finite "
                 f"(got {periods_per_year})"
             )
+        # ``periods_per_year`` is typed ``int`` and is forwarded to the backtest
+        # engine, where ``_validate_periods_per_year`` rejects a fractional float.
+        # Because ``_evaluate_params`` swallows that ``ValueError`` and scores the
+        # combination ``-inf``, a fractional value would make every combination
+        # fail silently with no clear message. Reject it here (and coerce an
+        # integer-valued float such as ``252.0`` to ``int``) so the mistake
+        # surfaces at construction, consistent with ``n_jobs`` below.
+        if isinstance(periods_per_year, float):
+            if periods_per_year != int(periods_per_year):
+                raise ValueError(
+                    f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
+                )
+            periods_per_year = int(periods_per_year)
         if (
             isinstance(commission, bool)
             or not isinstance(commission, (int, float))
