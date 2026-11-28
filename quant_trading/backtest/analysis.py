@@ -199,6 +199,9 @@ class BacktestRegimeAnalysis:
             lambda v: v >= 1,
             "the value must be at least 1 and finite",
         )
+        if isinstance(self.window, float) and self.window != int(self.window):
+            raise ValueError(f"invalid window: the value must be an integer (got {self.window})")
+        self.window = int(self.window)
         _validate_init_param(
             self.vol_threshold,
             "vol_threshold",
