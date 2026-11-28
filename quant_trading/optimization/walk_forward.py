@@ -591,6 +591,19 @@ class WalkForwardOptimizer:
                 f"invalid periods_per_year: the value must be at least 1 and finite "
                 f"(got {periods_per_year})"
             )
+        # ``periods_per_year`` is typed ``int`` and is forwarded to the backtest
+        # engine, where ``_validate_periods_per_year`` rejects a fractional float.
+        # Because ``_evaluate_params`` swallows that ``ValueError`` and scores the
+        # combination ``-inf``, a fractional value would make every combination
+        # fail silently with no clear message. Reject it here (and coerce an
+        # integer-valued float such as ``252.0`` to ``int``) so the mistake
+        # surfaces at construction, consistent with ``n_windows`` above.
+        if isinstance(periods_per_year, float):
+            if periods_per_year != int(periods_per_year):
+                raise ValueError(
+                    f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
+                )
+            periods_per_year = int(periods_per_year)
         if (
             isinstance(commission, bool)
             or not isinstance(commission, (int, float))

@@ -87,6 +87,28 @@ class TestWalkForwardInitValidation:
         optimizer = WalkForwardOptimizer(**_minimal_kwargs(), periods_per_year=periods_per_year)
         assert optimizer.periods_per_year == periods_per_year
 
+    @pytest.mark.parametrize("periods_per_year", [252.5, 2.5, 1.5, 252.0001])
+    def test_rejects_fractional_periods_per_year(self, periods_per_year: float) -> None:
+        # periods_per_year is typed int and forwarded to run_backtest, where
+        # _validate_periods_per_year rejects fractional floats. But the optimizer
+        # swallows ValueError and scores -inf, so a fractional value would make
+        # EVERY combination fail silently with no clear message ("no valid result
+        # found"). The fix surfaces the mistake at construction (fail fast).
+        with pytest.raises(
+            ValueError, match="invalid periods_per_year: the value must be an integer"
+        ):
+            WalkForwardOptimizer(**_minimal_kwargs(), periods_per_year=cast(int, periods_per_year))
+
+    @pytest.mark.parametrize("periods_per_year", [252.0, 1.0, 4.0])
+    def test_coerces_integer_valued_float_periods_per_year(self, periods_per_year: float) -> None:
+        # An integer-valued float (e.g. 252.0) is accepted and stored as an int
+        # so it works as expected in annualization calculations.
+        optimizer = WalkForwardOptimizer(
+            **_minimal_kwargs(), periods_per_year=cast(int, periods_per_year)
+        )
+        assert optimizer.periods_per_year == int(periods_per_year)
+        assert isinstance(optimizer.periods_per_year, int)
+
     @pytest.mark.parametrize("commission", [-0.1, 1.5])
     def test_rejects_invalid_commission(self, commission: float) -> None:
         with pytest.raises(ValueError, match="invalid commission"):
