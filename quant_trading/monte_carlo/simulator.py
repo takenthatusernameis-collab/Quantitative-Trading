@@ -333,10 +333,16 @@ class MonteCarloResult:
                 ...
             ValueError: invalid confidence_level: the value must be in (0, 1) (got 1.5)
         """
-        if isinstance(self.n_simulations, bool) or not isinstance(self.n_simulations, int):
+        if isinstance(self.n_simulations, bool) or not isinstance(self.n_simulations, (int, float)):
             raise ValueError(  # noqa: TRY004
                 f"invalid n_simulations: the value must be an integer (got {self.n_simulations!r})"
             )
+        if isinstance(self.n_simulations, float):
+            if not self.n_simulations.is_integer():
+                raise ValueError(
+                    f"invalid n_simulations: the value must be an integer (got {self.n_simulations})"
+                )
+            self.n_simulations = int(self.n_simulations)
         if self.n_simulations < 0:
             raise ValueError(
                 f"invalid n_simulations: the value must be non-negative (got {self.n_simulations})"
@@ -820,6 +826,14 @@ class MonteCarloSimulator:
                 f"invalid random_state: the value must be a non-negative integer "
                 f"or None (got {random_state})"
             )
+
+        # ``n_simulations`` drives ``range(n_simulations)`` and must be an int.
+        if isinstance(n_simulations, float):
+            if not n_simulations.is_integer():
+                raise ValueError(
+                    f"invalid n_simulations: the value must be an integer (got {n_simulations})"
+                )
+            n_simulations = int(n_simulations)
 
         # All validation passed; now assign.
         self.n_simulations = n_simulations
