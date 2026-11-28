@@ -690,6 +690,12 @@ def analyze_trades(
         95.0
 
     """
+    if isinstance(periods_per_year, float):
+        if periods_per_year != int(periods_per_year):
+            raise ValueError(
+                f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
+            )
+        periods_per_year = int(periods_per_year)
     trades = result.trades.copy()
 
     if trades.empty or "pnl" not in trades.columns:

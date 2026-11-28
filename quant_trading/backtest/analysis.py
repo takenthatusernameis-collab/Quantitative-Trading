@@ -192,6 +192,12 @@ class BacktestRegimeAnalysis:
             Traceback (most recent call last):
                 ...
             ValueError: invalid periods_per_year: the value must be at least 1 and finite (got 252)
+            >>> BacktestRegimeAnalysis(result=regime_res, equity_curve=eq, periods_per_year=252.5)
+            Traceback (most recent call last):
+                ...
+            ValueError: invalid periods_per_year: the value must be an integer (got 252.5)
+            >>> BacktestRegimeAnalysis(result=regime_res, equity_curve=eq, periods_per_year=252.0).periods_per_year
+            252
         """
         _validate_init_param(
             self.window,
@@ -220,6 +226,12 @@ class BacktestRegimeAnalysis:
             lambda v: v >= 1,
             "the value must be at least 1 and finite",
         )
+        if isinstance(self.periods_per_year, float):
+            if self.periods_per_year != int(self.periods_per_year):
+                raise ValueError(
+                    f"invalid periods_per_year: the value must be an integer (got {self.periods_per_year})"
+                )
+            self.periods_per_year = int(self.periods_per_year)
 
     @property
     def n_segments(self) -> int:
