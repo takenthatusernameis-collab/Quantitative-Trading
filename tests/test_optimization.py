@@ -873,6 +873,56 @@ def test_bayesian_optimizer_config_from_dict_rejects_invalid_fields(field: str, 
         BayesianOptimizerConfig.from_dict({field: value})
 
 
+@skip_if_no_skopt
+@pytest.mark.parametrize("field", ["n_initial_points", "n_calls", "random_state"])
+@pytest.mark.parametrize("value", [2.5, 1.5, 3.0001])
+def test_bayesian_config_rejects_fractional_int_fields(field: str, value: float) -> None:
+    """Fractional floats for int-typed config fields are rejected, not truncated."""
+    kwargs: dict[str, Any] = {field: cast(int, value)}
+    with pytest.raises(ValueError, match=f"invalid {field}: the value must be an integer"):
+        BayesianOptimizerConfig(**kwargs)
+
+
+@skip_if_no_skopt
+@pytest.mark.parametrize("field", ["n_initial_points", "n_calls", "random_state"])
+@pytest.mark.parametrize("value,expected", [(2.0, 2), (1.0, 1), (4.0, 4)])
+def test_bayesian_config_coerces_integer_valued_float_int_fields(
+    field: str, value: float, expected: int
+) -> None:
+    """Integer-valued floats for int-typed config fields are coerced to ``int``."""
+    kwargs: dict[str, Any] = {field: cast(int, value)}
+    config = BayesianOptimizerConfig(**kwargs)
+    stored = getattr(config, field)
+    assert stored == expected
+    assert isinstance(stored, int)
+
+
+@skip_if_no_skopt
+@pytest.mark.parametrize("field", ["n_initial_points", "n_calls", "random_state"])
+@pytest.mark.parametrize("value", [2.5, 1.5, 3.0001])
+def test_bayesian_optimizer_rejects_fractional_int_fields(field: str, value: float) -> None:
+    """Fractional floats for int-typed optimizer fields are rejected, not truncated."""
+    grid = ParameterGrid().add(ParameterSpace("fast_period", min_val=5, max_val=15, param_type=int))
+    kwargs: dict[str, Any] = {field: cast(int, value)}
+    with pytest.raises(ValueError, match=f"invalid {field}: the value must be an integer"):
+        BayesianOptimizer(strategy_cls=MovingAverageCrossover, param_grid=grid, **kwargs)
+
+
+@skip_if_no_skopt
+@pytest.mark.parametrize("field", ["n_initial_points", "n_calls", "random_state"])
+@pytest.mark.parametrize("value,expected", [(2.0, 2), (1.0, 1), (4.0, 4)])
+def test_bayesian_optimizer_coerces_integer_valued_float_int_fields(
+    field: str, value: float, expected: int
+) -> None:
+    """Integer-valued floats for int-typed optimizer fields are coerced to ``int``."""
+    grid = ParameterGrid().add(ParameterSpace("fast_period", min_val=5, max_val=15, param_type=int))
+    kwargs: dict[str, Any] = {field: cast(int, value)}
+    optimizer = BayesianOptimizer(strategy_cls=MovingAverageCrossover, param_grid=grid, **kwargs)
+    stored = getattr(optimizer, field)
+    assert stored == expected
+    assert isinstance(stored, int)
+
+
 def test_convert_to_native_list_tuple_and_ndarray() -> None:
     """_convert_to_native converts ndarray and list/tuple inputs to native types.
 

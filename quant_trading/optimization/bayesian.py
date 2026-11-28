@@ -141,6 +141,14 @@ class BayesianOptimizerConfig:
             Traceback (most recent call last):
             ...
             ValueError: invalid noise: the value must be non-negative and finite ...
+            >>> BayesianOptimizerConfig(n_calls=2.5)  # doctest: +ELLIPSIS
+            Traceback (most recent call last):
+            ...
+            ValueError: invalid n_calls: the value must be an integer ...
+            >>> BayesianOptimizerConfig(n_calls=20.0).n_calls
+            20
+            >>> BayesianOptimizerConfig(random_state=3.0).random_state
+            3
             >>> BayesianOptimizerConfig(n_initial_points=5, n_calls=10, acq_func="EI", acq_optimizer="auto", random_state=42, noise=1e-6)
             BayesianOptimizerConfig(n_initial_points=5, n_calls=10, acq_func='EI', acq_optimizer='auto', random_state=42, noise=1e-06)
         """
@@ -191,6 +199,33 @@ class BayesianOptimizerConfig:
             raise ValueError(
                 f"invalid noise: the value must be non-negative and finite " f"(got {self.noise})"
             )
+
+        # ``n_initial_points``, ``n_calls`` and ``random_state`` are consumed at
+        # run time by scikit-optimize (``gp_minimize``), which requires integer
+        # values. Accept an integer-valued float (e.g. 10.0) by coercing it to
+        # ``int`` and reject a fractional float (e.g. 10.5) with a clear error
+        # instead of an opaque error deep inside skopt. This mirrors the
+        # convention used by ``RandomSearch`` (``n_iter``/``random_state``) and
+        # ``WalkForwardOptimizer`` (``n_windows``).
+        if isinstance(self.n_initial_points, float):
+            if self.n_initial_points != int(self.n_initial_points):
+                raise ValueError(
+                    f"invalid n_initial_points: the value must be an integer "
+                    f"(got {self.n_initial_points})"
+                )
+            self.n_initial_points = int(self.n_initial_points)
+        if isinstance(self.n_calls, float):
+            if self.n_calls != int(self.n_calls):
+                raise ValueError(
+                    f"invalid n_calls: the value must be an integer (got {self.n_calls})"
+                )
+            self.n_calls = int(self.n_calls)
+        if self.random_state is not None and isinstance(self.random_state, float):
+            if self.random_state != int(self.random_state):
+                raise ValueError(
+                    f"invalid random_state: the value must be an integer (got {self.random_state})"
+                )
+            self.random_state = int(self.random_state)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the optimizer config to a plain, JSON-safe dictionary.
@@ -426,6 +461,30 @@ class BayesianOptimizer(BaseOptimizer):
             raise ValueError(
                 f"invalid noise: the value must be non-negative and finite " f"(got {noise})"
             )
+
+        # ``n_initial_points``, ``n_calls`` and ``random_state`` are forwarded to
+        # ``gp_minimize``, which requires integer values. Accept an
+        # integer-valued float (e.g. 10.0) by coercing it to ``int`` and reject
+        # a fractional float (e.g. 10.5) with a clear error instead of an
+        # opaque error deep inside skopt (same convention as the config's
+        # ``__post_init__`` and ``RandomSearch``).
+        if isinstance(n_initial_points, float):
+            if n_initial_points != int(n_initial_points):
+                raise ValueError(
+                    f"invalid n_initial_points: the value must be an integer "
+                    f"(got {n_initial_points})"
+                )
+            n_initial_points = int(n_initial_points)
+        if isinstance(n_calls, float):
+            if n_calls != int(n_calls):
+                raise ValueError(f"invalid n_calls: the value must be an integer (got {n_calls})")
+            n_calls = int(n_calls)
+        if random_state is not None and isinstance(random_state, float):
+            if random_state != int(random_state):
+                raise ValueError(
+                    f"invalid random_state: the value must be an integer (got {random_state})"
+                )
+            random_state = int(random_state)
 
         # All validation passed; now assign.
         self.n_initial_points = n_initial_points
