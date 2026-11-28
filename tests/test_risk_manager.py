@@ -2066,6 +2066,17 @@ class TestValidationHelpers:
             _validate_periods_per_year(float("inf"))  # type: ignore[arg-type]
         with pytest.raises(ValueError, match="invalid periods_per_year"):
             _validate_periods_per_year(float("-inf"))  # type: ignore[arg-type]
+        for bad in (252.5, 2.5, 1.5, 252.0001):
+            with pytest.raises(ValueError, match="invalid periods_per_year"):
+                _validate_periods_per_year(bad)  # type: ignore[arg-type]
+
+    def test_validate_periods_per_year_coerces_integer_valued_float(self) -> None:
+        from quant_trading.risk.manager import _validate_periods_per_year
+
+        assert _validate_periods_per_year(252.0) == 252
+        assert _validate_periods_per_year(1.0) == 1
+        assert _validate_periods_per_year(4.0) == 4
+        assert isinstance(_validate_periods_per_year(252.0), int)
 
     def test_validate_periods_per_year_accepts_valid(self) -> None:
         from quant_trading.risk.manager import _validate_periods_per_year

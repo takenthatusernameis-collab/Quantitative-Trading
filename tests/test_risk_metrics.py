@@ -157,7 +157,7 @@ class TestValidatePeriodsPerYear:
     """Tests for the _validate_periods_per_year helper."""
 
     @pytest.mark.parametrize(
-        "periods_per_year", [0, -1, -252, float("nan"), float("inf"), float("-inf"), True, "252"]
+        "periods_per_year", [0, -1, -252, float("nan"), float("inf"), float("-inf"), True, "252", 252.5, 2.5, 1.5, 252.0001]
     )
     def test_rejects_invalid(self, periods_per_year: Any) -> None:
         with pytest.raises(ValueError, match="invalid periods_per_year"):
@@ -166,6 +166,11 @@ class TestValidatePeriodsPerYear:
     @pytest.mark.parametrize("periods_per_year", [1, 12, 52, 252, 365])
     def test_accepts_valid(self, periods_per_year: int) -> None:
         _validate_periods_per_year(periods_per_year)
+
+    @pytest.mark.parametrize("periods_per_year, expected", [(252.0, 252), (1.0, 1), (4.0, 4)])
+    def test_coerces_integer_valued_float(self, periods_per_year: float, expected: int) -> None:
+        assert _validate_periods_per_year(periods_per_year) == expected
+        assert isinstance(_validate_periods_per_year(periods_per_year), int)
 
 
 class TestCalculateMaxDrawdown:
