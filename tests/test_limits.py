@@ -1,6 +1,7 @@
 """Tests for risk limits."""
 
 from datetime import datetime
+from typing import cast
 
 import pytest
 
@@ -814,6 +815,21 @@ class TestPortfolioLimitValidation:
         # Zero means no positions may be opened; it must remain constructible.
         limit = PortfolioLimit(max_positions=0)
         assert limit.max_positions == 0
+
+    @pytest.mark.parametrize("max_positions", [2.5, 1.5, 0.5, 3.0001])
+    def test_rejects_fractional_max_positions(self, max_positions: float) -> None:
+        # max_positions is an int limit compared against integer position
+        # counts; a fractional float must be rejected with a clear ValueError
+        # instead of being silently stored.
+        with pytest.raises(ValueError, match="invalid max_positions"):
+            PortfolioLimit(max_positions=cast(int, max_positions))
+
+    @pytest.mark.parametrize("max_positions", [2.0, 1.0, 4.0, 0.0])
+    def test_coerces_integer_valued_float_max_positions(self, max_positions: float) -> None:
+        # An integer-valued float (e.g. 20.0) is accepted and stored as an int.
+        limit = PortfolioLimit(max_positions=cast(int, max_positions))
+        assert limit.max_positions == int(max_positions)
+        assert isinstance(limit.max_positions, int)
 
     @pytest.mark.parametrize(
         "field,value",

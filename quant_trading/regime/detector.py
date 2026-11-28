@@ -473,14 +473,17 @@ class RegimeDetector:
                 ``vol_threshold``/``return_threshold`` is not finite.
 
         """
-        if isinstance(window, bool) or not isinstance(window, (int, float)) or not math.isfinite(window) or window < 1:
+        if (
+            isinstance(window, bool)
+            or not isinstance(window, (int, float))
+            or not math.isfinite(window)
+            or window < 1
+        ):
             raise ValueError(
                 f"invalid window: the value must be an integer of at least 1 " f"(got {window})"
             )
         if isinstance(window, float) and window != int(window):
-            raise ValueError(
-                f"invalid window: the value must be an integer (got {window})"
-            )
+            raise ValueError(f"invalid window: the value must be an integer (got {window})")
         window = int(window)
         if (
             isinstance(periods_per_year, bool)

@@ -160,7 +160,7 @@ def _validate_periods_per_year(periods_per_year: int) -> int:
         periods_per_year: Periods per year to validate (default 252).
 
     Returns:
-        None.
+        The validated ``periods_per_year`` as an ``int``.
 
     Raises:
         ValueError: If ``periods_per_year`` is not a finite number of at
@@ -168,7 +168,9 @@ def _validate_periods_per_year(periods_per_year: int) -> int:
 
     Examples:
         >>> _validate_periods_per_year(252)
+        252
         >>> _validate_periods_per_year(1)
+        1
         >>> _validate_periods_per_year(0)
         Traceback (most recent call last):
             ...
@@ -197,7 +199,6 @@ def _validate_periods_per_year(periods_per_year: int) -> int:
                 f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
             )
         periods_per_year = int(periods_per_year)
-    return periods_per_year
     return periods_per_year
 
 
@@ -1221,8 +1222,15 @@ def calculate_equal_risk_contribution_weights(
     if len(returns) < 2:
         n = len(returns.columns) if len(returns.columns) > 0 else 1
         return cast(pd.Series, pd.Series(1.0 / n, index=returns.columns))
-    if isinstance(max_iter, bool) or not isinstance(max_iter, (int, float)) or not math.isfinite(max_iter) or max_iter < 1:
-        raise ValueError(f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})")
+    if (
+        isinstance(max_iter, bool)
+        or not isinstance(max_iter, (int, float))
+        or not math.isfinite(max_iter)
+        or max_iter < 1
+    ):
+        raise ValueError(
+            f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})"
+        )
     if isinstance(max_iter, float) and max_iter != int(max_iter):
         raise ValueError(f"invalid max_iter: the value must be an integer (got {max_iter})")
     max_iter = int(max_iter)
@@ -1302,8 +1310,15 @@ def calculate_risk_budget_weights(
     if len(returns) < 2:
         n = len(returns.columns) if len(returns.columns) > 0 else 1
         return cast(pd.Series, pd.Series(1.0 / n, index=returns.columns))
-    if isinstance(max_iter, bool) or not isinstance(max_iter, (int, float)) or not math.isfinite(max_iter) or max_iter < 1:
-        raise ValueError(f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})")
+    if (
+        isinstance(max_iter, bool)
+        or not isinstance(max_iter, (int, float))
+        or not math.isfinite(max_iter)
+        or max_iter < 1
+    ):
+        raise ValueError(
+            f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})"
+        )
     if isinstance(max_iter, float) and max_iter != int(max_iter):
         raise ValueError(f"invalid max_iter: the value must be an integer (got {max_iter})")
     max_iter = int(max_iter)

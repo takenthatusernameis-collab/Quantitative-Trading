@@ -1,7 +1,7 @@
 """Tests for the risk manager."""
 
 import math
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -109,6 +109,20 @@ class TestRiskManagerInitValidation:
     def test_rejects_invalid_max_positions(self, max_positions: Any) -> None:
         with pytest.raises(ValueError, match="invalid max_positions"):
             RiskManager(max_positions=max_positions)
+
+    @pytest.mark.parametrize("max_positions", [2.5, 1.5, 3.0001])
+    def test_rejects_fractional_max_positions(self, max_positions: float) -> None:
+        # max_positions is an int limit; a fractional float must be rejected
+        # with a clear ValueError instead of being silently stored.
+        with pytest.raises(ValueError, match="invalid max_positions"):
+            RiskManager(max_positions=cast(int, max_positions))
+
+    @pytest.mark.parametrize("max_positions", [2.0, 1.0, 4.0])
+    def test_coerces_integer_valued_float_max_positions(self, max_positions: float) -> None:
+        # An integer-valued float (e.g. 20.0) is accepted and stored as an int.
+        rm = RiskManager(max_positions=cast(int, max_positions))
+        assert rm.portfolio_limit.max_positions == int(max_positions)
+        assert isinstance(rm.portfolio_limit.max_positions, int)
 
     @pytest.mark.parametrize(
         "stop_loss_pct", [-0.1, 1.5, float("nan"), float("inf"), float("-inf")]
@@ -2388,7 +2402,9 @@ class TestSuggestWeightsEdgeCases:
             rm.suggest_erc_weights(returns, max_iter=max_iter)
 
     @pytest.mark.parametrize("max_iter", [2.0, 1.0, 4.0])
-    def test_suggest_erc_weights_coerces_integer_valued_float_max_iter(self, max_iter: float) -> None:
+    def test_suggest_erc_weights_coerces_integer_valued_float_max_iter(
+        self, max_iter: float
+    ) -> None:
         rm = RiskManager()
         rm.update_portfolio_value(
             {"AAPL": Position("AAPL", 100, 150.0, 150.0)},
@@ -2422,7 +2438,9 @@ class TestSuggestWeightsEdgeCases:
             rm.suggest_risk_budget_weights({"AAPL": 1.0}, returns, max_iter=max_iter)
 
     @pytest.mark.parametrize("max_iter", [2.0, 1.0, 4.0])
-    def test_suggest_risk_budget_weights_coerces_integer_valued_float_max_iter(self, max_iter: float) -> None:
+    def test_suggest_risk_budget_weights_coerces_integer_valued_float_max_iter(
+        self, max_iter: float
+    ) -> None:
         rm = RiskManager()
         rm.update_portfolio_value(
             {"AAPL": Position("AAPL", 100, 150.0, 150.0)},

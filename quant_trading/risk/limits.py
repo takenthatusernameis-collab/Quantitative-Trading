@@ -416,6 +416,10 @@ class PortfolioLimit:
         the check. Range enforcement happens at the RiskManager boundary.
         Booleans and non-numeric values are rejected with a clear ``ValueError``
         instead of being silently coerced or raising an opaque ``TypeError``.
+        An integer-valued ``max_positions`` float (e.g. ``20.0``) is coerced to
+        ``int``; a fractional one (e.g. ``2.5``) is rejected, since
+        ``max_positions`` is an ``int`` limit compared against integer position
+        counts.
 
         Examples:
             >>> from quant_trading.risk.limits import PortfolioLimit
@@ -434,6 +438,12 @@ class PortfolioLimit:
             Traceback (most recent call last):
                 ...
             ValueError: invalid max_drawdown: the value must be finite (got nan)
+            >>> PortfolioLimit(max_positions=2.5)
+            Traceback (most recent call last):
+                ...
+            ValueError: invalid max_positions: the value must be an integer (got 2.5)
+            >>> PortfolioLimit(max_positions=3.0).max_positions
+            3
         """
         _validate_init_param(
             self.max_positions,
@@ -441,6 +451,12 @@ class PortfolioLimit:
             lambda v: v >= 0,
             "the value must be at least 0 and finite",
         )
+        if isinstance(self.max_positions, float):
+            if self.max_positions != int(self.max_positions):
+                raise ValueError(
+                    f"invalid max_positions: the value must be an integer (got {self.max_positions})"
+                )
+            self.max_positions = int(self.max_positions)
         _validate_init_param(
             self.max_position_size, "max_position_size", lambda v: True, "the value must be finite"
         )
