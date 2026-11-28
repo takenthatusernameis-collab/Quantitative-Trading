@@ -94,23 +94,41 @@ def _validate_confidence(confidence: float) -> None:
         )
 
 
-def _validate_periods_per_year(periods_per_year: int) -> None:
-    """Reject an annualization factor below one.
+def _validate_periods_per_year(periods_per_year: int) -> int:
+    """Validate (and coerce) an annualization factor.
+
+    ``periods_per_year`` must be a finite number of at least 1. An
+    integer-valued float (e.g. ``252.0``) is coerced to ``int``; a fractional
+    float (e.g. ``252.5``) is rejected.
 
     Args:
         periods_per_year: Periods per year to validate.
 
     Returns:
-        None.
+        The validated (and possibly coerced) integer periods per year.
 
     Raises:
-        ValueError: When ``periods_per_year`` is below one.
+        ValueError: When ``periods_per_year`` is not a finite number of at
+            least 1, or is a fractional float.
 
     """
-    if not math.isfinite(periods_per_year) or periods_per_year < 1:
+    if (
+        isinstance(periods_per_year, bool)
+        or not isinstance(periods_per_year, (int, float))
+        or not math.isfinite(periods_per_year)
+        or periods_per_year < 1
+    ):
         raise ValueError(
             f"invalid periods_per_year: the value must be at least 1 (got {periods_per_year})"
         )
+    if isinstance(periods_per_year, float):
+        if periods_per_year != int(periods_per_year):
+            raise ValueError(
+                f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
+            )
+        periods_per_year = int(periods_per_year)
+    return periods_per_year
+    return periods_per_year
 
 
 def _validate_init_param(value: Any, name: str, predicate: Any, message: str) -> None:
@@ -1191,7 +1209,7 @@ class RiskManager:
 
         """
         equity_series = pd.Series(self.equity_curve)
-        _validate_periods_per_year(periods_per_year)
+        periods_per_year = _validate_periods_per_year(periods_per_year)
         effective_risk_free_rate = self.risk_free_rate if risk_free_rate is None else risk_free_rate
         if not math.isfinite(effective_risk_free_rate):
             raise ValueError(
@@ -1450,7 +1468,7 @@ class RiskManager:
 
         """
         _validate_confidence(confidence)
-        _validate_periods_per_year(periods_per_year)
+        periods_per_year = _validate_periods_per_year(periods_per_year)
         empty = RiskAttribution(
             confidence=confidence,
             positions_value=self.portfolio_risk.positions_value,
@@ -1543,7 +1561,7 @@ class RiskManager:
             True
 
         """
-        _validate_periods_per_year(periods_per_year)
+        periods_per_year = _validate_periods_per_year(periods_per_year)
         if isinstance(max_iter, bool) or not isinstance(max_iter, (int, float)) or not math.isfinite(max_iter) or max_iter < 1:
             raise ValueError(f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})")
         if isinstance(max_iter, float) and max_iter != int(max_iter):
@@ -1616,7 +1634,7 @@ class RiskManager:
             True
 
         """
-        _validate_periods_per_year(periods_per_year)
+        periods_per_year = _validate_periods_per_year(periods_per_year)
         if isinstance(max_iter, bool) or not isinstance(max_iter, (int, float)) or not math.isfinite(max_iter) or max_iter < 1:
             raise ValueError(f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})")
         if isinstance(max_iter, float) and max_iter != int(max_iter):

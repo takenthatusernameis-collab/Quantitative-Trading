@@ -148,7 +148,7 @@ def _validate_risk_free_rate(risk_free_rate: float) -> float:
     return float(risk_free_rate)
 
 
-def _validate_periods_per_year(periods_per_year: int) -> None:
+def _validate_periods_per_year(periods_per_year: int) -> int:
     """Validate the annualization factor used by volatility and risk ratios.
 
     ``periods_per_year`` must be a finite number of at least 1. A value below
@@ -191,6 +191,14 @@ def _validate_periods_per_year(periods_per_year: int) -> None:
         raise ValueError(
             f"invalid periods_per_year: the value must be at least 1 " f"(got {periods_per_year})"
         )
+    if isinstance(periods_per_year, float):
+        if periods_per_year != int(periods_per_year):
+            raise ValueError(
+                f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
+            )
+        periods_per_year = int(periods_per_year)
+    return periods_per_year
+    return periods_per_year
 
 
 @dataclass
@@ -377,7 +385,7 @@ def calculate_volatility(
         0.00862
 
     """
-    _validate_periods_per_year(periods_per_year)
+    periods_per_year = _validate_periods_per_year(periods_per_year)
     returns = _drop_non_finite(returns)
     if len(returns) < 2:
         return 0.0
@@ -466,7 +474,7 @@ def calculate_sharpe_ratio(
 
     """
     risk_free_rate = _validate_risk_free_rate(risk_free_rate)
-    _validate_periods_per_year(periods_per_year)
+    periods_per_year = _validate_periods_per_year(periods_per_year)
     returns = _drop_non_finite(returns)
     if len(returns) == 0:
         return 0.0
@@ -524,7 +532,7 @@ def calculate_sortino_ratio(
 
     """
     risk_free_rate = _validate_risk_free_rate(risk_free_rate)
-    _validate_periods_per_year(periods_per_year)
+    periods_per_year = _validate_periods_per_year(periods_per_year)
     returns = _drop_non_finite(returns)
     if len(returns) == 0:
         return 0.0
@@ -715,7 +723,7 @@ def calculate_alpha(
         -0.2466
 
     """
-    _validate_periods_per_year(periods_per_year)
+    periods_per_year = _validate_periods_per_year(periods_per_year)
     risk_free_rate = _validate_risk_free_rate(risk_free_rate)
     beta = calculate_beta(returns, market_returns)
     if beta == 0:
@@ -772,7 +780,7 @@ def calculate_calmar_ratio(
         504.0
 
     """
-    _validate_periods_per_year(periods_per_year)
+    periods_per_year = _validate_periods_per_year(periods_per_year)
     returns = _drop_non_finite(returns)
     aligned = _align_series(returns, equity_curve)
     if len(aligned) < 2:
@@ -837,7 +845,7 @@ def calculate_treynor_ratio(
 
     """
     risk_free_rate = _validate_risk_free_rate(risk_free_rate)
-    _validate_periods_per_year(periods_per_year)
+    periods_per_year = _validate_periods_per_year(periods_per_year)
     beta = calculate_beta(returns, market_returns)
     if beta == 0:
         return 0.0
@@ -884,7 +892,7 @@ def calculate_information_ratio(
         13.22
 
     """
-    _validate_periods_per_year(periods_per_year)
+    periods_per_year = _validate_periods_per_year(periods_per_year)
     if np.isinf(returns).any() or np.isinf(benchmark_returns).any():
         return 0.0
     aligned = _align_series(returns, benchmark_returns)
