@@ -807,6 +807,17 @@ class TestRegimeDetectorInitValidation:
         with pytest.raises(ValueError, match="invalid window"):
             RegimeDetector(window=window)
 
+    @pytest.mark.parametrize("window", [2.5, 1.5, 0.5, 3.0001])
+    def test_rejects_fractional_window(self, window):
+        with pytest.raises(ValueError, match="invalid window"):
+            RegimeDetector(window=window)
+
+    @pytest.mark.parametrize("window", [2.0, 1.0, 4.0])
+    def test_coerces_integer_valued_float_window(self, window):
+        detector = RegimeDetector(window=window)
+        assert detector.window == int(window)
+        assert isinstance(detector.window, int)
+
     @pytest.mark.parametrize("window", [1, 2, 20])
     def test_accepts_valid_window(self, window):
         detector = RegimeDetector(window=window)

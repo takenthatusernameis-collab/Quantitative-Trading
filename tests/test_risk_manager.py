@@ -2265,6 +2265,22 @@ class TestOpenReturnsFrame:
         with pytest.raises(ValueError, match="invalid lookback"):
             rm._open_returns_frame(returns, float("nan"))  # type: ignore[arg-type]
 
+    @pytest.mark.parametrize("lookback", [2.5, 1.5, 0.5, 3.0001])
+    def test_lookback_rejects_fractional_float(self, lookback: float) -> None:
+        rm = RiskManager()
+        rm.positions = {"AAPL": Position("AAPL", 100, 150.0, 150.0)}
+        returns = pd.DataFrame({"AAPL": [0.01, 0.02, 0.03]})
+        with pytest.raises(ValueError, match="invalid lookback"):
+            rm._open_returns_frame(returns, lookback)
+
+    @pytest.mark.parametrize("lookback", [2.0, 1.0, 4.0])
+    def test_lookback_coerces_integer_valued_float(self, lookback: float) -> None:
+        rm = RiskManager()
+        rm.positions = {"AAPL": Position("AAPL", 100, 150.0, 150.0)}
+        returns = pd.DataFrame({"AAPL": [0.01, 0.02, 0.03, 0.04, 0.05]})
+        frame = rm._open_returns_frame(returns, lookback)
+        assert len(frame) == int(lookback)
+
     def test_lookback_limits_rows(self) -> None:
         rm = RiskManager()
         rm.positions = {"AAPL": Position("AAPL", 100, 150.0, 150.0)}
@@ -2348,6 +2364,74 @@ class TestSuggestWeightsEdgeCases:
         weights = rm.suggest_risk_budget_weights(budget, returns, annualize=False)
         assert weights.sum() == pytest.approx(1.0)
         assert len(weights) == 2
+
+    @pytest.mark.parametrize("max_iter", [-1, 0, -100])
+    def test_suggest_erc_weights_rejects_invalid_max_iter(self, max_iter: int) -> None:
+        rm = RiskManager()
+        rm.update_portfolio_value(
+            {"AAPL": Position("AAPL", 100, 150.0, 150.0)},
+            85000.0,
+        )
+        returns = pd.DataFrame({"AAPL": np.random.normal(0.001, 0.02, 200)})
+        with pytest.raises(ValueError, match="invalid max_iter"):
+            rm.suggest_erc_weights(returns, max_iter=max_iter)
+
+    @pytest.mark.parametrize("max_iter", [2.5, 1.5, 0.5, 3.0001])
+    def test_suggest_erc_weights_rejects_fractional_max_iter(self, max_iter: float) -> None:
+        rm = RiskManager()
+        rm.update_portfolio_value(
+            {"AAPL": Position("AAPL", 100, 150.0, 150.0)},
+            85000.0,
+        )
+        returns = pd.DataFrame({"AAPL": np.random.normal(0.001, 0.02, 200)})
+        with pytest.raises(ValueError, match="invalid max_iter"):
+            rm.suggest_erc_weights(returns, max_iter=max_iter)
+
+    @pytest.mark.parametrize("max_iter", [2.0, 1.0, 4.0])
+    def test_suggest_erc_weights_coerces_integer_valued_float_max_iter(self, max_iter: float) -> None:
+        rm = RiskManager()
+        rm.update_portfolio_value(
+            {"AAPL": Position("AAPL", 100, 150.0, 150.0)},
+            85000.0,
+        )
+        returns = pd.DataFrame({"AAPL": np.random.normal(0.001, 0.02, 200)})
+        # Should not raise
+        weights = rm.suggest_erc_weights(returns, max_iter=max_iter)
+        assert weights is not None
+
+    @pytest.mark.parametrize("max_iter", [-1, 0, -100])
+    def test_suggest_risk_budget_weights_rejects_invalid_max_iter(self, max_iter: int) -> None:
+        rm = RiskManager()
+        rm.update_portfolio_value(
+            {"AAPL": Position("AAPL", 100, 150.0, 150.0)},
+            85000.0,
+        )
+        returns = pd.DataFrame({"AAPL": np.random.normal(0.001, 0.02, 200)})
+        with pytest.raises(ValueError, match="invalid max_iter"):
+            rm.suggest_risk_budget_weights({"AAPL": 1.0}, returns, max_iter=max_iter)
+
+    @pytest.mark.parametrize("max_iter", [2.5, 1.5, 0.5, 3.0001])
+    def test_suggest_risk_budget_weights_rejects_fractional_max_iter(self, max_iter: float) -> None:
+        rm = RiskManager()
+        rm.update_portfolio_value(
+            {"AAPL": Position("AAPL", 100, 150.0, 150.0)},
+            85000.0,
+        )
+        returns = pd.DataFrame({"AAPL": np.random.normal(0.001, 0.02, 200)})
+        with pytest.raises(ValueError, match="invalid max_iter"):
+            rm.suggest_risk_budget_weights({"AAPL": 1.0}, returns, max_iter=max_iter)
+
+    @pytest.mark.parametrize("max_iter", [2.0, 1.0, 4.0])
+    def test_suggest_risk_budget_weights_coerces_integer_valued_float_max_iter(self, max_iter: float) -> None:
+        rm = RiskManager()
+        rm.update_portfolio_value(
+            {"AAPL": Position("AAPL", 100, 150.0, 150.0)},
+            85000.0,
+        )
+        returns = pd.DataFrame({"AAPL": np.random.normal(0.001, 0.02, 200)})
+        # Should not raise
+        weights = rm.suggest_risk_budget_weights({"AAPL": 1.0}, returns, max_iter=max_iter)
+        assert weights is not None
 
 
 if __name__ == "__main__":

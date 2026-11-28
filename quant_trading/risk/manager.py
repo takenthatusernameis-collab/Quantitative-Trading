@@ -1244,9 +1244,12 @@ class RiskManager:
             frame[list(self.positions)].replace([np.inf, -np.inf], np.nan).dropna(),
         )
         if lookback is not None:
-            if not math.isfinite(lookback) or lookback < 1:
+            if isinstance(lookback, bool) or not isinstance(lookback, (int, float)) or not math.isfinite(lookback) or lookback < 1:
                 raise ValueError(f"invalid lookback: the value must be at least 1 (got {lookback})")
-            frame = cast(pd.DataFrame, frame.iloc[-int(lookback) :])
+            if isinstance(lookback, float) and lookback != int(lookback):
+                raise ValueError(f"invalid lookback: the value must be an integer (got {lookback})")
+            lookback = int(lookback)
+            frame = cast(pd.DataFrame, frame.iloc[-lookback:])
         result: pd.DataFrame = frame.copy()
         return result
 
@@ -1541,6 +1544,11 @@ class RiskManager:
 
         """
         _validate_periods_per_year(periods_per_year)
+        if isinstance(max_iter, bool) or not isinstance(max_iter, (int, float)) or not math.isfinite(max_iter) or max_iter < 1:
+            raise ValueError(f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})")
+        if isinstance(max_iter, float) and max_iter != int(max_iter):
+            raise ValueError(f"invalid max_iter: the value must be an integer (got {max_iter})")
+        max_iter = int(max_iter)
         if not self.positions:
             return pd.Series(dtype=float)
         frame = self._open_returns_frame(returns, lookback)
@@ -1609,6 +1617,11 @@ class RiskManager:
 
         """
         _validate_periods_per_year(periods_per_year)
+        if isinstance(max_iter, bool) or not isinstance(max_iter, (int, float)) or not math.isfinite(max_iter) or max_iter < 1:
+            raise ValueError(f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})")
+        if isinstance(max_iter, float) and max_iter != int(max_iter):
+            raise ValueError(f"invalid max_iter: the value must be an integer (got {max_iter})")
+        max_iter = int(max_iter)
         if not self.positions:
             return pd.Series(dtype=float)
         frame = self._open_returns_frame(returns, lookback)

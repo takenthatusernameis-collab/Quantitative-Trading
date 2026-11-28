@@ -1213,6 +1213,11 @@ def calculate_equal_risk_contribution_weights(
     if len(returns) < 2:
         n = len(returns.columns) if len(returns.columns) > 0 else 1
         return cast(pd.Series, pd.Series(1.0 / n, index=returns.columns))
+    if isinstance(max_iter, bool) or not isinstance(max_iter, (int, float)) or not math.isfinite(max_iter) or max_iter < 1:
+        raise ValueError(f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})")
+    if isinstance(max_iter, float) and max_iter != int(max_iter):
+        raise ValueError(f"invalid max_iter: the value must be an integer (got {max_iter})")
+    max_iter = int(max_iter)
 
     n = len(returns.columns)
     weights = np.ones(n) / n
@@ -1289,6 +1294,11 @@ def calculate_risk_budget_weights(
     if len(returns) < 2:
         n = len(returns.columns) if len(returns.columns) > 0 else 1
         return cast(pd.Series, pd.Series(1.0 / n, index=returns.columns))
+    if isinstance(max_iter, bool) or not isinstance(max_iter, (int, float)) or not math.isfinite(max_iter) or max_iter < 1:
+        raise ValueError(f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})")
+    if isinstance(max_iter, float) and max_iter != int(max_iter):
+        raise ValueError(f"invalid max_iter: the value must be an integer (got {max_iter})")
+    max_iter = int(max_iter)
 
     budget = _weights_array(risk_budget, returns.columns)
     if not np.isfinite(budget).all() or abs(budget.sum() - 1.0) > 1e-6:
