@@ -537,6 +537,17 @@ class WalkForwardOptimizer:
             raise ValueError(
                 f"invalid n_windows: the value must be at least 1 " f"(got {n_windows})"
             )
+        # ``n_windows`` is consumed at run time by ``range(self.n_windows)``
+        # (_generate_windows), which requires an integer. Accept an
+        # integer-valued float (e.g. 5.0) by coercing it to ``int`` and reject
+        # a fractional float (e.g. 5.5) with a clear error instead of an opaque
+        # TypeError deep inside window generation.
+        if isinstance(n_windows, float):
+            if n_windows != int(n_windows):
+                raise ValueError(
+                    f"invalid n_windows: the value must be an integer (got {n_windows})"
+                )
+            n_windows = int(n_windows)
         if (
             isinstance(train_size, bool)
             or not isinstance(train_size, (int, float))

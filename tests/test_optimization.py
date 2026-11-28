@@ -5018,6 +5018,49 @@ class TestRandomSearchInitValidation:
         optimizer = cls(**kwargs, random_state=random_state)
         assert optimizer.random_state == random_state
 
+    @pytest.mark.parametrize("n_iter", [2.5, 1.5, 0.5, 3.0001])
+    def test_rejects_fractional_n_iter(self, n_iter: float) -> None:
+        # A fractional iteration count cannot be used as the sample size passed
+        # to numpy's Generator and would crash at run time with an opaque
+        # TypeError, so it is rejected at construction with a clear message.
+        kwargs, cls = _random_search_minimal_kwargs()
+        cls = cast(type[RandomSearch], cls)
+        kwargs.pop("n_iter", None)
+        with pytest.raises(ValueError, match="invalid n_iter"):
+            cls(**kwargs, n_iter=cast(int, n_iter))
+
+    @pytest.mark.parametrize("n_iter", [2.0, 1.0, 4.0])
+    def test_coerces_integer_valued_float_n_iter(self, n_iter: float) -> None:
+        # An integer-valued float (e.g. 10.0) is accepted and stored as an int
+        # so it can be used as the sample size passed to numpy.
+        kwargs, cls = _random_search_minimal_kwargs()
+        cls = cast(type[RandomSearch], cls)
+        kwargs.pop("n_iter", None)
+        optimizer = cls(**kwargs, n_iter=cast(int, n_iter))
+        assert optimizer.n_iter == int(n_iter)
+        assert isinstance(optimizer.n_iter, int)
+
+    @pytest.mark.parametrize("random_state", [2.5, 1.5, 3.0001])
+    def test_rejects_fractional_random_state(self, random_state: float) -> None:
+        # random_state is forwarded to numpy's default_rng, which requires an
+        # integer seed; a fractional float would crash at run time.
+        kwargs, cls = _random_search_minimal_kwargs()
+        cls = cast(type[RandomSearch], cls)
+        kwargs.pop("random_state", None)
+        with pytest.raises(ValueError, match="invalid random_state"):
+            cls(**kwargs, random_state=cast(int, random_state))
+
+    @pytest.mark.parametrize("random_state", [2.0, 1.0, 4.0])
+    def test_coerces_integer_valued_float_random_state(self, random_state: float) -> None:
+        # An integer-valued float random_state is accepted and stored as an int
+        # so it can be passed to numpy's default_rng.
+        kwargs, cls = _random_search_minimal_kwargs()
+        cls = cast(type[RandomSearch], cls)
+        kwargs.pop("random_state", None)
+        optimizer = cls(**kwargs, random_state=cast(int, random_state))
+        assert optimizer.random_state == int(random_state)
+        assert isinstance(optimizer.random_state, int)
+
 
 class TestBayesianOptimizerInitValidation:
     """Tests confirming BayesianOptimizer inherits BaseOptimizer validation."""

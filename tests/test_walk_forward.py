@@ -39,6 +39,22 @@ class TestWalkForwardInitValidation:
         with pytest.raises(ValueError, match="invalid n_windows"):
             WalkForwardOptimizer(**_minimal_kwargs(), n_windows=n_windows)
 
+    @pytest.mark.parametrize("n_windows", [2.5, 1.5, 0.5, 3.0001])
+    def test_rejects_fractional_n_windows(self, n_windows: float) -> None:
+        # n_windows is consumed at run time by range(self.n_windows) during
+        # window generation, which requires an integer; a fractional float
+        # would crash with an opaque TypeError.
+        with pytest.raises(ValueError, match="invalid n_windows"):
+            WalkForwardOptimizer(**_minimal_kwargs(), n_windows=cast(int, n_windows))
+
+    @pytest.mark.parametrize("n_windows", [2.0, 1.0, 4.0])
+    def test_coerces_integer_valued_float_n_windows(self, n_windows: float) -> None:
+        # An integer-valued float (e.g. 5.0) is accepted and stored as an int
+        # so it can be used as the window count in range().
+        optimizer = WalkForwardOptimizer(**_minimal_kwargs(), n_windows=cast(int, n_windows))
+        assert optimizer.n_windows == int(n_windows)
+        assert isinstance(optimizer.n_windows, int)
+
     @pytest.mark.parametrize("train_size", [0.0, -0.1, 1.5])
     def test_rejects_invalid_train_size(self, train_size: float) -> None:
         with pytest.raises(ValueError, match="invalid train_size"):

@@ -250,6 +250,24 @@ class RandomSearch(BaseOptimizer):
             raise ValueError(
                 f"invalid random_state: the value must be finite or None " f"(got {random_state})"
             )
+
+        # ``n_iter`` and ``random_state`` are consumed at run time by numpy
+        # (``Generator.choice(..., size=n_iter)`` and
+        # ``default_rng(random_state)``), both of which require an integer.
+        # Accept an integer-valued float (e.g. 10.0) by coercing it to ``int``
+        # and reject a fractional float (e.g. 10.5) with a clear error instead
+        # of an opaque TypeError deep inside the numpy call.
+        if isinstance(n_iter, float):
+            if n_iter != int(n_iter):
+                raise ValueError(f"invalid n_iter: the value must be an integer (got {n_iter})")
+            n_iter = int(n_iter)
+        if random_state is not None and isinstance(random_state, float):
+            if random_state != int(random_state):
+                raise ValueError(
+                    f"invalid random_state: the value must be an integer (got {random_state})"
+                )
+            random_state = int(random_state)
+
         self.n_iter = n_iter
         self.random_state = random_state
         self._rng = np.random.default_rng(random_state)
