@@ -1125,7 +1125,9 @@ class BaseOptimizer(ABC):
             interval: Data interval.
             data_manager: Optional data manager.
             config: Optional config.
-            n_jobs: Number of parallel jobs.
+            n_jobs: Number of parallel jobs. Must be integer-valued (a
+                fractional float such as ``2.5`` is rejected); ``-1`` uses all
+                available CPUs and values below ``1`` are clamped to ``1``.
             periods_per_year: Trading periods per year used to annualize the
                 return, volatility, Sharpe, Sortino and Calmar metrics
                 (default 252 for daily data).
@@ -1178,6 +1180,16 @@ class BaseOptimizer(ABC):
             or not math.isfinite(n_jobs)
         ):
             raise ValueError(f"invalid n_jobs: the value must be a finite number (got {n_jobs})")
+        # ``n_jobs`` is used as the worker count of a ProcessPoolExecutor, which
+        # requires an integer. A fractional float (e.g. 2.5) would otherwise be
+        # accepted here and crash deep inside the parallel runner with an opaque
+        # ``TypeError: 'float' object cannot be interpreted as an integer``.
+        # Reject fractional floats with a clear message and coerce an
+        # integer-valued float (e.g. 2.0) to ``int`` so it works as expected.
+        if isinstance(n_jobs, float):
+            if n_jobs != int(n_jobs):
+                raise ValueError(f"invalid n_jobs: the value must be an integer (got {n_jobs})")
+            n_jobs = int(n_jobs)
         if n_jobs == -1:
             n_jobs = os.cpu_count() or 1
         n_jobs = max(n_jobs, 1)

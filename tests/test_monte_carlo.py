@@ -517,6 +517,26 @@ def test_monte_carlo_clamps_non_positive_n_jobs_to_one(n_jobs: int) -> None:
     assert simulator.n_jobs >= 1
 
 
+@pytest.mark.parametrize("n_jobs", [2.5, 1.5, 0.5, -0.5, 3.0001])
+def test_monte_carlo_rejects_fractional_n_jobs(n_jobs: float) -> None:
+    """A fractional worker count is rejected at construction time.
+
+    A fractional ``n_jobs`` used to reach ``ProcessPoolExecutor(max_workers=...)``
+    unchanged and crash the parallel run with an opaque ``TypeError``; it is now
+    rejected with a clear ``ValueError``.
+    """
+    with pytest.raises(ValueError, match="invalid n_jobs"):
+        MonteCarloSimulator(n_simulations=10, n_jobs=cast(int, n_jobs), random_state=7)
+
+
+@pytest.mark.parametrize("n_jobs", [2.0, 1.0, 4.0])
+def test_monte_carlo_coerces_integer_valued_float_n_jobs(n_jobs: float) -> None:
+    """An integer-valued float n_jobs (e.g. 2.0) is accepted and stored as int."""
+    simulator = MonteCarloSimulator(n_simulations=10, n_jobs=cast(int, n_jobs), random_state=7)
+    assert simulator.n_jobs == int(n_jobs)
+    assert isinstance(simulator.n_jobs, int)
+
+
 def test_monte_carlo_run_monte_carlo_rejects_invalid_n_simulations() -> None:
     result = _make_result()
     with pytest.raises(ValueError, match="invalid n_simulations"):
@@ -691,6 +711,21 @@ class TestMonteCarloParallelExecution:
         assert len(mc.simulations) == 20
         for metric in mc.simulations:
             assert isinstance(metric, BacktestMetrics)
+
+    def test_monte_carlo_parallel_integer_valued_float_n_jobs(self) -> None:
+        """Parallel bootstrap runs with an integer-valued float n_jobs (e.g. 2.0).
+
+        A float worker count used to crash the parallel runner with an opaque
+        ``TypeError``; it is now coerced to ``int`` at construction.
+        """
+        result = _make_result()
+        sim = MonteCarloSimulator(n_simulations=20, random_state=7, n_jobs=cast(int, 2.0))
+        assert sim.n_jobs == 2
+        assert isinstance(sim.n_jobs, int)
+        mc = sim.run(result, method="bootstrap")
+
+        assert mc.n_simulations == 20
+        assert len(mc.simulations) == 20
 
     def test_monte_carlo_parallel_parametric_runs(self) -> None:
         """Parallel parametric execution runs and produces correct number of simulations."""

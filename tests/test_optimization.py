@@ -2967,6 +2967,42 @@ def test_grid_search_parallel_verbose(capsys: pytest.CaptureFixture[Any]) -> Non
 
 
 @skip_if_no_yfinance
+def test_grid_search_parallel_integer_valued_float_n_jobs() -> None:
+    """GridSearch accepts an integer-valued float n_jobs (e.g. 2.0).
+
+    A float worker count used to reach ``ProcessPoolExecutor(max_workers=...)``
+    unchanged and crash with ``TypeError: 'float' object cannot be interpreted
+    as an integer``. It is now coerced to ``int`` at construction, so the
+    parallel run completes.
+    """
+    symbols = ["AAPL"]
+    mock_data = {"AAPL": create_test_data("AAPL", days=60)}
+    provider = MockDataProvider(mock_data)
+    data_manager = DataManager([provider])
+
+    param_grid = ParameterGrid()
+    param_grid.add(ParameterSpace("fast_period", values=[5, 10], param_type=int))
+    param_grid.add(ParameterSpace("slow_period", values=[20, 30], param_type=int))
+
+    optimizer = GridSearch(
+        strategy_cls=MovingAverageCrossover,
+        param_grid=param_grid,
+        objective=maximize_sharpe,
+        symbols=symbols,
+        start=datetime(2026, 1, 15) - timedelta(days=50),
+        end=datetime(2026, 1, 15),
+        initial_capital=100000.0,
+        data_manager=data_manager,
+        n_jobs=cast(int, 2.0),
+    )
+    assert optimizer.n_jobs == 2
+    assert isinstance(optimizer.n_jobs, int)
+
+    result = optimizer.run()
+    assert len(result.all_results) == 4
+
+
+@skip_if_no_yfinance
 def test_grid_search_parallel_error_handling(capsys: pytest.CaptureFixture[Any]) -> None:
     """Test GridSearch parallel path catches worker errors and prints them."""
     symbols = ["AAPL"]
@@ -4768,6 +4804,24 @@ class TestBaseOptimizerInitValidation:
     def test_clamps_non_positive_n_jobs_to_one(self, n_jobs: int) -> None:
         optimizer = _ConcreteBaseOptimizer(**_base_optimizer_minimal_kwargs(), n_jobs=n_jobs)
         assert optimizer.n_jobs >= 1
+
+    @pytest.mark.parametrize("n_jobs", [2.5, 1.5, 0.5, -0.5, 3.0001])
+    def test_rejects_fractional_n_jobs(self, n_jobs: float) -> None:
+        # A fractional worker count cannot be passed to ProcessPoolExecutor and
+        # would crash the parallel runner with an opaque TypeError, so it is
+        # rejected at construction with a clear message.
+        with pytest.raises(ValueError, match="invalid n_jobs"):
+            _ConcreteBaseOptimizer(**_base_optimizer_minimal_kwargs(), n_jobs=cast(int, n_jobs))
+
+    @pytest.mark.parametrize("n_jobs", [2.0, 1.0, 4.0])
+    def test_coerces_integer_valued_float_n_jobs(self, n_jobs: float) -> None:
+        # An integer-valued float (e.g. 2.0) is accepted and stored as an int so
+        # it can be used as a ProcessPoolExecutor worker count.
+        optimizer = _ConcreteBaseOptimizer(
+            **_base_optimizer_minimal_kwargs(), n_jobs=cast(int, n_jobs)
+        )
+        assert optimizer.n_jobs == int(n_jobs)
+        assert isinstance(optimizer.n_jobs, int)
 
     def test_accepts_all_boundary_valid_values(self) -> None:
         optimizer = _ConcreteBaseOptimizer(

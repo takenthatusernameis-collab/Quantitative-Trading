@@ -736,8 +736,10 @@ class MonteCarloSimulator:
                 for daily data).
             risk_free_rate: Annual risk-free rate used for the simulated
                 Sharpe/Sortino metrics (default 0.02).
-            n_jobs: Number of parallel worker processes. Set to -1 to use all
-                available CPUs. Default is 1 (sequential execution).
+            n_jobs: Number of parallel worker processes. Must be
+                integer-valued (a fractional float such as ``2.5`` is rejected).
+                Set to -1 to use all available CPUs. Default is 1 (sequential
+                execution).
 
         Raises:
             ValueError: If ``n_simulations`` is below 1, ``confidence_level`` is
@@ -798,6 +800,15 @@ class MonteCarloSimulator:
             or not math.isfinite(n_jobs)
         ):
             raise ValueError(f"invalid n_jobs: the value must be a finite number (got {n_jobs})")
+        # ``n_jobs`` is the worker count of a ProcessPoolExecutor, which requires
+        # an integer. A fractional float (e.g. 2.5) would otherwise be accepted
+        # here and crash in the parallel runner with an opaque ``TypeError``.
+        # Reject fractional floats with a clear message and coerce an
+        # integer-valued float (e.g. 2.0) to ``int`` so it works as expected.
+        if isinstance(n_jobs, float):
+            if n_jobs != int(n_jobs):
+                raise ValueError(f"invalid n_jobs: the value must be an integer (got {n_jobs})")
+            n_jobs = int(n_jobs)
         if n_jobs == -1:
             n_jobs = os.cpu_count() or 1
         n_jobs = max(n_jobs, 1)

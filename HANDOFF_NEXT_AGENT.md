@@ -1,33 +1,63 @@
-## Session 2026-11-28 (optimization sample_random per-call validation)
+## Session 2026-11-28 (n_jobs float crash in parallel runners)
 
 ### What changed
-- `quant_trading/optimization/base.py`:
-  - Added `_validate_non_negative_int(value, param_name)` helper: rejects booleans, non-integers, negative values, and non-finite values (NaN, ±inf) with clear `TypeError`/`ValueError` instead of opaque numpy errors.
-  - Added `_validate_rng(rng)` helper: validates that `rng` is either `None` or a numpy Generator (has `uniform` and `choice` methods); rejects other types with clear `TypeError`.
-  - `ParameterSpace.sample_random(n, rng)` now validates `n` via `_validate_non_negative_int` and `rng` via `_validate_rng`. Previously: `n=-1` raised `ValueError: negative dimensions are not allowed`; `n=1.5`/`True`/`None`/`nan` raised opaque `TypeError` from numpy; invalid `rng` raised `AttributeError`.
-  - `ParameterGrid.sample_random(n, rng)` now validates `n` and `rng` with the same rules. Previously: `n=-1`/`True`/`False` silently returned wrong results; `n=1.5`/`None`/`nan` raised opaque `TypeError`; invalid `rng` raised `AttributeError`.
-  - Added `import numpy as np` at module level (required by `sample_random` logic).
-  - Doctests added for both new helpers (all passing).
-
-- `tests/test_optimization_input_validation.py`:
-  - Added `TestParameterSpaceSampleRandomValidation` (13 tests): negative `n` → `ValueError`; non-integer `n` (str, float, bool, None, nan, inf, -inf) → `TypeError`; `n=0` → empty list; valid `n` works; invalid `rng` → `TypeError`; `rng=None` works; valid `rng` works.
-  - Added `TestParameterGridSampleRandomValidation` (13 tests): same coverage for `ParameterGrid.sample_random`, plus empty grid edge case.
+- `quant_trading/optimization/base.py` (`BaseOptimizer.__init__`):
+  - After the existing finite-number check, `n_jobs` is now required to be
+    integer-valued: a fractional float (e.g. `2.5`, `3.0001`) raises
+    `ValueError: invalid n_jobs: the value must be an integer (got ...)`; an
+    integer-valued float (e.g. `2.0`) is coerced to `int`.
+  - Docstring for `n_jobs` updated to state the integer requirement.
+- `quant_trading/monte_carlo/simulator.py` (`MonteCarloSimulator.__init__`):
+  - Same integer-valued coercion / fractional rejection for `n_jobs`.
+  - Docstring for `n_jobs` updated likewise.
+- `tests/test_optimization.py`:
+  - `TestBaseOptimizerInitValidation`: added `test_rejects_fractional_n_jobs`
+    (2.5, 1.5, 0.5, -0.5, 3.0001 -> ValueError) and
+    `test_coerces_integer_valued_float_n_jobs` (2.0/1.0/4.0 -> stored as int).
+  - Added end-to-end `test_grid_search_parallel_integer_valued_float_n_jobs`
+    (GridSearch with `n_jobs=2.0` runs the parallel path, 4 results).
+- `tests/test_monte_carlo.py`:
+  - Added `test_monte_carlo_rejects_fractional_n_jobs`,
+    `test_monte_carlo_coerces_integer_valued_float_n_jobs`, and
+    `TestMonteCarloParallelExecution.test_monte_carlo_parallel_integer_valued_float_n_jobs`
+    (parallel bootstrap with `n_jobs=2.0` produces 20 simulations).
 
 ### What was actually verified (evidence)
-- Before fix: `space.sample_random(-1)` → `ValueError: negative dimensions are not allowed`; `space.sample_random(True)` → `TypeError: expected a sequence of integers...`; `grid.sample_random(-1)` → `[]` silently; `grid.sample_random(True)` → `[{...}]` (True treated as 1); invalid `rng` → `AttributeError: 'int' object has no attribute 'uniform'`.
-- After fix: every bad input raises a clear `ValueError: invalid n: the value must be a non-negative integer (got ...)` or `TypeError: invalid n/rng: ...` with the offending value shown.
-- `pytest tests/test_optimization_input_validation.py` → 68 passed (38 new tests + 30 existing).
-- `pytest tests/test_optimization.py tests/test_optimization_input_validation.py tests/test_walk_forward.py tests/test_sensitivity.py tests/test_serialization_roundtrip.py tests/test_repository_integrity.py` → 516 passed, 94 skipped, 0 failures.
-- `ruff check` / `black --check` / `mypy` on both changed files → all clean.
-- `--doctest-modules quant_trading/optimization/base.py` → 26 passed.
+- Root cause reproduced before the fix (scripts in /tmp, not committed):
+  - `GridSearch(..., n_jobs=2.0).run()` -> `TypeError: 'float' object cannot be
+    interpreted as an integer` from `ProcessPoolExecutor(max_workers=2.0)`.
+  - `run_monte_carlo(..., n_jobs=2.0)` -> same `TypeError`.
+  - `ProcessPoolExecutor(max_workers=2.0)` and `max_workers=2.5` both raise the
+    `TypeError` in this Python (3.14) runtime.
+- After fix: `n_jobs=2.0` is stored as `int` 2 and the parallel run completes
+  (GridSearch -> 4 results; MonteCarlo -> 20 simulations); `n_jobs=2.5` raises a
+  clear `ValueError`.
+- `pytest tests/test_monte_carlo.py tests/test_optimization.py -k "n_jobs or
+  integer_valued_float"` -> 64 passed.
+- `pytest tests/test_repository_integrity.py::test_repository_is_mypy_clean` -> passed.
+- `ruff check` / `black --check` / `mypy` on all four changed files -> clean.
+- Full suite: `pytest -q` -> 6343 passed, 170 skipped, 151 deselected, 0 failures
+  (baseline before this session was 6325 passed; +18 new tests).
 
 ### What remains unresolved
 - None. Suite is green.
 
 ### Approaches that already failed / rejected
-- Validating `rng` by checking for specific numpy Generator type was rejected in favor of duck-typing (checking for `uniform` and `choice` methods) to allow compatible third-party RNGs.
-- Adding a separate `_validate_positive_int` (rejecting 0) was rejected; `n=0` returning an empty list is a valid boundary consistent with `OptimizationResult.get_top_n(0)`.
-- Reusing `_validate_confidence` from `risk.metrics` was not applicable (different contract: confidence ∈ (0,1) vs non-negative integer).
+- Using `n_jobs.is_integer()` was rejected: the constructor param is typed `int`,
+  so mypy flags `int.is_integer` as an attr-defined error. Used
+  `n_jobs != int(n_jobs)` instead (mypy-clean, same semantics).
+- Rejecting all floats (including `2.0`) was rejected as too strict; an
+  integer-valued float is a legitimate worker count and is now coerced.
+- Passing float `n_jobs` in tests without `cast(int, ...)` failed the
+  repository mypy test (`arg-type`); all new float literals are wrapped in
+  `cast(int, ...)` to match the existing convention.
 
 ### Next task
-- Baseline green; no defect outstanding in optimization per-call validation. If continuing, the next bounded candidate from the original handoff is a broader audit of other optimization entry points, but the primary per-call numeric arg gaps (`sample_random` `n` and `rng`) are now closed with regression tests. Constraint: verify with full suite (expect ~6255 passed / 0 failures based on latest baseline) + `ruff`/`black --check`/`mypy`.
+- The optimization/monte_carlo per-call numeric-arg validation is now complete
+  (sample_random `n`/`rng` from the prior session, plus `n_jobs` here). A precise
+  bounded next candidate: audit `WalkForwardOptimizer` / `RandomSearch` /
+  `GridSearch` for any remaining *runtime* (not construction) arg that reaches a
+  third-party API with a type it rejects (the `n_jobs` pattern), and add a
+  regression test for each. Constraint: verify with full suite (expect ~6343
+  passed / 0 failures) + `ruff` / `black --check` / `mypy`
+  (`tests/test_repository_integrity.py::test_repository_is_mypy_clean`).
