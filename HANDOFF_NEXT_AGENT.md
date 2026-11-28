@@ -11,6 +11,7 @@
 - `pytest --doctest-modules quant_trading/backtest/analysis.py quant_trading/backtest/trade_analysis.py` -> 27 passed.
 - `mypy` on all four files -> Success.
 - `ruff check` + `black --check` on all four files -> clean.
+- `pytest` (full suite) -> 6657 passed, 151 deselected, 5 warnings (all pre-existing nan/inf handling warnings); no regressions.
 
 ### What remains unresolved
 - None. All gaps from the prior handoff (analysis.py, trade_analysis.py) are closed; coverage now matches detector/settings/simulator/walk_forward.
@@ -19,4 +20,4 @@
 - None.
 
 ### Next task
-- None — the fractional-`periods_per_year` audit is complete across detector, settings, simulator, walk_forward, backtest analysis, and trade analysis. Optional: run the full test suite (`pytest`) to confirm no regressions elsewhere.
+- None — the fractional-`periods_per_year` audit is complete across detector, settings, simulator, walk_forward, backtest analysis, and trade analysis. The full test suite is green (6657 passed).
