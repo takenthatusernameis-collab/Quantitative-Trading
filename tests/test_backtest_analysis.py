@@ -1,6 +1,7 @@
 """Tests for the backtest analysis helpers (regime integration)."""
 
 from datetime import datetime
+from typing import cast
 
 import pandas as pd
 import pytest
@@ -453,6 +454,29 @@ class TestBacktestRegimeAnalysisFromDict:
                 equity_curve=pd.Series(dtype=float),
                 window=True,
             )
+
+    def test_constructor_rejects_fractional_periods_per_year(self) -> None:
+        """Direct construction must reject fractional periods_per_year."""
+        for value in (252.5, 2.5, 1.5, 252.0001):
+            with pytest.raises(
+                ValueError, match="invalid periods_per_year: the value must be an integer"
+            ):
+                BacktestRegimeAnalysis(
+                    result=RegimeResult(),
+                    equity_curve=pd.Series(dtype=float),
+                    periods_per_year=cast(int, value),
+                )
+
+    def test_constructor_coerces_integer_valued_float_periods_per_year(self) -> None:
+        """Direct construction must coerce integer-valued floats to int."""
+        for value, expected in ((252.0, 252), (1.0, 1), (4.0, 4)):
+            analysis = BacktestRegimeAnalysis(
+                result=RegimeResult(),
+                equity_curve=pd.Series(dtype=float),
+                periods_per_year=cast(int, value),
+            )
+            assert analysis.periods_per_year == expected
+            assert isinstance(analysis.periods_per_year, int)
 
 
 if __name__ == "__main__":

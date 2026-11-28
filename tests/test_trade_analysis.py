@@ -1,7 +1,7 @@
 """Tests for trade analysis module."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 import pytest
@@ -163,6 +163,20 @@ def test_analyze_trades_basic() -> None:
     assert analysis.losing_trades == 1
     assert analysis.win_rate == 0.75
     assert analysis.total_pnl == 140.0  # 95 - 55 + 72 + 28
+
+
+def test_analyze_trades_rejects_fractional_periods_per_year() -> None:
+    """analyze_trades must reject fractional periods_per_year at entry."""
+    result = _create_mock_result()
+    with pytest.raises(ValueError, match="invalid periods_per_year: the value must be an integer"):
+        analyze_trades(result, periods_per_year=cast(int, 252.5))
+
+
+def test_analyze_trades_coerces_integer_valued_float_periods_per_year() -> None:
+    """analyze_trades must coerce integer-valued floats to int."""
+    result = _create_mock_result()
+    analysis = analyze_trades(result, periods_per_year=cast(int, 252.0))
+    assert analysis.total_trades == 4
 
 
 def test_analyze_trades_pnl_stats() -> None:
