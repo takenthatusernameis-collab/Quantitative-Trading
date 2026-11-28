@@ -338,7 +338,11 @@ class MonteCarloResult:
                 f"invalid n_simulations: the value must be an integer (got {self.n_simulations!r})"
             )
         if isinstance(self.n_simulations, float):
-            if not self.n_simulations.is_integer():
+            if not math.isfinite(self.n_simulations):
+                raise ValueError(
+                    f"invalid n_simulations: the value must be finite (got {self.n_simulations})"
+                )
+            if self.n_simulations != int(self.n_simulations):
                 raise ValueError(
                     f"invalid n_simulations: the value must be an integer (got {self.n_simulations})"
                 )
@@ -829,7 +833,7 @@ class MonteCarloSimulator:
 
         # ``n_simulations`` drives ``range(n_simulations)`` and must be an int.
         if isinstance(n_simulations, float):
-            if not n_simulations.is_integer():
+            if n_simulations != int(n_simulations):
                 raise ValueError(
                     f"invalid n_simulations: the value must be an integer (got {n_simulations})"
                 )
