@@ -3,7 +3,7 @@
 import os
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -50,7 +50,21 @@ class TestBacktestConfig:
     )
     def test_rejects_invalid_periods_per_year(self, periods_per_year: int) -> None:
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            BacktestConfig(periods_per_year=periods_per_year)
+            BacktestConfig(periods_per_year=cast(int, periods_per_year))
+
+    @pytest.mark.parametrize("periods_per_year", [252.5, 2.5, 1.5, 252.0001])
+    def test_rejects_fractional_periods_per_year(self, periods_per_year: float) -> None:
+        with pytest.raises(
+            ValueError, match="invalid periods_per_year: the value must be an integer"
+        ):
+            BacktestConfig(periods_per_year=cast(int, periods_per_year))
+
+    @pytest.mark.parametrize("periods_per_year", [252.0, 1.0, 4.0])
+    def test_coerces_integer_valued_float_periods_per_year(self, periods_per_year: float) -> None:
+        # An integer-valued float (e.g. 252.0) is accepted and stored as an int.
+        config = BacktestConfig(periods_per_year=cast(int, periods_per_year))
+        assert config.periods_per_year == int(periods_per_year)
+        assert isinstance(config.periods_per_year, int)
 
     @pytest.mark.parametrize("commission", [-0.1, 1.5])
     def test_rejects_invalid_commission(self, commission: float) -> None:

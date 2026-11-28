@@ -477,6 +477,12 @@ class BacktestConfig:
             lambda v: v >= 1,
             "the value must be at least 1 and finite",
         )
+        if isinstance(self.periods_per_year, float):
+            if self.periods_per_year != int(self.periods_per_year):
+                raise ValueError(
+                    f"invalid periods_per_year: the value must be an integer (got {self.periods_per_year})"
+                )
+            self.periods_per_year = int(self.periods_per_year)
         _validate_init_param(
             self.commission,
             "commission",

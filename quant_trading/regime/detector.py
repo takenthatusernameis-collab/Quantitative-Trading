@@ -464,13 +464,15 @@ class RegimeDetector:
                 automatic derivation from the mean rolling return. Must be
                 finite.
             periods_per_year: Trading periods per year used to annualize
-                volatility and return (default 252 for daily data). Must be
-                finite and at least 1.
+                volatility and return (default 252 for daily data). Must be an
+                integer, finite, and at least 1. A fractional float raises
+                ``ValueError``; an integer-valued float (e.g. ``252.0``) is
+                coerced to ``int``.
 
         Raises:
             ValueError: If ``window`` is not an integer of at least 1, if
-                ``periods_per_year`` is not finite and at least 1, or if
-                ``vol_threshold``/``return_threshold`` is not finite.
+                ``periods_per_year`` is not an integer, finite, and at least 1,
+                or if ``vol_threshold``/``return_threshold`` is not finite.
 
         """
         if (
@@ -495,6 +497,12 @@ class RegimeDetector:
                 f"invalid periods_per_year: the value must be at least 1 and "
                 f"finite (got {periods_per_year})"
             )
+        if isinstance(periods_per_year, float):
+            if periods_per_year != int(periods_per_year):
+                raise ValueError(
+                    f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
+                )
+            periods_per_year = int(periods_per_year)
         if (
             isinstance(vol_threshold, bool)
             or not isinstance(vol_threshold, (int, float))

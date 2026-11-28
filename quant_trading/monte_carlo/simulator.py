@@ -743,7 +743,9 @@ class MonteCarloSimulator:
             random_state: Random seed for reproducibility.
             periods_per_year: Trading periods per year of the resampled
                 returns, used to annualize the simulated metrics (default 252
-                for daily data).
+                for daily data). Must be an integer, finite, and at least 1.
+                A fractional float raises ``ValueError``; an integer-valued
+                float (e.g. ``252.0``) is coerced to ``int``.
             risk_free_rate: Annual risk-free rate used for the simulated
                 Sharpe/Sortino metrics (default 0.02).
             n_jobs: Number of parallel worker processes. Must be
@@ -753,8 +755,8 @@ class MonteCarloSimulator:
 
         Raises:
             ValueError: If ``n_simulations`` is below 1, ``confidence_level`` is
-                outside ``(0, 1)``, ``periods_per_year`` is below 1, or
-                ``risk_free_rate`` is not finite. Booleans and non-numeric
+                outside ``(0, 1)``, ``periods_per_year`` is not an integer,
+                finite, and at least 1, or ``risk_free_rate`` is not finite. Booleans and non-numeric
                 values are also rejected for every parameter (bool is a
                 subclass of int but is not accepted here). ``random_state``
                 must be a non-negative integer or ``None``; booleans,
@@ -796,6 +798,12 @@ class MonteCarloSimulator:
                 f"invalid periods_per_year: the value must be at least 1 and finite "
                 f"(got {periods_per_year})"
             )
+        if isinstance(periods_per_year, float):
+            if periods_per_year != int(periods_per_year):
+                raise ValueError(
+                    f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
+                )
+            periods_per_year = int(periods_per_year)
         if (
             isinstance(risk_free_rate, bool)
             or not isinstance(risk_free_rate, (int, float))

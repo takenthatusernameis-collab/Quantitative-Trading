@@ -392,6 +392,29 @@ def test_monte_carlo_rejects_invalid_periods_per_year(periods_per_year: int) -> 
         MonteCarloSimulator(n_simulations=10, periods_per_year=periods_per_year, random_state=7)
 
 
+@pytest.mark.parametrize("periods_per_year", [252.5, 2.5, 1.5, 252.0001])
+def test_monte_carlo_rejects_fractional_periods_per_year(periods_per_year: float) -> None:
+    # periods_per_year is typed int and is used to annualize simulated
+    # metrics; a fractional value silently produces non-integer
+    # annualization. Reject it at construction (fail fast).
+    with pytest.raises(ValueError, match="invalid periods_per_year: the value must be an integer"):
+        MonteCarloSimulator(
+            n_simulations=10, periods_per_year=cast(int, periods_per_year), random_state=7
+        )
+
+
+@pytest.mark.parametrize("periods_per_year", [252.0, 1.0, 4.0])
+def test_monte_carlo_coerces_integer_valued_float_periods_per_year(periods_per_year: float) -> None:
+    # An integer-valued float (e.g. 252.0) is accepted and stored as int.
+    simulator = MonteCarloSimulator(
+        n_simulations=10,
+        periods_per_year=cast(int, periods_per_year),
+        random_state=7,
+    )
+    assert simulator.periods_per_year == int(periods_per_year)
+    assert isinstance(simulator.periods_per_year, int)
+
+
 @pytest.mark.parametrize("risk_free_rate", [float("nan"), float("inf"), float("-inf")])
 def test_monte_carlo_rejects_invalid_risk_free_rate(risk_free_rate: float) -> None:
     """A non-finite risk-free rate is rejected at construction time.

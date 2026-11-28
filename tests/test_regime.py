@@ -1,5 +1,7 @@
 """Tests for the regime detector."""
 
+from typing import cast
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -826,12 +828,29 @@ class TestRegimeDetectorInitValidation:
     @pytest.mark.parametrize("periods_per_year", [0, -1, float("nan"), float("inf"), "252", True])
     def test_rejects_invalid_periods_per_year(self, periods_per_year):
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            RegimeDetector(periods_per_year=periods_per_year)
+            RegimeDetector(periods_per_year=cast(int, periods_per_year))
 
     @pytest.mark.parametrize("periods_per_year", [1, 12, 252])
     def test_accepts_valid_periods_per_year(self, periods_per_year):
         detector = RegimeDetector(periods_per_year=periods_per_year)
         assert detector.periods_per_year == periods_per_year
+
+    @pytest.mark.parametrize("periods_per_year", [252.5, 2.5, 1.5, 252.0001])
+    def test_rejects_fractional_periods_per_year(self, periods_per_year: float) -> None:
+        # periods_per_year is typed int and is used in np.sqrt(...)/multiplication;
+        # a fractional value silently produces non-integer annualization. Reject
+        # it at construction (fail fast), consistent with ``window``.
+        with pytest.raises(
+            ValueError, match="invalid periods_per_year: the value must be an integer"
+        ):
+            RegimeDetector(periods_per_year=cast(int, periods_per_year))
+
+    @pytest.mark.parametrize("periods_per_year", [252.0, 1.0, 4.0])
+    def test_coerces_integer_valued_float_periods_per_year(self, periods_per_year: float) -> None:
+        # An integer-valued float (e.g. 252.0) is accepted and stored as an int.
+        detector = RegimeDetector(periods_per_year=cast(int, periods_per_year))
+        assert detector.periods_per_year == int(periods_per_year)
+        assert isinstance(detector.periods_per_year, int)
 
     @pytest.mark.parametrize("vol_threshold", [float("nan"), float("inf"), float("-inf")])
     def test_rejects_non_finite_vol_threshold(self, vol_threshold):
