@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from quant_trading.backtest.engine import BacktestResult
@@ -77,6 +78,98 @@ def _finite(value: Any, default: float = 0.0) -> float:
     except (TypeError, ValueError):
         return default
     return result if math.isfinite(result) else default
+
+
+def _validate_non_negative_int(value: Any, param_name: str = "n") -> int:
+    """Validate that a value is a non-negative integer.
+
+    Rejects booleans, non-integer types, negative values, and non-finite
+    values (NaN, ±inf) with a clear ``TypeError`` or ``ValueError`` instead of
+    letting numpy raise opaque errors.
+
+    Args:
+        value: The value to validate.
+        param_name: Name of the parameter (used in error messages).
+
+    Returns:
+        The validated value as an int.
+
+    Raises:
+        TypeError: If ``value`` is a boolean or not an integer.
+        ValueError: If ``value`` is negative or non-finite.
+
+    Examples:
+        >>> _validate_non_negative_int(5)
+        5
+        >>> _validate_non_negative_int(0)
+        0
+        >>> _validate_non_negative_int(-1)
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid n: the value must be a non-negative integer (got -1)
+        >>> _validate_non_negative_int(True)
+        Traceback (most recent call last):
+            ...
+        TypeError: invalid n: the value must be a non-negative integer (got True)
+        >>> _validate_non_negative_int(1.5)
+        Traceback (most recent call last):
+            ...
+        TypeError: invalid n: the value must be a non-negative integer (got 1.5)
+        >>> _validate_non_negative_int(float("nan"))
+        Traceback (most recent call last):
+            ...
+        TypeError: invalid n: the value must be a non-negative integer (got nan)
+
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(
+            f"invalid {param_name}: the value must be a non-negative integer (got {value!r})"
+        )
+    if value < 0:
+        raise ValueError(
+            f"invalid {param_name}: the value must be a non-negative integer (got {value})"
+        )
+    return value
+
+
+def _validate_rng(rng: Any | None) -> Any:
+    """Validate that ``rng`` is either ``None`` or has the required methods.
+
+    The random generator must have ``uniform`` and ``choice`` methods (as used
+    by numpy's ``Generator``). If ``None``, a new generator will be created.
+
+    Args:
+        rng: Random generator to validate, or ``None``.
+
+    Returns:
+        The validated ``rng`` (or a new default generator if ``None``).
+
+    Raises:
+        TypeError: If ``rng`` is not ``None`` and lacks required methods.
+
+    Examples:
+        >>> import numpy as np
+        >>> rng = np.random.default_rng(42)
+        >>> _validate_rng(rng) is rng
+        True
+        >>> _validate_rng(None) is not None
+        True
+        >>> _validate_rng(5)  # doctest: +ELLIPSIS
+        Traceback (most recent call last):
+            ...
+        TypeError: invalid rng: the value must be a numpy Generator or None (got int)
+
+    """
+    import numpy as np
+
+    if rng is None:
+        return np.random.default_rng()
+    if not (hasattr(rng, "uniform") and hasattr(rng, "choice")):
+        raise TypeError(
+            f"invalid rng: the value must be a numpy Generator or None "
+            f"(got {type(rng).__name__})"
+        )
+    return rng
 
 
 _PARAM_TYPE_BY_NAME: dict[str, type] = {"float": float, "int": int, "bool": bool}
@@ -203,17 +296,20 @@ class ParameterSpace:
         """Sample n random values for random search.
 
         Args:
-            n: Number of values to sample.
+            n: Number of values to sample. Must be a non-negative integer.
             rng: Optional numpy random generator. Created if None.
 
         Returns:
             List of n sampled values.
 
-        """
-        import numpy as np
+        Raises:
+            TypeError: If ``n`` is a boolean or not an integer, or if ``rng``
+                is not ``None`` and lacks required methods.
+            ValueError: If ``n`` is negative.
 
-        if rng is None:
-            rng = np.random.default_rng()
+        """
+        n = _validate_non_negative_int(n, "n")
+        rng = _validate_rng(rng)
 
         if self.values is not None:
             return [self.param_type(v) for v in rng.choice(self.values, size=n, replace=True)]
@@ -361,17 +457,20 @@ class ParameterGrid:
         """Sample n random parameter combinations.
 
         Args:
-            n: Number of combinations to sample.
+            n: Number of combinations to sample. Must be a non-negative integer.
             rng: Optional numpy random generator. Created if None.
 
         Returns:
             List of n parameter dicts.
 
-        """
-        import numpy as np
+        Raises:
+            TypeError: If ``n`` is a boolean or not an integer, or if ``rng``
+                is not ``None`` and lacks required methods.
+            ValueError: If ``n`` is negative.
 
-        if rng is None:
-            rng = np.random.default_rng()
+        """
+        n = _validate_non_negative_int(n, "n")
+        rng = _validate_rng(rng)
 
         if not self.spaces:
             return [{}] * n
