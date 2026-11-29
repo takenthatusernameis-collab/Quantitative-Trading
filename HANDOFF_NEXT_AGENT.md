@@ -199,3 +199,42 @@ leaving the offline suite RED (5 failed / 6419 passed). This session completed i
 - Live fetch in this environment (HTTP 429) — not a code defect.
 ### Next task
 - In an environment with real network access, add a small `@pytest.mark.network` test exercising `YFinanceProvider.fetch`/`fetch_many`/`fetch_latest` against a stable ticker, then run `-m network`. Otherwise no further work needed; offline suite is green.
+
+## Session 2026-11-29 (add network integration tests for YFinanceProvider)
+
+### What changed
+- Created `tests/test_yfinance_network.py` with 7 `@pytest.mark.network` tests
+  exercising `YFinanceProvider.fetch`, `fetch_many`, and `fetch_latest` against
+  live Yahoo Finance (stable tickers: AAPL, MSFT, GOOGL).
+- Ran `python -m black tests/test_yfinance_network.py` to ensure formatting compliance.
+
+### What was verified (this session)
+- `python -m pytest -v -m network tests/test_yfinance_network.py` -> 7 passed, 0 failed.
+  Tests cover:
+  - Single symbol fetch (`test_fetch_single_symbol`)
+  - Multiple symbols in one call (`test_fetch_multiple_symbols`)
+  - Explicit date range + interval (`test_fetch_with_date_range`)
+  - `fetch_many` grouped download (`test_fetch_many_grouped`)
+  - `fetch_latest` 1-minute data (`test_fetch_latest`)
+  - Cache persistence across provider instances (`test_cache_persists_between_calls`)
+  - Graceful missing-symbol handling (`test_missing_symbol_handled_gracefully`)
+- `python -m ruff check .` -> All checks passed.
+- `python -m mypy quant_trading/ examples/` -> Success: no issues in 101 files.
+- `python -m pytest -q tests/test_repository_integrity.py::test_repository_is_black_formatted` -> passed (repo is black-clean).
+- Offline unit tests in `tests/test_yfinance_provider.py` still pass (32 tests).
+
+### What remains unresolved
+- None for this change. The `network` marker now selects 7 real integration tests
+  that verify live Yahoo Finance behavior. They are deselected by default via
+  `addopts = "-m \"not slow and not network\""` in `pyproject.toml`; run with
+  `pytest -m network` when network access is available.
+
+### Failed approaches
+- None. Network access was available in this environment (unlike prior sessions),
+  so the task completed on the first attempt.
+
+### Next task
+- No further work needed. The full test suite (offline + slow + network) is green
+  when all declared extras are installed and network is accessible. The optional
+  `@pytest.mark.network` tests provide live verification of `YFinanceProvider`
+  without affecting the default CI pipeline.

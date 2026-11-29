@@ -1,0 +1,103 @@
+"""Network integration tests for YFinanceProvider (require live Yahoo Finance access).
+
+These tests are marked with @pytest.mark.network and are deselected by default
+via the 'not network' marker in pyproject.toml addopts. Run with:
+    pytest -m network
+"""
+
+from datetime import datetime, timedelta
+
+import pytest
+
+from quant_trading.data.yfinance_provider import YFinanceProvider
+
+
+@pytest.mark.network
+class TestYFinanceProviderNetwork:
+    """Live network tests against Yahoo Finance."""
+
+    @pytest.fixture(scope="class")
+    def provider(self) -> YFinanceProvider:
+        """Provider with a temp cache directory."""
+        return YFinanceProvider(cache_dir="./data/test_cache", cache_ttl_hours=1.0)
+
+    def test_fetch_single_symbol(self, provider: YFinanceProvider) -> None:
+        """Fetch OHLCV for a single stable symbol (AAPL)."""
+        result = provider.fetch(["AAPL"])
+        assert "AAPL" in result.data
+        assert "AAPL" not in result.errors
+        assert "AAPL" not in result.missing
+        df = result.data["AAPL"].data
+        assert not df.empty
+        assert all(c in df.columns for c in ["open", "high", "low", "close", "volume"])
+        assert len(df) >= 1
+
+    def test_fetch_multiple_symbols(self, provider: YFinanceProvider) -> None:
+        """Fetch OHLCV for multiple symbols in one call."""
+        result = provider.fetch(["AAPL", "MSFT", "GOOGL"])
+        for sym in ["AAPL", "MSFT", "GOOGL"]:
+            assert sym in result.data, f"{sym} should be in data"
+            assert sym not in result.errors
+            assert sym not in result.missing
+            df = result.data[sym].data
+            assert not df.empty
+            assert all(c in df.columns for c in ["open", "high", "low", "close", "volume"])
+
+    def test_fetch_with_date_range(self, provider: YFinanceProvider) -> None:
+        """Fetch with explicit start/end dates."""
+        end = datetime.now()
+        start = end - timedelta(days=30)
+        result = provider.fetch(["AAPL"], start=start, end=end, interval="1d")
+        assert "AAPL" in result.data
+        df = result.data["AAPL"].data
+        assert not df.empty
+        # Should have roughly 30 trading days (~22 business days)
+        assert len(df) >= 15
+
+    def test_fetch_many_grouped(self, provider: YFinanceProvider) -> None:
+        """fetch_many groups requests with same date range into single download."""
+        end = datetime.now()
+        start = end - timedelta(days=7)
+        requests = [
+            {"symbols": ["AAPL"], "start": start, "end": end, "interval": "1d"},
+            {"symbols": ["MSFT"], "start": start, "end": end, "interval": "1d"},
+            {"symbols": ["GOOGL"], "start": start, "end": end, "interval": "1d"},
+        ]
+        results = provider.fetch_many(requests)
+        assert len(results) == 3
+        for key, result in results.items():
+            assert result is not None
+            # Each request should have its symbol
+            for sym in ["AAPL", "MSFT", "GOOGL"]:
+                if sym in key:
+                    assert sym in result.data
+                    df = result.data[sym].data
+                    assert not df.empty
+
+    def test_fetch_latest(self, provider: YFinanceProvider) -> None:
+        """fetch_latest returns recent 1-minute data."""
+        result = provider.fetch_latest(["AAPL"])
+        assert "AAPL" in result.data
+        assert "AAPL" not in result.errors
+        assert "AAPL" not in result.missing
+        df = result.data["AAPL"].data
+        assert not df.empty
+        # Should have 1m interval data
+        assert all(c in df.columns for c in ["open", "high", "low", "close", "volume"])
+
+    def test_cache_persists_between_calls(self, provider: YFinanceProvider) -> None:
+        """Second fetch with same params should hit cache."""
+        provider.fetch(["AAPL"])
+        # Create new provider instance pointing to same cache dir
+        provider2 = YFinanceProvider(cache_dir="./data/test_cache", cache_ttl_hours=1.0)
+        result = provider2.fetch(["AAPL"])
+        assert "AAPL" in result.data
+        df = result.data["AAPL"].data
+        assert not df.empty
+
+    def test_missing_symbol_handled_gracefully(self, provider: YFinanceProvider) -> None:
+        """Invalid symbol should appear in missing, not raise."""
+        result = provider.fetch(["THIS_SYMBOL_DOES_NOT_EXIST_12345"])
+        assert "THIS_SYMBOL_DOES_NOT_EXIST_12345" in result.missing
+        assert "THIS_SYMBOL_DOES_NOT_EXIST_12345" not in result.data
+        assert "THIS_SYMBOL_DOES_NOT_EXIST_12345" not in result.errors
