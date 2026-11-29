@@ -196,7 +196,7 @@ def test_example_script_runs_offline(script: Path) -> None:
             f"PROCESS TREE:\n{tree}\n"
             f"STDOUT:\n{stdout or ''}\n"
             f"STDERR:\n{stderr or ''}"
-        )
+        ) from exc
     completed = subprocess.CompletedProcess(
         args=proc.args, returncode=proc.returncode, stdout=stdout, stderr=stderr
     )
