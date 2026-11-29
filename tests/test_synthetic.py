@@ -7,6 +7,7 @@ Covers :func:`quant_trading.data.synthetic.create_synthetic_data` and
 from datetime import datetime
 from typing import cast
 
+import numpy as np
 import pandas as pd
 
 from quant_trading.data.synthetic import (
@@ -46,6 +47,24 @@ def test_create_synthetic_data_seed_changes_output() -> None:
     second = create_synthetic_data(["AAPL"], days=50, seed=2)["AAPL"]["close"]
 
     assert not first.equals(second)
+
+
+def test_create_synthetic_data_leaves_global_rng_untouched() -> None:
+    """Generation must not mutate numpy's global random state.
+
+    The generator seeds a local ``RandomState`` rather than the legacy global
+    RNG, so unrelated code that relies on ``np.random`` keeps its stream. This
+    guards against order-dependent non-determinism where generating synthetic
+    data would silently reseed the process-wide RNG.
+    """
+    np.random.seed(1234)
+    expected = np.random.random(4)
+
+    np.random.seed(1234)
+    create_synthetic_data(["AAPL", "MSFT"], days=15, seed=99)
+    actual = np.random.random(4)
+
+    np.testing.assert_array_equal(actual, expected)
 
 
 def test_create_synthetic_data_ohlc_invariants() -> None:

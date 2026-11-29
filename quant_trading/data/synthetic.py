@@ -112,9 +112,11 @@ def create_synthetic_data(
     are clamped so the full OHLC invariant holds on every row
     (``high >= max(open, close)`` and ``low <= min(open, close)``); without
     this, independent jittering can yield ``high < open`` or ``low > open``,
-    which violates the assumptions of range-based indicators. Because the
-    numpy global RNG is seeded, calling this function twice with the same
-    arguments produces identical output.
+    which violates the assumptions of range-based indicators. A local
+    ``numpy.random.RandomState`` is seeded from ``seed``, so calling this
+    function twice with the same arguments produces identical output without
+    mutating numpy's global random state (which would otherwise make unrelated
+    code that relies on the global RNG order-dependent).
 
     Args:
         symbols: List of symbol names to generate.
@@ -143,18 +145,18 @@ def create_synthetic_data(
     """
     _validate_synthetic_days(days)
     _validate_synthetic_seed(seed)
-    np.random.seed(seed)
+    rng = np.random.RandomState(seed)
     end = end_date or datetime.now()
     dates = pd.date_range(end=end, periods=days, freq="D")
     data = {}
 
     for symbol in symbols:
-        returns = np.random.normal(0.0005, 0.02, days)
+        returns = rng.normal(0.0005, 0.02, days)
         prices = 100 * np.exp(np.cumsum(returns))
 
-        open_ = prices * (1 + np.random.uniform(-0.005, 0.005, days))
-        high = prices * (1 + np.random.uniform(0, 0.01, days))
-        low = prices * (1 - np.random.uniform(0, 0.01, days))
+        open_ = prices * (1 + rng.uniform(-0.005, 0.005, days))
+        high = prices * (1 + rng.uniform(0, 0.01, days))
+        low = prices * (1 - rng.uniform(0, 0.01, days))
         high = np.maximum(high, np.maximum(open_, prices))
         low = np.minimum(low, np.minimum(open_, prices))
 
@@ -164,7 +166,7 @@ def create_synthetic_data(
                 "high": high,
                 "low": low,
                 "close": prices,
-                "volume": np.random.randint(1000000, 10000000, days),
+                "volume": rng.randint(1000000, 10000000, days),
             },
             index=dates,
         )
