@@ -71,7 +71,16 @@ def _print_monte_carlo_summary(label: str, mc: MonteCarloResult) -> None:
 
 
 def main() -> None:
-    """Run a backtest and Monte Carlo simulations against synthetic data."""
+    """Run a backtest and Monte Carlo simulations against synthetic data.
+
+    Examples:
+
+        >>> from quant_trading.monte_carlo import run_monte_carlo
+        >>> mc = run_monte_carlo(result, n_simulations=200, method="bootstrap", random_state=42)
+        >>> summary = mc.summary()
+        >>> summary["n_simulations"]
+        200
+    """
     symbols = ["AAPL", "MSFT", "GOOGL", "AMZN", "META"]
     end_date = datetime.now()
     start_date = end_date - timedelta(days=365)
