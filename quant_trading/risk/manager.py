@@ -94,7 +94,7 @@ def _validate_confidence(confidence: float) -> None:
         )
 
 
-def _validate_periods_per_year(periods_per_year: int) -> int:
+def _validate_periods_per_year(periods_per_year: float) -> int:
     """Validate (and coerce) an annualization factor.
 
     ``periods_per_year`` must be a finite number of at least 1. An

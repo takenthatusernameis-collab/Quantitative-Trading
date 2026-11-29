@@ -148,7 +148,7 @@ def _validate_risk_free_rate(risk_free_rate: float) -> float:
     return float(risk_free_rate)
 
 
-def _validate_periods_per_year(periods_per_year: int) -> int:
+def _validate_periods_per_year(periods_per_year: float) -> int:
     """Validate the annualization factor used by volatility and risk ratios.
 
     ``periods_per_year`` must be a finite number of at least 1. A value below
