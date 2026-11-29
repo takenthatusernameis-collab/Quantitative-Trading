@@ -1719,7 +1719,11 @@ def list_strategy_params(strategy_key: str) -> int:
 
 
 def init_config(path: str) -> int:
-    """Generate a default config YAML file at the given path."""
+    """Generate a default config YAML file at the given path.
+
+    Examples:
+        >>> init_config("config.yaml")
+    """
     config = Config()
     config.to_yaml(path)
     print(f"Default config written to {path}")

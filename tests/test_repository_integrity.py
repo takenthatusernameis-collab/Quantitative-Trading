@@ -1803,7 +1803,6 @@ _EXAMPLES_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
         ("examples/cli.py", "create_config"),
         ("examples/cli.py", "create_param_grid"),
         ("examples/cli.py", "create_strategy"),
-        ("examples/cli.py", "init_config"),
         ("examples/cli.py", "run_combined"),
         ("examples/cli.py", "run_optimization"),
         ("examples/cli.py", "run_walk_forward"),
