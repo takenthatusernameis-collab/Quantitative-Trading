@@ -1,3 +1,37 @@
+## Session 2026-11-29 (verify slow subset now that optional extras are installed)
+
+### What changed
+- No source changes. Working baseline preserved.
+- Confirmed the slow subset is now green because `scikit-optimize` (0.10.2) and
+  `matplotlib` (3.11.2) are installed in this environment (they were missing when
+  the prior handoff was written).
+
+### What was verified (this session)
+- `python -m pytest -q -m "not slow and not network"` -> 6721 passed, 3 skipped,
+  153 deselected, exit 0 (offline suite; ~7 min).
+- `python -m pytest -q -m "slow"` -> 153 passed, 0 failed (~6 min). The 4
+  previously-environment-blocked slow tests (3 Bayesian CLI tests needing
+  `scikit-optimize`, `run_sensitivity.py` needing `matplotlib`) now pass.
+- `python -m ruff check .` -> All checks passed.
+- `python -m mypy quant_trading/ examples/` -> Success: no issues.
+- Combined: entire suite green (offline + slow) with all declared extras installed;
+  3 intentional yfinance doctest skips remain.
+
+### What remains unresolved
+- The `network` marker selects 0 tests; live yfinance fetch is unverified by the
+  suite. Outbound HTTPS to finance.yahoo.com returns HTTP 429 in this
+  environment, so a real `@pytest.mark.network` test cannot be verified here
+  (not a code defect). Covered offline by `tests/test_yfinance_provider.py`.
+
+### Failed approaches
+- Live yfinance fetch in this environment (HTTP 429) — not a code defect.
+
+### Next task
+- In an environment with real network access, add a small `@pytest.mark.network`
+  test exercising `YFinanceProvider.fetch`/`fetch_many`/`fetch_latest` against a
+  stable ticker, then run `-m network`. Otherwise no further work needed; the
+  offline + slow suite is fully green.
+
 ## Session 2026-11-29 (unblock slow subset + fix black-formatting CI failure)
 
 ### What changed
