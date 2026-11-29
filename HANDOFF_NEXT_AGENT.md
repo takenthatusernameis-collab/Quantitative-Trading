@@ -150,3 +150,18 @@ leaving the offline suite RED (5 failed / 6419 passed). This session completed i
 
 ### Next task
 - Consider installing `yfinance` and running the network test subset (`-m network`) plus slow smoke tests (`-m slow`) in an environment with network access to confirm end-to-end provider behavior, if network becomes available. Otherwise no further work needed; suite is green.
+
+## Session 2026-11-29 (network-blocked verification attempt)
+### What changed
+- No source changes. Attempted the optional next task (add/run a real `@pytest.mark.network` integration test for `YFinanceProvider`).
+### What was verified
+- `yfinance` 1.8.0 is installed.
+- Outbound HTTPS to finance.yahoo.com returns HTTP 429 in this environment, so live provider tests cannot be verified here.
+- `python -m ruff check .` -> All checks passed.
+- `python -m mypy quant_trading/ examples/` -> Success: no issues.
+### What remains unresolved
+- A real `@pytest.mark.network` integration test for `YFinanceProvider` is still missing; the `network` marker selects 0 tests. Blocked on network access, not code.
+### Failed approaches
+- Live fetch in this environment (HTTP 429) — not a code defect.
+### Next task
+- In an environment with real network access, add a small `@pytest.mark.network` test exercising `YFinanceProvider.fetch`/`fetch_many`/`fetch_latest` against a stable ticker, then run `-m network`. Otherwise no further work needed; offline suite is green.
