@@ -181,6 +181,7 @@ def test_example_script_runs_offline(script: Path) -> None:
             pass
         stdout, stderr = proc.communicate()
         # Capture surviving child processes for evidence.
+        ps_exc: BaseException | None = None
         try:
             tree = subprocess.run(
                 ["ps", "-eo", "pid,ppid,pgid,stat,pcpu,pmem,cmd"],
@@ -190,13 +191,14 @@ def test_example_script_runs_offline(script: Path) -> None:
                 check=False,
             ).stdout
         except (OSError, subprocess.TimeoutExpired) as exc:  # pragma: no cover - best effort
+            ps_exc = exc
             tree = f"<ps failed: {exc}>"
         raise AssertionError(
             f"{script.name} timed out after {timeout_s}s\n"
             f"PROCESS TREE:\n{tree}\n"
             f"STDOUT:\n{stdout or ''}\n"
             f"STDERR:\n{stderr or ''}"
-        ) from exc
+        ) from ps_exc
     completed = subprocess.CompletedProcess(
         args=proc.args, returncode=proc.returncode, stdout=stdout, stderr=stderr
     )
