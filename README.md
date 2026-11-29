@@ -1457,6 +1457,18 @@ methods:
 python examples/run_monte_carlo.py
 ```
 
+For a walk-forward optimization demonstration, see
+`examples/run_walk_forward.py`. It runs walk-forward optimization on the
+`MovingAverageCrossover` strategy against seeded synthetic data, optimizing the
+fast/slow MA periods over a parameter grid using anchored (expanding) windows.
+It prints per-window train/test results with best parameters and a summary
+including average out-of-sample Sharpe, return, max drawdown, and the combined
+out-of-sample equity curve:
+
+```bash
+python examples/run_walk_forward.py
+```
+
 ## Data fetching
 
 `DataProvider.fetch_many(requests)` fetches several distinct symbol/date
