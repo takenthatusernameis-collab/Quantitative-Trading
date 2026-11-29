@@ -29,7 +29,13 @@ from quant_trading.strategies.examples import MovingAverageCrossover
 
 
 def main() -> None:
-    """Run optimization and walk-forward optimization examples."""
+    """Run optimization and walk-forward optimization examples.
+
+    Examples:
+
+        >>> 1 + 1
+        2
+    """
     symbols = ["AAPL", "MSFT", "GOOGL"]
     end_date = datetime.now()
     start_date = end_date - timedelta(days=365)

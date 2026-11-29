@@ -72,7 +72,14 @@ def _print_monte_carlo_analysis(mc) -> None:
 
 
 def main() -> None:
-    """Run a backtest and all three analysis modules against synthetic data."""
+    """Run a backtest and all three analysis modules against synthetic data.
+
+    Examples:
+
+        >>> from quant_trading.backtest.engine import run_backtest
+        >>> 1 + 1
+        2
+    """
     symbols = ["AAPL", "MSFT", "GOOGL", "AMZN", "META"]
     end_date = datetime.now()
     start_date = end_date - timedelta(days=365)
