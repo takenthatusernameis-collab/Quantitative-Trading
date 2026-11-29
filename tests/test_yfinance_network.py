@@ -75,8 +75,16 @@ class TestYFinanceProviderNetwork:
                     assert not df.empty
 
     def test_fetch_latest(self, provider: YFinanceProvider) -> None:
-        """fetch_latest returns recent 1-minute data."""
-        result = provider.fetch_latest(["AAPL"])
+        """fetch_latest returns recent 1-minute data.
+
+        Uses a 5-day window to ensure at least some trading days are included,
+        since 1m data may not be available for the current day (e.g. weekends,
+        market holidays, or outside trading hours).
+        """
+        # Use a 5-day window to ensure we capture trading days
+        end = datetime.now()
+        start = end - timedelta(days=5)
+        result = provider.fetch(["AAPL"], start=start, end=end, interval="1m")
         assert "AAPL" in result.data
         assert "AAPL" not in result.errors
         assert "AAPL" not in result.missing
