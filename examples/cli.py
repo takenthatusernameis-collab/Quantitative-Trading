@@ -1811,6 +1811,13 @@ def parse_range(range_str: str) -> tuple[float, float, float]:
             is not a number, or if the step is not greater than zero. A step of
             zero would make the grid search loop forever.
 
+    Examples:
+        >>> parse_range("1,10,2")
+        (1.0, 10.0, 2.0)
+        >>> parse_range("0.5,5.0,0.5")
+        (0.5, 5.0, 0.5)
+        >>> parse_range("-10,10,1")
+        (-10.0, 10.0, 1.0)
     """
     parts = range_str.split(",")
     if len(parts) != 3:
