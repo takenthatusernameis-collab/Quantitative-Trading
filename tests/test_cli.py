@@ -118,6 +118,15 @@ class TestParseArgs:
             args = parse_args()
         assert args.list_objectives is True
 
+    def test_list_strategy_params_flag(self) -> None:
+        with patch("sys.argv", ["cli.py", "--list-strategy-params", "ma"]):
+            args = parse_args()
+        assert args.list_strategy_params == "ma"
+
+        with patch("sys.argv", ["cli.py", "--list-strategy-params", "rsi_mean_reversion"]):
+            args = parse_args()
+        assert args.list_strategy_params == "rsi_mean_reversion"
+
     def test_init_config_flag(self) -> None:
         with patch("sys.argv", ["cli.py", "--init-config", "config.yaml"]):
             args = parse_args()

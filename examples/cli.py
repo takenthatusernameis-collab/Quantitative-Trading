@@ -350,6 +350,12 @@ def _create_parser() -> argparse.ArgumentParser:
         help="List available optimization objectives and exit",
     )
     parser.add_argument(
+        "--list-strategy-params",
+        type=str,
+        metavar="STRATEGY_KEY",
+        help="Show detailed parameter information for a specific strategy and exit",
+    )
+    parser.add_argument(
         "--init-config",
         type=str,
         metavar="PATH",
@@ -1620,6 +1626,98 @@ def list_objectives() -> int:
     return 0
 
 
+def list_strategy_params(strategy_key: str) -> int:
+    """Print detailed parameter information for a specific strategy and exit.
+
+    Args:
+        strategy_key: Primary key or alias of the strategy to inspect.
+
+    Examples:
+        $ quant-trading --list-strategy-params ma
+        $ python examples/cli.py --list-strategy-params rsi
+    """
+    import inspect
+
+    from quant_trading.strategies import get_registry, get_strategy
+
+    registry = get_registry()
+    strategy_cls = get_strategy(strategy_key)
+    if strategy_cls is None:
+        available = ", ".join(registry.primary_keys())
+        print(f"Error: Unknown strategy '{strategy_key}'. Available: {available}")
+        return 1
+
+    # Get the primary key for this strategy
+    primary_key = registry.aliases_for(strategy_key)
+    actual_key: str | None = None
+    if primary_key:
+        # strategy_key was an alias, get the primary
+        actual_key = registry._aliases.get(strategy_key, strategy_key)
+    else:
+        # strategy_key might be a primary key
+        actual_key = strategy_key if strategy_key in registry._strategies else None
+
+    if actual_key is None:
+        print(f"Error: Could not resolve primary key for '{strategy_key}'")
+        return 1
+
+    aliases = registry.aliases_for(actual_key)
+    alias_str = f" (aliases: {', '.join(aliases)})" if aliases else ""
+
+    # Get class docstring
+    desc = getattr(strategy_cls, "description", None) or getattr(strategy_cls, "__doc__", None)
+    if desc:
+        desc = desc.strip().split("\n")[0].rstrip(".")
+        print(f"Strategy: {actual_key}: {strategy_cls.__name__}{alias_str}")
+        print(f"Description: {desc}")
+    else:
+        print(f"Strategy: {actual_key}: {strategy_cls.__name__}{alias_str}")
+
+    # Get constructor signature
+    try:
+        signature = inspect.signature(strategy_cls.__init__)
+    except (TypeError, ValueError) as e:
+        print(f"Error: Could not inspect constructor: {e}")
+        return 1
+
+    print("\nParameters:")
+    has_params = False
+    for name, param in signature.parameters.items():
+        if name in {"self", "name", "parameters"}:
+            continue
+        if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+            continue
+
+        has_params = True
+        default = param.default
+        annotation = param.annotation
+        type_str = ""
+        if annotation is not inspect.Parameter.empty:
+            type_str = f" ({annotation})"
+        if default is not inspect.Parameter.empty:
+            print(f"  {name}{type_str}: default = {default}")
+        else:
+            print(f"  {name}{type_str}: required")
+
+    if not has_params:
+        print("  (no configurable parameters)")
+
+    # Show example usage
+    print("\nExample YAML config:")
+    print(f"  type: {actual_key}")
+    print(f"  name: My_{strategy_cls.__name__}")
+    print("  parameters:")
+    for name, param in signature.parameters.items():
+        if name in {"self", "name", "parameters"}:
+            continue
+        if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+            continue
+        if param.default is not inspect.Parameter.empty:
+            print(f"    {name}: {param.default}")
+
+    return 0
+
+
 def init_config(path: str) -> int:
     """Generate a default config YAML file at the given path."""
     config = Config()
@@ -2699,6 +2797,8 @@ def _run_cli() -> int:
         return list_providers()
     if args.list_objectives:
         return list_objectives()
+    if args.list_strategy_params:
+        return list_strategy_params(args.list_strategy_params)
     if args.init_config:
         return init_config(args.init_config)
     if getattr(args, "validate_config", None):
