@@ -1,3 +1,29 @@
+## Session 2026-11-29 (Untracked committed yfinance cache; added regression guard)
+
+### What changed
+- `.gitignore` — added `data/test_cache/` (with comment) alongside the already-ignored `data/cache/` and `tests/data/cache/`. This directory holds regenerable yfinance pickle caches written by the network-marked `tests/test_yfinance_network.py`.
+- Removed 34 generated runtime cache files from git tracking via `git rm -r --cached data/test_cache/` (files preserved on disk; 536KB of binary runtime data no longer tracked). These were accidentally committed in the initial import; no default-suite test depends on them (only the `network`-marked, default-deselected `test_yfinance_network.py` uses that dir, and it regenerates the cache).
+- `tests/test_repository_integrity.py` — added `test_no_generated_cache_files_are_tracked`: runs `git ls-files -- data/ tests/data/` and fails if any tracked file is a `.pkl` or lives in a `cache`/`test_cache` directory. Skips when git is unavailable. Guards against re-committing runtime caches.
+
+### What was verified
+- `python -m pytest tests/test_repository_integrity.py -q` -> 52 passed (was 51; +1 new guard).
+- Regression proof: temporarily `git add -f` one cache file -> new test FAILED with the offender path; `git rm --cached` undo -> test PASSED again.
+- `python -m ruff check .` -> All checks passed.
+- `python -m black --check tests/test_repository_integrity.py` -> exit 0.
+- `python -m mypy quant_trading/ examples/ tests/test_repository_integrity.py` -> Success: no issues in 104 source files.
+- `git ls-files '*.pkl'` -> 0 (was 34). Working tree: `.gitignore` + test modified, 34 cache deletions staged.
+
+### What remains unresolved
+- Nothing for this task. The default suite (`-m "not slow and not network"`) was not fully rerun (takes ~560s, exceeds command timeout); changes are git-tracked-file hygiene + a new isolated test, no runtime code touched. The new guard and full integrity suite are green.
+
+### Failed approaches
+- None.
+
+### Next task
+- Repository is green. Re-inspect and pick a new bounded, high-value task; do not wait for an assignment. The docstring-Examples churn in `examples/cli.py` is nearly exhausted (remaining `_EXAMPLES_ALLOWLIST` entries are mostly private helpers). Higher-value candidates: add end-to-end `main()` dispatch tests only if a real gap exists (the CLI is already exhaustively tested), or audit for other accidentally-committed generated artifacts. Verify with `pytest`, `ruff`, `black`, and `mypy`.
+
+---
+
 ## Session 2026-11-29 (Added Examples sections to 7 cli.py functions; verification done)
 
 ### What changed

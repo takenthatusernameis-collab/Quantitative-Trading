@@ -4223,3 +4223,42 @@ def test_examples_allowlist_names_exist() -> None:
             if name not in current:
                 missing.append(f"{rel}:{name}: allowlisted name not found in AST")
     assert not missing, "stale allowlist entries:\n" + "\n".join(missing)
+
+
+def test_no_generated_cache_files_are_tracked() -> None:
+    """Generated on-disk cache files must never be committed.
+
+    ``.gitignore`` excludes ``data/cache/``, ``data/test_cache/`` and
+    ``tests/data/cache/`` because they hold regenerable yfinance pickle
+    caches. A cache directory that is missing from ``.gitignore`` can still be
+    committed by accident (as ``data/test_cache/`` was), bloating the
+    repository with binary runtime data. This guard fails if any tracked file
+    under ``data/`` or ``tests/data/`` is a pickle cache or lives in a cache
+    directory, so generated runtime data stays out of version control.
+
+    The check is skipped when ``git`` is unavailable (e.g. an exported source
+    tree that is not a git checkout).
+    """
+    result = subprocess.run(
+        ["git", "ls-files", "--", "data/", "tests/data/"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        pytest.skip("git ls-files unavailable (not a git checkout)")
+
+    cache_dirs = {"cache", "test_cache"}
+    offenders: list[str] = []
+    for line in result.stdout.splitlines():
+        rel = line.strip()
+        if not rel:
+            continue
+        parts = Path(rel).parts
+        if rel.endswith(".pkl") or any(part in cache_dirs for part in parts):
+            offenders.append(rel)
+    assert not offenders, (
+        "generated cache files are tracked in git; add the directory to "
+        ".gitignore and `git rm --cached` the files:\n" + "\n".join(offenders)
+    )
