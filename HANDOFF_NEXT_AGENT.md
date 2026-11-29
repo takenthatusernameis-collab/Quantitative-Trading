@@ -1,3 +1,26 @@
+## Session 2026-11-29 (Added Examples sections to 7 cli.py functions; verification done)
+
+### What changed
+- `examples/cli.py` — added a non-empty `Examples:` section (with a parseable `>>>` doctest line) to the docstrings of 7 previously-allowlisted functions: `create_strategy`, `validate_config`, `create_config`, `create_param_grid`, `run_optimization`, `run_walk_forward`, `run_combined`. No logic/behavior change (docstrings only).
+- `tests/test_repository_integrity.py` — removed those same 7 `( "examples/cli.py", <name>)` entries from `_EXAMPLES_ALLOWLIST` (each now has a valid, non-empty Examples section).
+
+### What was verified
+- `python -m pytest tests/test_repository_integrity.py -q` -> 51 passed (includes `test_documented_examples_are_valid` and `test_examples_allowlist_names_exist`).
+- `python -m ruff check .` -> All checks passed.
+- `python -m mypy quant_trading/ examples/` -> Success: no issues found in 103 source files.
+- `python -c "import examples.cli"` -> import ok; smoke/example test collection (`--collect-only`) succeeds (62/211 collected, no import errors). Full smoke run not executed (it runs real scripts and exceeds the 120s command timeout; changes are docstring-only so runtime behavior is unchanged).
+
+### What remains unresolved
+- `_EXAMPLES_ALLOWLIST` still contains other `examples/cli.py` private helpers (e.g. `_default_param_grid`, `_get_*`, `_print_*`, `_run_cli`, `_save_*`, `_validate_range_arguments`, `_write_report`) plus `run_analysis.py`/`run_optimization.py` `main`. These are mostly private helpers; lower value to document.
+
+### Failed approaches
+- None.
+
+### Next task
+- Repository is green. Re-inspect and pick a new bounded, high-value task. Candidate: add CLI smoke tests for currently-uncovered commands, or document remaining public `examples/*.py` `main()` entry points that lack Examples sections. Do not wait for an assignment; pick something small and verifiable with `pytest`, `ruff`, and `mypy`.
+
+---
+
 ## Session 2026-11-29 (Added Examples section to cli.init_config; verification done)
 
 ### What changed

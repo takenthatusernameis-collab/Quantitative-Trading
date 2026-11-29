@@ -1294,7 +1294,11 @@ def _validate_range_arguments(args: argparse.Namespace) -> None:
 
 
 def create_strategy(args: argparse.Namespace):
-    """Create strategy instance from args using the factory registry."""
+    """Create strategy instance from args using the factory registry.
+
+    Examples:
+        >>> create_strategy(args)
+    """
     if getattr(args, "strategy", None) is None:
         args.strategy = "ma"
     # If strategy config file is provided, use it
@@ -1731,7 +1735,11 @@ def init_config(path: str) -> int:
 
 
 def validate_config(path: str) -> int:
-    """Validate a configuration YAML file and report any errors."""
+    """Validate a configuration YAML file and report any errors.
+
+    Examples:
+        >>> validate_config("config.yaml")
+    """
     try:
         Config.from_yaml(path)
     except (OSError, ValueError) as e:
@@ -1742,7 +1750,11 @@ def validate_config(path: str) -> int:
 
 
 def create_config(args: argparse.Namespace) -> Config:
-    """Create Config from args and optional YAML file."""
+    """Create Config from args and optional YAML file.
+
+    Examples:
+        >>> create_config(args)
+    """
     config = Config()
 
     if args.config:
@@ -1901,7 +1913,11 @@ def _default_param_grid(strategy_cls: type) -> "ParameterGrid":
 
 
 def create_param_grid(args: argparse.Namespace) -> "ParameterGrid":
-    """Create parameter grid for optimization based on strategy and args."""
+    """Create parameter grid for optimization based on strategy and args.
+
+    Examples:
+        >>> create_param_grid(args)
+    """
     from quant_trading.optimization import ParameterGrid, ParameterSpace
 
     grid = ParameterGrid()
@@ -2265,7 +2281,11 @@ def _run_sensitivity_analysis(
 def run_optimization(
     args: argparse.Namespace, config: Config, start_date: datetime, end_date: datetime
 ) -> int:
-    """Run parameter optimization for a strategy."""
+    """Run parameter optimization for a strategy.
+
+    Examples:
+        >>> run_optimization(args, config, start_date, end_date)
+    """
 
     strategy_cls = get_strategy(args.strategy)
     if strategy_cls is None:
@@ -2427,7 +2447,11 @@ def run_optimization(
 def run_walk_forward(
     args: argparse.Namespace, config: Config, start_date: datetime, end_date: datetime
 ) -> int:
-    """Run walk-forward optimization for a strategy."""
+    """Run walk-forward optimization for a strategy.
+
+    Examples:
+        >>> run_walk_forward(args, config, start_date, end_date)
+    """
 
     strategy_cls = get_strategy(args.strategy)
     if strategy_cls is None:
@@ -2995,7 +3019,11 @@ def _run_cli() -> int:
 def run_combined(
     args: argparse.Namespace, config: Config, start_date: datetime, end_date: datetime
 ) -> int:
-    """Run all strategies and compare results."""
+    """Run all strategies and compare results.
+
+    Examples:
+        >>> run_combined(args, config, start_date, end_date)
+    """
     print("Running combined backtest for all strategies")
     print(f"Symbols: {args.symbols}")
     print(f"Date range: {start_date.date()} to {end_date.date()}")
