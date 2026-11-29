@@ -1445,6 +1445,17 @@ contributions sum to the portfolio totals):
 python examples/run_risk_attribution.py
 ```
 
+For a Monte Carlo simulation demonstration, see `examples/run_monte_carlo.py`.
+It runs a `MovingAverageCrossover` backtest against seeded synthetic data and
+then runs the Monte Carlo module with both the bootstrap (non-parametric
+resampling) and parametric (normal-distribution sampling) methods. It prints
+the probability of profit, confidence intervals for total return, max drawdown
+and Sharpe ratio, the expected shortfall, and a summary table comparing the two
+methods:
+
+```bash
+python examples/run_monte_carlo.py
+```
 
 ## Data fetching
 
