@@ -128,7 +128,6 @@ def _validate_periods_per_year(periods_per_year: float) -> int:
             )
         periods_per_year = int(periods_per_year)
     return periods_per_year
-    return periods_per_year
 
 
 def _validate_init_param(value: Any, name: str, predicate: Any, message: str) -> None:
