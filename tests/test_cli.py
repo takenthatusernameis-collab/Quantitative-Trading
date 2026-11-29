@@ -10134,6 +10134,7 @@ class TestRunCliOutputSaveFailure:
             list_strategies=False,
             list_providers=False,
             list_objectives=False,
+            list_strategy_params=None,
             init_config=None,
             validate_config=None,
             end=None,

@@ -1,3 +1,45 @@
+## Session 2026-11-29 (fix regression: stale CLI test mock broke offline suite)
+
+### What changed
+- The previous baseline was NOT green. The latest commit `5ca1923` added the
+  `--list-strategy-params` feature to `examples/cli.py` (new `args.list_strategy_params`
+  read at cli.py:2800) and added `test_list_strategy_params_flag`, but it did NOT
+  update the pre-existing `tests/test_cli.py::TestRunCliOutputSaveFailure::
+  test_run_cli_returns_one_when_json_save_fails` mock. That test builds a manual
+  `argparse.Namespace` listing every other info flag (`list_strategies`,
+  `list_providers`, `list_objectives`, `init_config`, `validate_config`) but not the
+  new `list_strategy_params`, so `_run_cli` raised
+  `AttributeError: 'Namespace' object has no attribute 'list_strategy_params'`.
+- Fix (smallest reversible change, test-only): added `list_strategy_params=None` to
+  that Namespace mock in `tests/test_cli.py` (after `list_objectives`, matching the
+  cli.py check order). Production code is correct — `parse_args()` always defines the
+  flag — so no source change was made.
+
+### What was verified (this session)
+- `python -m pytest -q tests/test_cli.py::TestRunCliOutputSaveFailure` -> 1 passed
+  (was failing with AttributeError).
+- `python -m pytest -q tests/test_cli.py` -> 379 passed, 3 deselected.
+- `python -m pytest -q -m "not slow and not network"` (ENTIRE offline suite) ->
+  6722 passed, 3 skipped, 0 failed, exit 0 (~9 min). Previously 6721 passed / 1 failed.
+- `python -m ruff check tests/test_cli.py` -> All checks passed.
+- `python -m black --check tests/test_cli.py` -> 1 file unchanged.
+- (Earlier this session, pre-change) `ruff check .` and `mypy quant_trading/ examples/`
+  were clean; no source files were touched by this change.
+
+### What remains unresolved
+- None introduced by this change. The 3 skips are the intentional `# doctest: +SKIP`
+  yfinance doctests. The `slow` and `network` subsets were not rerun this session
+  (no source change; prior handoffs verified them green with all extras installed).
+
+### Failed approaches
+- None. The single test-mock fix resolved the failure on the first attempt.
+
+### Next task
+- No further work required: the full offline suite is green (6722 passed, 0 failed)
+  and ruff/black/mypy are clean. If continuing, run `pytest -m slow` and `pytest -m network`
+  in an environment with all extras + network to re-confirm those subsets; otherwise the
+  default CI pipeline (`-m "not slow and not network"`) is fully green.
+
 ## Session 2026-11-29 (verify slow subset now that optional extras are installed)
 
 ### What changed
