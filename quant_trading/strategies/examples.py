@@ -2836,10 +2836,10 @@ class VWAPStrategy(Strategy):
 
             # Skip if VWAP is NaN or zero (insufficient data / degenerate input)
             if (
-                pd.isna(current_vwap)
-                or pd.isna(prev_vwap)
-                or pd.isna(current_price)
-                or pd.isna(prev_price)
+                not np.isfinite(current_vwap)
+                or not np.isfinite(prev_vwap)
+                or not np.isfinite(current_price)
+                or not np.isfinite(prev_price)
                 or current_vwap == 0
                 or current_price == 0
             ):
@@ -3005,7 +3005,10 @@ class ParabolicSARStrategy(Strategy):
             prev_af = af_arr[i - 1]
 
             # Current SAR
-            sar_arr[i] = prev_sar + prev_af * (prev_ep - prev_sar)
+            if np.isfinite(prev_sar) and np.isfinite(prev_af) and np.isfinite(prev_ep):
+                sar_arr[i] = prev_sar + prev_af * (prev_ep - prev_sar)
+            else:
+                sar_arr[i] = np.nan
 
             # Check if we need to reverse the trend
             if prev_trend == 1:  # Currently long

@@ -1,24 +1,17 @@
-## Session 2026-11-29 (non-slow suite verification)
+## Session 2026-11-29 (nan/inf warning fix)
 
 ### What changed
-- No source changes. `HANDOFF_NEXT_AGENT.md` updated only.
+- `quant_trading/strategies/examples.py`: VWAP guard now uses `np.isfinite` instead of `pd.isna` for current/prev vwap and prices; Parabolic SAR recursion guarded to avoid arithmetic on non-finite inputs.
 
 ### What was verified
-- `python -m pytest -q -m "not slow and not network"` -> 6665 passed, 151 deselected, 5 warnings in ~348s.
+- `python -m pytest -q -W error::RuntimeWarning tests/test_strategy_nan_inf_robustness.py` -> 620 passed, 0 warnings.
 - `python -m ruff check .` -> All checks passed.
 
 ### What remains unresolved
-- Slow/network-marked tests (151 deselected) not run; require network/subprocess.
-- 5 RuntimeWarnings (non-fatal) from non-finite-price handling in
-  `quant_trading/strategies/examples.py:2855`, `:2870` (vwap) and `:3008` (parabolic_sar).
-  Tests already assert tolerance; warnings are benign but could be silenced with explicit guards.
+- Slow/network-marked tests (151 deselected) not run.
 
 ### Failed approaches
 - None.
 
 ### Next task
-- Make the vwap/parabolic_sar non-finite-price paths warning-free: add explicit finite-value
-  guards in `quant_trading/strategies/examples.py` around lines 2855/2870 (vwap strength divide)
-  and 3008 (sar recursion) so no RuntimeWarning is emitted for NaN/Inf inputs, then re-run
-  `python -m pytest -q tests/test_strategy_nan_inf_robustness.py` and confirm 0 warnings.
-  Evidence: warnings listed above; keep behavior identical (tests must still pass unchanged).
+- None identified; consider running full non-slow suite if needed.
