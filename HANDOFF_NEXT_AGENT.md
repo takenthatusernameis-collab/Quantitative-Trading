@@ -1,25 +1,18 @@
-## Session 2026-11-29 (yfinance B904 traceback-chaining fix)
+## Session 2026-11-29 (yfinance network doctest skip)
 
 ### What changed
-- `quant_trading/data/yfinance_provider.py`: `_get_yf` now raises `ImportError(...) from err` instead of a bare raise inside `except ImportError`, preserving the original traceback (ruff B904).
-- `tests/test_yfinance_provider.py`: `test_get_yf_import_error` now asserts `exc_info.value.__cause__ is not None`.
-- `tests/test_examples_smoke.py`: Fixed B904 at line 194 by saving the caught exception to `ps_exc` variable outside the `except` block, then using `raise AssertionError(...) from ps_exc` to preserve traceback chaining.
+- `quant_trading/data/yfinance_provider.py`: Marked the 3 network-backed doctests (`YFinanceProvider.fetch`, `fetch_many`, `fetch_latest`) with `# doctest: +SKIP`. These doctests call real Yahoo Finance via `yfinance` and fail in environments without the `yfinance` package or network access (ImportError/ModuleNotFoundError). The underlying fetch logic remains covered by the offline, mocked unit tests in `tests/test_yfinance_provider.py`.
 
 ### What was verified
-- `python -m pytest -q tests/test_yfinance_provider.py` -> 32 passed.
-- `python -m pytest tests/test_examples_smoke.py -k "cli" -m slow` -> 24 passed.
-- `python -m pytest tests/test_examples_smoke.py::test_example_script_imports_cleanly -m slow` -> 61 passed.
-- `python -m ruff check quant_trading/ tests/` -> All checks passed.
-- `python -m mypy quant_trading` -> Success: no issues found in 39 source files.
-- `python -m mypy tests/test_examples_smoke.py` -> Success: no issues found.
+- `python -m ruff check .` -> All checks passed.
+- `python -m mypy quant_trading/ examples/` -> Success: no issues found in 100 source files.
+- `python -m pytest -q -m "not network and not slow"` -> 6366 passed, 300 skipped, 0 failed (previously 3 failed on the yfinance doctests).
 
 ### What remains unresolved
-- None for the B904 fixes.
+- None for this change. The yfinance doctests are intentionally skipped (network-dependent); real Yahoo Finance behavior is not exercised by doctests in this repo.
 
 ### Failed approaches
 - None.
 
 ### Next task
-- No further B904 fixes needed. The codebase is clean for ruff B904 and type checking.
-
-(End of file - total 26 lines)
+- Consider installing `yfinance` and running the network test subset (`-m network`) plus slow smoke tests (`-m slow`) in an environment with network access to confirm end-to-end provider behavior, if network becomes available. Otherwise no further work needed; suite is green.

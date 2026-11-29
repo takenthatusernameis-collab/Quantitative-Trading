@@ -233,7 +233,7 @@ class YFinanceProvider(DataProvider):
             and symbols that returned no data.
 
         Examples:
-            >>> len(YFinanceProvider(cache_dir="/tmp/yt_fetch_doc", cache_ttl_hours=1).fetch(["AAPL"]).data)
+            >>> len(YFinanceProvider(cache_dir="/tmp/yt_fetch_doc", cache_ttl_hours=1).fetch(["AAPL"]).data)  # doctest: +SKIP
             1
 
         """
@@ -320,7 +320,7 @@ class YFinanceProvider(DataProvider):
             Mapping of stable request key to :class:`FetchResult`.
 
         Examples:
-            >>> isinstance(YFinanceProvider(cache_dir="/tmp/yt_many_doc", cache_ttl_hours=1).fetch_many([{"symbols": ["AAPL"]}]), dict)
+            >>> isinstance(YFinanceProvider(cache_dir="/tmp/yt_many_doc", cache_ttl_hours=1).fetch_many([{"symbols": ["AAPL"]}]), dict)  # doctest: +SKIP
             True
 
         """
@@ -599,7 +599,7 @@ class YFinanceProvider(DataProvider):
             A :class:`FetchResult` containing the latest data.
 
         Examples:
-            >>> isinstance(YFinanceProvider(cache_dir="/tmp/yt_latest_doc", cache_ttl_hours=1).fetch_latest(["AAPL"]), FetchResult)
+            >>> isinstance(YFinanceProvider(cache_dir="/tmp/yt_latest_doc", cache_ttl_hours=1).fetch_latest(["AAPL"]), FetchResult)  # doctest: +SKIP
             True
 
         """
