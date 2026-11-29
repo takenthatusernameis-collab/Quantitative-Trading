@@ -9054,7 +9054,9 @@ class LinearRegressionChannelStrategy(Strategy):
             else:
                 y_pred = intercept + slope * x
                 residuals = window - y_pred
-                residual_stds.iloc[i] = float(np.std(residuals, ddof=1)) if len(residuals) > 1 else 0.0
+                residual_stds.iloc[i] = (
+                    float(np.std(residuals, ddof=1)) if len(residuals) > 1 else 0.0
+                )
 
         upper = middle + self.num_std * residual_stds
         lower = middle - self.num_std * residual_stds
@@ -9093,11 +9095,7 @@ class LinearRegressionChannelStrategy(Strategy):
             current_lower = lower.iloc[-1]
             previous_price = df["close"].iloc[-2]
 
-            if (
-                pd.isna(current_middle)
-                or pd.isna(current_upper)
-                or pd.isna(current_lower)
-            ):
+            if pd.isna(current_middle) or pd.isna(current_upper) or pd.isna(current_lower):
                 continue
 
             # Compute slope at current bar (from the rolling regression)
@@ -9113,7 +9111,9 @@ class LinearRegressionChannelStrategy(Strategy):
                 # Strength based on how far below the channel we are relative to channel width
                 channel_width = current_upper - current_lower
                 if channel_width > 0:
-                    strength = float(min(1.0, (current_lower - current_price) / channel_width + 0.5))
+                    strength = float(
+                        min(1.0, (current_lower - current_price) / channel_width + 0.5)
+                    )
                 else:
                     strength = 0.5
                 signals.append(
@@ -9138,7 +9138,9 @@ class LinearRegressionChannelStrategy(Strategy):
             elif slope < 0 and previous_price <= current_upper and current_price > current_upper:
                 channel_width = current_upper - current_lower
                 if channel_width > 0:
-                    strength = float(min(1.0, (current_price - current_upper) / channel_width + 0.5))
+                    strength = float(
+                        min(1.0, (current_price - current_upper) / channel_width + 0.5)
+                    )
                 else:
                     strength = 0.5
                 signals.append(

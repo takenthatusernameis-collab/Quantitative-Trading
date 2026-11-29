@@ -1,3 +1,61 @@
+## Session 2026-11-29 (unblock slow subset + fix black-formatting CI failure)
+
+### What changed
+The prior handoff's only remaining task was environment-blocked (missing optional
+extras). This session installed the extras and, in doing so, uncovered and fixed a
+real, previously-masked CI failure:
+- Installed optional/dev deps into the environment: `scikit-optimize` (bayesian),
+  `matplotlib` (reporting), `yfinance` (core), and `black` (dev). No source change
+  for the installs themselves.
+- `python -m black quant_trading examples tests` reformatted 7 files (formatting
+  only: line wrapping + missing EOF newlines; 25 insertions / 14 deletions, no
+  logic changes):
+  - `examples/run_linear_regression_channel.py`, `tests/test_edge_case_invariants.py`
+    (added trailing newline at EOF).
+  - `quant_trading/strategies/__init__.py`, `quant_trading/data/yfinance_provider.py`,
+    `quant_trading/strategies/examples.py`, `tests/test_strategies_examples.py`,
+    `tests/test_yfinance_provider.py` (wrapped long lines to <=100 cols).
+- Why this matters: `tests/test_repository_integrity.py::test_black_formatting`
+  (line ~4128) runs `black --check` but was SKIPPED whenever `black` was absent.
+  In any environment with the `dev` extra installed (i.e. CI), that test FAILED
+  because the repo was not black-clean. Installing `black` exposed it; running
+  `black` fixed it. This was a genuine defect hidden by an environment skip, not a
+  new feature.
+
+### What was verified (this session)
+- `python -m black --check quant_trading examples tests` -> 172 files unchanged.
+- `python -m ruff check .` -> All checks passed.
+- `python -m mypy quant_trading/ examples/` -> Success: no issues in 101 files.
+- `python -m pytest -q tests/test_repository_integrity.py` -> 51 passed
+  (previously 1 failed / 50 passed once `black` was installed).
+- `python -m pytest -q -m "slow and not network"` -> 153 passed (previously 4
+  failed: 3 Bayesian CLI tests needed `scikit-optimize`, `run_sensitivity.py`
+  needed `matplotlib`).
+- `python -m pytest -q -m ""` (ENTIRE suite, all deps installed) -> 6874 passed,
+  3 skipped, 0 failed. The 3 skips are the intentional `# doctest: +SKIP` yfinance
+  doctests in `quant_trading/data/yfinance_provider.py`.
+
+### What remains unresolved
+- The `network` marker is defined in `pyproject.toml` but NO test is marked
+  `network` (grep count = 0); `-m network` selects 0 tests. yfinance live-network
+  behavior is not exercised by any doctest (all 3 are `+SKIP`). If live provider
+  verification is ever wanted, a real `@pytest.mark.network` test must be added —
+  out of scope here.
+- The 3 skipped yfinance doctests remain intentionally skipped (require live
+  Yahoo Finance); covered offline by `tests/test_yfinance_provider.py`.
+
+### Failed approaches
+- None. Installing the declared extras and running `black` resolved the failures on
+  the first attempt.
+
+### Next task
+- None required for correctness: with all declared deps installed the entire suite
+  is green (6874 passed, 3 intentional skips, 0 failed) and `black`/`ruff`/`mypy`
+  are clean. If continuing, the only optional work is adding a real
+  `@pytest.mark.network` integration test for `YFinanceProvider` (currently the
+  `network` marker has zero tests and live fetch is unverified by the suite).
+
+
 ## Session 2026-11-29 (complete LinearRegressionChannelStrategy integration)
 
 ### What changed

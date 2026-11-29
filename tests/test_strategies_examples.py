@@ -247,7 +247,9 @@ def create_lrc_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     )
 
 
-def create_lrc_trending_data(symbol: str, days: int = 50, trend: float = 0.5, noise: float = 0.3, seed: int = 42) -> pd.DataFrame:
+def create_lrc_trending_data(
+    symbol: str, days: int = 50, trend: float = 0.5, noise: float = 0.3, seed: int = 42
+) -> pd.DataFrame:
     """Create trending data with noise for LRC testing.
 
     Args:

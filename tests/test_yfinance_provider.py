@@ -248,7 +248,10 @@ def test_fetch_many_group_exception_records_errors(tmp_path: Path) -> None:
 
 def test_get_yf_import_error() -> None:
     p = YFinanceProvider(cache_dir="")
-    with patch("builtins.__import__", side_effect=ImportError("no")), pytest.raises(ImportError) as exc_info:
+    with (
+        patch("builtins.__import__", side_effect=ImportError("no")),
+        pytest.raises(ImportError) as exc_info,
+    ):
         p._get_yf()
     assert exc_info.value.__cause__ is not None
     # reset
