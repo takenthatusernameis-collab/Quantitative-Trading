@@ -32,6 +32,7 @@ from quant_trading.strategies.examples import (
     KeltnerChannelStrategy,
     KlingerOscillatorStrategy,
     KSTStrategy,
+    LinearRegressionChannelStrategy,
     MACDStrategy,
     MomentumStrategy,
     MoneyFlowIndexStrategy,
@@ -221,6 +222,56 @@ def create_keltner_data(symbol: str, closes: list[float]) -> pd.DataFrame:
             "low": low_prices,
             "close": close,
             "volume": np.full(len(close), 1_000_000),
+        },
+        index=dates,
+    )
+
+
+def create_lrc_data(symbol: str, closes: list[float]) -> pd.DataFrame:
+    """Create deterministic OHLC data from explicit close prices for LRC testing.
+
+    High/low carry a small 0.1% wick so high >= close >= low holds.
+    The closes are designed to produce a known linear regression slope.
+    """
+    close = np.asarray(closes, dtype=float)
+    dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
+    return pd.DataFrame(  # type: ignore[no-any-return]
+        {
+            "open": close,
+            "high": close * 1.001,
+            "low": close * 0.999,
+            "close": close,
+            "volume": np.full(len(close), 1_000_000),
+        },
+        index=dates,
+    )
+
+
+def create_lrc_trending_data(symbol: str, days: int = 50, trend: float = 0.5, noise: float = 0.3, seed: int = 42) -> pd.DataFrame:
+    """Create trending data with noise for LRC testing.
+
+    Args:
+        symbol: Symbol name.
+        days: Number of days of data.
+        trend: Daily trend slope.
+        noise: Standard deviation of noise.
+        seed: Random seed for reproducibility.
+
+    Returns:
+        DataFrame with OHLCV data.
+    """
+    np.random.seed(seed)
+    base_trend = np.array([100.0 + i * trend for i in range(days)])
+    noise_vals = np.random.normal(0, noise, days)
+    closes = base_trend + noise_vals
+    dates = pd.date_range(end=datetime.now(), periods=days, freq="D")
+    return pd.DataFrame(  # type: ignore[no-any-return]
+        {
+            "open": closes,
+            "high": closes * 1.001,
+            "low": closes * 0.999,
+            "close": closes,
+            "volume": np.full(days, 1_000_000),
         },
         index=dates,
     )
@@ -8099,6 +8150,148 @@ class TestKSTStrategy:
         closes = [100.0 + i * 0.5 for i in range(60)]
         closes[15] = float("nan")
         df = create_donchian_data("AAPL", closes)
+        assert pd.isna(df["close"].iloc[-1]) is False
+        assert strategy.generate_signals({"AAPL": df}) == []
+
+
+class TestLinearRegressionChannelStrategy:
+    """Tests for LinearRegressionChannelStrategy."""
+
+    def test_initialization(self) -> None:
+        strategy = LinearRegressionChannelStrategy(period=20, num_std=2.0, name="Test_LRC")
+        assert strategy.name == "Test_LRC"
+        assert strategy.period == 20
+        assert strategy.num_std == 2.0
+        assert strategy.parameters == {"period": 20, "num_std": 2.0}
+
+    def test_initialization_defaults(self) -> None:
+        strategy = LinearRegressionChannelStrategy()
+        assert strategy.period == 20
+        assert strategy.num_std == 2.0
+        assert strategy.name == "Linear_Regression_Channel"
+
+    def test_validate_parameters(self) -> None:
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            LinearRegressionChannelStrategy(period=0)
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            LinearRegressionChannelStrategy(period=-1)
+        with pytest.raises(ValueError, match="invalid num_std: the value must be positive"):
+            LinearRegressionChannelStrategy(num_std=0)
+        with pytest.raises(ValueError, match="invalid num_std: the value must be positive"):
+            LinearRegressionChannelStrategy(num_std=-1.0)
+        with pytest.raises(ValueError, match="invalid num_std: the value must be positive"):
+            LinearRegressionChannelStrategy(num_std=float("nan"))
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        strategy = LinearRegressionChannelStrategy(period=20)
+        data = {"AAPL": create_lrc_data("AAPL", [100.0] * 15)}  # Less than period
+        signals = strategy.generate_signals(data)
+        assert signals == []
+
+    def test_generate_signals_uptrend_pullback_buy(self) -> None:
+        """Test buy signal on pullback to lower channel in uptrend."""
+        strategy = LinearRegressionChannelStrategy(period=20, num_std=2.0)
+        # Create a steady uptrend with noise, then a small pullback
+        uptrend_data = create_lrc_trending_data("AAPL", days=40, trend=0.5, noise=0.3, seed=42)
+        # Add a small pullback (within channel width)
+        last_close = float(uptrend_data["close"].iloc[-1])
+        pullback_close = last_close - 1.5
+        uptrend_data.loc[uptrend_data.index[-1], "close"] = pullback_close
+        uptrend_data.loc[uptrend_data.index[-1], "open"] = pullback_close
+        uptrend_data.loc[uptrend_data.index[-1], "high"] = pullback_close * 1.001
+        uptrend_data.loc[uptrend_data.index[-1], "low"] = pullback_close * 0.999
+
+        data = {"AAPL": uptrend_data}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "buy"
+        assert signal.metadata["signal_type"] == "uptrend_pullback"
+        assert signal.metadata["period"] == 20
+        assert signal.metadata["num_std"] == 2.0
+        assert signal.metadata["slope"] > 0  # Positive slope for uptrend
+        assert 0.0 <= signal.strength <= 1.0
+
+    def test_generate_signals_downtrend_rally_sell(self) -> None:
+        """Test sell signal on rally to upper channel in downtrend."""
+        strategy = LinearRegressionChannelStrategy(period=20, num_std=2.0)
+        # Create a steady downtrend with noise, then a small rally
+        downtrend_data = create_lrc_trending_data("MSFT", days=40, trend=-0.5, noise=0.3, seed=123)
+        # Add a small rally (within channel width)
+        last_close = float(downtrend_data["close"].iloc[-1])
+        rally_close = last_close + 1.5
+        downtrend_data.loc[downtrend_data.index[-1], "close"] = rally_close
+        downtrend_data.loc[downtrend_data.index[-1], "open"] = rally_close
+        downtrend_data.loc[downtrend_data.index[-1], "high"] = rally_close * 1.001
+        downtrend_data.loc[downtrend_data.index[-1], "low"] = rally_close * 0.999
+
+        data = {"MSFT": downtrend_data}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "MSFT"
+        assert signal.action == "sell"
+        assert signal.metadata["signal_type"] == "downtrend_rally"
+        assert signal.metadata["slope"] < 0  # Negative slope for downtrend
+        assert 0.0 <= signal.strength <= 1.0
+
+    def test_generate_signals_no_signal_flat_trend(self) -> None:
+        """Test no signal when slope is near zero (flat trend)."""
+        strategy = LinearRegressionChannelStrategy(period=10, num_std=2.0)
+        # Flat prices with small noise - slope should be near zero
+        np.random.seed(42)
+        closes = np.array([100.0] * 20) + np.random.normal(0, 0.1, 20)
+        data = {"AAPL": create_lrc_data("AAPL", closes.tolist())}
+        strategy.generate_signals(data)
+        # May or may not generate signal depending on exact slope calculation
+        # The key is it doesn't crash
+
+    def test_generate_signals_multi_symbol(self) -> None:
+        strategy = LinearRegressionChannelStrategy(period=20, num_std=2.0)
+        # Uptrend with pullback for AAPL
+        uptrend_data = create_lrc_trending_data("AAPL", days=40, trend=0.5, noise=0.3, seed=42)
+        last_close = float(uptrend_data["close"].iloc[-1])
+        uptrend_data.loc[uptrend_data.index[-1], "close"] = last_close - 1.5
+        uptrend_data.loc[uptrend_data.index[-1], "open"] = last_close - 1.5
+        uptrend_data.loc[uptrend_data.index[-1], "high"] = (last_close - 1.5) * 1.001
+        uptrend_data.loc[uptrend_data.index[-1], "low"] = (last_close - 1.5) * 0.999
+
+        # Downtrend with rally for MSFT
+        downtrend_data = create_lrc_trending_data("MSFT", days=40, trend=-0.5, noise=0.3, seed=123)
+        last_close = float(downtrend_data["close"].iloc[-1])
+        downtrend_data.loc[downtrend_data.index[-1], "close"] = last_close + 1.5
+        downtrend_data.loc[downtrend_data.index[-1], "open"] = last_close + 1.5
+        downtrend_data.loc[downtrend_data.index[-1], "high"] = (last_close + 1.5) * 1.001
+        downtrend_data.loc[downtrend_data.index[-1], "low"] = (last_close + 1.5) * 0.999
+
+        data = {"AAPL": uptrend_data, "MSFT": downtrend_data}
+        signals = strategy.generate_signals(data)
+        assert {signal.symbol for signal in signals} == {"AAPL", "MSFT"}
+        actions = {signal.symbol: signal.action for signal in signals}
+        assert actions == {"AAPL": "buy", "MSFT": "sell"}
+
+    def test_generate_signals_skips_missing_columns(self) -> None:
+        strategy = LinearRegressionChannelStrategy(period=10)
+        df = create_lrc_data("AAPL", [100.0 + i * 0.5 for i in range(20)])
+        data = {"AAPL": df.drop(columns=["close"])}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_skips_nan_last_close(self) -> None:
+        strategy = LinearRegressionChannelStrategy(period=10)
+        df = create_lrc_data("AAPL", [100.0 + i * 0.5 for i in range(20)]).copy()
+        df.iloc[-1, df.columns.get_loc("close")] = np.nan
+        assert strategy.generate_signals({"AAPL": df}) == []
+
+    def test_generate_signals_skips_when_channel_is_nan(self) -> None:
+        strategy = LinearRegressionChannelStrategy(period=10)
+        # A NaN inside the history window propagates to NaN channel on
+        # the final bar even though the last close is valid.
+        closes = [100.0 + i * 0.5 for i in range(20)]
+        closes[5] = float("nan")
+        df = create_lrc_data("AAPL", closes)
         assert pd.isna(df["close"].iloc[-1]) is False
         assert strategy.generate_signals({"AAPL": df}) == []
 

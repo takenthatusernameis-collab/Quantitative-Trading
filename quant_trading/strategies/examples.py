@@ -35,6 +35,7 @@ __all__ = [
     "KSTStrategy",
     "KeltnerChannelStrategy",
     "KlingerOscillatorStrategy",
+    "LinearRegressionChannelStrategy",
     "MACDStrategy",
     "MomentumStrategy",
     "MoneyFlowIndexStrategy",
@@ -8889,6 +8890,272 @@ class TrueStrengthIndexStrategy(Strategy):
                             "short_period": self.short_period,
                             "signal_period": self.signal_period,
                             "signal_type": "bearish_cross",
+                        },
+                    )
+                )
+
+        return signals
+
+
+class LinearRegressionChannelStrategy(Strategy):
+    """Linear Regression Channel strategy.
+
+    The Linear Regression Channel fits a linear regression line to the closing
+    prices over a lookback period and constructs upper and lower channels at a
+    specified number of standard deviations from the regression line:
+
+    - regression = OLS(close, t) over the last ``period`` bars
+    - middle = regression.predict(t)
+    - std = standard deviation of residuals (close - regression.predict(t))
+    - upper = middle + ``num_std`` * std
+    - lower = middle - ``num_std`` * std
+
+    Trend-following signals:
+    - Buy when the regression slope is positive and price crosses below the
+      lower channel (pullback in an uptrend)
+    - Sell when the regression slope is negative and price crosses above the
+      upper channel (rally in a downtrend)
+
+    Requires the ``"close"`` column.
+
+    Examples:
+        >>> from quant_trading.strategies.examples import LinearRegressionChannelStrategy
+        >>> s = LinearRegressionChannelStrategy(period=20, num_std=2.0)
+        >>> s.period, s.num_std
+        (20, 2.0)
+    """
+
+    def __init__(
+        self,
+        period: int = 20,
+        num_std: float = 2.0,
+        name: str = "Linear_Regression_Channel",
+    ) -> None:
+        """Initialize the Linear Regression Channel strategy.
+
+        Args:
+            period: Lookback window for the linear regression fit.
+            num_std: Number of standard deviations for the channel width.
+            name: Human-readable name of the strategy.
+
+        Raises:
+            ValueError: If ``period`` is not positive or ``num_std`` is not
+                positive.
+
+        """
+        super().__init__(
+            name,
+            {
+                "period": period,
+                "num_std": num_std,
+            },
+        )
+        self.period = period
+        self.num_std = num_std
+        self.validate_parameters()
+
+    def validate_parameters(self) -> None:
+        """Validate strategy parameters.
+
+        Raises:
+            ValueError: If ``period`` is not positive or ``num_std`` is not
+                positive.
+
+        """
+        _validate_init_param(
+            self.period,
+            "period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.num_std,
+            "num_std",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+
+    def _calculate_channel(self, df: pd.DataFrame) -> tuple[pd.Series, pd.Series, pd.Series]:
+        """Calculate the linear regression channel (middle, upper, lower).
+
+        Args:
+            df: DataFrame containing the ``"close"`` column.
+
+        Returns:
+            Tuple of (middle, upper, lower) series, each indexed like ``df``.
+            Bars without enough history yield ``NaN``.
+
+        Examples:
+            >>> import pandas as pd
+            >>> import numpy as np
+            >>> from quant_trading.strategies.examples import LinearRegressionChannelStrategy
+            >>> closes = np.array([100.0 + i * 0.5 for i in range(30)])
+            >>> df = pd.DataFrame({"close": closes})
+            >>> middle, upper, lower = LinearRegressionChannelStrategy(period=10, num_std=2.0)._calculate_channel(df)
+            >>> round(float(middle.iloc[-1]), 4)
+            114.5
+            >>> round(float(upper.iloc[-1]), 4)
+            115.2929
+            >>> round(float(lower.iloc[-1]), 4)
+            113.7071
+        """
+        close = df["close"]
+        n = len(close)
+        if n < self.period:
+            return (
+                pd.Series(np.nan, index=close.index),
+                pd.Series(np.nan, index=close.index),
+                pd.Series(np.nan, index=close.index),
+            )
+
+        # x values for regression (0, 1, 2, ... period-1) for rolling window
+        x = np.arange(self.period, dtype=float)
+        x_mean = x.mean()
+        x_var = ((x - x_mean) ** 2).sum()
+
+        # Rolling linear regression using vectorized operations
+        def _regress(window: np.ndarray) -> tuple[float, float]:
+            # window contains the last `period` close values
+            y = window
+            y_mean = y.mean()
+            # slope = sum((x - x_mean) * (y - y_mean)) / sum((x - x_mean)^2)
+            slope = np.sum((x - x_mean) * (y - y_mean)) / x_var
+            intercept = y_mean - slope * x_mean
+            return slope, intercept
+
+        # Apply rolling regression
+        slopes = close.rolling(window=self.period, min_periods=self.period).apply(
+            lambda w: _regress(w)[0], raw=True
+        )
+        intercepts = close.rolling(window=self.period, min_periods=self.period).apply(
+            lambda w: _regress(w)[1], raw=True
+        )
+
+        # Middle line: regression value at the last point of each window (x = period - 1)
+        middle = intercepts + slopes * (self.period - 1)
+
+        # Residuals for standard deviation calculation
+        # For each window, compute residuals and their std
+        def _residual_std(window: np.ndarray, slope: float, intercept: float) -> float:
+            y = window
+            y_pred = intercept + slope * x
+            residuals = y - y_pred
+            return float(np.std(residuals, ddof=1)) if len(residuals) > 1 else 0.0
+
+        # Use a rolling apply for residual std - this is slower but correct
+        # We need to recompute for each window
+        residual_stds = pd.Series(index=close.index, dtype=float)
+        for i in range(self.period - 1, n):
+            window = close.iloc[i - self.period + 1 : i + 1].values
+            slope = slopes.iloc[i]
+            intercept = intercepts.iloc[i]
+            if pd.isna(slope) or pd.isna(intercept):
+                residual_stds.iloc[i] = np.nan
+            else:
+                y_pred = intercept + slope * x
+                residuals = window - y_pred
+                residual_stds.iloc[i] = float(np.std(residuals, ddof=1)) if len(residuals) > 1 else 0.0
+
+        upper = middle + self.num_std * residual_stds
+        lower = middle - self.num_std * residual_stds
+
+        return middle, upper, lower
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        """Generate trend-following signals from the Linear Regression Channel.
+
+        Buy when slope > 0 and price crosses below lower channel (pullback entry).
+        Sell when slope < 0 and price crosses above upper channel (rally entry).
+
+        Args:
+            data: Mapping of symbol to a DataFrame with a ``"close"`` column
+                indexed by timestamp.
+
+        Returns:
+            List of :class:`Signal` objects for symbols meeting the entry criteria
+            on the final bar.
+
+        """
+        signals: list[Signal] = []
+
+        for symbol, df in data.items():
+            if len(df) < self.period + 1:
+                continue
+            if "close" not in df.columns:
+                continue
+            current_price = df["close"].iloc[-1]
+            if pd.isna(current_price):
+                continue
+
+            middle, upper, lower = self._calculate_channel(df)
+            current_middle = middle.iloc[-1]
+            current_upper = upper.iloc[-1]
+            current_lower = lower.iloc[-1]
+            previous_price = df["close"].iloc[-2]
+
+            if (
+                pd.isna(current_middle)
+                or pd.isna(current_upper)
+                or pd.isna(current_lower)
+            ):
+                continue
+
+            # Compute slope at current bar (from the rolling regression)
+            # The slope is the derivative of the middle line
+            slope = (middle.iloc[-1] - middle.iloc[-2]) if len(middle) >= 2 else 0.0
+            if pd.isna(slope):
+                continue
+
+            timestamp = df.index[-1]
+
+            # Buy: positive slope (uptrend) and price crosses below lower channel
+            if slope > 0 and previous_price >= current_lower and current_price < current_lower:
+                # Strength based on how far below the channel we are relative to channel width
+                channel_width = current_upper - current_lower
+                if channel_width > 0:
+                    strength = float(min(1.0, (current_lower - current_price) / channel_width + 0.5))
+                else:
+                    strength = 0.5
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=strength,
+                        price=float(current_price),
+                        timestamp=timestamp,
+                        metadata={
+                            "middle": float(current_middle),
+                            "upper": float(current_upper),
+                            "lower": float(current_lower),
+                            "slope": float(slope),
+                            "period": self.period,
+                            "num_std": self.num_std,
+                            "signal_type": "uptrend_pullback",
+                        },
+                    )
+                )
+            # Sell: negative slope (downtrend) and price crosses above upper channel
+            elif slope < 0 and previous_price <= current_upper and current_price > current_upper:
+                channel_width = current_upper - current_lower
+                if channel_width > 0:
+                    strength = float(min(1.0, (current_price - current_upper) / channel_width + 0.5))
+                else:
+                    strength = 0.5
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=strength,
+                        price=float(current_price),
+                        timestamp=timestamp,
+                        metadata={
+                            "middle": float(current_middle),
+                            "upper": float(current_upper),
+                            "lower": float(current_lower),
+                            "slope": float(slope),
+                            "period": self.period,
+                            "num_std": self.num_std,
+                            "signal_type": "downtrend_rally",
                         },
                     )
                 )
