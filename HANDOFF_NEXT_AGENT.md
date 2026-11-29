@@ -311,3 +311,18 @@ leaving the offline suite RED (5 failed / 6419 passed). This session completed i
 - No further work needed. The repository is in a fully verified state with all
   test suites passing. Future work could explore adding new strategies, improving
   documentation, or extending the CLI, but no defects remain.
+## Session 2026-11-29 (baseline re-verification, no changes)
+
+### What changed
+- No source changes. Re-verified baseline is green.
+
+### What was verified
+- `python -m ruff check .` -> All checks passed.
+- `python -m mypy quant_trading/ examples/` -> Success: no issues in 101 files.
+- `python -m pytest -q tests/test_repository_integrity.py` -> 51 passed.
+
+### What remains unresolved
+- None. Full suite previously verified green (offline + slow + network) with all declared extras installed.
+
+### Next task
+- No further work required. If continuing, consider documentation improvements or new strategy additions; otherwise the repository is fully verified.
