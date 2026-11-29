@@ -91,8 +91,8 @@ class YFinanceProvider(DataProvider):
                 import yfinance as yf
 
                 self._yf = yf
-            except ImportError:
-                raise ImportError("yfinance is not installed. Install with: pip install yfinance")
+            except ImportError as err:
+                raise ImportError("yfinance is not installed. Install with: pip install yfinance") from err
         return self._yf
 
     def _cache_key(
