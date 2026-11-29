@@ -15,6 +15,7 @@ is caught immediately instead of silently passing.
 
 import math
 from datetime import datetime
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -37,11 +38,14 @@ from quant_trading.risk.metrics import (
 
 def _returns_frame(seed: int = 7, rows: int = 60) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
-    return pd.DataFrame(
-        {
-            "A": rng.normal(0.001, 0.02, rows),
-            "B": rng.normal(0.0005, 0.015, rows),
-        }
+    return cast(
+        pd.DataFrame,
+        pd.DataFrame(
+            {
+                "A": rng.normal(0.001, 0.02, rows),
+                "B": rng.normal(0.0005, 0.015, rows),
+            }
+        ),
     )
 
 
