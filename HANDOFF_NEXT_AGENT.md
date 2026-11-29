@@ -1,3 +1,58 @@
+## Session 2026-11-29 (complete LinearRegressionChannelStrategy integration)
+
+### What changed
+A prior agent had added `LinearRegressionChannelStrategy` (registry key `lrc`,
+aliases `linear_regression_channel` / `linreg_channel`) plus
+`examples/run_linear_regression_channel.py`, but left the integration half-done,
+leaving the offline suite RED (5 failed / 6419 passed). This session completed it:
+- `examples/cli.py`: added `"lrc"` to `BUILTIN_STRATEGY_KEYS` (drives `--combined`
+  and `--strategy` choices; keeps `test_cli_strategy_keys_match_registry` in sync).
+- `tests/test_repository_integrity.py`: added `"lrc"` to
+  `_STRATEGIES_WITHOUT_DEDICATED_CLI_FLAGS` (explicit design choice: `lrc` uses
+  class defaults `period=20, num_std=2.0`, tuned via `--strategy-config`, no
+  dedicated flags — consistent with `fisher`, `kst`, `rvi`, etc.).
+- `tests/test_cli.py`: added `("Linear_Regression_Channel", 12.0)` to the
+  `test_run_combined_all_strategies` mock fixture (the combined run appends all
+  registry primary keys, so the new strategy must be in the fixture).
+- `README.md`: documented `examples/run_linear_regression_channel.py` in the
+  Example Scripts section (satisfies `test_every_example_script_is_documented`).
+- `quant_trading/strategies/examples.py`: fixed the `_calculate_channel` doctest.
+  The old doctest used perfectly-linear prices (residuals = 0 → upper == middle),
+  so the expected `115.2929` was wrong. Switched to a curved series
+  (`100 + i*0.5 + 3*sin(i/3)`) with correct expected values
+  (middle 115.1699, upper 117.1818, lower 113.1579), which actually exercises a
+  non-degenerate channel.
+
+### What was verified (this session)
+- `python -m ruff check .` -> All checks passed.
+- `python -m mypy quant_trading/ examples/` -> Success: no issues in 101 files.
+- The 5 previously-failing tests now pass (targeted run: 5 passed).
+- Full offline suite `pytest -q -m "not slow and not network"` -> 6424 passed,
+  300 skipped, 0 failed (was 5 failed before this session).
+- `examples/run_linear_regression_channel.py` runs offline (exit 0, 0 trades as
+  documented) and passes its `slow` smoke test
+  (`test_example_script_runs_offline[run_linear_regression_channel.py]`).
+
+### What remains unresolved
+- The `slow` subset has 4 PRE-EXISTING, environment-only failures unrelated to
+  this change: 3 Bayesian CLI tests need `scikit-optimize` (`pip install
+  quant-trading[bayesian]`) and `run_sensitivity.py` needs `matplotlib`
+  (`pip install quant-trading[reporting]`). Neither package is installed here.
+  These are deselected by the default `addopts` (`not slow and not network`).
+- `network` subset remains environment-blocked (no network / no `yfinance`).
+
+### Failed approaches
+- None. The single approach (complete the registration + fix the doctest) worked
+  on the first attempt.
+
+### Next task
+- (Optional, environment-blocked) Install the `bayesian` and `reporting` extras
+  (`scikit-optimize`, `matplotlib`) and run `pytest -m slow` to confirm the 4
+  remaining slow failures clear; install `yfinance` + network for `-m network`.
+  Otherwise the default offline suite is fully green (6424 passed, 0 failed) and
+  no further code work is required.
+
+
 ## Session 2026-11-29 (baseline verification)
 
 ### What changed

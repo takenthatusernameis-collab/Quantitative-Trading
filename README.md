@@ -1322,6 +1322,16 @@ above its signal line and sell signals when it crosses below:
 python examples/run_kst.py
 ```
 
+For a Linear Regression Channel demonstration, see
+`examples/run_linear_regression_channel.py`. It runs the
+`LinearRegressionChannelStrategy` against seeded synthetic data, generating buy
+signals on pullbacks to the lower channel during an uptrend and sell signals on
+rallies to the upper channel during a downtrend:
+
+```bash
+python examples/run_linear_regression_channel.py
+```
+
 For a TRIX demonstration, see `examples/run_trix.py`. It runs the `TrixStrategy`
 against seeded synthetic data, generating buy signals when TRIX crosses above
 zero (momentum turning positive) and sell signals when TRIX crosses below zero

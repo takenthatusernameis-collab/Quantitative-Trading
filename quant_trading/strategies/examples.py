@@ -8989,15 +8989,15 @@ class LinearRegressionChannelStrategy(Strategy):
             >>> import pandas as pd
             >>> import numpy as np
             >>> from quant_trading.strategies.examples import LinearRegressionChannelStrategy
-            >>> closes = np.array([100.0 + i * 0.5 for i in range(30)])
+            >>> closes = np.array([100.0 + i * 0.5 + 3.0 * np.sin(i / 3.0) for i in range(30)])
             >>> df = pd.DataFrame({"close": closes})
             >>> middle, upper, lower = LinearRegressionChannelStrategy(period=10, num_std=2.0)._calculate_channel(df)
             >>> round(float(middle.iloc[-1]), 4)
-            114.5
+            115.1699
             >>> round(float(upper.iloc[-1]), 4)
-            115.2929
+            117.1818
             >>> round(float(lower.iloc[-1]), 4)
-            113.7071
+            113.1579
         """
         close = df["close"]
         n = len(close)

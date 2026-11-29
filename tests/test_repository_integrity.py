@@ -1233,6 +1233,7 @@ _STRATEGIES_WITHOUT_DEDICATED_CLI_FLAGS: frozenset[str] = frozenset(
         "hma",
         "klinger",
         "kst",
+        "lrc",
         "ma_envelope",
         "mfi",
         "momentum",

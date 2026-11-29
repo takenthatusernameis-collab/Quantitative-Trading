@@ -95,6 +95,7 @@ BUILTIN_STRATEGY_KEYS = [
     "supertrend",
     "trix",
     "donchian",
+    "lrc",
     "aroon",
     "keltner",
     "stoch",
