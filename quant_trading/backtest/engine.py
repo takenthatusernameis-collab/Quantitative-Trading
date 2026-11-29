@@ -1868,16 +1868,7 @@ def run_backtest(
         >>> start = end - timedelta(days=100)
         >>> provider = create_synthetic_provider(symbols, days=100, seed=42)
         >>> data_manager = DataManager([provider])
-        >>> result = run_backtest(
-        ...     strategy=MovingAverageCrossover(fast_period=5, slow_period=20),
-        ...     symbols=symbols,
-        ...     start=start,
-        ...     end=end,
-        ...     initial_capital=100000.0,
-        ...     commission=0.001,
-        ...     slippage=0.0005,
-        ...     data_manager=data_manager,
-        ... )
+        >>> result = run_backtest(strategy=MovingAverageCrossover(fast_period=5, slow_period=20), symbols=symbols, start=start, end=end, initial_capital=100000.0, commission=0.001, slippage=0.0005, data_manager=data_manager)
         >>> result is not None
         True
         >>> result.initial_capital == 100000.0
@@ -1889,14 +1880,7 @@ def run_backtest(
 
         >>> from quant_trading.config.settings import Config, RiskConfig
         >>> config = Config(risk=RiskConfig(max_position_size=0.05))
-        >>> result = run_backtest(
-        ...     strategy=MovingAverageCrossover(fast_period=5, slow_period=20),
-        ...     symbols=symbols,
-        ...     start=start,
-        ...     end=end,
-        ...     config=config,
-        ...     data_manager=data_manager,
-        ... )
+        >>> result = run_backtest(strategy=MovingAverageCrossover(fast_period=5, slow_period=20), symbols=symbols, start=start, end=end, config=config, data_manager=data_manager)
         >>> result is not None
         True
 
