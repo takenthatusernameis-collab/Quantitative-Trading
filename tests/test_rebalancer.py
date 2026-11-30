@@ -525,9 +525,7 @@ class TestRebalancerSerialization:
     def test_to_dict_with_history_and_last_rebalance(self) -> None:
         """to_dict serializes rebalance history and last_rebalance."""
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
-        rebalancer = Rebalancer(
-            portfolio, frequency="monthly", target_allocation={"AAPL": 0.5}
-        )
+        rebalancer = Rebalancer(portfolio, frequency="monthly", target_allocation={"AAPL": 0.5})
         # Generate some actions to create history
         portfolio.cash = 100000.0
         portfolio.total_value = 100000.0
@@ -551,7 +549,10 @@ class TestRebalancerSerialization:
             max_portfolio_risk=0.02,
         )
         rebalancer = Rebalancer(
-            portfolio, frequency="monthly", target_allocation={"AAPL": 0.5}, risk_manager=risk_manager
+            portfolio,
+            frequency="monthly",
+            target_allocation={"AAPL": 0.5},
+            risk_manager=risk_manager,
         )
         data = rebalancer.to_dict()
         assert data["risk_manager_config"] is not None
@@ -579,9 +580,7 @@ class TestRebalancerSerialization:
     def test_from_dict_restores_history_and_last_rebalance(self) -> None:
         """from_dict restores rebalance history and last_rebalance."""
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
-        rebalancer = Rebalancer(
-            portfolio, frequency="daily", target_allocation={"AAPL": 0.5}
-        )
+        rebalancer = Rebalancer(portfolio, frequency="daily", target_allocation={"AAPL": 0.5})
         portfolio.cash = 100000.0
         portfolio.total_value = 100000.0
         rebalancer.generate_rebalance_actions(prices={"AAPL": 150.0})

@@ -1518,7 +1518,11 @@ class Rebalancer:
             "rebalance_history": [
                 {
                     **entry,
-                    "timestamp": _iso(entry["timestamp"]) if isinstance(entry.get("timestamp"), datetime) else entry.get("timestamp"),
+                    "timestamp": (
+                        _iso(entry["timestamp"])
+                        if isinstance(entry.get("timestamp"), datetime)
+                        else entry.get("timestamp")
+                    ),
                 }
                 for entry in self.rebalance_history
             ],
@@ -1561,7 +1565,16 @@ class Rebalancer:
         target_allocation = data.get("target_allocation") or {}
         if not isinstance(target_allocation, dict):
             target_allocation = {}
-        target_allocation = {str(k): float(v) for k, v in target_allocation.items()}
+        cleaned = {}
+        for k, v in target_allocation.items():
+            try:
+                val = float(v)
+            except (TypeError, ValueError):
+                val = 0.0
+            if not isfinite(val):
+                val = 0.0
+            cleaned[str(k)] = val
+        target_allocation = cleaned
 
         rebalance_threshold = float(data.get("rebalance_threshold", 0.05))
         if not isfinite(rebalance_threshold) or not (0.0 <= rebalance_threshold <= 1.0):
@@ -1600,11 +1613,12 @@ class Rebalancer:
 
         rebalancer = cls(
             portfolio=portfolio,
-            frequency=frequency,
+            frequency="monthly",
             target_allocation=target_allocation,
             rebalance_threshold=rebalance_threshold,
             risk_manager=risk_manager,
         )
+        rebalancer.frequency = frequency
         rebalancer.last_rebalance = last_rebalance
         rebalancer.rebalance_history = rebalance_history
         return rebalancer
