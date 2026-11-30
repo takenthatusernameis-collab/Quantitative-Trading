@@ -1,0 +1,33 @@
+backtest:
+  commission: 0.001
+  enable_stop_exits: false
+  halt_on_portfolio_violation: false
+  initial_capital: 100000.0
+  periods_per_year: 252
+  risk_free_rate: 0.02
+  slippage: 0.0005
+data:
+  alphavantage_api_key: null
+  cache_dir: ./data/cache
+  default_interval: 1d
+  default_period: 1y
+  offline: false
+  provider: yfinance
+  synthetic_days: 365
+  synthetic_end_date: null
+  synthetic_seed: 42
+logging_level: INFO
+output_dir: ./output
+portfolio:
+  max_positions: 20
+  min_position_size: 0.01
+  rebalance_frequency: monthly
+risk:
+  max_drawdown: 0.2
+  max_leverage: 1.0
+  max_portfolio_risk: 0.02
+  max_position_size: 0.1
+  stop_loss_pct: 0.05
+  take_profit_pct: 0.15
+  trailing_stop_activation_pct: 0.0
+  trailing_stop_pct: 0.0
