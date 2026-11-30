@@ -1,3 +1,28 @@
+## Session 2026-11-30 (Fixed `TradeAnalysis.expectancy` break-even bug)
+
+### What changed
+- `quant_trading/backtest/trade_analysis.py` — fixed `analyze_trades` expectancy (line ~758). It was `win_rate*avg_win + (1-win_rate)*avg_loss`. Because break-even (PnL==0) round trips count as trades (see `split_trade_log`) but are in neither the winning nor losing set, `1-win_rate` over-weighted the losses, so `expectancy` disagreed with `avg_pnl` (both documented as "expected/average PnL per round trip"). Now weights losses by the actual losing fraction over the finite round trips: `(len(winning)*avg_win + len(losing)*avg_loss)/finite_count` (0.0 when no finite PnL). This makes `expectancy == avg_pnl` for all-finite input and keeps it consistent when non-finite PnLs are present (excluded from every derived stat).
+- `tests/test_trade_analysis.py` — added 2 regression tests: `test_expectancy_ignores_breakeven_trades_in_the_loss_weight` (`[50,-20,0]` -> expectancy==avg_pnl==10.0) and `test_expectancy_equals_avg_pnl_with_mixed_breakeven_and_non_finite` (`[50,-20,0,nan]`). No production behavior change beyond the expectancy formula.
+
+### What was verified (actually executed)
+- Reproduction before fix: `[50,-20,0]` -> expectancy=3.3333, avg_pnl=10.0 (MISMATCH). After fix: expectancy=10.0==avg_pnl (MATCH). All of `[50,-20]`, `[50,75]`, `[-50,-20]`, `[0,0,10]` still match.
+- `python -m pytest tests/test_trade_analysis.py quant_trading/backtest/trade_analysis.py -q` -> 67 passed (incl. doctests + 2 new tests).
+- Full default suite `python -m pytest -q -m "not slow and not network"` -> **7523 passed, 3 skipped, 164 deselected** in 385.54s, exit 0.
+- `ruff check .` clean; `black --check .` clean (175 files unchanged); `mypy quant_trading/ examples/` -> Success, 103 files.
+
+### What remains unresolved
+- Nothing for this task. The 3 existing expectancy tests (`test_expectancy_is_positive_when_every_trade_wins`, `..._negative_when_every_trade_loses`, `..._matches_the_weighted_average`) all still pass unchanged.
+
+### Failed approaches (do not repeat)
+- An explore subagent flagged this bug but could not execute code (its sandbox denies bash); I reproduced and verified it myself. It also flagged two LOWER-confidence rebalancer items I did NOT change (need independent verification before acting):
+  1. `rebalancer.py:761` signal-buy gated on raw `signal.price` instead of the resolved `price` (drops an affordable buy when price is only in the `prices` map). NOTE: `tests/test_rebalancer.py:457` enshrines a guard for the no-price case, so maintainers may consider it intended — verify intent first.
+  2. `rebalancer.py:783-796` appends a duplicate sell `RebalanceAction` after the target-allocation pass already sold the symbol (execution is safe; plan is misleading). Low impact.
+
+### Next task
+- Repository green. Do NOT repeat docstring churn, allowlist audit, robustness matrix, coverage runs, walk-forward-gap, or the expectancy fix (now covered). If continuing, independently verify rebalancer findings #1/#2 above with runnable reproductions and check maintainer intent (existing tests) before changing; otherwise pick a different bounded area or verify-and-hand-off. Verify any change with `pytest`, `ruff`, `black`, `mypy`.
+
+---
+
 ## Session 2026-11-30 (Fixed wrong `_generate_windows` doctest example; walk-forward "gap" proven NOT a bug)
 
 ### What changed

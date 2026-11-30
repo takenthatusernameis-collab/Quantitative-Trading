@@ -807,6 +807,33 @@ def test_expectancy_matches_the_weighted_average() -> None:
     assert analysis.expectancy == pytest.approx(0.5 * 50.0 + 0.5 * -20.0)
 
 
+def test_expectancy_ignores_breakeven_trades_in_the_loss_weight() -> None:
+    """Break-even round trips must not inflate the loss weight.
+
+    A zero-PnL round trip counts as a trade but is neither a win nor a loss.
+    Weighting the losses by ``1 - win_rate`` would lump break-even trades in
+    with the losers, so expectancy would fall below the true mean PnL per
+    round trip (``avg_pnl``). Both are documented as the expected PnL per
+    round trip and must agree.
+    """
+    analysis = analyze_trades(_result_with_trades([50.0, -20.0, 0.0]))
+
+    assert analysis.total_trades == 3
+    assert analysis.winning_trades == 1
+    assert analysis.losing_trades == 1
+    assert analysis.avg_pnl == pytest.approx(10.0)
+    assert analysis.expectancy == pytest.approx(analysis.avg_pnl)
+
+
+def test_expectancy_equals_avg_pnl_with_mixed_breakeven_and_non_finite() -> None:
+    """Expectancy tracks avg_pnl when break-even and non-finite PnLs mix in."""
+    analysis = analyze_trades(_result_with_trades([50.0, -20.0, 0.0, float("nan")]))
+
+    assert analysis.total_trades == 4
+    assert analysis.avg_pnl == pytest.approx(10.0)
+    assert analysis.expectancy == pytest.approx(analysis.avg_pnl)
+
+
 def test_trade_sharpe_changes_with_the_risk_free_rate() -> None:
     """Regression: the documented risk_free_rate must reach the trade Sharpe."""
     result = _result_with_trades([50.0, -20.0, -30.0, 10.0])

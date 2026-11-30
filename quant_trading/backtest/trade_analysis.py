@@ -755,7 +755,17 @@ def analyze_trades(
     # themselves, so the expectancy is the win rate weighted average of the
     # wins and the losses.
     avg_loss = float(losing["pnl"].mean()) if len(losing) > 0 else 0
-    expectancy = (win_rate * avg_win) + ((1 - win_rate) * avg_loss)
+    # Weight the losses by the actual losing fraction, not ``1 - win_rate``.
+    # Break-even round trips (PnL == 0) count as trades (see ``split_trade_log``)
+    # but belong to neither the winning nor the losing set, so ``1 - win_rate``
+    # would over-weight the losses and make expectancy disagree with
+    # ``avg_pnl`` (both are the expected PnL per round trip). Averaging over the
+    # finite round trips also keeps expectancy consistent with ``avg_pnl`` when
+    # some PnL values are non-finite (excluded from every derived statistic).
+    if finite_count > 0:
+        expectancy = (len(winning) * avg_win + len(losing) * avg_loss) / finite_count
+    else:
+        expectancy = 0.0
 
     # Trade-level Sharpe/Sortino, computed on the per-trade return series so
     # that the risk-free rate can be applied to it.
