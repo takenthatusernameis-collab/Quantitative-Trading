@@ -480,6 +480,30 @@ class TestPortfolio:
         assert portfolio.holdings["AAPL"].quantity == pytest.approx(100.0)
         assert portfolio.cash == pytest.approx(cash_before)
 
+    def test_remove_holding_non_finite_commission(self) -> None:
+        """remove_holding with a non-finite commission is a no-op."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        cash_before = portfolio.cash
+
+        portfolio.remove_holding("AAPL", 50, 110.0, commission=float("nan"))
+
+        assert "AAPL" in portfolio.holdings
+        assert portfolio.holdings["AAPL"].quantity == pytest.approx(100.0)
+        assert portfolio.cash == pytest.approx(cash_before)
+
+    def test_remove_holding_non_finite_slippage(self) -> None:
+        """remove_holding with a non-finite slippage is a no-op."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        cash_before = portfolio.cash
+
+        portfolio.remove_holding("AAPL", 50, 110.0, slippage=float("inf"))
+
+        assert "AAPL" in portfolio.holdings
+        assert portfolio.holdings["AAPL"].quantity == pytest.approx(100.0)
+        assert portfolio.cash == pytest.approx(cash_before)
+
     def test_reset_non_finite_capital(self) -> None:
         """reset with a non-finite capital sanitizes it to 0.0."""
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)

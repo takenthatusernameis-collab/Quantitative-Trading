@@ -571,8 +571,14 @@ class Portfolio:
         holding = self.holdings.get(symbol)
         if holding is None:
             return 0.0
-        if not isfinite(quantity) or not isfinite(price):
-            # A non-finite quantity or price must not mutate the portfolio.
+        if (
+            not isfinite(quantity)
+            or not isfinite(price)
+            or not isfinite(commission)
+            or not isfinite(slippage)
+        ):
+            # A non-finite quantity, price, commission, or slippage must not
+            # mutate the portfolio (mirrors add_holding).
             return 0.0
 
         size = min(abs(quantity), abs(holding.quantity))
