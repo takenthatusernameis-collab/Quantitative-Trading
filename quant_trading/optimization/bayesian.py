@@ -200,6 +200,12 @@ class BayesianOptimizerConfig:
                 f"invalid noise: the value must be non-negative and finite " f"(got {self.noise})"
             )
 
+        if self.n_initial_points > self.n_calls:
+            raise ValueError(
+                f"invalid n_initial_points: must not exceed n_calls "
+                f"(got n_initial_points={self.n_initial_points}, n_calls={self.n_calls})"
+            )
+
         # ``n_initial_points``, ``n_calls`` and ``random_state`` are consumed at
         # run time by scikit-optimize (``gp_minimize``), which requires integer
         # values. Accept an integer-valued float (e.g. 10.0) by coercing it to
@@ -460,6 +466,12 @@ class BayesianOptimizer(BaseOptimizer):
         ):
             raise ValueError(
                 f"invalid noise: the value must be non-negative and finite " f"(got {noise})"
+            )
+
+        if n_initial_points > n_calls:
+            raise ValueError(
+                f"invalid n_initial_points: must not exceed n_calls "
+                f"(got n_initial_points={n_initial_points}, n_calls={n_calls})"
             )
 
         # ``n_initial_points``, ``n_calls`` and ``random_state`` are forwarded to
