@@ -148,7 +148,10 @@ def _coerce_datetime(value: Any) -> datetime | None:
     if isinstance(value, datetime):
         return value
     if isinstance(value, str):
-        return datetime.fromisoformat(value)
+        try:
+            return datetime.fromisoformat(value)
+        except (ValueError, TypeError):
+            return None
     return None  # fallback for unexpected types
 
 

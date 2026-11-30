@@ -1177,6 +1177,12 @@ class TestCheckResultSerializationHardening:
         res = CheckResult.from_dict({"violations": "not a list"})  # list() of str iterates chars
         assert isinstance(res.violations, list)
 
+    def test_from_dict_malformed_timestamp_falls_back_to_epoch(self) -> None:
+        # A malformed timestamp string is uncoercible and must fall back to the
+        # fixed epoch (deterministic), not raise, per the from_dict contract.
+        res = CheckResult.from_dict({"passed": True, "timestamp": "not-a-date"})
+        assert res.timestamp == datetime(1970, 1, 1)
+
 
 class TestLimitDatetimeHelpers:
     """Coverage for the None/datetime branches of the datetime helpers."""
@@ -1191,3 +1197,12 @@ class TestLimitDatetimeHelpers:
     def test_coerce_datetime_returns_datetime_unchanged(self) -> None:
         value = datetime(2024, 6, 15, 12, 0, 0)
         assert _coerce_datetime(value) is value
+
+    def test_coerce_datetime_returns_none_for_malformed_string(self) -> None:
+        # A non-ISO-8601 string is "not coercible" per the docstring and must
+        # return None (not raise) so callers can apply their epoch/None default.
+        assert _coerce_datetime("not-a-date") is None
+        assert _coerce_datetime("2024-13-45T99:99:99") is None
+
+    def test_coerce_datetime_parses_iso_string(self) -> None:
+        assert _coerce_datetime("2024-01-15T12:30:45") == datetime(2024, 1, 15, 12, 30, 45)

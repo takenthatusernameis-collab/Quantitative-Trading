@@ -78,6 +78,20 @@ def test_rebalancer_coerce_datetime_branches() -> None:
     assert _coerce_datetime(dt) is dt
     assert _coerce_datetime("2024-01-02T03:04:05") == dt
     assert _coerce_datetime(12345) is None
+    # A malformed (non-ISO) string is not coercible and yields None, not a raise.
+    assert _coerce_datetime("not-a-date") is None
+
+
+def test_rebalance_action_from_dict_malformed_timestamp_is_epoch() -> None:
+    """RebalanceAction.from_dict falls back to the epoch for a malformed timestamp."""
+    from datetime import datetime
+
+    from quant_trading.portfolio.rebalancer import RebalanceAction
+
+    action = RebalanceAction.from_dict(
+        {"symbol": "AAPL", "action": "buy", "quantity": 1, "price": 10.0, "timestamp": "not-a-date"}
+    )
+    assert action.timestamp == datetime(1970, 1, 1)
 
 
 def test_set_target_allocation_rejects_non_finite_weight() -> None:

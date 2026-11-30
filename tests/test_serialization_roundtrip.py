@@ -376,6 +376,20 @@ def test_optimization_result_from_dict_drops_uncoercible_start_time() -> None:
     assert result.best_score == 1.0
 
 
+def test_optimization_result_from_dict_malformed_string_start_time_is_none() -> None:
+    """OptimizationResult.from_dict drops a malformed (non-ISO) start_time string.
+
+    A garbage timestamp string is "not coercible" and must resolve to None via
+    the private ``_coerce_datetime`` helper (base.py), not raise.
+    """
+    from quant_trading.optimization.base import OptimizationResult
+
+    data = {"best_params": {"x": 1}, "best_score": 1.0, "start_time": "not-a-date"}
+    result = OptimizationResult.from_dict(data)
+    assert result.start_time is None
+    assert result.best_params == {"x": 1}
+
+
 def test_every_dataclass_declares_to_dict_and_from_dict() -> None:
     """Every dataclass defined in ``quant_trading/`` must expose ``to_dict``/``from_dict``.
 

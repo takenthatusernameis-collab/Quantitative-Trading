@@ -1,3 +1,35 @@
+## Session 2026-11-30 (Fixed `_coerce_datetime` raising on malformed timestamp strings — 3 copies)
+
+### What changed
+- `quant_trading/risk/limits.py`, `quant_trading/optimization/base.py`, `quant_trading/portfolio/rebalancer.py` — the three identical copy-pasted `_coerce_datetime(value)` helpers all documented "Returns: The parsed datetime, or None when `value` is None or not coercible", and their `from_dict` callers document an epoch/None fallback for a "missing or uncoercible timestamp" (e.g. `CheckResult.from_dict` limits.py:779-783 sets `timestamp = _EPOCH` when the helper returns None; `RebalanceAction`/`Rebalance` use `... or datetime(1970,1,1)`). But the helper did `return datetime.fromisoformat(value)` for any `str`, which RAISES `ValueError` on a non-ISO string (e.g. `"not-a-date"`, `"2024-13-45T99:99:99"`). That made the documented "uncoercible → epoch/None" fallback DEAD for the most common corruption case (a malformed string), so `from_dict` propagated `ValueError` instead of reconstructing deterministically. Fix: wrap `datetime.fromisoformat(value)` in `try/except (ValueError, TypeError): return None` in all three helpers. Valid ISO strings and `datetime`/`None`/other-type inputs are unchanged. No signature/API change.
+- `tests/test_limits.py` — added `test_from_dict_malformed_timestamp_falls_back_to_epoch` (CheckResult) and `test_coerce_datetime_returns_none_for_malformed_string` + `test_coerce_datetime_parses_iso_string` (helper).
+- `tests/test_serialization_roundtrip.py` — added `test_optimization_result_from_dict_malformed_string_start_time_is_none`.
+- `tests/test_rebalancer_extra_coverage.py` — extended `test_rebalancer_coerce_datetime_branches` with a malformed-string assertion and added `test_rebalance_action_from_dict_malformed_timestamp_is_epoch`.
+
+### What was verified (actually executed)
+- Runnable repro BEFORE fix: `_coerce_datetime("not-a-date")` -> `ValueError: Invalid isoformat string`; `CheckResult.from_dict({"timestamp":"not-a-date"})`, `OptimizationResult.from_dict({"start_time":"not-a-date"})`, `RebalanceAction.from_dict({"timestamp":"not-a-date"})` all RAISED. AFTER fix: helper -> `None`; `CheckResult`/`RebalanceAction` timestamp -> `1970-01-01 00:00:00`; `OptimizationResult.start_time` -> `None`; valid `"2024-01-15T12:30:45"` still parses.
+- `python -m pytest tests/test_limits.py tests/test_serialization_roundtrip.py tests/test_rebalancer_extra_coverage.py tests/test_rebalancer.py tests/test_from_dict_robustness.py quant_trading/risk/limits.py quant_trading/optimization/base.py quant_trading/portfolio/rebalancer.py -q` -> 538 passed (incl. module doctests + new tests).
+- `python -m pytest tests/test_optimization.py tests/test_portfolio.py tests/test_portfolio_rebalancer.py tests/test_risk_manager.py tests/test_risk_attribution.py tests/test_integration.py tests/test_edge_case_invariants.py -q` -> 1126 passed.
+- `python -m ruff check .` -> All checks passed; `python -m black --check <6 changed files>` -> 6 files unchanged; `python -m mypy quant_trading/ examples/` -> Success, 103 files.
+- Contract note: `tests/test_from_dict_robustness.py::test_from_dict_never_leaks_unexpected_exception` accepts EITHER `ValueError`/`TypeError` OR successful reconstruction, so this more-lenient behavior stays green (it was the authoritative contract that confirmed raising was not enshrined).
+
+### Why this area (and what was ruled out first)
+- Prior handoff's "Next task" was open-ended (pick a genuinely different bounded area). Two explore subagents audited under-audited modules (risk/limits.py, utils/logging.py, utils/formatting.py, optimization/bayesian.py, optimization/sensitivity.py). The bayesian/sensitivity agent's two candidates (run() swallowing skopt exceptions; missing `n_initial_points <= n_calls` validation) are real but are behavior changes / contract-gap additions that deserve their own session + maintainer-intent check — left untouched (see below). The risk/limits agent's `_coerce_datetime` finding was the cleanest: a self-contradiction between docstring + from_dict fallback and actual raising, with a minimal, safe, consistent 3-file fix. utils/logging.py and utils/formatting.py came back clean.
+
+### What remains unresolved
+- Nothing for this task. Behavior change is strictly more lenient (malformed timestamp strings now fall back instead of raising); valid inputs unchanged.
+- NOT fixed (documented for a future session, need maintainer-intent check first): `quant_trading/optimization/bayesian.py:630-645` `BayesianOptimizer.run()` swallows `ValueError`/`RuntimeError`/`KeyError` from `gp_minimize` and (when `verbose=False`, the default) silently returns `OptimizationResult(best_score=-inf, all_results=[])`, indistinguishable from "all evaluations scored -inf". And `bayesian.py` has no `n_initial_points <= n_calls` validation (config + optimizer constructors accept `n_initial_points > n_calls`). Both are genuine but are behavior/validation changes, not clear-cut docstring contradictions.
+
+### Failed approaches (do not repeat)
+- Treating `RiskAttribution.portfolio_var` positive sign as a bug (test-enshrined; only the docstring is wrong). Do NOT flip it.
+- Re-auditing already-exhausted areas (docstrings/allowlist/robustness matrix/coverage/expectancy/walk-forward/rebalancer/Trade.from_dict/regime._finite/config-synthetic-duplicate-index/Monte-Carlo-determinism).
+- The `python - <<'PY'` heredoc repro works for these modules (no `forkserver` issue here — that only affected `ProcessPoolExecutor` in the Monte Carlo repro).
+
+### Next task
+- Repository green. Do NOT flip the `portfolio_var` sign. Do NOT repeat docstring churn, allowlist audit, robustness matrix, coverage runs, the Monte Carlo determinism fix, or this `_coerce_datetime` fix (now covered). If continuing, the highest-value bounded follow-up is the `bayesian.py` silent-exception-swallowing in `run()` (lines 630-645) — but FIRST verify maintainer intent (no test enshrines it; the base module's philosophy converts *objective* errors to `-inf`, but skopt-level *infrastructure* errors being silent is different) and decide raise-vs-record-failure; alternatively add `n_initial_points <= n_calls` validation to `BayesianOptimizerConfig`/`BayesianOptimizer`. Otherwise pick a genuinely different bounded area (a real feature or demonstrable bug elsewhere) or verify-and-hand-off. Verify any change with `pytest`, `ruff`, `black`, `mypy` (all via `python -m ...`).
+
+---
+
 ## Session 2026-11-30 (Fixed Monte Carlo parallel determinism contract violation)
 
 ### What changed
