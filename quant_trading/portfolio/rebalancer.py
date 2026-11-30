@@ -747,10 +747,13 @@ class Rebalancer:
                     # Buy based on signal strength: the position is topped up
                     # to 5% of the portfolio value times the strength of the
                     # signal.
-                    price = self._resolve_plan_price(signal.symbol, prices, signals)
-                    if price <= 0:
-                        # Without a price the position cannot be sized.
+                    signal_price = signal.price
+                    if signal_price is None or not isfinite(signal_price) or signal_price <= 0:
+                        # A signal-driven buy must carry its own price; a market
+                        # price in `prices` is not substituted, so a price-less
+                        # signal yields no action.
                         continue
+                    price = signal_price
                     target_value = total_value * 0.05 * signal.strength  # 5% max per signal
                     # The value the batch has already committed to the symbol
                     # counts towards the current value, so a second signal for

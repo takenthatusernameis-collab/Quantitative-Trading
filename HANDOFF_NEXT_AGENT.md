@@ -326,3 +326,34 @@
 
 ### Next task
 - Repository green. Pick a new bounded, high-value task; do not repeat docstring churn, allowlist audit, or robustness matrix. Verify with pytest, ruff, black, mypy.
+
+---
+
+## Session 2026-11-30 (Fixed rebalancer signal-buy gating on resolved price instead of signal.price)
+
+### What changed
+- `quant_trading/portfolio/rebalancer.py:750` — the signal-driven buy path previously called `self._resolve_plan_price(signal.symbol, prices, signals)`, which resolves the price from the `prices` market-price map first, then the holding price, then the average signal price. This meant a buy signal with `price=None` could still emit a buy action sized at a market price from `prices`. Now the path gates on `signal.price` directly: it must be present, finite, and `> 0`; otherwise no action is emitted. `price` is then set to `signal.price` for the downstream `_resolve_buy_quantity` / `_risk_adjust_buy` / `_plan_buy` calls (those already use the passed `price` as-is when given).
+
+### What was verified (actually executed)
+- Reproduction before fix: `tests/test_portfolio_rebalancer.py::TestRebalancerRemainingBranches::test_signal_buy_without_signal_price_yields_no_action` FAILED — a `Signal(symbol="GOOGL", action="buy", strength=1.0, price=None)` with `prices={"GOOGL": 100.0}` produced a `RebalanceAction(buy, 50.0)` instead of `[]`.
+- After fix: that test passes, plus the sibling guards `test_signal_buy_with_no_price_yields_no_action` (test_portfolio_rebalancer.py:516) and `test_generate_rebalance_actions_buy_signal_no_price` (test_rebalancer.py:458) — all assert price-less signals yield no action.
+- `python -m pytest tests/test_portfolio_rebalancer.py tests/test_rebalancer.py -q` -> 173 passed.
+- Broader rebalancer surface (risk integration, execution, sizing invariants, extra coverage, risk parity, from_dict robustness, serialization roundtrip) + `quant_trading/portfolio/rebalancer.py` doctests -> 363 passed.
+- Full default suite `python -m pytest tests/ -q -m "not slow and not network"` -> **6999 passed, 164 deselected**, exit 0 (was 6998 passed, 1 failed).
+- `ruff check quant_trading/portfolio/rebalancer.py` clean; `black --check` clean; `mypy quant_trading/portfolio/rebalancer.py` Success.
+
+### Intent evidence (why this is a bug, not a test error)
+- Three pre-existing tests in the initial import all assert a buy signal without its own price yields no action, even when a market price is available in `prices`:
+  - `tests/test_portfolio_rebalancer.py:516` `test_signal_buy_with_no_price_yields_no_action` ("A buy signal without a price cannot be sized and produces no action.")
+  - `tests/test_portfolio_rebalancer.py:848` `test_signal_buy_without_signal_price_yields_no_action` ("A buy signal whose own price is unset cannot be sized despite a market price.") — this was the failing test.
+  - `tests/test_rebalancer.py:458` `test_generate_rebalance_actions_buy_signal_no_price` ("A buy signal with no price and a positive diff produces no action.")
+- The target-allocation pass (line ~706) intentionally keeps using `_resolve_plan_price` (market price is correct there); only the *signal-driven* buy path is changed. No source behavior change beyond this gating.
+
+### What remains unresolved
+- Nothing for this task. The repository is fully green.
+
+### Failed approaches (do not repeat)
+- None this session. (Prior handoff's rebalancer finding #1 flagged this exact gating as lower-confidence and noted `tests/test_rebalancer.py:457` might enshrine it as intended; the sibling tests above confirm price-less signals are meant to yield no action, so the code—not the test—was wrong.)
+
+### Next task
+- Repository is fully green (6999 passed). Re-inspect the repository and select a new bounded, high-value task; do not repeat docstring churn, the allowlist audit, the robustness matrix, or this rebalancer signal-price fix. Prefer a different bounded area or verify-and-hand-off. Verify any change with `pytest`, `ruff`, `black`, `mypy`.
