@@ -1047,6 +1047,27 @@ class MonteCarloSimulator:
 
         return simulations
 
+    def _generate_worker_seeds(self, n_workers: int) -> list[int]:
+        """Derive one RNG seed per parallel worker.
+
+        When ``random_state`` is set, seeds are derived deterministically from
+        it so a repeated run with the same seed reproduces identical results.
+        When ``random_state`` is ``None`` (documented as non-deterministic),
+        seeds are drawn from OS entropy via :class:`numpy.random.SeedSequence`
+        so the parallel path is non-deterministic, matching the sequential
+        path's ``default_rng(None)`` behavior.
+
+        Args:
+            n_workers: Number of worker seeds to generate.
+
+        Returns:
+            List of ``n_workers`` non-negative integer seeds.
+
+        """
+        if self.random_state is not None:
+            return [self.random_state + i * 10000 for i in range(n_workers)]
+        return [int(s) for s in np.random.SeedSequence().generate_state(n_workers)]
+
     def _run_bootstrap_parallel(
         self,
         returns: np.ndarray,
@@ -1070,8 +1091,7 @@ class MonteCarloSimulator:
         remainder = self.n_simulations % n_workers
 
         # Generate seeds for each worker to ensure reproducibility
-        base_seed = self.random_state if self.random_state is not None else 0
-        worker_seeds = [base_seed + i * 10000 for i in range(n_workers)]
+        worker_seeds = self._generate_worker_seeds(n_workers)
 
         all_simulations = []
 
@@ -1120,8 +1140,7 @@ class MonteCarloSimulator:
         remainder = self.n_simulations % n_workers
 
         # Generate seeds for each worker to ensure reproducibility
-        base_seed = self.random_state if self.random_state is not None else 0
-        worker_seeds = [base_seed + i * 10000 for i in range(n_workers)]
+        worker_seeds = self._generate_worker_seeds(n_workers)
 
         all_simulations = []
 

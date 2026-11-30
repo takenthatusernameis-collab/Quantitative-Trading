@@ -1,3 +1,27 @@
+## Session 2026-11-30 (Fixed Monte Carlo parallel determinism contract violation)
+
+### What changed
+- `quant_trading/monte_carlo/simulator.py` — added `MonteCarloSimulator._generate_worker_seeds(n_workers)` and used it in both `_run_bootstrap_parallel` and `_run_parametric_parallel` (previously each inlined `base_seed = self.random_state if self.random_state is not None else 0; worker_seeds = [base_seed + i*10000 ...]`). The old code pinned `base_seed` to `0` when `random_state is None`, so the parallel path (`n_jobs>1`) was silently DETERMINISTIC even though `random_state=None` is documented as non-deterministic (and the sequential path honors non-determinism via `default_rng(None)`). New helper: explicit seed -> deterministic `[seed + i*10000 ...]` (unchanged behavior, existing reproducibility tests still pass); `None` -> `np.random.SeedSequence().generate_state(n_workers)` (OS entropy, non-negative ints) so parallel is non-deterministic as documented. No signature/API change.
+- `tests/test_monte_carlo.py` — added 4 tests in `TestMonteCarloParallelExecution`: `test_monte_carlo_parallel_non_deterministic_without_seed` (parametrized bootstrap/parametric: two `random_state=None, n_jobs=2` runs differ), `test_generate_worker_seeds_non_deterministic_without_seed`, `test_generate_worker_seeds_deterministic_with_seed` (`[123, 10123, 20123]`).
+
+### What was verified (actually executed)
+- Runnable repro (`/home/runner/work/_temp/kilo-tmp/kilo/mc_repro.py`, outside repo) BEFORE adding tests: bootstrap/parametric `random_state=None,n_jobs=2` -> "None differ: True"; `random_state=123,n_jobs=2` -> "123 match: True". (Pre-fix the None case would have been "differ: False".)
+- `python -m pytest tests/test_monte_carlo.py quant_trading/monte_carlo/simulator.py -q` -> 173 passed (incl. module doctests + 4 new tests).
+- `python -m ruff check .` -> All checks passed; `python -m black --check quant_trading/monte_carlo/simulator.py tests/test_monte_carlo.py` -> 2 files unchanged; `python -m mypy quant_trading/ examples/` -> Success, 103 files.
+- Tooling note (still true): use `python -m ruff` / `python -m mypy` / `python -m black` (bare commands not on PATH). `ProcessPoolExecutor` uses the `forkserver` start method here, so repro scripts must be real files with an `if __name__ == "__main__"` guard (stdin `-` fails).
+
+### What remains unresolved
+- Nothing for this task. Behavior change is limited to making `random_state=None` parallel runs non-deterministic (the documented contract); explicit-seed reproducibility is unchanged.
+
+### Failed approaches (do not repeat)
+- Treating `RiskAttribution.portfolio_var` positive sign as a bug (test-enshrined; only the docstring is wrong — see prior session). Do NOT flip it.
+- The `python - <<'PY'` heredoc repro fails under `forkserver` (no main path); write a temp `.py` file instead.
+
+### Next task
+- Repository green. Do NOT flip the `portfolio_var` sign. Do NOT repeat docstring churn, allowlist audit, robustness matrix, coverage runs, or this Monte Carlo determinism fix (now covered). Pick a genuinely different bounded area (a real feature or demonstrable bug elsewhere) or verify-and-hand-off. Verify any change with `pytest`, `ruff`, `black`, `mypy` (all via `python -m ...`).
+
+---
+
 ## Session 2026-11-30 (Fixed `ParameterGrid.sample_random` shared-dict aliasing on empty grid)
 
 ### What changed

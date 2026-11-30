@@ -789,6 +789,46 @@ class TestMonteCarloParallelExecution:
         for ma, mb in zip(a.simulations, b.simulations):
             assert ma.total_return_pct == pytest.approx(mb.total_return_pct)
 
+    @pytest.mark.parametrize("method", ["bootstrap", "parametric"])
+    def test_monte_carlo_parallel_non_deterministic_without_seed(self, method: str) -> None:
+        """Parallel execution is non-deterministic when ``random_state`` is ``None``.
+
+        ``random_state=None`` is documented as non-deterministic; the parallel
+        path must honor that (it previously pinned worker seeds to ``0`` and so
+        was silently deterministic). Two runs with ``n_jobs>1`` and no seed must
+        differ, while an explicit seed stays reproducible (covered above).
+        """
+        result = _make_result()
+        a = MonteCarloSimulator(n_simulations=30, random_state=None, n_jobs=2).run(
+            result, method=method
+        )
+        b = MonteCarloSimulator(n_simulations=30, random_state=None, n_jobs=2).run(
+            result, method=method
+        )
+
+        assert a.n_simulations == b.n_simulations == 30
+        totals_a = [m.total_return_pct for m in a.simulations]
+        totals_b = [m.total_return_pct for m in b.simulations]
+        assert totals_a != totals_b
+
+    def test_generate_worker_seeds_non_deterministic_without_seed(self) -> None:
+        """``_generate_worker_seeds`` draws fresh seeds from OS entropy when unset."""
+        sim = MonteCarloSimulator(n_simulations=10, random_state=None, n_jobs=2)
+        first = sim._generate_worker_seeds(4)
+        second = sim._generate_worker_seeds(4)
+
+        assert len(first) == len(second) == 4
+        assert all(isinstance(s, int) and s >= 0 for s in first)
+        assert first != second
+
+    def test_generate_worker_seeds_deterministic_with_seed(self) -> None:
+        """``_generate_worker_seeds`` is deterministic when ``random_state`` is set."""
+        sim = MonteCarloSimulator(n_simulations=10, random_state=123, n_jobs=3)
+        first = sim._generate_worker_seeds(3)
+        second = sim._generate_worker_seeds(3)
+
+        assert first == second == [123, 10123, 20123]
+
     def test_run_monte_carlo_convenience_function_with_n_jobs(self) -> None:
         """run_monte_carlo convenience function accepts n_jobs parameter."""
         result = _make_result()
