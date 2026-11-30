@@ -11,9 +11,10 @@ from quant_trading.backtest import (
     analyze_regimes,
     regime_for_backtest,
 )
+from quant_trading.backtest.analysis import _finite
 from quant_trading.backtest.engine import BacktestResult
 from quant_trading.backtest.metrics import calculate_backtest_metrics
-from quant_trading.regime import Regime, RegimeResult
+from quant_trading.regime import Regime, RegimeResult, RegimeSegment
 
 
 def _make_result(equity: pd.Series | None = None) -> BacktestResult:
@@ -175,7 +176,6 @@ def test_backtest_regime_analysis_explicit_thresholds_persisted() -> None:
 
 def test_backtest_regime_analysis_segments_are_regime_segments() -> None:
     """Every segment exposed by the analysis is a RegimeSegment instance."""
-    from quant_trading.regime import RegimeSegment
 
     result = _make_result()
     analysis = analyze_regimes(result, window=20)
@@ -477,6 +477,197 @@ class TestBacktestRegimeAnalysisFromDict:
             )
             assert analysis.periods_per_year == expected
             assert isinstance(analysis.periods_per_year, int)
+
+    def test_constructor_rejects_fractional_window(self) -> None:
+        """Direct construction must reject fractional window values."""
+        for value in (20.5, 2.5, 1.5, 20.0001):
+            with pytest.raises(ValueError, match="invalid window: the value must be an integer"):
+                BacktestRegimeAnalysis(
+                    result=RegimeResult(),
+                    equity_curve=pd.Series(dtype=float),
+                    window=cast(int, value),
+                )
+
+    def test_constructor_coerces_integer_valued_float_window(self) -> None:
+        """Direct construction must coerce integer-valued float window to int."""
+        for value, expected in ((20.0, 20), (1.0, 1), (4.0, 4)):
+            analysis = BacktestRegimeAnalysis(
+                result=RegimeResult(),
+                equity_curve=pd.Series(dtype=float),
+                window=cast(int, value),
+            )
+            assert analysis.window == expected
+            assert isinstance(analysis.window, int)
+
+
+class TestFiniteHelper:
+    """Tests for the internal _finite helper."""
+
+    @pytest.mark.parametrize("value", [True, False])
+    def test_finite_rejects_bool(self, value: bool) -> None:
+        """Booleans must be rejected and fall back to default."""
+        assert _finite(value) == 0.0
+        assert _finite(value, default=99.0) == 99.0
+
+    @pytest.mark.parametrize("value", ["3.14", "0", "-2.5", "1e3"])
+    def test_finite_accepts_numeric_string(self, value: str) -> None:
+        """Numeric strings must be converted to float."""
+        assert _finite(value) == float(value)
+
+    @pytest.mark.parametrize("value", ["not a number", "", None, [], {}])
+    def test_finite_rejects_non_numeric(self, value: object) -> None:
+        """Non-numeric values must fall back to default."""
+        assert _finite(value) == 0.0
+        assert _finite(value, default=42.0) == 42.0
+
+    def test_finite_handles_nan_and_inf(self) -> None:
+        """NaN and infinity must fall back to default."""
+        assert _finite(float("nan")) == 0.0
+        assert _finite(float("inf")) == 0.0
+        assert _finite(float("-inf")) == 0.0
+        assert _finite(float("nan"), default=7.0) == 7.0
+
+
+class TestBacktestRegimeAnalysisFromDictSegments:
+    """Tests for from_dict segment reconstruction."""
+
+    def test_from_dict_reconstructs_segments(self) -> None:
+        """from_dict must rebuild segments from serialized data."""
+        segment_data = {
+            "regime": "bull_low_vol",
+            "start": "2024-01-01",
+            "end": "2024-01-31",
+            "start_index": 0,
+            "end_index": 19,
+            "volatility": 0.12,
+            "return_pct": 5.5,
+        }
+        data = {
+            "window": 20,
+            "vol_threshold": 0.0,
+            "return_threshold": 0.0,
+            "periods_per_year": 252,
+            "current_regime": "bull_low_vol",
+            "total_volatility": 0.12,
+            "total_return_pct": 5.5,
+            "segments": [segment_data],
+        }
+        reconstructed = BacktestRegimeAnalysis.from_dict(data)
+
+        assert reconstructed.n_segments == 1
+        seg = reconstructed.segments[0]
+        assert seg.regime == Regime.BULL_LOW_VOL
+        assert seg.start == pd.Timestamp("2024-01-01")
+        assert seg.end == pd.Timestamp("2024-01-31")
+        assert seg.start_index == 0
+        assert seg.end_index == 19
+        assert seg.volatility == pytest.approx(0.12)
+        assert seg.return_pct == pytest.approx(5.5)
+        # current_regime derived from segments, not read from dict
+        assert reconstructed.current_regime == Regime.BULL_LOW_VOL
+
+    def test_from_dict_handles_multiple_segments(self) -> None:
+        """from_dict must handle multiple segments correctly."""
+        segments_data = [
+            {
+                "regime": "bull_low_vol",
+                "start": "2024-01-01",
+                "end": "2024-01-15",
+                "start_index": 0,
+                "end_index": 9,
+                "volatility": 0.10,
+                "return_pct": 2.0,
+            },
+            {
+                "regime": "bear_high_vol",
+                "start": "2024-01-16",
+                "end": "2024-01-31",
+                "start_index": 10,
+                "end_index": 19,
+                "volatility": 0.25,
+                "return_pct": -4.0,
+            },
+        ]
+        data = {
+            "window": 20,
+            "vol_threshold": 0.0,
+            "return_threshold": 0.0,
+            "periods_per_year": 252,
+            "current_regime": "bear_high_vol",
+            "total_volatility": 0.18,
+            "total_return_pct": -2.0,
+            "segments": segments_data,
+        }
+        reconstructed = BacktestRegimeAnalysis.from_dict(data)
+
+        assert reconstructed.n_segments == 2
+        assert reconstructed.segments[0].regime == Regime.BULL_LOW_VOL
+        assert reconstructed.segments[1].regime == Regime.BEAR_HIGH_VOL
+        # current_regime derived from last segment
+        assert reconstructed.current_regime == Regime.BEAR_HIGH_VOL
+
+    def test_from_dict_handles_empty_segments_list(self) -> None:
+        """Empty segments list must yield UNKNOWN current_regime."""
+        data = {
+            "window": 20,
+            "vol_threshold": 0.0,
+            "return_threshold": 0.0,
+            "periods_per_year": 252,
+            "current_regime": "bull_low_vol",  # Stale value, should be ignored
+            "total_volatility": 0.12,
+            "total_return_pct": 5.5,
+            "segments": [],
+        }
+        reconstructed = BacktestRegimeAnalysis.from_dict(data)
+
+        assert reconstructed.n_segments == 0
+        assert reconstructed.current_regime == Regime.UNKNOWN
+
+    def test_from_dict_ignores_non_list_segments(self) -> None:
+        """Non-list segments value must be treated as empty."""
+        data = {
+            "window": 20,
+            "vol_threshold": 0.0,
+            "return_threshold": 0.0,
+            "periods_per_year": 252,
+            "current_regime": "unknown",
+            "total_volatility": 0.0,
+            "total_return_pct": 0.0,
+            "segments": "not a list",
+        }
+        reconstructed = BacktestRegimeAnalysis.from_dict(data)
+
+        assert reconstructed.n_segments == 0
+        assert reconstructed.segments == []
+
+    def test_from_dict_segment_missing_fields_use_defaults(self) -> None:
+        """Missing fields in segment data must default via _finite."""
+        segment_data = {
+            "regime": "sideways_low_vol",
+            # Missing: start, end, start_index, end_index, volatility, return_pct
+        }
+        data = {
+            "window": 20,
+            "vol_threshold": 0.0,
+            "return_threshold": 0.0,
+            "periods_per_year": 252,
+            "current_regime": "unknown",
+            "total_volatility": 0.0,
+            "total_return_pct": 0.0,
+            "segments": [segment_data],
+        }
+        reconstructed = BacktestRegimeAnalysis.from_dict(data)
+
+        assert reconstructed.n_segments == 1
+        seg = reconstructed.segments[0]
+        assert seg.regime == Regime.SIDEWAYS_LOW_VOL
+        # Default fallback for missing timestamps is pd.Timestamp.now()
+        assert isinstance(seg.start, pd.Timestamp)
+        assert isinstance(seg.end, pd.Timestamp)
+        assert seg.start_index == 0
+        assert seg.end_index == 0
+        assert seg.volatility == 0.0
+        assert seg.return_pct == 0.0
 
 
 if __name__ == "__main__":
