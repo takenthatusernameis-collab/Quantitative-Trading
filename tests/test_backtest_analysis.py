@@ -661,13 +661,37 @@ class TestBacktestRegimeAnalysisFromDictSegments:
         assert reconstructed.n_segments == 1
         seg = reconstructed.segments[0]
         assert seg.regime == Regime.SIDEWAYS_LOW_VOL
-        # Default fallback for missing timestamps is pd.Timestamp.now()
-        assert isinstance(seg.start, pd.Timestamp)
-        assert isinstance(seg.end, pd.Timestamp)
+        # Default fallback for missing timestamps is a fixed epoch (1970-01-01),
+        # so deserialization is deterministic (see the determinism test below).
+        assert seg.start == pd.Timestamp(1970, 1, 1)
+        assert seg.end == pd.Timestamp(1970, 1, 1)
         assert seg.start_index == 0
         assert seg.end_index == 0
         assert seg.volatility == 0.0
         assert seg.return_pct == 0.0
+
+    def test_from_dict_missing_segment_timestamps_are_deterministic(self) -> None:
+        """Two from_dict calls on equal input must yield identical timestamps.
+
+        A missing segment ``start``/``end`` must not fall back to the wall clock,
+        which would make deserialization non-deterministic.
+        """
+        data = {
+            "window": 20,
+            "vol_threshold": 0.0,
+            "return_threshold": 0.0,
+            "periods_per_year": 252,
+            "current_regime": "unknown",
+            "total_volatility": 0.0,
+            "total_return_pct": 0.0,
+            "segments": [{"regime": "sideways_low_vol"}],
+        }
+
+        first = BacktestRegimeAnalysis.from_dict(data)
+        second = BacktestRegimeAnalysis.from_dict(data)
+
+        assert first.segments[0].start == second.segments[0].start
+        assert first.segments[0].end == second.segments[0].end
 
 
 if __name__ == "__main__":

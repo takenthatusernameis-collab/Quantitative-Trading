@@ -385,6 +385,9 @@ class BacktestRegimeAnalysis:
 
         Missing keys fall back to the dataclass defaults. Extra keys are ignored.
         Non-finite numeric values (NaN/inf) are sanitized to safe defaults.
+        A segment without ``start``/``end`` falls back to a fixed epoch
+        (1970-01-01) so deserialization is deterministic and the same input
+        always reconstructs the same object.
 
         Args:
             data: Dictionary whose keys match regime analysis attribute names.
@@ -412,14 +415,20 @@ class BacktestRegimeAnalysis:
         segments_data = data.get("segments", [])
         segments = []
         regimes = []
+        # Missing segment timestamps fall back to a fixed epoch sentinel rather
+        # than ``pd.Timestamp.now()`` so deserialization is deterministic: the
+        # same input dictionary always reconstructs the same object, matching
+        # ``MonteCarloResult.from_dict``. A wall-clock default made two calls on
+        # equal input produce different ``start``/``end`` values.
+        epoch = pd.Timestamp(1970, 1, 1)
         if isinstance(segments_data, (list, tuple)):
             for seg_data in segments_data:
                 regime = Regime(seg_data.get("regime", "unknown"))
                 segments.append(
                     RegimeSegment(
                         regime=regime,
-                        start=pd.Timestamp(seg_data.get("start", pd.Timestamp.now())),
-                        end=pd.Timestamp(seg_data.get("end", pd.Timestamp.now())),
+                        start=pd.Timestamp(seg_data.get("start", epoch)),
+                        end=pd.Timestamp(seg_data.get("end", epoch)),
                         start_index=int(_finite(seg_data.get("start_index", 0))),
                         end_index=int(_finite(seg_data.get("end_index", 0))),
                         volatility=_finite(seg_data.get("volatility", 0.0)),

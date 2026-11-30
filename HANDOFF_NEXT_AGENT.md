@@ -1,3 +1,35 @@
+## Session 2026-11-30 (Fixed non-deterministic `BacktestRegimeAnalysis.from_dict` segment timestamps)
+
+### What changed
+- `quant_trading/backtest/analysis.py` — `BacktestRegimeAnalysis.from_dict` (segment loop, ~line 421-422) previously defaulted a segment's missing `start`/`end` to `pd.Timestamp.now()`. That made deserialization non-deterministic: the same input dict produced different `RegimeSegment.start`/`end` on each call. Now both fall back to a fixed epoch sentinel `pd.Timestamp(1970, 1, 1)` (a single `epoch` computed once before the loop), matching the existing `MonteCarloResult.from_dict` convention. Docstring updated to document the deterministic epoch fallback. Present timestamps still parse normally.
+- `tests/test_backtest_analysis.py` — updated `test_from_dict_segment_missing_fields_use_defaults` to assert the epoch fallback (`seg.start == pd.Timestamp(1970, 1, 1)`), and added `test_from_dict_missing_segment_timestamps_are_deterministic` (two `from_dict` calls on equal input yield identical `start`/`end`). Test-only + one source line-pair change.
+
+### What was verified (actually executed)
+- Reproduction before fix: two `from_dict({'segments':[{'regime':'bull_low_vol'}]})` calls 10ms apart gave different `start` (…893227 vs …903734). After fix: identical `1970-01-01 00:00:00`; a segment with explicit `start`/`end` still parses to those values.
+- `python -m pytest tests/test_backtest_analysis.py quant_trading/backtest/analysis.py -q` -> 93 passed (incl. module doctests + new determinism test).
+- `python -m pytest tests/test_serialization_roundtrip.py tests/test_from_dict_robustness.py tests/test_backtest_engine.py tests/test_regime.py -q` -> 345 passed.
+- `python -m pytest tests/test_integration.py tests/test_readme.py -q` -> 22 passed.
+- `ruff check .` clean; `black --check` clean (2 files unchanged); `mypy quant_trading/ examples/` -> Success, 103 files.
+
+### Why this area (and what was ruled out first)
+- The prior handoff's "Next task" was open-ended (pick a genuinely different bounded area). An explore subagent flagged 5 candidates in under-audited modules; I verified each against source/tests:
+  - RULED OUT `config/settings.py` `_type_matches` int-vs-float strictness — documented intended (`_type_matches` docstring: "int accepts an int but not a float").
+  - RULED OUT `data/synthetic.py` default `end_date=datetime.now()` — documented ("Defaults to datetime.now()") and the determinism claim is about OHLC values (seed-driven), which are identical.
+  - RULED OUT `engine.py:1166` duplicate equity-curve index when first data date == start — KNOWN and explicitly worked around in `_benchmark_returns` (engine.py:1254-1258, 1286-1294 drop duplicates before reindex). Accepted design, not a defect to change.
+  - RULED OUT `Trade.from_dict` timestamp strictness — intended per contract (prior handoff).
+  - FIXED `analysis.py` `from_dict` `now()` default — the only candidate that was a genuine, undocumented non-determinism defect.
+
+### What remains unresolved
+- Nothing for this task. Behavior change is limited to deterministic (epoch) fallback for missing segment timestamps.
+
+### Failed approaches (do not repeat)
+- Treating the config int/float strictness, synthetic `now()` default, duplicate equity index, or `Trade.from_dict` strictness as bugs (all intended/documented — see above).
+
+### Next task
+- Repository green. Do NOT repeat docstring churn, allowlist audit, robustness matrix, coverage runs, expectancy fix, walk-forward-gap, rebalancer findings, `Trade.from_dict` strictness, `regime._finite` doctest branches, or the config/synthetic/duplicate-index "bugs" above (all resolved/intended). Pick a genuinely different bounded area (a real feature or demonstrable bug elsewhere) or verify-and-hand-off. Verify any change with `pytest`, `ruff`, `black`, `mypy`.
+
+---
+
 ## Session 2026-11-30 (Locked regime annualization scale-invariance invariant)
 
 ### What changed
