@@ -1,4 +1,21 @@
-## Session 2026-11-30 (Closed sensitivity.py TypeError guards; optional deps now installed)
+## Session 2026-11-30 (Full coverage run with extras installed; 99% core coverage)
+
+### What changed
+- No source changes. Ran `python -m coverage run --source=quant_trading -m pytest -q -m "not slow and not network"` with matplotlib 3.11.2 + scikit-optimize 0.10.2 installed (full extras env). Result: **7511 passed, 3 skipped, 164 deselected**, exit 0, in 567.44s.
+
+### What was verified
+- `python -m coverage report -m`: TOTAL 99% (9805 stmts, 5 missed, 3408 branches, 5 partial).
+- Remaining 5 missed lines are defensive/unreachable branches:
+  - `quant_trading/optimization/base.py:1311` — NaN score guard's verbose print (requires non-finite objective score).
+  - `quant_trading/portfolio/portfolio.py:337, 862` — NaN total_value fallbacks.
+  - `quant_trading/strategies/examples.py:9110, 9137` — zero-width channel strength=0.5 fallbacks (unreachable: a zero-width channel implies a perfectly linear window, so no crossing signal fires).
+- Optional-dep modules now measure 100%: bayesian, report, sensitivity.
+
+### What remains unresolved
+- Nothing actionable; the 5 missed lines are defensive edge branches requiring artificial NaN/zero-range conditions. Closing them would need synthetic fault injection with no behavioral value.
+
+### Next task
+- Repository green at 99% core coverage with all extras installed. Do not repeat docstring churn, allowlist audit, robustness matrix, sensitivity guards, or coverage runs. Pick a genuinely different bounded area (e.g., a real feature or a documented bug) or verify-and-hand-off. Verify with pytest, ruff, black, mypy.
 
 ### Environment note (important for next agent)
 - This environment now HAS the optional extras installed: `matplotlib 3.11.2`, `skopt 0.10.2`, Python 3.14.4. The prior handoffs repeatedly claimed bayesian/report/sensitivity were "dependency-gated skips" that could not be covered — that is NO LONGER TRUE here. Those modules are now fully importable and testable. `report.py` and `bayesian.py` already measured at 100% coverage; only `sensitivity.py` had real gaps.
