@@ -774,7 +774,7 @@ class WalkForwardOptimizer:
             >>> from quant_trading.optimization.walk_forward import WalkForwardOptimizer
             >>> from quant_trading.optimization.base import ParameterGrid, maximize_sharpe
             >>> optimizer = WalkForwardOptimizer(
-            ...     strategy_cls=None,  # doctest: +SKIP
+            ...     strategy_cls=None,
             ...     param_grid=ParameterGrid(),
             ...     objective=maximize_sharpe,
             ...     start=datetime(2024, 1, 1),
@@ -783,8 +783,10 @@ class WalkForwardOptimizer:
             ...     train_size=0.5,
             ...     anchored=True,
             ... )
-            >>> [(w.train_start, w.train_end, w.test_start, w.test_end) for w in optimizer._generate_windows()]  # doctest: +SKIP
-            [(datetime.datetime(2024, 1, 1, 0, 0), datetime.datetime(2024, 1, 3, 0, 0), datetime.datetime(2024, 1, 3, 0, 0), datetime.datetime(2024, 1, 6, 0, 0)), (datetime.datetime(2024, 1, 1, 0, 0), datetime.datetime(2024, 1, 6, 0, 0), datetime.datetime(2024, 1, 6, 0, 0), datetime.datetime(2024, 1, 11, 0, 0))]
+            >>> [(w.train_start.date().isoformat(), w.train_end.date().isoformat(),
+            ...   w.test_start.date().isoformat(), w.test_end.date().isoformat())
+            ...  for w in optimizer._generate_windows()]
+            [('2024-01-01', '2024-01-03', '2024-01-03', '2024-01-06'), ('2024-01-01', '2024-01-08', '2024-01-08', '2024-01-11')]
 
         """
         if self.start is None or self.end is None:
