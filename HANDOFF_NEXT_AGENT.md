@@ -1,3 +1,33 @@
+## Session 2026-11-30 (Locked regime annualization scale-invariance invariant)
+
+### What changed
+- `tests/test_regime.py` — added one test-only regression guard, `test_detect_regimes_default_thresholds_labels_invariant_to_periods_per_year` (after `test_detect_regimes_deterministic_same_seed`). It locks the README "Regime Annualization" documented invariant: with thresholds left at their default (auto-derived from the series), the segment labels / `n_segments` / `current_regime` are identical across `periods_per_year` in `(252, 52, 12)`, while only `total_volatility` changes (strictly decreasing as ppy decreases). No production/source code changed.
+- No source code changed.
+
+### What was verified (actually executed)
+- Empirical pre-check before writing the test: a standalone script ran `RegimeDetector(window=20, periods_per_year=ppy).detect(prices)` over a seeded 120-bar series for ppy in 252/52/12 -> identical 27-segment label list in all three; `total_volatility` = 0.1623 / 0.0737 / 0.0354 (scales down with ppy). Confirms the invariant holds and the test is green by construction.
+- `python -m pytest tests/test_regime.py -q` -> 105 passed (was 104; +1).
+- `python -m pytest tests/test_regime.py tests/test_backtest_analysis.py -q` -> 184 passed.
+- `python -m pytest tests/test_repository_integrity.py tests/test_serialization_roundtrip.py tests/test_from_dict_robustness.py -q` -> 138 passed.
+- `ruff check .` clean; `black --check .` clean (175 files unchanged; black reformatted only the new test's multi-line assert, then clean); `mypy quant_trading/ examples/` -> Success, 103 files.
+
+### Why this area (and what was ruled out first)
+- The prior handoff's "Next task" was to independently verify rebalancer findings #1/#2. Both are ALREADY RESOLVED in current code: signal-buy now sizes off `_resolve_plan_price(signal.symbol, prices, signals)` (rebalancer.py:750), and signal-sell has the duplicate-sell guard `if after != before` (rebalancer.py:794). `tests/test_rebalancer.py` -> 53 passed. Do NOT re-investigate those.
+- Audited `regime/detector.py` `_finite` (lines 71, 74-78) uncovered branches — these are covered by the module's own doctests (run via `--doctest-modules`), not a real gap; the default suite just doesn't run doctests for that file. Not a bug.
+- Audited `Trade.from_dict` raising `ValueError` on a garbage timestamp (engine.py:302) — this is EXPLICITLY ACCEPTABLE per the documented from_dict robustness contract (`tests/test_from_dict_robustness.py` lines 8-9: only ValueError/TypeError allowed). NOT a bug. (Note: `BacktestResult.from_dict._parse_dt` is more lenient and handles the "Z" suffix; `Trade.from_dict` relies on 3.11+ `fromisoformat` for "Z" — fine on this env's Python 3.14, and within contract for garbage input. Not changed.)
+
+### What remains unresolved
+- Nothing for this task. Test-only addition; no behavior change.
+
+### Failed approaches (do not repeat)
+- Re-auditing rebalancer findings #1/#2 (already fixed — see above).
+- Treating `Trade.from_dict` malformed-timestamp ValueError or `regime._finite` doctest-only branches as bugs (both are intended/acceptable per contract and doctests).
+
+### Next task
+- Repository green. Do NOT repeat docstring churn, allowlist audit, robustness matrix, coverage runs, the expectancy fix, the walk-forward-gap "fix", or the rebalancer findings (all resolved/covered). Do NOT re-audit `Trade.from_dict` timestamp strictness or `regime._finite` doctest branches (intended). Pick a genuinely different bounded area (a real feature or demonstrable bug elsewhere) or verify-and-hand-off. Verify any change with `pytest`, `ruff`, `black`, `mypy`.
+
+---
+
 ## Session 2026-11-30 (Fixed `TradeAnalysis.expectancy` break-even bug)
 
 ### What changed

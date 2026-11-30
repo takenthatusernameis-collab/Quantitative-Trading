@@ -123,6 +123,38 @@ def test_detect_regimes_deterministic_same_seed() -> None:
     assert a.total_volatility == b.total_volatility
 
 
+def test_detect_regimes_default_thresholds_labels_invariant_to_periods_per_year() -> None:
+    """Auto-derived thresholds keep segment labels fixed across annualization.
+
+    The README "Regime Annualization" section documents that a threshold left
+    at its default is derived from the series in annualized units, so the
+    segment labels do not change with ``periods_per_year`` -- only the reported
+    volatility does. Both the rolling volatility (``* sqrt(ppy)``) and the
+    rolling mean return (``* ppy``) scale with the period count, and the
+    default thresholds are the means of those same scaled series, so every
+    comparison is scale-invariant. This locks that non-obvious property.
+    """
+    prices = _make_series(n=120, trend=0.001, vol=0.01, seed=11)
+
+    results = {
+        ppy: detect_regimes(prices, window=20, periods_per_year=ppy) for ppy in (252, 52, 12)
+    }
+
+    reference = results[252]
+    reference_labels = [s.regime for s in reference.segments]
+    for ppy, result in results.items():
+        assert [s.regime for s in result.segments] == reference_labels, ppy
+        assert result.n_segments == reference.n_segments, ppy
+        assert result.current_regime == reference.current_regime, ppy
+
+    # Only the reported volatility changes, scaling with the annualization
+    # factor: a smaller periods_per_year yields a proportionally smaller
+    # annualized volatility.
+    assert (
+        results[252].total_volatility > results[52].total_volatility > results[12].total_volatility
+    )
+
+
 def test_detect_regimes_explicit_thresholds() -> None:
     prices = _make_series(n=100, trend=0.001, vol=0.01, seed=7)
     result = detect_regimes(prices, window=20, vol_threshold=0.1, return_threshold=0.05)
