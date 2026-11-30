@@ -231,7 +231,7 @@ class RebalanceAction:
             action=str(data.get("action", "hold")),
             quantity=_finite(data.get("quantity", 0.0)),
             reason=str(data.get("reason", "")),
-            timestamp=_coerce_datetime(data.get("timestamp")) or datetime.now(),
+            timestamp=_coerce_datetime(data.get("timestamp")) or datetime(1970, 1, 1),
         )
 
 
@@ -351,7 +351,7 @@ class RebalanceExecution:
             price=_finite(data.get("price", 0.0)),
             cash_effect=_finite(data.get("cash_effect", 0.0)),
             reason=str(data.get("reason", "")),
-            timestamp=_coerce_datetime(data.get("timestamp")) or datetime.now(),
+            timestamp=_coerce_datetime(data.get("timestamp")) or datetime(1970, 1, 1),
         )
 
 
