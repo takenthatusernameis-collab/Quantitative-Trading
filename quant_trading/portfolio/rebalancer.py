@@ -758,7 +758,7 @@ class Rebalancer:
                     # instead of buying another slice on top of it.
                     current_value = self._planned_position_value(plan, signal.symbol, price)
                     diff = target_value - current_value
-                    if diff > 0 and signal.price:
+                    if diff > 0:
                         quantity = self._resolve_buy_quantity(
                             signal.symbol, diff, signals, prices, price
                         )
