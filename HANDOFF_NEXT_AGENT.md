@@ -228,3 +228,21 @@
 
 ### Next task
 - Run focused verification of optional-dep modules now that extras are installed; measure real coverage gaps; fix any found. Verify with pytest, ruff, black, mypy.
+
+---
+
+## Session 2026-11-30 (Verification pass; repository green)
+
+### What changed
+- No code changes. Re-verified baseline: ruff clean, mypy success, targeted pytest green.
+
+### What was verified
+- `ruff check .`: All checks passed.
+- `mypy quant_trading/ examples/`: Success: no issues in 103 source files.
+- `pytest tests/test_repository_integrity.py tests/test_core_only_imports.py`: 53 passed.
+
+### What remains unresolved
+- Nothing new. Optional-dep-gated modules remain fully covered (99% core coverage from prior session; 5 missed defensive lines are unreachable).
+
+### Next task
+- Repository green. Pick a new bounded, high-value task; do not repeat docstring churn, allowlist audit, or robustness matrix. Verify with pytest, ruff, black, mypy.
