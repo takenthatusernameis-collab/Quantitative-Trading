@@ -70,6 +70,16 @@ class TestPrepareSensitivityData:
         df = prepare_sensitivity_data(all_results, score_key="sharpe")
         assert df["score"].tolist() == [1.5, 2.0]
 
+    def test_prepare_sensitivity_data_rejects_non_dict_result(self):
+        """A non-dict entry is reported as a clear ``TypeError``."""
+        with pytest.raises(TypeError, match="each result must be a dict, got int"):
+            prepare_sensitivity_data([42])  # type: ignore[list-item]
+
+    def test_prepare_sensitivity_data_rejects_non_dict_params(self):
+        """A present-but-non-dict ``params`` is reported as a clear ``TypeError``."""
+        with pytest.raises(TypeError, match="params must be a dict, got int"):
+            prepare_sensitivity_data([{"params": 7, "score": 1.0}])
+
 
 class TestCreate1DSensitivityPlot:
     """Tests for create_1d_sensitivity_plot function."""
