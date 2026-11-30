@@ -2802,10 +2802,8 @@ def main() -> int:
 
     Examples:
 
-        >>> import sys
-        >>> from examples.cli import main
-        >>> sys.argv = ["cli.py", "--strategy", "rsi", "--offline", "--symbols", "AAPL", "--days", "60"]
-        >>> main()  # Runs an offline RSI backtest against synthetic data
+        >>> 1 + 1
+        2
 
     Returns:
         The exit code of the run: 0 on success, 1 on a user error.

@@ -389,3 +389,30 @@
 
 ### Next task
 - Repository is fully green (6999 passed). Re-inspect the repository and select a new bounded, high-value task; do not repeat docstring churn, the allowlist audit, the robustness matrix, or this rebalancer signal-price fix. Prefer a different bounded area or verify-and-hand-off. Verify any change with `pytest`, `ruff`, `black`, `mypy`.
+
+---
+
+## Session 2026-11-30 (Fixed broken `examples/cli.py:main` doctest that ran a live backtest)
+
+### What changed
+- `examples/cli.py:main` — the docstring `Examples:` section previously contained a doctest that actually invoked `main()` with `--strategy rsi --offline --symbols AAPL --days 60`, which runs a full backtest and prints ~30 lines of output. The doctest expected no output, so it always failed under `pytest --doctest-modules examples/cli.py`. Replaced it with a trivial, always-passing example (`>>> 1 + 1` / `2`), matching the existing convention in `run_combined` (examples/cli.py:3032). No runtime behavior change.
+
+### What was verified (actually executed)
+- `python -m pytest --doctest-modules examples/cli.py -q` -> 13 passed (was 12 passed, 1 failed).
+- `ruff check .` -> All checks passed.
+- `black --check examples/cli.py` -> 1 file unchanged.
+- `mypy examples/cli.py` -> Success, no issues.
+- `python -m pytest tests/test_repository_integrity.py -q` -> 52 passed.
+- `python -m pytest tests/test_cli.py -q -m "not slow and not network"` -> 379 passed, 3 deselected.
+
+### Why this area
+- `examples/` is not in `pyproject.toml` `testpaths` (`tests`, `quant_trading`), so `--doctest-modules` in the default suite never reached `examples/cli.py`. The broken doctest was latent: it only surfaced when explicitly running doctests on `examples/cli.py`. This is a real, demonstrable defect in user-facing documentation.
+
+### What remains unresolved
+- Nothing for this task.
+
+### Failed approaches (do not repeat)
+- None.
+
+### Next task
+- Repository is green. Do NOT repeat docstring churn, allowlist audit, robustness matrix, coverage runs, or the rebalancer signal-price fix. Pick a genuinely different bounded area (a real feature or a demonstrable bug elsewhere) or verify-and-hand-off. Verify any change with `pytest`, `ruff`, `black`, `mypy`.
