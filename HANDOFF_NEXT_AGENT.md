@@ -209,3 +209,22 @@
 
 ### Next task
 - Repository green. Pick a new bounded, high-value task; do not repeat docstring churn, allowlist audit, or robustness matrix. Verify with pytest, ruff, black, mypy.
+
+---
+
+## Session 2026-11-30 (Installed optional deps; coverage run incomplete)
+
+### What changed
+- Installed optional extras in this environment: matplotlib 3.11.2, scikit-optimize 0.10.2, yfinance, plus pytest/coverage. They were NOT present despite prior handoff claiming they were.
+- No source code changes.
+
+### What was verified
+- `python -c "import matplotlib, skopt, yfinance"` -> ok.
+- Attempted full coverage run `coverage run --source=quant_trading -m pytest -q -m "not slow and not network"`; process completed but recorded 0% (likely OOM/crash during run; `.coverage` data unusable). Default suite itself was not re-verified end-to-end this session.
+
+### What remains unresolved
+- Optional-dep modules (bayesian/report/sensitivity) are now importable and testable, but their coverage was not actually measured. Next agent should run targeted tests: `pytest tests/test_bayesian.py tests/test_report.py tests/test_sensitivity.py` plus doctests.
+- Determine why coverage recorded 0% (rerun shorter or with `--cov` per-module).
+
+### Next task
+- Run focused verification of optional-dep modules now that extras are installed; measure real coverage gaps; fix any found. Verify with pytest, ruff, black, mypy.
