@@ -1063,6 +1063,12 @@ class MonteCarloSimulator:
         Returns:
             List of ``n_workers`` non-negative integer seeds.
 
+        Examples:
+            >>> from quant_trading.monte_carlo.simulator import MonteCarloSimulator
+            >>> sim = MonteCarloSimulator(random_state=123)
+            >>> sim._generate_worker_seeds(3)
+            [123, 10123, 20123]
+
         """
         if self.random_state is not None:
             return [self.random_state + i * 10000 for i in range(n_workers)]
