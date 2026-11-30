@@ -1,3 +1,32 @@
+## Session 2026-11-30 (Extended strategy robustness matrix: flat + short frames)
+
+### What changed
+- `tests/test_strategy_nan_inf_robustness.py` — added two parametrized robustness tests over all 127 registered strategies:
+  - `test_generate_signals_tolerates_flat_prices` (constant/flat finite price series `[5.0]*5/20/60` — a realistic no-movement market; distinct from the existing NaN/inf frames because every value is finite but range/dispersion indicators divide by a zero window range or zero std).
+  - `test_generate_signals_tolerates_short_history` (1/2/3-bar frames — cold start / newly listed symbol; guards the `iloc[-2]` previous-bar reads and full-window lookbacks).
+  - Factored the shared finite-signal assertion into `_assert_only_finite_signal_fields` and reused it in the existing non-finite test. No runtime/source code touched; test-only change.
+- No production code changed.
+
+### What was verified
+- `python -m pytest tests/test_strategy_nan_inf_robustness.py -q` -> **1397 passed** (was 635; +762 = 127 strategies x 6 new frames) in 1.65s.
+- `python -m pytest tests/ -q` (full tests dir, default addopts `-m "not slow and not network"`) -> **6763 passed, 204 skipped, 164 deselected** in 397s, exit 0. (quant_trading/ doctest-modules not rerun; a test-only change cannot affect them, and they are the bulk of the runtime.)
+- `ruff check` clean; `black --check` clean (1 file unchanged); `mypy tests/test_strategy_nan_inf_robustness.py` success.
+- Empirical pre-check: a standalone script ran all 127 strategies over flat `[5.0]*5/20/60` and short 1/2/3-row frames -> 0 crashes, 0 non-finite strength/price, confirming the new tests are green by construction.
+
+### What remains unresolved
+- Nothing for this task. The new tests are pure guards; no behavior change.
+
+### Failed approaches
+- Delegated a bug hunt to an explore subagent; its two candidates were both false positives on verification:
+  1. `trade_log.split_trade_log` `pnl != 0` filter dropping zero-PnL rows is INTENDED for the no-pairing-columns fallback (documented + tested by `test_log_without_action_column_keeps_the_non_zero_pnl_rows`); the pairing branch already counts zero-PnL closes (`test_breakeven_long_round_trip_is_counted_as_a_trade`).
+  2. Stochastic `_calculate_stochastic` zero-denominator yields NaN (0/0) on a flat window, which downstream `generate_signals` already skips; the existing all-strategy NaN/inf test already covers it. Not a defect.
+- Conclusion: the codebase is mature and correct in the audited areas (risk metrics, backtest metrics, trade log, synthetic data, Monte Carlo, all 127 strategies on flat/short/NaN/inf frames). No real bug found; pivoted to a durable invariant guard.
+
+### Next task
+- Repository is green. Do NOT repeat docstring churn, the allowlist audit, or the flat/short/NaN robustness matrix (now covered). Remaining real coverage gaps are optional-dependency-gated (bayesian/report/sensitivity need matplotlib/scikit-optimize) — not appropriate for a core-only session. Prefer a different bounded area or verify-and-hand-off. Verify any change with `pytest`, `ruff`, `black`, and `mypy`.
+
+---
+
 ## Session 2026-11-30 (Covered LinearRegressionChannelStrategy edge branches; removed dead helper)
 
 ### What changed
