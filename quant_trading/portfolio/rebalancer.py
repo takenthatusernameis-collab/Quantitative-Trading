@@ -785,15 +785,21 @@ class Rebalancer:
                     if holding and holding.quantity != 0:
                         price = self._resolve_execution_price(signal.symbol, prices)
                         quantity = abs(holding.quantity)
+                        before = plan.positions.get(signal.symbol, 0.0)
                         self._plan_sell(plan, signal.symbol, quantity, price)
-                        actions.append(
-                            RebalanceAction(
-                                symbol=signal.symbol,
-                                action="sell",
-                                quantity=quantity,
-                                reason=f"signal_{signal.metadata.get('signal_type', 'sell')}",
+                        after = plan.positions.get(signal.symbol, 0.0)
+                        # Only record an action when the batch actually sold
+                        # something; otherwise a target-allocation pass that
+                        # already sold the symbol would produce a duplicate.
+                        if after != before:
+                            actions.append(
+                                RebalanceAction(
+                                    symbol=signal.symbol,
+                                    action="sell",
+                                    quantity=abs(before - after),
+                                    reason=f"signal_{signal.metadata.get('signal_type', 'sell')}",
+                                )
                             )
-                        )
 
         self.last_rebalance = datetime.now()
         self.rebalance_history.append(

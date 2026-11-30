@@ -167,6 +167,7 @@ class TestRebalancer:
         """Sell signals on short positions produce a buy-to-close action."""
         self.portfolio.add_holding("AAPL", -50, 150.0)
         self.portfolio.total_value = self.portfolio.cash + self.portfolio.get_holdings_value()
+        self.rebalancer.set_target_allocation({})
 
         signals = [
             Signal(symbol="AAPL", action="sell", strength=1.0, price=150.0),
