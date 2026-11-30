@@ -473,7 +473,7 @@ class ParameterGrid:
         rng = _validate_rng(rng)
 
         if not self.spaces:
-            return [{}] * n
+            return [{} for _ in range(n)]
 
         keys = list(self.spaces.keys())
         combinations = []

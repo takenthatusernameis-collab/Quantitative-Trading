@@ -1,3 +1,36 @@
+## Session 2026-11-30 (Fixed `ParameterGrid.sample_random` shared-dict aliasing on empty grid)
+
+### What changed
+- `quant_trading/optimization/base.py:476` — `ParameterGrid.sample_random` returned `[{}] * n` when the grid has no parameter spaces. `[{}] * n` builds a list of `n` references to ONE shared dict, so mutating one sampled combination mutated all of them. Changed to `[{} for _ in range(n)]` so each sampled combination is an independent dict, matching the non-empty path (lines 480-486) which already builds a fresh `combo = {}` per iteration. One-line source change; no behavior change for the values themselves (still `n` empty dicts), only the aliasing is fixed.
+- `tests/test_optimization.py` — added `test_parameter_grid_empty_sample_random_returns_independent_dicts` (after `test_parameter_grid_empty_sample_random`): asserts `combos[0] is not combos[1]` / `is not combos[2]` and that mutating `combos[0]` leaves `combos[1] == combos[2] == {}`. The pre-existing `test_parameter_grid_empty_sample_random` only checks value equality (`{} == {}`), so it never caught the shared identity.
+
+### What was verified (actually executed)
+- Reproduction before fix: `grid = ParameterGrid(); c = grid.sample_random(3); c[0]['x']=1.0` -> `c[1] == {'x': 1.0}` and `c[0] is c[1] is c[2]` (all True). After fix: `c[1] == {}`, `c[0] is c[1]` is False.
+- `python -m pytest tests/test_optimization.py -q` -> 420 passed (was 419; +1 new test).
+- `python -m pytest tests/test_optimization_input_validation.py -q` -> 68 passed.
+- `python -m pytest quant_trading/optimization/base.py -q` (module doctests) -> 26 passed.
+- `python -m ruff check .` -> All checks passed; `python -m black --check quant_trading/optimization/base.py tests/test_optimization.py` -> 2 files unchanged; `python -m mypy quant_trading/ examples/` -> Success, 103 files.
+- Tooling note: in THIS env `ruff`/`mypy`/`black` are NOT on PATH as bare commands; use `python -m ruff` / `python -m mypy` / `python -m black` (ruff 0.17.6, mypy 2.4.1, black 26.10.1).
+
+### Why this area (and what was ruled out first)
+- An explore subagent audited the under-audited modules (risk/, monte_carlo/, portfolio/portfolio.py, utils/, data/providers.py, optimization/base.py+grid_search.py+random_search.py). It surfaced 3 candidates; I verified each:
+  - FIXED (this session): `optimization/base.py:476` `[{}] * n` shared-dict aliasing — genuine, unenshrined footgun (see above).
+  - NOT FIXED (documented for next agent): `monte_carlo/simulator.py:1073-1074` and `:1123-1124` — `_run_bootstrap_parallel`/`_run_parametric_parallel` set `base_seed = self.random_state if self.random_state is not None else 0`, so with `random_state=None` (documented as "non-deterministic") + `n_jobs>1` the parallel path is DETERMINISTIC (pinned to seed 0), contradicting the class/param docstring. Sequential path honors non-determinism (`default_rng(None)`). No test enshrines the parallel-deterministic behavior (existing parallel reproducibility tests use `random_state=123`). This is a real contract violation but the fix is a behavior change (making parallel non-deterministic when unset) that deserves its own session + maintainer intent check.
+  - RULED OUT (intended, test-enshrined): `risk/manager.py:1498` `RiskAttribution.portfolio_var` sign — code returns positive `-percentile(...)` while the attribute docstring says "negative ... consistent with calculate_var"; but `tests/test_risk_manager.py:1904` asserts `attr.portfolio_var > 0` and report/engine tests construct positive values, so the CODE is intended and the DOCSTRING is the inaccurate artifact. Do NOT flip the sign.
+- Everything else in the audited modules came back clean (risk/metrics formulas match doctests; portfolio from_dict recomputes totals; formatting sanitizes via `_finite`; providers round-trip; grid/random search n_jobs/n_iter validation correct).
+
+### What remains unresolved
+- Nothing for this task. The Monte Carlo parallel-vs-sequential determinism inconsistency (above) is the one real follow-up candidate; left untouched to keep this change minimal and avoid an unrequested behavior change.
+
+### Failed approaches (do not repeat)
+- Treating `RiskAttribution.portfolio_var` positive sign as a bug (test-enshrined; only the docstring is wrong).
+- Re-auditing the already-exhausted areas (docstrings/allowlist/robustness matrix/coverage/expectancy/walk-forward/rebalancer/Trade.from_dict/regime._finite/config-synthetic-duplicate-index).
+
+### Next task
+- Repository green. The single highest-value bounded follow-up: fix the Monte Carlo parallel determinism contract violation (`monte_carlo/simulator.py:1073-1074`, `:1123-1124`) so `random_state=None` is non-deterministic for `n_jobs>1` as documented (e.g. derive worker seeds from an OS-entropy seed stream when `random_state is None`, keeping explicit-seed reproducibility). Verify with a runnable repro (two `n_jobs=2, random_state=None` runs differ; two `random_state=123, n_jobs=2` runs match) plus `pytest tests/test_monte_carlo.py`, `ruff`, `black`, `mypy` (all via `python -m ...`). Do NOT flip the `portfolio_var` sign. Do NOT repeat docstring churn, allowlist audit, robustness matrix, or coverage runs.
+
+---
+
 ## Session 2026-11-30 (Fixed non-deterministic `BacktestRegimeAnalysis.from_dict` segment timestamps)
 
 ### What changed

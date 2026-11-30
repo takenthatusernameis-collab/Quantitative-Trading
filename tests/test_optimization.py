@@ -1167,6 +1167,17 @@ def test_parameter_grid_empty_sample_random() -> None:
     assert grid.sample_random(3) == [{}, {}, {}]
 
 
+def test_parameter_grid_empty_sample_random_returns_independent_dicts() -> None:
+    """Empty-grid samples must be independent dicts, not shared references."""
+    grid = ParameterGrid()
+    combos = grid.sample_random(3)
+    assert combos[0] is not combos[1]
+    assert combos[0] is not combos[2]
+    combos[0]["x"] = 1.0
+    assert combos[1] == {}
+    assert combos[2] == {}
+
+
 def test_optimization_result_duration_none() -> None:
     """Test duration_seconds is None when start/end not set."""
     result = OptimizationResult(best_params={}, best_score=0.0)
