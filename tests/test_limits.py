@@ -476,6 +476,27 @@ class TestCheckResult:
         assert result.passed is False
         assert result.violations == ["Violation 1", "Violation 2"]
 
+    def test_default_timestamp_is_fixed_epoch(self) -> None:
+        """A default-constructed CheckResult carries the fixed epoch timestamp."""
+        result = CheckResult(passed=True)
+        assert result.timestamp == datetime(1970, 1, 1)
+
+    def test_default_timestamps_are_deterministic(self) -> None:
+        """Two default-constructed results yield identical timestamps."""
+        first = CheckResult(passed=True)
+        second = CheckResult(passed=True)
+        assert first.timestamp == second.timestamp
+
+    def test_from_dict_missing_timestamp_uses_epoch(self) -> None:
+        """A missing timestamp deserializes to the fixed epoch, not the wall clock."""
+        result = CheckResult.from_dict({})
+        assert result.timestamp == datetime(1970, 1, 1)
+
+    def test_from_dict_explicit_timestamp_still_parses(self) -> None:
+        """An explicit ISO-8601 timestamp is preserved through from_dict."""
+        result = CheckResult.from_dict({"passed": False, "timestamp": "2024-01-02T03:04:05"})
+        assert result.timestamp == datetime(2024, 1, 2, 3, 4, 5)
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

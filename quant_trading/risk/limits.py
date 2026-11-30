@@ -152,6 +152,12 @@ def _coerce_datetime(value: Any) -> datetime | None:
     return None  # fallback for unexpected types
 
 
+# Fixed epoch sentinel used as the deterministic fallback for a missing
+# CheckResult timestamp, so deserialization never depends on the wall clock.
+# Mirrors the epoch fallback used by BacktestRegimeAnalysis.from_dict.
+_EPOCH = datetime(1970, 1, 1)
+
+
 def gross_exposure(position: Position) -> float:
     """Compute the gross exposure of a single position.
 
@@ -707,7 +713,8 @@ class CheckResult:
     Attributes:
         passed: True if no violations occurred, False otherwise.
         violations: List of violation messages collected during checks.
-        timestamp: Time at which the check result was created.
+        timestamp: Time at which the check result was created. Defaults to a
+            fixed epoch (:data:`_EPOCH`) so deserialization is deterministic.
 
     Examples:
         >>> from quant_trading.risk.limits import CheckResult
@@ -722,7 +729,7 @@ class CheckResult:
 
     passed: bool
     violations: list[str] = field(default_factory=list)
-    timestamp: datetime = field(default_factory=datetime.now)
+    timestamp: datetime = field(default_factory=lambda: _EPOCH)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the check result to a plain dictionary.
@@ -757,7 +764,10 @@ class CheckResult:
             data: Dictionary previously produced by :meth:`to_dict`.
 
         Returns:
-            A reconstructed :class:`CheckResult`.
+            A reconstructed :class:`CheckResult`. A missing or uncoercible
+            timestamp falls back to a fixed epoch (:data:`_EPOCH`) so
+            deserialization is deterministic and does not depend on the wall
+            clock.
 
         Examples:
             >>> from quant_trading.risk.limits import CheckResult
@@ -768,7 +778,9 @@ class CheckResult:
         """
         timestamp = _coerce_datetime(data.get("timestamp"))
         if timestamp is None:
-            timestamp = datetime.now()
+            # A missing or uncoercible timestamp falls back to the fixed epoch
+            # so deserialization is deterministic (no wall-clock dependency).
+            timestamp = _EPOCH
         return cls(
             passed=bool(data.get("passed", True)),
             violations=list(data.get("violations") or []),
