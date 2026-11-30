@@ -8297,6 +8297,45 @@ class TestLinearRegressionChannelStrategy:
         assert pd.isna(df["close"].iloc[-1]) is False
         assert strategy.generate_signals({"AAPL": df}) == []
 
+    def test_calculate_channel_insufficient_data_returns_nan(self) -> None:
+        """``_calculate_channel`` returns all-NaN channels when ``n < period``."""
+        strategy = LinearRegressionChannelStrategy(period=10, num_std=2.0)
+        df = create_lrc_data("AAPL", [100.0 + i * 0.5 for i in range(5)])
+        middle, upper, lower = strategy._calculate_channel(df)
+        assert len(middle) == len(df)
+        assert middle.isna().all()
+        assert upper.isna().all()
+        assert lower.isna().all()
+
+    def test_generate_signals_skips_when_final_channel_nan(self) -> None:
+        """A NaN inside the final regression window yields no signal.
+
+        The last close is valid, so the skip happens at the channel-NaN guard
+        rather than the last-close guard.
+        """
+        strategy = LinearRegressionChannelStrategy(period=10, num_std=2.0)
+        closes = [100.0 + i * 0.5 for i in range(20)]
+        closes[-2] = float("nan")  # inside the final window; last close stays valid
+        df = create_lrc_data("AAPL", closes)
+        assert pd.isna(df["close"].iloc[-1]) is False
+        assert strategy.generate_signals({"AAPL": df}) == []
+
+    def test_generate_signals_skips_when_slope_is_nan(self) -> None:
+        """A NaN in the previous window makes the slope NaN, so no signal.
+
+        The final window is clean (``middle[-1]`` valid) while the previous
+        window contains the NaN (``middle[-2]`` NaN), so the slope is NaN and
+        the slope guard skips the bar.
+        """
+        strategy = LinearRegressionChannelStrategy(period=10, num_std=2.0)
+        closes = [100.0 + i * 0.5 for i in range(20)]
+        closes[9] = float("nan")  # only the previous window; final window is clean
+        df = create_lrc_data("AAPL", closes)
+        middle, _, _ = strategy._calculate_channel(df)
+        assert pd.isna(middle.iloc[-1]) is False
+        assert pd.isna(middle.iloc[-2]) is True
+        assert strategy.generate_signals({"AAPL": df}) == []
+
 
 class TestExamplesRemainingCoverage:
     """Targeted tests for remaining uncovered branches in examples.py.

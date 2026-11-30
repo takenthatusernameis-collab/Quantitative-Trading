@@ -9034,16 +9034,8 @@ class LinearRegressionChannelStrategy(Strategy):
         # Middle line: regression value at the last point of each window (x = period - 1)
         middle = intercepts + slopes * (self.period - 1)
 
-        # Residuals for standard deviation calculation
-        # For each window, compute residuals and their std
-        def _residual_std(window: np.ndarray, slope: float, intercept: float) -> float:
-            y = window
-            y_pred = intercept + slope * x
-            residuals = y - y_pred
-            return float(np.std(residuals, ddof=1)) if len(residuals) > 1 else 0.0
-
-        # Use a rolling apply for residual std - this is slower but correct
-        # We need to recompute for each window
+        # Residuals for standard deviation calculation. Recompute per window
+        # (slower than a rolling apply but correct).
         residual_stds = pd.Series(index=close.index, dtype=float)
         for i in range(self.period - 1, n):
             window = close.iloc[i - self.period + 1 : i + 1].values

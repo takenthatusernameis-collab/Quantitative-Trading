@@ -1,3 +1,33 @@
+## Session 2026-11-30 (Covered LinearRegressionChannelStrategy edge branches; removed dead helper)
+
+### What changed
+- `quant_trading/strategies/examples.py` — removed the dead nested helper `_residual_std` inside `LinearRegressionChannelStrategy._calculate_channel` (it was defined but never called; the per-window loop below already inlines the same residual-std computation). Consolidated the surrounding comments. No behavior change.
+- `tests/test_strategies_examples.py` — added 3 tests to `TestLinearRegressionChannelStrategy`:
+  - `test_calculate_channel_insufficient_data_returns_nan` (covers the `n < period` early return that yields all-NaN channels).
+  - `test_generate_signals_skips_when_final_channel_nan` (NaN inside the final regression window -> channel-NaN `continue`).
+  - `test_generate_signals_skips_when_slope_is_nan` (NaN only in the previous window -> `middle[-1]` valid, `middle[-2]` NaN -> slope-NaN `continue`).
+
+### What was verified
+- Full default suite under coverage: `python -m coverage run --source=quant_trading -m pytest -q` -> **6519 passed, 209 skipped, 164 deselected** in 400.71s, exit 0. (Skips are optional-dep gated: matplotlib/scikit-optimize/yfinance not installed in this env.)
+- Coverage before: 93% overall; the only sub-100% core modules were optional-dep-limited (bayesian 39%, report 43%, sensitivity 48%). `strategies/examples.py` had 9 missed statements (9005, 9040-9043, 9099, 9105, 9118, 9145).
+- `python -m pytest tests/test_strategies_examples.py quant_trading/strategies/examples.py -q` -> 740 passed (includes module doctests). LRC class alone: 14 passed (was 11).
+- `ruff check` clean; `black --check` clean (2 files unchanged); `mypy quant_trading/strategies/examples.py` success.
+- Post-change coverage of the LRC class confirms 9005-9009, 9099, 9105 now covered and 9040-9043 gone (dead code removed).
+
+### What remains unresolved
+- `LinearRegressionChannelStrategy` lines corresponding to the `channel_width <= 0` `strength = 0.5` fallbacks (buy and sell branches) remain uncovered. They are effectively unreachable defensively: a zero-width channel requires a perfectly linear window, in which case price equals the channel and no crossing signal fires. Left as-is.
+- Full-suite coverage in a full-extras environment (matplotlib + scikit-optimize installed) was not measured here; the low bayesian/report/sensitivity numbers are dependency-gated skips, not real gaps.
+
+### Failed approaches
+- Tried to find stale `_EXAMPLES_ALLOWLIST` entries (functions now documented but still exempted). Wrote a script using the test module's own helpers: 0 stale. The allowlisted `analysis.py` functions (e.g. `to_dict`) have Examples sections whose multi-line `>>> eq = pd.Series(` statements fail the guard's line-by-line `compile()`, so they are legitimately allowlisted. Avenue closed.
+- Tried `pytest --cov`: fails in this env with a numpy/pytest-cov "cannot load module more than once per process" ImportError (tooling issue, not a code bug; default addopts do not use `--cov`). Used `coverage run` instead.
+- Audited for accidentally-committed generated artifacts: none remain (0 tracked `*.pkl`, no `__pycache__`/`.pyc`/output `.html`/`.csv` tracked). Previous session's cleanup was complete.
+
+### Next task
+- Repository is green. Do not repeat docstring churn or the allowlist audit (both exhausted). If continuing coverage work, the remaining real gaps are all optional-dependency-gated (bayesian/report/sensitivity) and cannot be closed without installing matplotlib/scikit-optimize — not appropriate for a core-only session. Prefer a different bounded area or verify-and-hand-off. Verify any change with `pytest`, `ruff`, `black`, and `mypy`.
+
+---
+
 ## Session 2026-11-29 (Untracked committed yfinance cache; added regression guard)
 
 ### What changed
