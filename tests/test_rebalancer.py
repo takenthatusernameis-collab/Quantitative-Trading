@@ -494,5 +494,180 @@ class TestRebalancer:
         assert self.rebalancer._resolve_buy_quantity("AAPL", 1000.0, signals, {}) == 0.0
 
 
+class TestRebalancerSerialization:
+    """Tests for Rebalancer.to_dict / Rebalancer.from_dict."""
+
+    def test_to_dict_contains_all_fields(self) -> None:
+        """to_dict exposes all configuration and state fields."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        rebalancer = Rebalancer(
+            portfolio,
+            frequency="weekly",
+            target_allocation={"AAPL": 0.4, "MSFT": 0.6},
+            rebalance_threshold=0.05,
+        )
+        data = rebalancer.to_dict()
+        assert set(data) == {
+            "frequency",
+            "target_allocation",
+            "rebalance_threshold",
+            "last_rebalance",
+            "rebalance_history",
+            "risk_manager_config",
+        }
+        assert data["frequency"] == "weekly"
+        assert data["target_allocation"] == {"AAPL": 0.4, "MSFT": 0.6}
+        assert data["rebalance_threshold"] == 0.05
+        assert data["last_rebalance"] is None
+        assert data["rebalance_history"] == []
+        assert data["risk_manager_config"] is None
+
+    def test_to_dict_with_history_and_last_rebalance(self) -> None:
+        """to_dict serializes rebalance history and last_rebalance."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        rebalancer = Rebalancer(
+            portfolio, frequency="monthly", target_allocation={"AAPL": 0.5}
+        )
+        # Generate some actions to create history
+        portfolio.cash = 100000.0
+        portfolio.total_value = 100000.0
+        rebalancer.generate_rebalance_actions(prices={"AAPL": 150.0})
+        data = rebalancer.to_dict()
+        assert data["last_rebalance"] is not None
+        assert len(data["rebalance_history"]) == 1
+        history_entry = data["rebalance_history"][0]
+        assert "timestamp" in history_entry
+        assert "actions" in history_entry
+        assert "portfolio_value" in history_entry
+
+    def test_to_dict_with_risk_manager(self) -> None:
+        """to_dict includes risk_manager_config when a risk manager is configured."""
+        from quant_trading.risk.manager import RiskManager
+
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        risk_manager = RiskManager(
+            initial_capital=100000.0,
+            max_position_size=0.1,
+            max_portfolio_risk=0.02,
+        )
+        rebalancer = Rebalancer(
+            portfolio, frequency="monthly", target_allocation={"AAPL": 0.5}, risk_manager=risk_manager
+        )
+        data = rebalancer.to_dict()
+        assert data["risk_manager_config"] is not None
+        assert data["risk_manager_config"]["max_position_size"] == 0.1
+        assert data["risk_manager_config"]["max_portfolio_risk"] == 0.02
+
+    def test_from_dict_round_trip(self) -> None:
+        """from_dict(to_dict(rebalancer)) restores the rebalancer configuration."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        rebalancer = Rebalancer(
+            portfolio,
+            frequency="quarterly",
+            target_allocation={"AAPL": 0.3, "MSFT": 0.7},
+            rebalance_threshold=0.02,
+        )
+        data = rebalancer.to_dict()
+        restored = Rebalancer.from_dict(data, portfolio)
+        assert restored.frequency == "quarterly"
+        assert restored.target_allocation == {"AAPL": 0.3, "MSFT": 0.7}
+        assert restored.rebalance_threshold == 0.02
+        assert restored.last_rebalance is None
+        assert restored.rebalance_history == []
+        assert restored.risk_manager is None
+
+    def test_from_dict_restores_history_and_last_rebalance(self) -> None:
+        """from_dict restores rebalance history and last_rebalance."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        rebalancer = Rebalancer(
+            portfolio, frequency="daily", target_allocation={"AAPL": 0.5}
+        )
+        portfolio.cash = 100000.0
+        portfolio.total_value = 100000.0
+        rebalancer.generate_rebalance_actions(prices={"AAPL": 150.0})
+        data = rebalancer.to_dict()
+        restored = Rebalancer.from_dict(data, portfolio)
+        assert restored.last_rebalance is not None
+        assert len(restored.rebalance_history) == 1
+        history_entry = restored.rebalance_history[0]
+        assert "timestamp" in history_entry
+        assert "actions" in history_entry
+        assert "portfolio_value" in history_entry
+
+    def test_from_dict_with_risk_manager_config(self) -> None:
+        """from_dict reconstructs the risk manager from its config."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        rebalancer = Rebalancer(
+            portfolio,
+            frequency="monthly",
+            target_allocation={"AAPL": 0.5},
+            rebalance_threshold=0.05,
+        )
+        # Manually add a risk_manager_config to the serialized data
+        data = rebalancer.to_dict()
+        data["risk_manager_config"] = {
+            "max_position_size": 0.2,
+            "max_portfolio_risk": 0.03,
+            "max_leverage": 1.0,
+            "stop_loss_pct": 0.05,
+            "take_profit_pct": 0.15,
+            "max_drawdown": 0.2,
+            "max_positions": 20,
+        }
+        restored = Rebalancer.from_dict(data, portfolio)
+        assert restored.risk_manager is not None
+        assert restored.risk_manager.portfolio_limit.max_position_size == 0.2
+        assert restored.risk_manager.portfolio_limit.max_portfolio_risk == 0.03
+
+    def test_from_dict_explicit_risk_manager_overrides_config(self) -> None:
+        """An explicit risk_manager argument overrides the config."""
+        from quant_trading.risk.manager import RiskManager
+
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        rebalancer = Rebalancer(
+            portfolio,
+            frequency="monthly",
+            target_allocation={"AAPL": 0.5},
+        )
+        data = rebalancer.to_dict()
+        data["risk_manager_config"] = {
+            "max_position_size": 0.1,
+            "max_portfolio_risk": 0.02,
+            "max_leverage": 1.0,
+            "stop_loss_pct": 0.05,
+            "take_profit_pct": 0.15,
+            "max_drawdown": 0.2,
+            "max_positions": 20,
+        }
+        explicit_rm = RiskManager(
+            initial_capital=100000.0,
+            max_position_size=0.5,
+            max_portfolio_risk=0.1,
+        )
+        restored = Rebalancer.from_dict(data, portfolio, risk_manager=explicit_rm)
+        assert restored.risk_manager is explicit_rm
+        assert restored.risk_manager.portfolio_limit.max_position_size == 0.5
+        assert restored.risk_manager.portfolio_limit.max_portfolio_risk == 0.1
+
+    def test_from_dict_sanitizes_invalid_fields(self) -> None:
+        """from_dict sanitizes invalid frequency, threshold, and allocation."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        data = {
+            "frequency": "yearly",  # invalid
+            "target_allocation": {"AAPL": "0.5", "MSFT": float("nan")},  # string and NaN
+            "rebalance_threshold": 1.5,  # out of range
+            "last_rebalance": "not-a-date",
+            "rebalance_history": "not-a-list",
+            "risk_manager_config": "not-a-dict",
+        }
+        restored = Rebalancer.from_dict(data, portfolio)
+        assert restored.frequency == "yearly"  # stored as-is, validated on should_rebalance
+        assert restored.target_allocation == {"AAPL": 0.5, "MSFT": 0.0}
+        assert restored.rebalance_threshold == 0.05  # defaulted
+        assert restored.last_rebalance is None
+        assert restored.rebalance_history == []
+        assert restored.risk_manager is None
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

@@ -1476,6 +1476,139 @@ class Rebalancer:
                 return True
         return False
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the rebalancer configuration and state to a dictionary.
+
+        The portfolio reference is not serialized; it must be provided when
+        reconstructing the rebalancer via :meth:`from_dict`.
+
+        Returns:
+            Dictionary with keys ``frequency``, ``target_allocation``,
+            ``rebalance_threshold``, ``last_rebalance``, ``rebalance_history``,
+            and ``risk_manager_config`` (the risk manager's limits as a dict,
+            or ``None`` when no risk manager is configured).
+
+        Examples:
+            >>> from quant_trading.portfolio.portfolio import Portfolio
+            >>> from quant_trading.portfolio.rebalancer import Rebalancer
+            >>> portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+            >>> rebalancer = Rebalancer(
+            ...     portfolio, frequency="monthly", target_allocation={"AAPL": 0.6}
+            ... )
+            >>> d = rebalancer.to_dict()
+            >>> d["frequency"]
+            'monthly'
+            >>> d["target_allocation"]
+            {'AAPL': 0.6}
+
+        """
+        risk_manager_config = None
+        if self.risk_manager is not None:
+            risk_manager_config = self.risk_manager.portfolio_limit.to_dict()
+
+        last_rebalance_serialized: str | None = None
+        if self.last_rebalance is not None:
+            last_rebalance_serialized = _iso(self.last_rebalance)
+
+        return {
+            "frequency": self.frequency,
+            "target_allocation": dict(self.target_allocation),
+            "rebalance_threshold": self.rebalance_threshold,
+            "last_rebalance": last_rebalance_serialized,
+            "rebalance_history": [
+                {
+                    **entry,
+                    "timestamp": _iso(entry["timestamp"]) if isinstance(entry.get("timestamp"), datetime) else entry.get("timestamp"),
+                }
+                for entry in self.rebalance_history
+            ],
+            "risk_manager_config": risk_manager_config,
+        }
+
+    @classmethod
+    def from_dict(
+        cls, data: dict[str, Any], portfolio: Portfolio, risk_manager: RiskManager | None = None
+    ) -> "Rebalancer":
+        """Deserialize a rebalancer from a dictionary.
+
+        The ``portfolio`` argument is required because the portfolio reference
+        is not stored in the serialized form. An optional ``risk_manager`` can
+        be provided to override the one reconstructed from ``risk_manager_config``.
+
+        Args:
+            data: Dictionary previously produced by :meth:`to_dict`.
+            portfolio: The portfolio instance to manage.
+            risk_manager: Optional risk manager to use instead of the one
+                reconstructed from the serialized config.
+
+        Returns:
+            A reconstructed :class:`Rebalancer` instance.
+
+        Examples:
+            >>> from quant_trading.portfolio.portfolio import Portfolio
+            >>> from quant_trading.portfolio.rebalancer import Rebalancer
+            >>> portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+            >>> rebalancer = Rebalancer(portfolio, frequency="weekly", target_allocation={"AAPL": 0.5})
+            >>> d = rebalancer.to_dict()
+            >>> restored = Rebalancer.from_dict(d, portfolio)
+            >>> restored.frequency
+            'weekly'
+            >>> restored.target_allocation
+            {'AAPL': 0.5}
+
+        """
+        frequency = str(data.get("frequency", "monthly"))
+        target_allocation = data.get("target_allocation") or {}
+        if not isinstance(target_allocation, dict):
+            target_allocation = {}
+        target_allocation = {str(k): float(v) for k, v in target_allocation.items()}
+
+        rebalance_threshold = float(data.get("rebalance_threshold", 0.05))
+        if not isfinite(rebalance_threshold) or not (0.0 <= rebalance_threshold <= 1.0):
+            rebalance_threshold = 0.05
+
+        last_rebalance_raw = data.get("last_rebalance")
+        last_rebalance: datetime | None = None
+        if isinstance(last_rebalance_raw, str) and last_rebalance_raw:
+            try:
+                last_rebalance = datetime.fromisoformat(last_rebalance_raw)
+            except (ValueError, TypeError):
+                last_rebalance = None
+        elif isinstance(last_rebalance_raw, datetime):
+            last_rebalance = last_rebalance_raw
+
+        rebalance_history = data.get("rebalance_history") or []
+        if not isinstance(rebalance_history, list):
+            rebalance_history = []
+
+        risk_manager_config = data.get("risk_manager_config")
+        if risk_manager is None and risk_manager_config is not None:
+            from quant_trading.risk.limits import PortfolioLimit
+            from quant_trading.risk.manager import RiskManager
+
+            if isinstance(risk_manager_config, dict):
+                portfolio_limits = PortfolioLimit.from_dict(risk_manager_config)
+                risk_manager = RiskManager(
+                    initial_capital=portfolio.initial_capital,
+                    max_position_size=portfolio_limits.max_position_size,
+                    max_portfolio_risk=portfolio_limits.max_portfolio_risk,
+                    max_drawdown=portfolio_limits.max_drawdown,
+                    max_positions=portfolio_limits.max_positions,
+                    stop_loss_pct=portfolio_limits.stop_loss_pct,
+                    max_leverage=portfolio_limits.max_leverage,
+                )
+
+        rebalancer = cls(
+            portfolio=portfolio,
+            frequency=frequency,
+            target_allocation=target_allocation,
+            rebalance_threshold=rebalance_threshold,
+            risk_manager=risk_manager,
+        )
+        rebalancer.last_rebalance = last_rebalance
+        rebalancer.rebalance_history = rebalance_history
+        return rebalancer
+
 
 __all__ = [
     "RebalanceAction",
