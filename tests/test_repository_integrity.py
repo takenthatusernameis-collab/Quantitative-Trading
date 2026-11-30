@@ -1800,7 +1800,6 @@ _EXAMPLES_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
         ("examples/cli.py", "_save_strategy_config"),
         ("examples/cli.py", "_validate_range_arguments"),
         ("examples/cli.py", "_write_report"),
-        ("examples/cli.py", "create_config"),
         ("quant_trading/backtest/analysis.py", "analyze_regimes"),
         ("quant_trading/backtest/analysis.py", "current_regime"),
         ("quant_trading/backtest/analysis.py", "n_segments"),
