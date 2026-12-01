@@ -547,6 +547,7 @@ class Portfolio:
         Args:
             symbol: Symbol of the holding to reduce.
             quantity: Quantity to remove (capped at the current holding size).
+                A zero quantity is a no-op and never mutates the holding.
             price: Execution price per unit.
             commission: Commission rate applied to the trade.
             slippage: Slippage rate applied to the trade.
@@ -554,7 +555,7 @@ class Portfolio:
         Returns:
             Net cash effect of the trade: the proceeds of a sale for a long
             position, the (negative) cost of covering for a short position, or
-            0.0 when the symbol is not held.
+            0.0 when the symbol is not held or ``quantity`` is zero.
 
         Examples:
             >>> from quant_trading.portfolio.portfolio import Portfolio
@@ -566,19 +567,24 @@ class Portfolio:
             50
             >>> portfolio.remove_holding("MSFT", 10, 10.0)
             0.0
+            >>> portfolio.remove_holding("AAPL", 0, 999.0)
+            0.0
+            >>> portfolio.holdings["AAPL"].current_price
+            110.0
 
         """
         holding = self.holdings.get(symbol)
         if holding is None:
             return 0.0
         if (
-            not isfinite(quantity)
+            quantity == 0
+            or not isfinite(quantity)
             or not isfinite(price)
             or not isfinite(commission)
             or not isfinite(slippage)
         ):
-            # A non-finite quantity, price, commission, or slippage must not
-            # mutate the portfolio (mirrors add_holding).
+            # A zero-sized or non-finite quantity, price, commission, or
+            # slippage must not mutate the portfolio (mirrors add_holding).
             return 0.0
 
         size = min(abs(quantity), abs(holding.quantity))

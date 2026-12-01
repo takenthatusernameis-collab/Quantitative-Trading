@@ -504,6 +504,23 @@ class TestPortfolio:
         assert portfolio.holdings["AAPL"].quantity == pytest.approx(100.0)
         assert portfolio.cash == pytest.approx(cash_before)
 
+    def test_remove_holding_zero_quantity_is_noop(self) -> None:
+        """remove_holding with quantity == 0 is a no-op (mirrors add_holding)."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        cash_before = portfolio.cash
+        total_before = portfolio.total_value
+        price_before = portfolio.holdings["AAPL"].current_price
+
+        effect = portfolio.remove_holding("AAPL", 0, 250.0)
+
+        assert effect == 0.0
+        assert "AAPL" in portfolio.holdings
+        assert portfolio.holdings["AAPL"].quantity == pytest.approx(100.0)
+        assert portfolio.holdings["AAPL"].current_price == pytest.approx(price_before)
+        assert portfolio.cash == pytest.approx(cash_before)
+        assert portfolio.total_value == pytest.approx(total_before)
+
     def test_reset_non_finite_capital(self) -> None:
         """reset with a non-finite capital sanitizes it to 0.0."""
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)

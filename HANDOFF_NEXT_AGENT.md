@@ -1,3 +1,38 @@
+## Session 2026-12-01 (Fixed `Portfolio.remove_holding` zero-quantity side effect)
+
+### What changed
+- `quant_trading/portfolio/portfolio.py` — `remove_holding(symbol, quantity, price, ...)` had no `quantity == 0` guard, unlike `add_holding` (which documents "A zero quantity is a no-op and never creates a position" and returns early at line ~473). With `quantity == 0` the old code computed `size = 0`, left `holding.quantity` unchanged, but still fell through to `holding.update_price(price)` (line ~598), silently mutating the holding's `current_price` even though no shares were removed. Fix: added `quantity == 0` to the existing non-finite early-return guard (returns `0.0` with no mutation), mirroring both `add_holding`'s zero no-op and `remove_holding`'s own non-finite no-op path. Docstring updated (Args/Returns) and a doctest added locking the no-op (`remove_holding("AAPL", 0, 999.0)` -> `0.0`, `current_price` stays `110.0`). No signature/API change; behavior change is strictly "zero-quantity remove is now a true no-op".
+- `tests/test_portfolio.py` — added `test_remove_holding_zero_quantity_is_noop` (after `test_remove_holding_non_finite_slippage`): asserts `effect == 0.0`, quantity/cash/total_value unchanged, and `current_price` unchanged.
+
+### What was verified (actually executed)
+- Runnable repro (`/home/runner/work/_temp/kilo-tmp/kilo/remove_holding_repro.py`, outside repo) BEFORE fix: `remove_holding("AAPL", 0, 250.0)` -> `current_price` 100.0 -> 250.0 (SIDE EFFECT True), while `add_holding("AAPL", 0, 250.0)` left price unchanged. AFTER fix: price 100.0 -> 100.0 (SIDE EFFECT False).
+- `python -m pytest tests/test_portfolio.py quant_trading/portfolio/portfolio.py -q` -> 128 passed (incl. module doctests + new test).
+- `python -m pytest tests/test_portfolio.py tests/test_portfolio_invariants.py tests/test_portfolio_rebalancer.py tests/test_rebalancer.py tests/test_rebalancer_execution.py tests/test_integration.py -q` -> 411 passed.
+- `python -m pytest tests/test_serialization_roundtrip.py tests/test_from_dict_robustness.py tests/test_edge_case_invariants.py tests/test_cost_accounting_invariants.py tests/test_holding_pnl_invariants.py tests/test_risk_attribution.py -q` -> 277 passed.
+- `python -m ruff check .` -> All checks passed; `python -m black --check quant_trading/portfolio/portfolio.py tests/test_portfolio.py` -> 2 files unchanged; `python -m mypy quant_trading/ examples/` -> Success, 103 files.
+
+### Why this area (and what was ruled out first)
+- Prior handoff's "Next task" was the `bayesian.py` `run()` silent-exception-swallowing (lines ~643-658). I VERIFIED it with a runnable repro (`/home/runner/work/_temp/kilo-tmp/kilo/bayes_repro.py`, monkeypatching `skopt.gp_minimize` to raise `ValueError`): `result.error` IS set to `'Bayesian optimization failed: ...'`, `best_score=-inf`, `all_results=[]`. So the handoff's "indistinguishable / silently swallowed" premise is OUTDATED — the error is recorded in `OptimizationResult.error` (base.py:852, set at bayesian.py:674). `_evaluate_params` (base.py:1321) intentionally converts *objective* errors to `-inf`; infrastructure errors are recorded. Do NOT change this — it is not silent. Also confirmed `n_initial_points <= n_calls` validation ALREADY exists (bayesian.py:230-234), so that follow-up is done.
+- An explore subagent audited under-audited modules (backtest/metrics.py, report.py, trade_log.py, risk/metrics.py, portfolio/portfolio.py, data/synthetic.py, strategies/base.py, factory.py). It surfaced 3 candidates; I verified each:
+  - FIXED (this session): `portfolio.py` `remove_holding` zero-quantity price mutation — genuine, unenshrined inconsistency with `add_holding`.
+  - RULED OUT (ambiguous maintainer intent — do NOT change speculatively): `backtest/report.py` lines ~760-761 (`annual_return`/`volatility` formatted `{:.2f}%`) and ~766/1749 (`max_drawdown` formatted `${:,.2f}`). The metrics docstring says `annual_return`/`max_drawdown` are DECIMALS (with separate `*_pct` fields), which would make `{:.2f}%`/`$` wrong; BUT `tests/test_backtest_report.py::_create_sample_result` sets `annual_return=12.5`, `volatility=15.2` (percentage scale) and `max_drawdown=-0.08` (decimal scale) — internally inconsistent sample data. No test asserts the specific formatted strings. This is a real contract ambiguity that needs a maintainer-intent decision (is `annual_return` decimal or percent in report context?); left untouched.
+  - Everything else in the audited modules came back clean (metrics/trade_log/risk formulas match docstrings and tests; synthetic `now()` default and strategies `Signal.__post_init__` `now()` are documented/intended).
+
+### What remains unresolved
+- Nothing for this task. Behavior change is limited to making a zero-quantity `remove_holding` a true no-op (no price mutation); all other inputs unchanged.
+- Open (needs maintainer intent, do NOT change blindly): the `report.py` `annual_return`/`volatility`/`max_drawdown` formatting-vs-scale ambiguity above.
+
+### Failed approaches (do not repeat)
+- Treating the `bayesian.py` `run()` exception handler as "silent" — it records `result.error`; verified by repro. Do NOT re-audit it as a silent-swallow bug.
+- Treating the `report.py` annual_return/volatility/max_drawdown formatting as a definite bug — the test sample data is scale-inconsistent, so intent is ambiguous.
+- Treating `RiskAttribution.portfolio_var` positive sign as a bug (test-enshrined; only the docstring is wrong). Do NOT flip it.
+- Re-auditing already-exhausted areas (docstrings/allowlist/robustness matrix/coverage/expectancy/walk-forward/rebalancer/Trade.from_dict/regime._finite/config-synthetic-duplicate-index/Monte-Carlo-determinism/_coerce_datetime).
+
+### Next task
+- Repository green. Do NOT flip the `portfolio_var` sign. Do NOT repeat docstring churn, allowlist audit, robustness matrix, coverage runs, the Monte Carlo determinism fix, the `_coerce_datetime` fix, or this `remove_holding` zero-quantity fix (all now covered). Do NOT re-audit `bayesian.py` run() as silent (it records `error`) or the `report.py` scale ambiguity without a maintainer-intent decision. If continuing, the highest-value bounded follow-up is to RESOLVE the `report.py` `annual_return`/`volatility`/`max_drawdown` formatting-vs-scale ambiguity: first decide maintainer intent (check README/report docs and how `BacktestMetrics` is populated in `engine.py` — `annual_return` is a decimal per metrics.py:481, `annual_return_pct = annual_return*100`), then either (a) format the decimal fields with `{:.2%}` / drop the meaningless `Max Drawdown ($)` row, or (b) switch to the `*_pct` fields — and add a test asserting the exact rendered row. Alternatively pick a genuinely different bounded area (a real feature or demonstrable bug elsewhere) or verify-and-hand-off. Verify any change with `pytest`, `ruff`, `black`, `mypy` (all via `python -m ...`).
+
+---
+
 ## Session 2026-11-30 (Fixed `_coerce_datetime` raising on malformed timestamp strings — 3 copies)
 
 ### What changed
