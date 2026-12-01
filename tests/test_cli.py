@@ -4669,7 +4669,7 @@ class TestCombinedAnalysis:
                 "--symbols",
                 "AAPL",
                 "--days",
-                "30",
+                "150",
             ]
             with patch("sys.argv", ["cli.py"] + args):
                 result = main()
