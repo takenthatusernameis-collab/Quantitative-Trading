@@ -2862,11 +2862,17 @@ def _run_cli() -> int:
     config = create_config(args)
 
     # When running offline, align synthetic data generation with the backtest date range.
-    # If the user didn't explicitly provide --synthetic-days, use --days for the
-    # synthetic data span and the computed end_date as the synthetic end date.
+    # ``--days`` is ignored when ``--start`` is given explicitly (see README), so the
+    # synthetic span must be derived from the explicit [start, end] window in that case;
+    # otherwise a value like ``--days 0`` would reach the generator and be rejected even
+    # though the run is otherwise valid. Without ``--start`` the span is ``--days`` and the
+    # computed end_date is used as the synthetic end date.
     if config.data.provider == "synthetic":
-        config.data.synthetic_days = args.days
         config.data.synthetic_end_date = end_date
+        if args.start:
+            config.data.synthetic_days = max((end_date - start_date).days, 1)
+        else:
+            config.data.synthetic_days = args.days
 
     if args.combined:
         return run_combined(args, config, start_date, end_date)
