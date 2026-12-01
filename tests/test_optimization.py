@@ -4137,15 +4137,16 @@ class TestWalkForwardSerialization:
         assert restored.train_result is None
         assert restored.test_result is None
 
-    def test_walk_forward_window_from_dict_passes_through_non_datetime_values(self) -> None:
-        """from_dict passes non-datetime/non-string values through unchanged.
+    def test_walk_forward_window_from_dict_malformed_timestamps_fall_back_to_epoch(self) -> None:
+        """Malformed or missing timestamps fall back to epoch for deterministic deserialization.
 
-        ``_coerce_datetime`` only converts ``datetime`` and ``str`` inputs; any
-        other value (including ``None`` from a missing key) is returned as-is so
-        callers may apply their own defaults. This guards that passthrough.
+        ``_coerce_datetime`` returns ``None`` for ``None``, non-string types, and malformed
+        ISO strings. ``from_dict`` then applies an epoch fallback (1970-01-01) so that
+        deserialization never depends on the wall clock and never raises on bad input.
         """
         from quant_trading.optimization.walk_forward import WalkForwardWindow
 
+        # Explicit None values fall back to epoch
         restored = WalkForwardWindow.from_dict(
             {
                 "train_start": None,
@@ -4154,8 +4155,36 @@ class TestWalkForwardSerialization:
                 "test_end": None,
             }
         )
-        assert restored.train_start is None
-        assert restored.test_end is None
+        epoch = datetime(1970, 1, 1)
+        assert restored.train_start == epoch
+        assert restored.train_end == epoch
+        assert restored.test_start == epoch
+        assert restored.test_end == epoch
+
+        # Malformed ISO strings also fall back to epoch
+        restored2 = WalkForwardWindow.from_dict(
+            {
+                "train_start": "not-a-date",
+                "train_end": "2024-13-45T99:99:99",
+                "test_start": "2024-02-01",
+                "test_end": "2024-03-01",
+            }
+        )
+        assert restored2.train_start == epoch
+        assert restored2.train_end == epoch
+        assert restored2.test_start == datetime(2024, 2, 1)
+        assert restored2.test_end == datetime(2024, 3, 1)
+
+        # Missing keys fall back to epoch
+        restored3 = WalkForwardWindow.from_dict(
+            {
+                "best_params": {"fast_period": 5},
+            }
+        )
+        assert restored3.train_start == epoch
+        assert restored3.train_end == epoch
+        assert restored3.test_start == epoch
+        assert restored3.test_end == epoch
 
     def test_walk_forward_result_round_trip(self) -> None:
         """from_dict(to_dict(result)) restores windows and the anchored flag."""

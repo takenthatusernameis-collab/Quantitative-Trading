@@ -98,6 +98,39 @@ def _finite(value: Any, default: float = 0.0) -> float:
     return result if math.isfinite(result) else default
 
 
+def _coerce_datetime(value: Any) -> datetime | None:
+    """Coerce a value to a datetime, accepting ISO-8601 strings.
+
+    Args:
+        value: A datetime, an ISO-8601 string, or None.
+
+    Returns:
+        The parsed datetime, or None when ``value`` is None or not coercible.
+
+    Examples:
+        >>> from datetime import datetime
+        >>> from quant_trading.monte_carlo.simulator import _coerce_datetime
+        >>> _coerce_datetime("2024-01-15")
+        datetime.datetime(2024, 1, 15, 0, 0)
+        >>> _coerce_datetime("2024-01-15T12:30:45")
+        datetime.datetime(2024, 1, 15, 12, 30, 45)
+        >>> _coerce_datetime(None)
+        >>> _coerce_datetime("not-a-date")
+        >>> _coerce_datetime(123)
+
+    """
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        try:
+            return datetime.fromisoformat(value)
+        except (ValueError, TypeError):
+            return None
+    return None
+
+
 def _validate_percentile(percentile: float) -> float:
     """Validate a percentile argument for :meth:`MonteCarloResult.get_percentile`.
 
@@ -628,8 +661,8 @@ class MonteCarloResult:
         start_raw = data.get("start_time")
         end_raw = data.get("end_time")
         epoch = datetime(1970, 1, 1)
-        start = datetime.fromisoformat(start_raw) if start_raw else epoch
-        end = datetime.fromisoformat(end_raw) if end_raw else epoch
+        start = _coerce_datetime(start_raw) or epoch
+        end = _coerce_datetime(end_raw) or epoch
         return cls(
             simulations=simulations,
             original_metrics=BacktestMetrics.from_dict(original),

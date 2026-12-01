@@ -56,14 +56,13 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
 
 
-def _coerce_datetime(value: Any) -> datetime:
+def _coerce_datetime(value: Any) -> datetime | None:
     """Coerce a serialized value into a ``datetime``.
 
     Accepts ISO-8601 strings (the shape a JSON round-trip emits) and raw
-    ``datetime`` objects (the legacy shape :meth:`to_dict` used to emit). A
-    missing value is passed through unchanged so that callers may apply their
-    own defaults; malformed strings raise ``ValueError`` from
-    :meth:`datetime.fromisoformat`.
+    ``datetime`` objects (the legacy shape :meth:`to_dict` used to emit).
+    Returns ``None`` for ``None``, non-datetime/non-string types, and malformed
+    strings so callers can apply their own deterministic defaults (e.g. epoch).
 
     Examples:
         >>> from datetime import datetime
@@ -73,13 +72,20 @@ def _coerce_datetime(value: Any) -> datetime:
         >>> _coerce_datetime("2024-01-15T12:30:45")
         datetime.datetime(2024, 1, 15, 12, 30, 45)
         >>> _coerce_datetime(None)
+        >>> _coerce_datetime("not-a-date")
+        >>> _coerce_datetime(123)
 
     """
+    if value is None:
+        return None
     if isinstance(value, datetime):
         return value
     if isinstance(value, str):
-        return datetime.fromisoformat(value)
-    return cast(datetime, value)
+        try:
+            return datetime.fromisoformat(value)
+        except (ValueError, TypeError):
+            return None
+    return None
 
 
 @dataclass
@@ -177,11 +183,18 @@ class WalkForwardWindow:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "WalkForwardWindow":
-        """Deserialize window from a dictionary."""
-        train_start = _coerce_datetime(data.get("train_start"))
-        train_end = _coerce_datetime(data.get("train_end"))
-        test_start = _coerce_datetime(data.get("test_start"))
-        test_end = _coerce_datetime(data.get("test_end"))
+        """Deserialize window from a dictionary.
+
+        Missing or malformed timestamps fall back to a fixed epoch sentinel
+        (1970-01-01) so deserialization is deterministic (no wall-clock
+        dependency). Valid ISO-8601 strings and ``datetime`` objects parse
+        normally.
+        """
+        epoch = datetime(1970, 1, 1)
+        train_start = _coerce_datetime(data.get("train_start")) or epoch
+        train_end = _coerce_datetime(data.get("train_end")) or epoch
+        test_start = _coerce_datetime(data.get("test_start")) or epoch
+        test_end = _coerce_datetime(data.get("test_end")) or epoch
 
         def _restore_result(value: Any) -> "BacktestResult | None":
             if value is None:

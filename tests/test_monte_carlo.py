@@ -676,6 +676,50 @@ class TestMonteCarloResultSerialization:
         assert reconstructed.simulations == []
         assert reconstructed.n_simulations == 0
 
+    def test_from_dict_malformed_timestamps_fall_back_to_epoch(self) -> None:
+        """Malformed or missing timestamps fall back to epoch for deterministic deserialization."""
+        epoch = datetime(1970, 1, 1)
+
+        # Malformed ISO strings fall back to epoch
+        mc = MonteCarloResult.from_dict(
+            {
+                "simulations": [],
+                "original_metrics": {},
+                "n_simulations": 0,
+                "confidence_level": 0.95,
+                "start_time": "not-a-date",
+                "end_time": "2024-13-45T99:99:99",
+            }
+        )
+        assert mc.start_time == epoch
+        assert mc.end_time == epoch
+
+        # Missing keys fall back to epoch
+        mc2 = MonteCarloResult.from_dict(
+            {
+                "simulations": [],
+                "original_metrics": {},
+                "n_simulations": 0,
+                "confidence_level": 0.95,
+            }
+        )
+        assert mc2.start_time == epoch
+        assert mc2.end_time == epoch
+
+        # Explicit None values fall back to epoch
+        mc3 = MonteCarloResult.from_dict(
+            {
+                "simulations": [],
+                "original_metrics": {},
+                "n_simulations": 0,
+                "confidence_level": 0.95,
+                "start_time": None,
+                "end_time": None,
+            }
+        )
+        assert mc3.start_time == epoch
+        assert mc3.end_time == epoch
+
 
 class TestMonteCarloResultFromDictValidation:
     """Tests for MonteCarloResult.from_dict input validation."""
