@@ -757,13 +757,15 @@ def _build_metrics_table(result: BacktestResult, colors: dict[str, str]) -> str:
         ("Final Value", f"${result.final_value:,.2f}"),
         ("Total Return", f"{result.total_return_pct:.2f}%"),
         ("Total Return ($)", f"${result.total_return:,.2f}"),
-        ("Annualized Return", _format_metric(getattr(metrics, "annual_return", None), "{:.2f}%")),
-        ("Volatility (Ann.)", _format_metric(getattr(metrics, "volatility", None), "{:.2f}%")),
+        (
+            "Annualized Return",
+            _format_metric(getattr(metrics, "annual_return_pct", None), "{:.2f}%"),
+        ),
+        ("Volatility (Ann.)", _format_metric(getattr(metrics, "volatility", None), "{:.2%}")),
         ("Sharpe Ratio", _format_metric(getattr(metrics, "sharpe_ratio", None))),
         ("Sortino Ratio", _format_metric(getattr(metrics, "sortino_ratio", None))),
         ("Calmar Ratio", _format_metric(getattr(metrics, "calmar_ratio", None))),
         ("Max Drawdown", _format_metric(getattr(metrics, "max_drawdown_pct", None), "{:.2f}%")),
-        ("Max Drawdown ($)", _format_metric(getattr(metrics, "max_drawdown", None), "${:,.2f}")),
         ("Ulcer Index", _format_metric(getattr(metrics, "ulcer_index", None))),
         ("Profit Factor", _format_metric(getattr(metrics, "profit_factor", None))),
         ("Win Rate", _format_metric(getattr(metrics, "win_rate", None), "{:.2%}")),
@@ -1731,11 +1733,11 @@ def _build_comparison_table(
         ("Total Return ($)", lambda r: f"${r.total_return:,.2f}"),
         (
             "Annualized Return",
-            lambda r: _format_metric(getattr(r.metrics, "annual_return", None), "{:.2f}%"),
+            lambda r: _format_metric(getattr(r.metrics, "annual_return_pct", None), "{:.2f}%"),
         ),
         (
             "Volatility (Ann.)",
-            lambda r: _format_metric(getattr(r.metrics, "volatility", None), "{:.2f}%"),
+            lambda r: _format_metric(getattr(r.metrics, "volatility", None), "{:.2%}"),
         ),
         ("Sharpe Ratio", lambda r: _format_metric(getattr(r.metrics, "sharpe_ratio", None))),
         ("Sortino Ratio", lambda r: _format_metric(getattr(r.metrics, "sortino_ratio", None))),
@@ -1743,10 +1745,6 @@ def _build_comparison_table(
         (
             "Max Drawdown",
             lambda r: _format_metric(getattr(r.metrics, "max_drawdown_pct", None), "{:.2f}%"),
-        ),
-        (
-            "Max Drawdown ($)",
-            lambda r: _format_metric(getattr(r.metrics, "max_drawdown", None), "${:,.2f}"),
         ),
         ("Ulcer Index", lambda r: _format_metric(getattr(r.metrics, "ulcer_index", None))),
         ("Profit Factor", lambda r: _format_metric(getattr(r.metrics, "profit_factor", None))),
