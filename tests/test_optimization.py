@@ -879,6 +879,9 @@ def test_bayesian_optimizer_config_from_dict_rejects_invalid_fields(field: str, 
 def test_bayesian_config_rejects_fractional_int_fields(field: str, value: float) -> None:
     """Fractional floats for int-typed config fields are rejected, not truncated."""
     kwargs: dict[str, Any] = {field: cast(int, value)}
+    # When testing n_calls, also set n_initial_points to a valid value
+    if field == "n_calls":
+        kwargs["n_initial_points"] = 1
     with pytest.raises(ValueError, match=f"invalid {field}: the value must be an integer"):
         BayesianOptimizerConfig(**kwargs)
 
@@ -891,6 +894,9 @@ def test_bayesian_config_coerces_integer_valued_float_int_fields(
 ) -> None:
     """Integer-valued floats for int-typed config fields are coerced to ``int``."""
     kwargs: dict[str, Any] = {field: cast(int, value)}
+    # When testing n_calls, also set n_initial_points to a valid value
+    if field == "n_calls":
+        kwargs["n_initial_points"] = 1
     config = BayesianOptimizerConfig(**kwargs)
     stored = getattr(config, field)
     assert stored == expected
@@ -904,6 +910,9 @@ def test_bayesian_optimizer_rejects_fractional_int_fields(field: str, value: flo
     """Fractional floats for int-typed optimizer fields are rejected, not truncated."""
     grid = ParameterGrid().add(ParameterSpace("fast_period", min_val=5, max_val=15, param_type=int))
     kwargs: dict[str, Any] = {field: cast(int, value)}
+    # When testing n_calls, also set n_initial_points to a valid value
+    if field == "n_calls":
+        kwargs["n_initial_points"] = 1
     with pytest.raises(ValueError, match=f"invalid {field}: the value must be an integer"):
         BayesianOptimizer(strategy_cls=MovingAverageCrossover, param_grid=grid, **kwargs)
 
@@ -917,6 +926,9 @@ def test_bayesian_optimizer_coerces_integer_valued_float_int_fields(
     """Integer-valued floats for int-typed optimizer fields are coerced to ``int``."""
     grid = ParameterGrid().add(ParameterSpace("fast_period", min_val=5, max_val=15, param_type=int))
     kwargs: dict[str, Any] = {field: cast(int, value)}
+    # When testing n_calls, also set n_initial_points to a valid value
+    if field == "n_calls":
+        kwargs["n_initial_points"] = 1
     optimizer = BayesianOptimizer(strategy_cls=MovingAverageCrossover, param_grid=grid, **kwargs)
     stored = getattr(optimizer, field)
     assert stored == expected
@@ -2723,9 +2735,11 @@ def test_bayesian_optimizer_error_handling(
 
     result = optimizer.run()
     out = capsys.readouterr().out
-    assert "Bayesian optimization error" in out
+    assert "Bayesian optimization failed" in out
     assert result.best_score == float("-inf")
     assert result.best_params == {}
+    assert result.error is not None
+    assert "simulated skopt failure" in result.error
 
 
 def test_walk_forward_result_to_dataframe_without_best_params() -> None:
@@ -2969,6 +2983,8 @@ def test_bayesian_optimizer_error_handling_quiet(monkeypatch: pytest.MonkeyPatch
     result = optimizer.run()
     assert result.best_score == float("-inf")
     assert result.best_params == {}
+    assert result.error is not None
+    assert "simulated skopt failure" in result.error
 
 
 @skip_if_no_skopt
@@ -4255,6 +4271,32 @@ class TestOptimizationResultSerialization:
         assert data["all_results"] == [{"params": {"fast_period": 5}, "score": 1.5}]
         assert data["start_time"] == start.isoformat()
         assert data["end_time"] == end.isoformat()
+        assert data["error"] is None
+
+    def test_to_dict_with_error_field(self) -> None:
+        """to_dict includes the error field when set."""
+        result = OptimizationResult(
+            best_params={},
+            best_score=float("-inf"),
+            error="Bayesian optimization failed: test error",
+        )
+        data = result.to_dict()
+        assert data["error"] == "Bayesian optimization failed: test error"
+
+    def test_round_trip_restores_error_field(self) -> None:
+        """from_dict(to_dict(result)) restores the error field."""
+        result = OptimizationResult(
+            best_params={"fast_period": 5},
+            best_score=1.5,
+            error="test error",
+        )
+        restored = OptimizationResult.from_dict(result.to_dict())
+        assert restored.error == "test error"
+
+    def test_from_dict_defaults_missing_error(self) -> None:
+        """from_dict defaults error to None when omitted."""
+        restored = OptimizationResult.from_dict({"best_params": {"x": 1}, "best_score": 0.5})
+        assert restored.error is None
 
     def test_to_dict_none_best_result(self) -> None:
         """to_dict emits None for best_result when absent."""

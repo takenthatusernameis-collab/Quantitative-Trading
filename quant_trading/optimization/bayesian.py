@@ -200,12 +200,6 @@ class BayesianOptimizerConfig:
                 f"invalid noise: the value must be non-negative and finite " f"(got {self.noise})"
             )
 
-        if self.n_initial_points > self.n_calls:
-            raise ValueError(
-                f"invalid n_initial_points: must not exceed n_calls "
-                f"(got n_initial_points={self.n_initial_points}, n_calls={self.n_calls})"
-            )
-
         # ``n_initial_points``, ``n_calls`` and ``random_state`` are consumed at
         # run time by scikit-optimize (``gp_minimize``), which requires integer
         # values. Accept an integer-valued float (e.g. 10.0) by coercing it to
@@ -232,6 +226,12 @@ class BayesianOptimizerConfig:
                     f"invalid random_state: the value must be an integer (got {self.random_state})"
                 )
             self.random_state = int(self.random_state)
+
+        if self.n_initial_points > self.n_calls:
+            raise ValueError(
+                f"invalid n_initial_points: must not exceed n_calls "
+                f"(got n_initial_points={self.n_initial_points}, n_calls={self.n_calls})"
+            )
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the optimizer config to a plain, JSON-safe dictionary.
@@ -468,12 +468,6 @@ class BayesianOptimizer(BaseOptimizer):
                 f"invalid noise: the value must be non-negative and finite " f"(got {noise})"
             )
 
-        if n_initial_points > n_calls:
-            raise ValueError(
-                f"invalid n_initial_points: must not exceed n_calls "
-                f"(got n_initial_points={n_initial_points}, n_calls={n_calls})"
-            )
-
         # ``n_initial_points``, ``n_calls`` and ``random_state`` are forwarded to
         # ``gp_minimize``, which requires integer values. Accept an
         # integer-valued float (e.g. 10.0) by coercing it to ``int`` and reject
@@ -497,6 +491,12 @@ class BayesianOptimizer(BaseOptimizer):
                     f"invalid random_state: the value must be an integer (got {random_state})"
                 )
             random_state = int(random_state)
+
+        if n_initial_points > n_calls:
+            raise ValueError(
+                f"invalid n_initial_points: must not exceed n_calls "
+                f"(got n_initial_points={n_initial_points}, n_calls={n_calls})"
+            )
 
         # All validation passed; now assign.
         self.n_initial_points = n_initial_points
@@ -575,6 +575,7 @@ class BayesianOptimizer(BaseOptimizer):
         best_score = float("-inf")
         best_params: dict[str, Any] = {}
         best_result = None
+        error_msg: str | None = None
 
         import os
 
@@ -652,8 +653,9 @@ class BayesianOptimizer(BaseOptimizer):
                 verbose=self.verbose,
             )
         except (ValueError, RuntimeError, KeyError) as e:
+            error_msg = f"Bayesian optimization failed: {e}"
             if self.verbose:
-                print(f"Bayesian optimization error: {e}")
+                print(error_msg)
 
         end_time = datetime.now()
 
@@ -669,6 +671,7 @@ class BayesianOptimizer(BaseOptimizer):
             all_results=all_results,
             start_time=start_time,
             end_time=end_time,
+            error=error_msg,
         )
 
 

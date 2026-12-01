@@ -833,6 +833,7 @@ class OptimizationResult:
         all_results: List of dicts with params/score for all combinations.
         start_time: Optimization start timestamp.
         end_time: Optimization end timestamp.
+        error: Error message if an infrastructure failure occurred, otherwise None.
 
     Examples:
         >>> from quant_trading.optimization.base import OptimizationResult
@@ -848,6 +849,7 @@ class OptimizationResult:
     all_results: list[dict[str, Any]] = field(default_factory=list)
     start_time: datetime | None = None
     end_time: datetime | None = None
+    error: str | None = None
 
     def __post_init__(self) -> None:
         """Validate construction inputs.
@@ -941,8 +943,8 @@ class OptimizationResult:
 
         Returns:
             Dictionary with keys ``best_params``, ``best_score``,
-            ``best_result``, ``all_results``, ``start_time``, and
-            ``end_time`` (datetimes as ISO-8601 strings).
+            ``best_result``, ``all_results``, ``start_time``, ``end_time``,
+            and ``error`` (datetimes as ISO-8601 strings).
 
         Examples:
             >>> from quant_trading.optimization.base import OptimizationResult
@@ -960,6 +962,7 @@ class OptimizationResult:
             "all_results": [dict(entry) for entry in self.all_results],
             "start_time": _iso(self.start_time),
             "end_time": _iso(self.end_time),
+            "error": self.error,
         }
 
     @classmethod
@@ -1008,6 +1011,7 @@ class OptimizationResult:
             all_results=[dict(entry) for entry in (data.get("all_results") or [])],
             start_time=_coerce_datetime(data.get("start_time")),
             end_time=_coerce_datetime(data.get("end_time")),
+            error=data.get("error"),
         )
 
 
