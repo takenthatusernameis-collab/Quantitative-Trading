@@ -908,6 +908,15 @@ synthetic data and prints all three analysis modules:
 python examples/run_analysis.py
 ```
 
+For a focused market regime analysis demonstration, see
+`examples/run_regime.py`. It runs a moving-average crossover backtest
+against seeded synthetic data and classifies the resulting equity curve
+into market regimes (bull/bear/sideways x low/high volatility):
+
+```bash
+python examples/run_regime.py
+```
+
 For a parameter optimization and walk-forward optimization demonstration, see
 `examples/run_optimization.py`. It runs a grid search over the fast/slow MA
 periods of the `MovingAverageCrossover` strategy against seeded synthetic
@@ -1668,6 +1677,15 @@ The analysis is also available from the CLI:
 
 ```bash
 quant-trading --offline --regime --symbols AAPL --days 120
+```
+
+For a deterministic, network-free demonstration of market regime analysis, see
+`examples/run_regime.py`. It runs a moving-average crossover backtest against
+seeded synthetic data and classifies the resulting equity curve into market
+regimes:
+
+```bash
+python examples/run_regime.py
 ```
 
 Optional explicit thresholds can be supplied to override the auto-derived
