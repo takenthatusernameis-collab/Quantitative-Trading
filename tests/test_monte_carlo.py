@@ -381,6 +381,58 @@ def test_monte_carlo_rejects_invalid_n_simulations(n_simulations: int) -> None:
         MonteCarloSimulator(n_simulations=n_simulations, random_state=7)
 
 
+@pytest.mark.parametrize("n_simulations", [2.5, 1.5, 0.5, -0.5])
+def test_monte_carlo_rejects_fractional_float_n_simulations(n_simulations: float) -> None:
+    with pytest.raises(ValueError, match="invalid n_simulations"):
+        MonteCarloSimulator(n_simulations=n_simulations, random_state=7)
+
+
+@pytest.mark.parametrize("n_simulations", [1000.0, 1.0, 4.0])
+def test_monte_carlo_coerces_integer_valued_float_n_simulations(n_simulations: float) -> None:
+    simulator = MonteCarloSimulator(n_simulations=n_simulations, random_state=7)
+    assert simulator.n_simulations == int(n_simulations)
+    assert isinstance(simulator.n_simulations, int)
+
+
+@pytest.mark.parametrize("n_simulations", [2.5, 1.5, 0.5])
+def test_monte_carlo_result_rejects_fractional_float_n_simulations(n_simulations: float) -> None:
+    with pytest.raises(ValueError, match="invalid n_simulations"):
+        MonteCarloResult(
+            simulations=[],
+            original_metrics=BacktestMetrics(),
+            n_simulations=n_simulations,
+            confidence_level=0.95,
+            start_time=datetime(2024, 1, 1),
+            end_time=datetime(2024, 1, 2),
+        )
+
+
+@pytest.mark.parametrize("n_simulations", [1000.0, 1.0, 4.0])
+def test_monte_carlo_result_coerces_integer_valued_float_n_simulations(n_simulations: float) -> None:
+    mc = MonteCarloResult(
+        simulations=[],
+        original_metrics=BacktestMetrics(),
+        n_simulations=n_simulations,
+        confidence_level=0.95,
+        start_time=datetime(2024, 1, 1),
+        end_time=datetime(2024, 1, 2),
+    )
+    assert mc.n_simulations == int(n_simulations)
+    assert isinstance(mc.n_simulations, int)
+
+
+def test_monte_carlo_result_rejects_negative_n_simulations() -> None:
+    with pytest.raises(ValueError, match="invalid n_simulations"):
+        MonteCarloResult(
+            simulations=[],
+            original_metrics=BacktestMetrics(),
+            n_simulations=-1,
+            confidence_level=0.95,
+            start_time=datetime(2024, 1, 1),
+            end_time=datetime(2024, 1, 2),
+        )
+
+
 @pytest.mark.parametrize("confidence_level", [0.0, -0.5, 1.0, 1.5])
 def test_monte_carlo_rejects_invalid_confidence_level(confidence_level: float) -> None:
     with pytest.raises(ValueError, match="invalid confidence_level"):
