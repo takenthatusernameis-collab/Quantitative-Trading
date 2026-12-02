@@ -569,6 +569,23 @@ def test_mock_backtest_run() -> None:
     assert result.metrics is not None
 
 
+def test_backtest_result_headline_numbers_are_builtin_floats() -> None:
+    """NumPy-backed portfolio values must not leak into the public result contract."""
+    symbols = ["AAPL"]
+    mock_data = create_synthetic_data(symbols, days=60)
+    provider = MockDataProvider(mock_data)
+    config = BacktestConfig(initial_capital=100000.0, commission=0.001, slippage=0.0005)
+    engine = BacktestEngine(config=config, data_manager=DataManager([provider]))
+    engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=15, name="Test_MA"))
+
+    result = engine.run(symbols, datetime(2023, 11, 1), datetime(2023, 12, 31), "1d")
+
+    assert type(result.final_value) is float
+    assert type(result.total_return) is float
+    assert type(result.total_return_pct) is float
+    assert type(result.total_costs) is float
+
+
 def test_engine_applies_config_periods_per_year() -> None:
     """The engine must annualize metrics with the configured periods per year."""
     symbols = ["AAPL"]

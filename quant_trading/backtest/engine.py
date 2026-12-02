@@ -1230,11 +1230,11 @@ class BacktestEngine:
             start_date=start,
             end_date=end,
             initial_capital=initial_capital,
-            final_value=self.portfolio.total_value,
-            total_return=self.portfolio.total_value - initial_capital,
-            total_return_pct=total_return_pct,
+            final_value=float(self.portfolio.total_value),
+            total_return=float(self.portfolio.total_value - initial_capital),
+            total_return_pct=float(total_return_pct),
             portfolio_violations=portfolio_violations,
-            total_costs=total_costs,
+            total_costs=float(total_costs),
             risk_attribution=risk_attribution,
         )
 

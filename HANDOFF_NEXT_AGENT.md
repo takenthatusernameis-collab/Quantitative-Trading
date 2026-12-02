@@ -1,3 +1,52 @@
+## Session 2026-12-02 (Normalized headline `BacktestResult` numbers to built-in floats)
+
+### What changed
+- `quant_trading/backtest/engine.py` — `BacktestEngine.run` now converts
+  `final_value`, `total_return`, `total_return_pct`, and `total_costs` to built-in
+  `float` at the `BacktestResult` boundary.
+- `tests/test_backtest_engine.py` — added
+  `test_backtest_result_headline_numbers_are_builtin_floats`, which locks all four
+  public fields to exactly `float` rather than `numpy.float64`.
+
+### Why this area (demonstrable, verified against HEAD 8883ad2)
+- Reproduced before editing: a deterministic synthetic backtest returned
+  `numpy.float64` for all four fields even though the dataclass annotations are
+  `float`. This completes the optional type-consistency cleanup from the prior
+  handoff and covers `total_return`/`total_return_pct`, which had the same root
+  cause as `final_value`/`total_costs`.
+- After editing, the same reproduction returns `float` for all four fields.
+
+### What was verified (actually executed)
+- Focused regression, existing mock run, and engine doctests: `35 passed`.
+- Full suite `python3 -m pytest -q` → `7263 passed, 299 skipped, 166 deselected,
+  0 failed` (baseline was 7262 passed; +1 new test).
+- `python3 -m ruff check .` → All checks passed.
+- `python3 -m black --check quant_trading/ examples/` → 104 files unchanged.
+- `python3 -m mypy quant_trading/ examples/` → Success, no issues in 104 source files.
+- `git diff --check` → clean.
+
+### What remains unresolved
+- Nothing for this task. Runtime values and accounting identities are unchanged;
+  only the public numeric representation is normalized.
+
+### Failed approaches (do not repeat)
+- No failed code approach. The first full-suite command used a 120-second tool
+  timeout and was terminated at 22%; rerunning the identical suite with a
+  600-second timeout completed successfully. Use the longer timeout for the full
+  suite.
+
+### Next task
+- Verify-and-hand-off from this green state; no known code defect remains from the
+  prior handoff. Do NOT re-fix the regime timestamp default, synthetic end-date
+  default, engine doctests, or these numeric field conversions.
+- If new implementation work is required, choose a genuinely different bounded area
+  and first produce a minimal deterministic reproduction. Verify any change with
+  `pytest`, `ruff`, `black`, and `mypy` (all via `python -m ...`), using a 600-second
+  timeout for the full suite.
+- Working-tree changes (this session's `engine.py`, test, and this
+  `HANDOFF_NEXT_AGENT.md`) are left uncommitted for the CI controller to stage,
+  commit, and push.
+
 ## Session 2026-12-02 (Fixed the 3 remaining `engine.py` doctest failures — suite now fully green)
 
 ### What changed
