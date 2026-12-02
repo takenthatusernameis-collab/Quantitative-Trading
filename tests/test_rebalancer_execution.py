@@ -620,10 +620,10 @@ def test_rebalancer_converges_to_target_allocation_after_backtest() -> None:
     rebalancer closes the gaps it is meant to close instead of only exiting 0.
     """
     symbols = ["AAPL", "MSFT", "GOOGL"]
-    end_date = datetime.now()
+    end_date = datetime(2024, 1, 1)
     start_date = end_date - timedelta(days=120)
 
-    provider = create_synthetic_provider(symbols, days=120, seed=42)
+    provider = create_synthetic_provider(symbols, days=120, seed=42, end_date=end_date)
     data_manager = DataManager([provider])
     config = BacktestConfig(
         initial_capital=100000.0,

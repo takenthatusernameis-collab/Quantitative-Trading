@@ -41,6 +41,14 @@ DEFAULT_SEED = 42
 # constant keeps provider output stable for a given symbol set/window.
 SYNTHETIC_FETCHED_AT = datetime(2024, 1, 1)
 
+# Fixed reference end date used when ``create_synthetic_data`` /
+# ``create_synthetic_provider`` are called without an explicit ``end_date``.
+# Synthetic data is deterministic and replayable; defaulting to
+# ``datetime.now()`` would make two identical calls produce different date
+# indexes, breaking reproducibility for a fixed seed. A constant keeps output
+# stable across calls.
+DEFAULT_END_DATE = datetime(2024, 1, 1)
+
 
 def _validate_synthetic_days(days: int) -> None:
     """Reject a non-positive or non-integer number of days.
@@ -122,7 +130,7 @@ def create_synthetic_data(
         symbols: List of symbol names to generate.
         days: Number of days of data to generate per symbol.
         seed: Random seed for reproducibility. Defaults to 42.
-        end_date: End date for the data range. Defaults to ``datetime.now()``.
+        end_date: End date for the data range. Defaults to :data:`DEFAULT_END_DATE`.
 
     Returns:
         Dictionary mapping each symbol to a :class:`pandas.DataFrame` indexed
@@ -146,7 +154,7 @@ def create_synthetic_data(
     _validate_synthetic_days(days)
     _validate_synthetic_seed(seed)
     rng = np.random.RandomState(seed)
-    end = end_date or datetime.now()
+    end = end_date or DEFAULT_END_DATE
     dates = pd.date_range(end=end, periods=days, freq="D")
     data = {}
 
@@ -323,7 +331,7 @@ def create_synthetic_provider(
         symbols: Tickers to generate data for.
         days: Number of days of data to generate per symbol.
         seed: Random seed for reproducibility. Defaults to 42.
-        end_date: End date for the data range. Defaults to ``datetime.now()``.
+        end_date: End date for the data range. Defaults to :data:`DEFAULT_END_DATE`.
 
     Returns:
         A :class:`SyntheticDataProvider` serving the generated data.

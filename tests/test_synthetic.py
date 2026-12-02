@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from quant_trading.data.synthetic import (
+    DEFAULT_END_DATE,
     DEFAULT_SEED,
     SYNTHETIC_FETCHED_AT,
     SyntheticDataProvider,
@@ -39,6 +40,25 @@ def test_create_synthetic_data_is_reproducible() -> None:
 
     for symbol in first:
         pd.testing.assert_frame_equal(first[symbol], second[symbol])
+
+
+def test_create_synthetic_data_default_end_date_is_deterministic() -> None:
+    """Identical calls without ``end_date`` produce identical frames, indexes included.
+
+    The default end date must be fixed, not ``datetime.now()``, so two calls with
+    the same seed yield the same date index as well as the same prices.
+    """
+    first = create_synthetic_data(["AAPL", "MSFT"], days=25, seed=7)
+    second = create_synthetic_data(["AAPL", "MSFT"], days=25, seed=7)
+
+    for symbol in first:
+        pd.testing.assert_frame_equal(first[symbol], second[symbol])
+
+
+def test_create_synthetic_data_default_end_date_is_fixed() -> None:
+    """The default end date is a fixed reference, never the wall clock."""
+    data = create_synthetic_data(["AAPL"], days=10, seed=1)
+    assert data["AAPL"].index.max() <= pd.Timestamp(DEFAULT_END_DATE)
 
 
 def test_create_synthetic_data_seed_changes_output() -> None:

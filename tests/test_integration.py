@@ -58,7 +58,9 @@ def test_config_from_yaml_feeds_engine() -> None:
     assert config.backtest.risk_free_rate == 0.03
 
     symbols = ["AAPL", "MSFT"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    end_date = datetime(2024, 1, 1)
+    start_date = end_date - timedelta(days=50)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=end_date)
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
 
@@ -68,8 +70,6 @@ def test_config_from_yaml_feeds_engine() -> None:
     )
     engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=15, name="Test_MA"))
 
-    start_date = datetime.now() - timedelta(days=50)
-    end_date = datetime.now()
     result = engine.run(symbols, start_date, end_date, "1d")
 
     assert result.initial_capital == 25000.0
@@ -85,8 +85,10 @@ def test_default_config_feeds_engine() -> None:
     """The default Config must also drive the engine with its defaults."""
     config = Config()
 
+    end_date = datetime(2024, 1, 1)
+    start_date = end_date - timedelta(days=50)
     symbols = ["AAPL"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=end_date)
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
 
@@ -96,8 +98,6 @@ def test_default_config_feeds_engine() -> None:
     )
     engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=15, name="Test_MA"))
 
-    start_date = datetime.now() - timedelta(days=50)
-    end_date = datetime.now()
     result = engine.run(symbols, start_date, end_date, "1d")
 
     assert result.initial_capital == config.backtest.initial_capital
@@ -121,16 +121,16 @@ def test_full_config_drives_risk_manager() -> None:
         portfolio=PortfolioConfig(max_positions=20),
     )
 
+    end_date = datetime(2024, 1, 1)
+    start_date = end_date - timedelta(days=50)
     symbols = ["AAPL"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=end_date)
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
 
     engine = BacktestEngine(config=config, data_manager=data_manager)
     engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=15, name="TightRisk"))
 
-    start_date = datetime.now() - timedelta(days=50)
-    end_date = datetime.now()
     result = engine.run(symbols, start_date, end_date, "1d")
 
     # The tight budget rejects every buy, so no trades are opened.
