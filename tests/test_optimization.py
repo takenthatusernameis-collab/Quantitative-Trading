@@ -4133,6 +4133,211 @@ def test_random_search_parallel_scripted_quiet(monkeypatch: pytest.MonkeyPatch) 
     assert len(result.all_results) == 2
 
 
+def test_grid_search_parallel_config_quiet_broken(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[Any]
+) -> None:
+    """GridSearch coerces a ``Config`` to its data section and stays quiet on death.
+
+    Covers the ``isinstance(data_config, Config)`` branch in ``_run_parallel``
+    and the verbose=False ``BrokenProcessPool``/sequential-retry branches.
+    """
+    import quant_trading.optimization.grid_search as grid_search_module
+    from quant_trading.config.settings import Config
+
+    params_list = [
+        {"fast_period": 5, "slow_period": 20},
+        {"fast_period": 5, "slow_period": 30},
+        {"fast_period": 10, "slow_period": 20},
+        {"fast_period": 10, "slow_period": 30},
+    ]
+    scripts = [
+        ("result", None, 1.0),
+        ("error", BrokenProcessPool("worker died")),
+        ("result", None, 3.0),
+        ("result", None, 2.0),
+    ]
+    executor = _ScriptedExecutor(_scripted_results(params_list, scripts))
+    optimizer = _make_parallel_optimizer(GridSearch, verbose=False)
+    optimizer.config = Config()
+    monkeypatch.setattr(grid_search_module, "ProcessPoolExecutor", lambda *a, **k: executor)
+    monkeypatch.setattr(grid_search_module, "as_completed", lambda fs, *a, **k: list(fs))
+
+    result = optimizer.run()
+    out = capsys.readouterr().out
+
+    assert len(result.all_results) == 4
+    assert result.best_score == 3.0
+    assert out == ""
+
+
+def test_random_search_parallel_config_quiet_broken(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[Any]
+) -> None:
+    """RandomSearch coerces a ``Config`` to its data section and stays quiet on death."""
+    import quant_trading.optimization.random_search as random_search_module
+    from quant_trading.config.settings import Config
+
+    params_list = [
+        {"fast_period": 5, "slow_period": 20},
+        {"fast_period": 5, "slow_period": 30},
+        {"fast_period": 10, "slow_period": 20},
+        {"fast_period": 10, "slow_period": 30},
+    ]
+    scripts = [
+        ("result", None, 1.0),
+        ("error", BrokenProcessPool("worker died")),
+        ("result", None, 3.0),
+        ("result", None, 2.0),
+    ]
+    executor = _ScriptedExecutor(_scripted_results(params_list, scripts))
+    optimizer = _make_parallel_optimizer(RandomSearch, n_iter=4, verbose=False)
+    optimizer.config = Config()
+    monkeypatch.setattr(random_search_module, "ProcessPoolExecutor", lambda *a, **k: executor)
+    monkeypatch.setattr(random_search_module, "as_completed", lambda fs, *a, **k: list(fs))
+
+    result = optimizer.run()
+    out = capsys.readouterr().out
+
+    assert len(result.all_results) == 4
+    assert result.best_score == 3.0
+    assert out == ""
+
+
+def test_grid_search_parallel_as_completed_broken_scripted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GridSearch handles an outer ``BrokenProcessPool`` from ``as_completed``.
+
+    Uses a scripted (no-fork) executor so the outer ``except BrokenProcessPool``
+    handler and the full sequential retry loop are exercised without spawning
+    worker processes.
+    """
+    import quant_trading.optimization.grid_search as grid_search_module
+    from quant_trading.config.settings import Config
+
+    params_list = [
+        {"fast_period": 5, "slow_period": 20},
+        {"fast_period": 5, "slow_period": 30},
+        {"fast_period": 10, "slow_period": 20},
+        {"fast_period": 10, "slow_period": 30},
+    ]
+    scripts = [("result", None, 1.0)] * 4
+    executor = _ScriptedExecutor(_scripted_results(params_list, scripts))
+    optimizer = _make_parallel_optimizer(GridSearch)
+    optimizer.config = Config()
+    monkeypatch.setattr(grid_search_module, "ProcessPoolExecutor", lambda *a, **k: executor)
+    monkeypatch.setattr(grid_search_module, "as_completed", _raise_broken_as_completed)
+
+    result = optimizer.run()
+
+    assert len(result.all_results) == 4
+    assert result.best_score != float("-inf")
+
+
+def test_random_search_parallel_as_completed_broken_scripted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """RandomSearch handles an outer ``BrokenProcessPool`` from ``as_completed``."""
+    import quant_trading.optimization.random_search as random_search_module
+    from quant_trading.config.settings import Config
+
+    params_list = [
+        {"fast_period": 5, "slow_period": 20},
+        {"fast_period": 5, "slow_period": 30},
+        {"fast_period": 10, "slow_period": 20},
+        {"fast_period": 10, "slow_period": 30},
+    ]
+    scripts = [("result", None, 1.0)] * 4
+    executor = _ScriptedExecutor(_scripted_results(params_list, scripts))
+    optimizer = _make_parallel_optimizer(RandomSearch, n_iter=4)
+    optimizer.config = Config()
+    monkeypatch.setattr(random_search_module, "ProcessPoolExecutor", lambda *a, **k: executor)
+    monkeypatch.setattr(random_search_module, "as_completed", _raise_broken_as_completed)
+
+    result = optimizer.run()
+
+    assert len(result.all_results) == 4
+    assert result.best_score != float("-inf")
+
+
+def test_grid_search_evaluate_params_worker_direct(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Call ``_evaluate_params_worker`` directly to cover its in-process body.
+
+    The worker normally executes inside a forked child process (which the
+    coverage tracer cannot follow), so it is exercised here in-process with
+    ``run_backtest`` stubbed out. Covers the ``None``/``Config``/``DataConfig``
+    data-config branches.
+    """
+    import quant_trading.optimization.grid_search as grid_search_module
+    from quant_trading.backtest import engine
+    from quant_trading.config.settings import Config, DataConfig
+
+    fake_result = SimpleNamespace(metrics=SimpleNamespace(sharpe_ratio=1.5))
+    monkeypatch.setattr(engine, "run_backtest", lambda **kwargs: fake_result)
+
+    optimizer = _make_parallel_optimizer(GridSearch)
+    assert optimizer.start is not None and optimizer.end is not None
+    params = {"fast_period": 5, "slow_period": 20}
+    param_grid_dict = {k: v.__dict__ for k, v in optimizer.param_grid.spaces.items()}
+    common = (
+        MovingAverageCrossover,
+        param_grid_dict,
+        maximize_sharpe,
+        ["AAPL"],
+        optimizer.start,
+        optimizer.end,
+        optimizer.initial_capital,
+        optimizer.commission,
+        optimizer.slippage,
+        optimizer.interval,
+        optimizer.periods_per_year,
+    )
+
+    for data_config in (None, Config(), DataConfig(), object()):
+        out_params, score, result = grid_search_module._evaluate_params_worker(
+            *common, data_config, params
+        )
+        assert out_params == params
+        assert score == 1.5
+        assert result is fake_result
+
+
+def test_random_search_evaluate_params_worker_direct(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Call RandomSearch's ``_evaluate_params_worker`` directly (in-process)."""
+    import quant_trading.optimization.random_search as random_search_module
+    from quant_trading.backtest import engine
+    from quant_trading.config.settings import Config, DataConfig
+
+    fake_result = SimpleNamespace(metrics=SimpleNamespace(sharpe_ratio=1.5))
+    monkeypatch.setattr(engine, "run_backtest", lambda **kwargs: fake_result)
+
+    optimizer = _make_parallel_optimizer(RandomSearch, n_iter=4)
+    assert optimizer.start is not None and optimizer.end is not None
+    params = {"fast_period": 5, "slow_period": 20}
+    param_grid_dict = {k: v.__dict__ for k, v in optimizer.param_grid.spaces.items()}
+    common = (
+        MovingAverageCrossover,
+        param_grid_dict,
+        maximize_sharpe,
+        ["AAPL"],
+        optimizer.start,
+        optimizer.end,
+        optimizer.initial_capital,
+        optimizer.commission,
+        optimizer.slippage,
+        optimizer.interval,
+        optimizer.periods_per_year,
+    )
+
+    for data_config in (None, Config(), DataConfig(), object()):
+        out_params, score, result = random_search_module._evaluate_params_worker(
+            *common, data_config, params
+        )
+        assert out_params == params
+        assert score == 1.5
+        assert result is fake_result
+
+
 def test_grid_search_parallel_worker_death_fallback_quiet(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[Any]
 ) -> None:

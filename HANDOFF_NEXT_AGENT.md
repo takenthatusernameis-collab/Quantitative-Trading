@@ -1,42 +1,47 @@
-## Session 2026-12-02 (Coverage: `quant_trading/optimization/sensitivity.py` 100%)
+## Session 2026-12-02 (Coverage: `quant_trading/optimization/` 100% package-wide)
 
 ### What changed
-- `tests/test_sensitivity.py` (+49 lines, no source changes):
-  - Added `TestFinite` class with 7 tests covering the `_finite` helper function (lines 61-69 in `sensitivity.py`):
-    - `test_finite_accepts_valid_numbers` — int/float pass through as float
-    - `test_finite_rejects_bool` — `True`/`False` replaced with default (0.0)
-    - `test_finite_handles_nan_and_inf` — NaN, +inf, -inf replaced with default
-    - `test_finite_converts_numeric_strings` — `"3.14"` → 3.14, `"42"` → 42.0
-    - `test_finite_rejects_non_numeric_strings` — `"abc"`, `""` replaced with default
-    - `test_finite_rejects_none` — `None` replaced with default
-    - `test_finite_rejects_other_types` — list, dict, object replaced with default
-  - Result: `quant_trading/optimization/sensitivity.py` now **100%** coverage (was 96%, missing lines 61-69).
+- `tests/test_optimization.py` only (+205 lines, 0 deletions, 6 new test functions; no source changes):
+  - `test_grid_search_parallel_config_quiet_broken` / `test_random_search_parallel_config_quiet_broken`
+    — cover the `isinstance(data_config, Config)` coercion in `_run_parallel` and the
+    verbose=False `BrokenProcessPool` + sequential-retry branches (via the no-fork `_ScriptedExecutor`).
+  - `test_grid_search_parallel_as_completed_broken_scripted` / `test_random_search_parallel_as_completed_broken_scripted`
+    — cover the outer `except BrokenProcessPool` handler using a scripted (no-fork) executor + `as_completed` that raises.
+  - `test_grid_search_evaluate_params_worker_direct` / `test_random_search_evaluate_params_worker_direct`
+    — call `_evaluate_params_worker` directly in-process (with `run_backtest` monkeypatched) over
+    `data_config` in `(None, Config(), DataConfig(), object())` to cover the worker body and every branch.
+- Result: the **entire** `quant_trading/optimization/` package is now **100%** (statements + branches, 0 missing, 0 partials):
+  `__init__`, `base`, `bayesian`, `grid_search`, `random_search`, `sensitivity`, `walk_forward` all 100%.
+
+### Correction to the previous handoff (important)
+- The previous handoff claimed `base.py` was at 94% and asked to raise it to 100%. That premise was a
+  **measurement artifact**: it used a narrow `-k "base or result"` filter and did NOT run module doctests.
+  With the full suite + doctests, `base.py` was already 100%. No base.py tests were needed or added.
+- Likewise `grid_search.py` (40%) / `random_search.py` (48%) were understated: the parallel-dispatch
+  lines are covered by existing *scripted/mocked* tests, and `_evaluate_params_worker` (the only genuinely
+  untraced block, because it runs in a forked child) is now covered by direct in-process calls.
 
 ### What was verified (actually executed)
-- `python3 -m pytest tests/test_sensitivity.py -q` → 54 passed (was 47; +7 new tests).
-- `python3 -m pytest tests/test_optimization.py tests/test_optimization_input_validation.py tests/test_sensitivity.py -q` → 549 passed.
-- `python3 -m ruff check tests/test_sensitivity.py` → All checks passed.
-- `python3 -m black --check tests/test_sensitivity.py` → 1 file unchanged.
-- `python3 -m mypy tests/test_sensitivity.py` → Success, no issues.
-- In-process coverage harness confirms `sensitivity.py` 100% (0 missing statements).
+- `python3 -m pytest tests/test_optimization.py -k "evaluate_params_worker_direct or config_quiet_broken or as_completed_broken_scripted"` → 6 passed.
+- `python3 -m pytest tests/test_optimization.py tests/test_optimization_input_validation.py tests/test_walk_forward.py tests/test_sensitivity.py tests/test_monte_carlo.py -q` → **802 passed**.
+- `ruff check tests/test_optimization.py` → All checks passed. `black --check` → unchanged. `mypy tests/test_optimization.py` → Success, no issues.
+- In-process numpy-first coverage harness (per-file data + `coverage combine`) over the full optimization
+  test set + module doctests → **100%** for every module in `quant_trading/optimization/` (0 statements, 0 branch partials missing).
 
 ### What remains unresolved
-- The change is **NOT committed** (working tree dirty: `tests/test_sensitivity.py` only, +49 lines). No commit was requested this session.
-- `grid_search.py` (40%) and `random_search.py` (48%) still have low coverage due to parallel-dispatch (`_run_parallel`) lines and `BrokenProcessPool` fallback blocks — these are fork/pickling artifacts under the coverage tracer only; they execute normally in non-coverage runs.
-- `base.py` (94%) missing lines 72-80, 256, 260, 565, 1066-1067.
-- `walk_forward.py` (93%) missing lines 88, 559-563, 593, 603, 615-619, 626, 635, 643.
+- Change is **NOT committed** (working tree: `tests/test_optimization.py` only, +205 lines). No commit was requested.
+- The real-fork parallel tests (`test_*_parallel`, `*_as_completed_broken` using a real pool, `_PartialWorkerDeathExecutor`)
+  still crash under the coverage tracer (numpy double-load in the forked child). They pass in normal (non-coverage) runs.
+  This is why the harness must run per-file with those tests excluded; it is a tracer limitation, not a code defect.
 
 ### Failed approaches (do not repeat)
-- `coverage run -m pytest ...` (default tracer) → numpy double-load crash.
-- `COVERAGE_CORE=trace` / `--timid` → same crash.
-- Full `tests/test_optimization.py` (or full `tests/`) under in-process coverage harness → hangs on parallel tests.
+- `coverage run -m pytest ...` / `COVERAGE_CORE=trace` / `--timid` → numpy "cannot load module more than once per process" crash.
+- Running the full `tests/test_optimization.py` (or full `tests/`) in ONE in-process coverage pass → hangs/crashes on the real-fork parallel tests.
+- `coverage combine .cov_data` (no glob) → "non-existent path"; must use `coverage combine .cov_data.*` with `cov.config.parallel = True`.
 
 ### Next task (precise, bounded, safe)
-Improve `base.py` coverage from 94% to 100% by targeting the 6 missing line ranges:
-1. Lines 72-80: `OptimizationResult.__post_init__` validation (pure logic, similar pattern to `SensitivityConfig`).
-2. Line 256: `BaseOptimizer._validate_param_grid` edge case (empty grid).
-3. Line 260: `BaseOptimizer._validate_param_grid` non-dict param value.
-4. Line 565: `BaseOptimizer._run_single` exception handling path.
-5. Lines 1066-1067: `WalkForwardOptimizer._validate_windows` edge cases (window size > data, step > window).
-
-Verify with `pytest tests/test_optimization.py -q -k "test_optimization_result or test_base_optimizer"`, `ruff check`, `black --check`, `mypy` on the new tests. Use the numpy-first in-process coverage harness with `-k "base or result"` filter for coverage numbers. Commit only if the user asks.
+- The optimization package is at 100%; pick the next-lowest module elsewhere and repeat the method:
+  1. Measure with the numpy-first in-process harness, per-file, `cov.config.parallel=True`, `coverage combine .cov_data.*`.
+  2. Run module doctests too (`pytest <module>.py`) — skipping them understates coverage.
+  3. For code that only runs in forked children, call it directly in-process with the heavy dependency monkeypatched.
+- Verify each change with `pytest <file> -q`, `ruff check`, `black --check`, `mypy` on the touched test file. Commit only if the user asks.
