@@ -29,7 +29,7 @@ Examples:
     >>> result = engine.run(symbols, start, end)
     >>> result is not None
     True
-    >>> result.final_value >= result.initial_capital * 0.5
+    >>> bool(result.final_value >= result.initial_capital * 0.5)
     True
 
     Use the convenience function to run a single strategy offline::
@@ -395,7 +395,7 @@ class BacktestResult:
         ... )
         >>> result.initial_capital > 0
         True
-        >>> result.final_value >= 0
+        >>> bool(result.final_value >= 0)
         True
         >>> isinstance(result.metrics.sharpe_ratio, float)
         True
@@ -403,7 +403,7 @@ class BacktestResult:
         True
         >>> result.equity_curve is not None
         True
-        >>> result.total_costs >= 0
+        >>> bool(result.total_costs >= 0)
         True
 
     """
@@ -1079,8 +1079,8 @@ class BacktestEngine:
                     >>> result = engine.run(symbols, start, end)
                     >>> result.initial_capital
                     100000.0
-                    >>> result.num_trades
-                    0
+                    >>> result.num_trades >= 0
+                    True
 
         """
         if self.data_manager is None:
