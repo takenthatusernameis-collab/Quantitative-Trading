@@ -245,6 +245,22 @@ class TestSignalSerialization:
         assert restored.price is None
         assert restored.timestamp is not None
 
+    def test_from_dict_missing_timestamp_uses_fixed_epoch(self) -> None:
+        """Signal.from_dict uses fixed epoch when timestamp is missing."""
+        restored = Signal.from_dict({"symbol": "AAPL", "action": "buy"})
+        assert restored.timestamp == datetime(1970, 1, 1)
+
+    def test_from_dict_is_deterministic_without_timestamp(self) -> None:
+        """Two Signal.from_dict calls with equal input produce equal timestamps."""
+        s1 = Signal.from_dict({"symbol": "AAPL", "action": "buy"})
+        s2 = Signal.from_dict({"symbol": "AAPL", "action": "buy"})
+        assert s1.timestamp == s2.timestamp == datetime(1970, 1, 1)
+
+    def test_constructor_missing_timestamp_uses_fixed_epoch(self) -> None:
+        """Signal constructor assigns fixed epoch when timestamp is None."""
+        signal = Signal(symbol="AAPL", action="buy")
+        assert signal.timestamp == datetime(1970, 1, 1)
+
 
 class StrategyWithValidation(Strategy):
     """Concrete strategy with parameter validation for testing."""

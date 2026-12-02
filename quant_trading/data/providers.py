@@ -188,9 +188,10 @@ class MarketData:
     def from_dict(cls, data: dict[str, Any]) -> "MarketData":
         """Deserialize a :class:`MarketData` from a dictionary.
 
-        Missing keys fall back to safe defaults (empty frame, current
+        Missing keys fall back to safe defaults (empty frame, fixed epoch
         timestamp). ISO-8601 timestamps are accepted for ``fetched_at`` and
-        for the data-frame index.
+        for the data-frame index. A missing or uncoercible ``fetched_at`` falls
+        back to a fixed epoch (1970-01-01) so deserialization is deterministic.
 
         Args:
             data: Dictionary previously produced by :meth:`to_dict`.
@@ -228,11 +229,12 @@ class MarketData:
             except (ValueError, TypeError):
                 pass
         frame = pd.DataFrame(rows, index=index, columns=columns)
+        epoch = datetime(1970, 1, 1)
         return cls(
             symbol=str(data.get("symbol", "")),
             data=frame,
             source=str(data.get("source", "")),
-            fetched_at=_coerce_datetime(data.get("fetched_at")) or datetime.now(),
+            fetched_at=_coerce_datetime(data.get("fetched_at")) or epoch,
             metadata=data.get("metadata") if data.get("metadata") is not None else {},
         )
 

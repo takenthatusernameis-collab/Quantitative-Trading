@@ -73,7 +73,8 @@ class Signal:
         action: Direction of the signal ("buy", "sell", "short", or "hold").
         strength: Signal strength from 0.0 (no strength) to 1.0 (maximum).
         price: Limit price for the signal, if known.
-        timestamp: Time the signal was created (defaults to now).
+        timestamp: Time the signal was created (defaults to a fixed epoch for
+            deterministic deserialization).
         metadata: Optional extra context keyed by arbitrary strings.
 
     Examples:
@@ -102,8 +103,9 @@ class Signal:
     def __post_init__(self) -> None:
         """Set default timestamp if not provided.
 
-        If no timestamp is given, the current UTC time is assigned to ensure
-        signals have a well-defined ordering.
+        If no timestamp is given, a fixed epoch (1970-01-01) is assigned to
+        ensure deterministic deserialization. This matches the pattern used in
+        :meth:`MarketData.from_dict` and :class:`MonteCarloResult`.
 
         Returns:
             None.
@@ -121,7 +123,7 @@ class Signal:
 
         """
         if self.timestamp is None:
-            self.timestamp = datetime.now()
+            self.timestamp = datetime(1970, 1, 1)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the signal to a plain, JSON-safe dictionary.
@@ -160,8 +162,8 @@ class Signal:
         """Deserialize a :class:`Signal` from a dictionary.
 
         Missing keys fall back to the class defaults (a missing timestamp is
-        assigned the current time by :meth:`__post_init__`). Extra keys are
-        ignored.
+        assigned a fixed epoch by :meth:`__post_init__` for deterministic
+        deserialization). Extra keys are ignored.
 
         Args:
             data: Dictionary previously produced by :meth:`to_dict`.

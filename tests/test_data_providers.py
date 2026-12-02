@@ -382,9 +382,15 @@ def test_market_data_from_dict_coerces_datetime_fetched_at() -> None:
 
 
 def test_market_data_from_dict_falls_back_for_uncoercible_fetched_at() -> None:
-    """MarketData.from_dict falls back to now for non-datetime fetched_at (providers.py:68)."""
+    """MarketData.from_dict falls back to fixed epoch for non-datetime fetched_at."""
     md = MarketData.from_dict({"symbol": "AAPL", "source": "synthetic", "fetched_at": 12345})
-    assert isinstance(md.fetched_at, datetime)
+    assert md.fetched_at == datetime(1970, 1, 1)
+
+
+def test_market_data_from_dict_missing_fetched_at_uses_fixed_epoch() -> None:
+    """MarketData.from_dict uses fixed epoch when fetched_at is missing entirely."""
+    md = MarketData.from_dict({"symbol": "AAPL", "source": "synthetic"})
+    assert md.fetched_at == datetime(1970, 1, 1)
 
 
 def test_market_data_from_dict_keeps_raw_index_when_parse_fails() -> None:
