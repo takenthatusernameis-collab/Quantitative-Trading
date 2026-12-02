@@ -5,6 +5,7 @@ import pytest
 from quant_trading.optimization.sensitivity import (
     MATPLOTLIB_AVAILABLE,
     SensitivityConfig,
+    _finite,
     create_1d_sensitivity_plot,
     create_2d_sensitivity_heatmap,
     create_parameter_interaction_heatmap,
@@ -16,6 +17,55 @@ requires_matplotlib = pytest.mark.skipif(
     not MATPLOTLIB_AVAILABLE,
     reason="matplotlib not installed; install the optional 'reporting' extra",
 )
+
+
+class TestFinite:
+    """Tests for the _finite helper function."""
+
+    def test_finite_accepts_valid_numbers(self):
+        """Valid int and float values are returned as float."""
+        assert _finite(1) == 1.0
+        assert _finite(1.5) == 1.5
+        assert _finite(0) == 0.0
+        assert _finite(-10) == -10.0
+
+    def test_finite_rejects_bool(self):
+        """Boolean values are rejected and replaced with default."""
+        assert _finite(True) == 0.0
+        assert _finite(False) == 0.0
+        assert _finite(True, default=99.0) == 99.0
+
+    def test_finite_handles_nan_and_inf(self):
+        """NaN and infinity are replaced with default."""
+        import math
+
+        assert _finite(float("nan")) == 0.0
+        assert _finite(float("inf")) == 0.0
+        assert _finite(float("-inf")) == 0.0
+        assert math.isnan(_finite(float("nan"), default=float("nan")))
+
+    def test_finite_converts_numeric_strings(self):
+        """Numeric strings are converted to float."""
+        assert _finite("3.14") == 3.14
+        assert _finite("42") == 42.0
+        assert _finite("-1.5") == -1.5
+
+    def test_finite_rejects_non_numeric_strings(self):
+        """Non-numeric strings are replaced with default."""
+        assert _finite("not a number") == 0.0
+        assert _finite("") == 0.0
+        assert _finite("abc", default=7.0) == 7.0
+
+    def test_finite_rejects_none(self):
+        """None is replaced with default."""
+        assert _finite(None) == 0.0
+        assert _finite(None, default=5.0) == 5.0
+
+    def test_finite_rejects_other_types(self):
+        """Unconvertible types (list, dict, etc.) are replaced with default."""
+        assert _finite([1, 2]) == 0.0
+        assert _finite({"a": 1}) == 0.0
+        assert _finite(object()) == 0.0
 
 
 class TestPrepareSensitivityData:
