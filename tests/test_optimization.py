@@ -942,6 +942,19 @@ def test_bayesian_optimizer_coerces_integer_valued_float_int_fields(
     assert isinstance(stored, int)
 
 
+@skip_if_no_skopt
+def test_bayesian_optimizer_rejects_n_initial_points_above_n_calls() -> None:
+    """``n_initial_points`` must not exceed ``n_calls``."""
+    grid = ParameterGrid().add(ParameterSpace("fast_period", min_val=5, max_val=15, param_type=int))
+    with pytest.raises(ValueError, match="must not exceed n_calls"):
+        BayesianOptimizer(
+            strategy_cls=MovingAverageCrossover,
+            param_grid=grid,
+            n_initial_points=10,
+            n_calls=5,
+        )
+
+
 def test_convert_to_native_list_tuple_and_ndarray() -> None:
     """_convert_to_native converts ndarray and list/tuple inputs to native types.
 
