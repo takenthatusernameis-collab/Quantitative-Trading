@@ -5793,3 +5793,257 @@ class TestBayesianOptimizerCollapsedBounds:
         result = optimizer.run()
         assert result.best_params == {"param1": 0.5, "param2": 0.1}
         assert len(result.all_results) == 4
+
+
+class TestBaseOptimizationFinite:
+    """Tests for the _finite utility in optimization.base."""
+
+    def test_finite_accepts_valid_numbers(self) -> None:
+        from quant_trading.optimization.base import _finite
+
+        assert _finite(1) == 1.0
+        assert _finite(1.5) == 1.5
+        assert _finite(0) == 0.0
+        assert _finite(-10) == -10.0
+
+    def test_finite_rejects_bool(self) -> None:
+        from quant_trading.optimization.base import _finite
+
+        assert _finite(True) == 0.0
+        assert _finite(False) == 0.0
+        assert _finite(True, default=99.0) == 99.0
+
+    def test_finite_handles_nan_and_inf(self) -> None:
+        import math
+
+        from quant_trading.optimization.base import _finite
+
+        assert _finite(float("nan")) == 0.0
+        assert _finite(float("inf")) == 0.0
+        assert _finite(float("-inf")) == 0.0
+        assert math.isnan(_finite(float("nan"), default=float("nan")))
+
+    def test_finite_converts_numeric_strings(self) -> None:
+        from quant_trading.optimization.base import _finite
+
+        assert _finite("3.14") == 3.14
+        assert _finite("42") == 42.0
+        assert _finite("-1.5") == -1.5
+
+    def test_finite_rejects_non_numeric_strings(self) -> None:
+        from quant_trading.optimization.base import _finite
+
+        assert _finite("not a number") == 0.0
+        assert _finite("") == 0.0
+        assert _finite("abc", default=7.0) == 7.0
+
+    def test_finite_rejects_none(self) -> None:
+        from quant_trading.optimization.base import _finite
+
+        assert _finite(None) == 0.0
+        assert _finite(None, default=5.0) == 5.0
+
+    def test_finite_rejects_other_types(self) -> None:
+        from quant_trading.optimization.base import _finite
+
+        assert _finite([1, 2]) == 0.0
+        assert _finite({"a": 1}) == 0.0
+        assert _finite(object()) == 0.0
+
+
+class TestParameterSpacePostInitValidation:
+    """Tests for ParameterSpace.__post_init__ validation of non-finite values."""
+
+    def test_post_init_rejects_nan_min_val(self) -> None:
+        import pytest
+
+        from quant_trading.optimization.base import ParameterSpace
+
+        with pytest.raises(ValueError, match="invalid min_val: must be a finite number"):
+            ParameterSpace("test", min_val=float("nan"), max_val=10.0, step=1.0)
+
+    def test_post_init_rejects_inf_max_val(self) -> None:
+        import pytest
+
+        from quant_trading.optimization.base import ParameterSpace
+
+        with pytest.raises(ValueError, match="invalid max_val: must be a finite number"):
+            ParameterSpace("test", min_val=0.0, max_val=float("inf"), step=1.0)
+
+    def test_post_init_rejects_neg_inf_step(self) -> None:
+        import pytest
+
+        from quant_trading.optimization.base import ParameterSpace
+
+        with pytest.raises(ValueError, match="invalid step: must be a finite number"):
+            ParameterSpace("test", min_val=0.0, max_val=10.0, step=float("-inf"))
+
+    def test_post_init_rejects_string_min_val(self) -> None:
+        """Test the isinstance check (line 256) for non-numeric types."""
+        import pytest
+
+        from quant_trading.optimization.base import ParameterSpace
+
+        with pytest.raises(ValueError, match="invalid min_val: must be a finite number"):
+            ParameterSpace("test", min_val="not a number", max_val=10.0, step=1.0)  # type: ignore[arg-type]
+
+    def test_post_init_rejects_bool_min_val(self) -> None:
+        """Test the isinstance check (line 256) for bool type."""
+        import pytest
+
+        from quant_trading.optimization.base import ParameterSpace
+
+        with pytest.raises(ValueError, match="invalid min_val: must be a finite number"):
+            ParameterSpace("test", min_val=True, max_val=10.0, step=1.0)  # type: ignore[arg-type]
+
+    def test_post_init_rejects_list_min_val(self) -> None:
+        """Test the isinstance check (line 256) for list type."""
+        import pytest
+
+        from quant_trading.optimization.base import ParameterSpace
+
+        with pytest.raises(ValueError, match="invalid min_val: must be a finite number"):
+            ParameterSpace("test", min_val=[1, 2], max_val=10.0, step=1.0)  # type: ignore[arg-type]
+
+    def test_post_init_rejects_dict_min_val(self) -> None:
+        """Test the isinstance check (line 256) for dict type."""
+        import pytest
+
+        from quant_trading.optimization.base import ParameterSpace
+
+        with pytest.raises(ValueError, match="invalid min_val: must be a finite number"):
+            ParameterSpace("test", min_val={"a": 1}, max_val=10.0, step=1.0)  # type: ignore[arg-type]
+
+
+class TestBaseOptimizerEvaluateParamsException:
+    """Tests for BaseOptimizer._evaluate_params exception handling path."""
+
+    def test_evaluate_params_catches_keyerror(self, capsys: pytest.CaptureFixture[Any]) -> None:
+        from quant_trading.data.providers import DataManager, DataProvider, FetchResult, MarketData
+        from quant_trading.optimization.base import BaseOptimizer, ParameterGrid, ParameterSpace
+        from quant_trading.strategies.base import Signal, Strategy
+
+        class KeyErrorStrategy(Strategy):
+            def __init__(self, **kwargs):
+                super().__init__("KeyError", kwargs)
+
+            def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+                raise KeyError("missing key")
+
+        class DummyProvider(DataProvider):
+            def __init__(self):
+                self._name = "dummy"
+
+            @property
+            def name(self):
+                return self._name
+
+            def fetch(self, symbols, start=None, end=None, interval="1d"):
+                result = FetchResult()
+                for symbol in symbols:
+                    dates = pd.date_range(end=datetime(2026, 1, 15), periods=10, freq="D")
+                    prices = np.ones(len(dates)) * 100
+                    result.data[symbol] = MarketData(
+                        symbol=symbol,
+                        data=pd.DataFrame(
+                            {
+                                "open": prices,
+                                "high": prices,
+                                "low": prices,
+                                "close": prices,
+                                "volume": np.ones(len(dates)) * 1000000,
+                            },
+                            index=dates,
+                        ),
+                        source=self.name,
+                        fetched_at=datetime(2026, 1, 15),
+                    )
+                return result
+
+            def fetch_latest(self, symbols):
+                return self.fetch(symbols)
+
+            def fetch_many(self, requests):
+                return {}
+
+        class TestOptimizer(BaseOptimizer):
+            def run(self) -> OptimizationResult:
+                return OptimizationResult(best_params={}, best_score=0.0)
+
+        provider = DummyProvider()
+        data_manager = DataManager([provider])
+
+        param_grid = ParameterGrid()
+        param_grid.add(ParameterSpace("test", values=[1]))
+
+        optimizer = TestOptimizer(
+            strategy_cls=KeyErrorStrategy,
+            param_grid=param_grid,
+            objective=maximize_sharpe,
+            symbols=["AAPL"],
+            start=datetime(2026, 1, 15) - timedelta(days=5),
+            end=datetime(2026, 1, 15),
+            initial_capital=100000.0,
+            data_manager=data_manager,
+            verbose=True,
+        )
+
+        _params, score, result = optimizer._evaluate_params({"test": 1})
+        assert score == float("-inf")
+        assert result is None
+        out = capsys.readouterr().out
+        assert "Error evaluating" in out
+        assert "missing key" in out
+
+
+class TestCoerceDateTimeException:
+    """Tests for _coerce_datetime exception handling (lines 1066-1067)."""
+
+    def test_coerce_datetime_catches_value_error(self) -> None:
+        from quant_trading.optimization.base import _coerce_datetime
+
+        # Invalid ISO format that raises ValueError
+        result = _coerce_datetime("not-a-valid-date")
+        assert result is None
+
+    def test_coerce_datetime_catches_type_error(self) -> None:
+        from quant_trading.optimization.base import _coerce_datetime
+
+        # Type that causes TypeError in fromisoformat
+        result = _coerce_datetime(12345)
+        assert result is None
+
+    def test_coerce_datetime_with_malformed_iso_string(self) -> None:
+        from quant_trading.optimization.base import _coerce_datetime
+
+        # These cause ValueError in fromisoformat
+        assert _coerce_datetime("2024-13-45") is None
+        assert _coerce_datetime("2024-02-30") is None
+        assert _coerce_datetime("not-iso-format") is None
+
+
+class TestFiniteOrZero:
+    """Tests for _finite_or_zero utility (line 565)."""
+
+    def test_finite_or_zero_with_nan(self) -> None:
+        from quant_trading.optimization.base import _finite_or_zero
+
+        assert _finite_or_zero(float("nan")) == 0.0
+
+    def test_finite_or_zero_with_inf(self) -> None:
+        from quant_trading.optimization.base import _finite_or_zero
+
+        assert _finite_or_zero(float("inf")) == 0.0
+        assert _finite_or_zero(float("-inf")) == 0.0
+
+    def test_finite_or_zero_with_none(self) -> None:
+        from quant_trading.optimization.base import _finite_or_zero
+
+        assert _finite_or_zero(None) == 0.0
+
+    def test_finite_or_zero_with_valid_number(self) -> None:
+        from quant_trading.optimization.base import _finite_or_zero
+
+        assert _finite_or_zero(1.5) == 1.5
+        assert _finite_or_zero(0.0) == 0.0
+        assert _finite_or_zero(-2.5) == -2.5
