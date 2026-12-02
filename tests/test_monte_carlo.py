@@ -1,11 +1,13 @@
 """Tests for the Monte Carlo simulator."""
 
 import json
+from concurrent.futures import Future
 from datetime import datetime
-from typing import cast
+from typing import Any, cast
 
 import pandas as pd
 import pytest
+from typing_extensions import Self
 
 from quant_trading.backtest.engine import BacktestResult
 from quant_trading.backtest.metrics import BacktestMetrics, calculate_backtest_metrics
@@ -14,6 +16,7 @@ from quant_trading.monte_carlo import (
     MonteCarloSimulator,
     run_monte_carlo,
 )
+from quant_trading.monte_carlo import simulator as simulator_module
 from quant_trading.monte_carlo.simulator import _coerce_datetime
 
 
@@ -384,12 +387,12 @@ def test_monte_carlo_rejects_invalid_n_simulations(n_simulations: int) -> None:
 @pytest.mark.parametrize("n_simulations", [2.5, 1.5, 0.5, -0.5])
 def test_monte_carlo_rejects_fractional_float_n_simulations(n_simulations: float) -> None:
     with pytest.raises(ValueError, match="invalid n_simulations"):
-        MonteCarloSimulator(n_simulations=n_simulations, random_state=7)
+        MonteCarloSimulator(n_simulations=n_simulations, random_state=7)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("n_simulations", [1000.0, 1.0, 4.0])
 def test_monte_carlo_coerces_integer_valued_float_n_simulations(n_simulations: float) -> None:
-    simulator = MonteCarloSimulator(n_simulations=n_simulations, random_state=7)
+    simulator = MonteCarloSimulator(n_simulations=n_simulations, random_state=7)  # type: ignore[arg-type]
     assert simulator.n_simulations == int(n_simulations)
     assert isinstance(simulator.n_simulations, int)
 
@@ -400,7 +403,7 @@ def test_monte_carlo_result_rejects_fractional_float_n_simulations(n_simulations
         MonteCarloResult(
             simulations=[],
             original_metrics=BacktestMetrics(),
-            n_simulations=n_simulations,
+            n_simulations=n_simulations,  # type: ignore[arg-type]
             confidence_level=0.95,
             start_time=datetime(2024, 1, 1),
             end_time=datetime(2024, 1, 2),
@@ -408,11 +411,13 @@ def test_monte_carlo_result_rejects_fractional_float_n_simulations(n_simulations
 
 
 @pytest.mark.parametrize("n_simulations", [1000.0, 1.0, 4.0])
-def test_monte_carlo_result_coerces_integer_valued_float_n_simulations(n_simulations: float) -> None:
+def test_monte_carlo_result_coerces_integer_valued_float_n_simulations(
+    n_simulations: float,
+) -> None:
     mc = MonteCarloResult(
         simulations=[],
         original_metrics=BacktestMetrics(),
-        n_simulations=n_simulations,
+        n_simulations=n_simulations,  # type: ignore[arg-type]
         confidence_level=0.95,
         start_time=datetime(2024, 1, 1),
         end_time=datetime(2024, 1, 2),
@@ -1019,3 +1024,66 @@ class TestCoerceDatetime:
     def test_coerce_datetime_returns_none_for_non_string(self) -> None:
         assert _coerce_datetime(123) is None
         assert _coerce_datetime(["2024-01-15"]) is None
+
+
+class _InlineExecutor:
+    """Executor substitute that runs submitted callables inline (no process fork).
+
+    The real parallel runners dispatch to a :class:`ProcessPoolExecutor`, whose
+    workers execute in forked children that the coverage tracer cannot observe.
+    Running the callables inline keeps the dispatch code tracer-visible while
+    exercising the exact same worker functions and result-collection logic.
+    """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        self._args = args
+        self._kwargs = kwargs
+
+    def submit(self, fn: Any, *args: Any, **kwargs: Any) -> "Future[Any]":
+        future: Future[Any] = Future()
+        try:
+            future.set_result(fn(*args, **kwargs))
+        except BaseException as exc:  # noqa: BLE001
+            future.set_exception(exc)
+        return future
+
+    def shutdown(self, wait: bool = True, cancel_futures: bool = False) -> None:
+        return None
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        return None
+
+
+class TestMonteCarloParallelInline:
+    """No-fork coverage for the parallel dispatch paths (tracer-friendly)."""
+
+    @pytest.mark.parametrize("method", ["bootstrap", "parametric"])
+    def test_parallel_dispatch_inline(self, monkeypatch: pytest.MonkeyPatch, method: str) -> None:
+        """Both parallel runners dispatch, run workers inline, and collect results."""
+        monkeypatch.setattr(simulator_module, "ProcessPoolExecutor", _InlineExecutor)
+        result = _make_result()
+        sim = MonteCarloSimulator(n_simulations=20, random_state=7, n_jobs=2)
+
+        mc = sim.run(result, method=method)
+
+        assert mc.n_simulations == 20
+        assert len(mc.simulations) == 20
+        for metric in mc.simulations:
+            assert isinstance(metric, BacktestMetrics)
+
+    @pytest.mark.parametrize("method", ["bootstrap", "parametric"])
+    def test_parallel_more_workers_than_simulations_inline(
+        self, monkeypatch: pytest.MonkeyPatch, method: str
+    ) -> None:
+        """Workers assigned zero simulations are skipped (the ``n_sim > 0`` guard)."""
+        monkeypatch.setattr(simulator_module, "ProcessPoolExecutor", _InlineExecutor)
+        result = _make_result()
+        sim = MonteCarloSimulator(n_simulations=2, random_state=7, n_jobs=4)
+
+        mc = sim.run(result, method=method)
+
+        assert mc.n_simulations == 2
+        assert len(mc.simulations) == 2
