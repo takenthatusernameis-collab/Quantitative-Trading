@@ -48,6 +48,7 @@ def _evaluate_params_worker(
     commission: float,
     slippage: float,
     interval: str,
+    periods_per_year: int,
     data_config: Any,
     params: dict[str, Any],
 ) -> tuple[dict[str, Any], float, Any]:
@@ -69,6 +70,9 @@ def _evaluate_params_worker(
         commission: Commission rate.
         slippage: Slippage rate.
         interval: Data interval.
+        periods_per_year: Trading periods per year used to annualize the
+            backtest metrics. Forwarded to :func:`run_backtest` so the
+            parallel path matches the sequential path.
         data_config: Optional config (``Config`` or ``DataConfig``) used to
             build a data manager inside the worker.
         params: Parameter combination to evaluate.
@@ -109,6 +113,7 @@ def _evaluate_params_worker(
         commission=commission,
         slippage=slippage,
         interval=interval,
+        periods_per_year=periods_per_year,
         data_manager=data_manager,
         config=data_config,
     )
@@ -492,6 +497,7 @@ class RandomSearch(BaseOptimizer):
                             self.commission,
                             self.slippage,
                             self.interval,
+                            self.periods_per_year,
                             data_config,
                             params,
                         )
