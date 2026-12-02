@@ -1,3 +1,68 @@
+## Session 2026-12-02 (HTML-escaped user-controlled text in backtest reports)
+
+### What changed
+- `quant_trading/backtest/report.py` — added a module-level `_escape(value)` helper
+  (wraps `html.escape`, imported as `_html_escape`) and applied it to every
+  interpolation of user-controlled text into HTML:
+  - `generate_html_report`: `<title>`, `<h1>`, and the `Symbols:` line.
+  - `generate_comparison_report`: `<title>`, `<h1>`, and the `Strategies:` line.
+  - `_build_trades_table`: table headers and every cell value.
+  - `_build_comparison_table` / `_build_comparison_risk_attribution`: strategy-name
+    column headers and the per-strategy `<h3>` / per-symbol `<td>`.
+  - `_build_comparison_summary_cards`: the strategy-name `<h3>`.
+  - `_build_risk_attribution_table`: the per-symbol `<td>`.
+  Hardcoded header strings and matplotlib image labels were left as-is (they are
+  not HTML and not user-controlled).
+- `tests/test_backtest_report.py` — added `_create_result_with_unsafe_text` plus
+  `test_generate_html_report_escapes_untrusted_text` and
+  `test_generate_comparison_report_escapes_untrusted_text`, which lock that a
+  title/symbol/strategy containing `<`, `>`, `&`, or quotes is escaped and never
+  injected raw.
+
+### Why this area (demonstrable, verified against HEAD 9e19937)
+- Reproduced before editing: `generate_html_report` with
+  `title='My <Backtest> & "Co"'` and positions `{"AT&T", "X<Y"}` emitted
+  `<title>My <Backtest> & "Co"</title>` and `Symbols: AT&T, X<Y` verbatim —
+  malformed markup and an HTML/JS injection vector via the user-settable title
+  or a symbol name. After the fix the same inputs render escaped
+  (`&lt;`, `&gt;`, `&amp;`, `&quot;`) and no raw `X<Y`/`AT&T` remains.
+- This is a genuinely different, bounded area: `report.py` was untouched by every
+  prior handoff (which covered regime/synthetic determinism, engine doctests,
+  `BacktestResult` float normalization, and rebalancer mypy).
+
+### What was verified (actually executed)
+- `python3 -m pytest --doctest-modules quant_trading/backtest/report.py -q` → 6 passed (incl. new `_escape` doctest).
+- `python3 -m pytest tests/test_backtest_report.py -q` → 101 passed, 57 skipped (baseline 99; +2 new tests).
+- `python3 -m mypy tests/test_backtest_report.py` → Success.
+- Full suite `python3 -m pytest -q` → 7267 passed, 299 skipped, 166 deselected, 0 failed (baseline 7264; +3 = 2 tests + 1 doctest).
+- `python3 -m ruff check .` → All checks passed.
+- `python3 -m black --check quant_trading/ examples/` → 104 files unchanged.
+- `python3 -m mypy quant_trading/ examples/` → Success, no issues in 104 source files.
+- `git diff --check` → clean.
+
+### What remains unresolved
+- Nothing for this task. Escaping is purely additive to the HTML output; numeric
+  formatting and chart image bytes are unchanged. Chart text (matplotlib titles /
+  legends) is intentionally not escaped because it is rasterized into a PNG, not
+  embedded in the HTML DOM.
+
+### Failed approaches (do not repeat)
+- None. Located the defect by reading the report builders, then reproduced the raw
+  injection with a 4-bar synthetic result before editing.
+
+### Next task
+- Repository is FULLY green (0 failures) at HEAD + this change. Do NOT re-fix the
+  regime timestamp default, synthetic end-date default, engine doctests,
+  `BacktestResult` float conversions, rebalancer mypy, or this report escaping —
+  all done and locked by tests.
+- Pick a genuinely different bounded area, or verify-and-hand-off. First produce a
+  minimal deterministic reproduction. Verify any change with `pytest`, `ruff`,
+  `black`, `mypy` (all via `python -m ...`), using a 600-second timeout for the
+  full suite.
+- Working-tree changes (this session's `report.py`, `test_backtest_report.py`, and
+  this `HANDOFF_NEXT_AGENT.md`) are left uncommitted for the CI controller to
+  stage, commit, and push.
+
 ## Session 2026-12-02 (Normalized headline `BacktestResult` numbers to built-in floats)
 
 ### What changed

@@ -13,6 +13,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass, fields
 from datetime import datetime
+from html import escape as _html_escape
 from pathlib import Path
 from typing import Any, cast
 
@@ -74,6 +75,35 @@ def _finite(value: Any, default: float = 0.0) -> float:
     except (TypeError, ValueError):
         return default
     return result if math.isfinite(result) else default
+
+
+def _escape(value: Any) -> str:
+    """Escape a value for safe interpolation into HTML.
+
+    User-controlled text — the report title, symbol and strategy names, and
+    trade-table cells — is escaped so a value containing ``<``, ``>``, ``&``,
+    or quotes cannot break the surrounding markup or inject arbitrary HTML.
+    ``None`` renders as an empty string; all other values are stringified
+    before escaping.
+
+    Args:
+        value: The value to escape.
+
+    Returns:
+        The HTML-escaped string.
+
+    Examples:
+        >>> from quant_trading.backtest.report import _escape
+        >>> _escape("AT&T")
+        'AT&amp;T'
+        >>> _escape("X<Y")
+        'X&lt;Y'
+        >>> _escape('a "quote"')
+        'a &quot;quote&quot;'
+        >>> _escape(None)
+        ''
+    """
+    return _html_escape("" if value is None else str(value))
 
 
 @dataclass
@@ -838,14 +868,14 @@ def _build_trades_table(result: BacktestResult, colors: dict[str, str], max_rows
     headers = display_df.columns.tolist()
     html.append("<thead><tr>")
     for h in headers:
-        html.append(f'<th style="background:{colors["table_header"]}">{h}</th>')
+        html.append(f'<th style="background:{colors["table_header"]}">{_escape(h)}</th>')
     html.append("</tr></thead><tbody>")
 
     for i, row in display_df.iterrows():
         bg = colors["table_row_even"] if i % 2 == 0 else colors["table_row_odd"]
         html.append(f'<tr style="background:{bg}">')
         for h in headers:
-            html.append(f"<td>{row[h]}</td>")
+            html.append(f"<td>{_escape(row[h])}</td>")
         html.append("</tr>")
     html.append("</tbody></table></div>")
 
@@ -909,7 +939,7 @@ def _build_risk_attribution_table(result: BacktestResult, colors: dict[str, str]
             cvar = (data.get("component_var") or {}).get(symbol)
             volc = (data.get("volatility_contributions") or {}).get(symbol)
             html.append(f'<tr style="background:{bg}">')
-            html.append(f"<td>{symbol}</td>")
+            html.append(f"<td>{_escape(symbol)}</td>")
             html.append(f"<td>{_format_metric(weight, '{:.4f}')}</td>")
             html.append(f"<td>{_format_metric(mvar, '{:.6f}')}</td>")
             html.append(f"<td>{_format_metric(cvar, '{:.6f}')}</td>")
@@ -986,17 +1016,17 @@ def generate_html_report(
         "<head>",
         '<meta charset="UTF-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
-        f"<title>{config.title}</title>",
+        f"<title>{_escape(config.title)}</title>",
         f"<style>{_get_css(colors)}</style>",
         "</head>",
         "<body>",
         '<div class="container">',
         '<header class="report-header">',
-        f"<h1>{config.title}</h1>",
+        f"<h1>{_escape(config.title)}</h1>",
         '<div class="report-meta">',
         f'<span>Generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</span>',
         f'<span>Period: {result.start_date.strftime("%Y-%m-%d")} to {result.end_date.strftime("%Y-%m-%d")}</span>',
-        f'<span>Symbols: {", ".join(result.positions.keys()) if result.positions else "N/A"}</span>',
+        f'<span>Symbols: {_escape(", ".join(result.positions.keys()) if result.positions else "N/A")}</span>',
         "</div>",
         "</header>",
         '<section class="section">',
@@ -1777,7 +1807,7 @@ def _build_comparison_table(
 
     header = [f'<thead><tr><th style="background:{colors["table_header"]}">Metric</th>']
     for name, _ in results:
-        header.append(f'<th style="background:{colors["table_header"]}">{name}</th>')
+        header.append(f'<th style="background:{colors["table_header"]}">{_escape(name)}</th>')
     header.append("</tr></thead>")
 
     html = ['<table class="metrics-table comparison-table">']
@@ -1832,7 +1862,7 @@ def _build_comparison_risk_attribution(
     html.append('<table class="metrics-table comparison-table">')
     header = [f'<thead><tr><th style="background:{colors["table_header"]}">Metric</th>']
     for name, _ in results:
-        header.append(f'<th style="background:{colors["table_header"]}">{name}</th>')
+        header.append(f'<th style="background:{colors["table_header"]}">{_escape(name)}</th>')
     header.append("</tr></thead>")
     html.extend(header)
     html.append("<tbody>")
@@ -1879,7 +1909,9 @@ def _build_comparison_risk_attribution(
             continue
 
         color = palette[idx % len(palette)]
-        html.append(f'<h3 style="color:{color}; margin-top:20px;">{name} - Position Breakdown</h3>')
+        html.append(
+            f'<h3 style="color:{color}; margin-top:20px;">{_escape(name)} - Position Breakdown</h3>'
+        )
         headers = ["Symbol", "Weight", "Marginal VaR", "Component VaR", "Volatility Contribution"]
         html.append('<div class="table-container"><table class="trades-table">')
         html.append("<thead><tr>")
@@ -1893,7 +1925,7 @@ def _build_comparison_risk_attribution(
             cvar = (data.get("component_var") or {}).get(symbol)
             volc = (data.get("volatility_contributions") or {}).get(symbol)
             html.append(f'<tr style="background:{bg}">')
-            html.append(f"<td>{symbol}</td>")
+            html.append(f"<td>{_escape(symbol)}</td>")
             html.append(f"<td>{_format_metric(weight, '{:.4f}')}</td>")
             html.append(f"<td>{_format_metric(mvar, '{:.6f}')}</td>")
             html.append(f"<td>{_format_metric(cvar, '{:.6f}')}</td>")
@@ -2007,7 +2039,7 @@ def _build_comparison_summary_cards(
         metrics = result.metrics
         html.append(f"""
         <div class="summary-card" style="background:{colors["table_row_even"]}; border:1px solid {colors["grid"]}; border-radius:8px; padding:15px; margin:10px 0;">
-            <h3 style="margin:0 0 10px 0; color:{colors["fg"]};">{name}</h3>
+            <h3 style="margin:0 0 10px 0; color:{colors["fg"]};">{_escape(name)}</h3>
             <div style="display:flex; flex-wrap:wrap; gap:20px;">
                 <div><strong>Return:</strong> {_format_metric(result.total_return_pct, "{:.2f}%")}</div>
                 <div><strong>Sharpe:</strong> {_format_metric(getattr(metrics, "sharpe_ratio", None))}</div>
@@ -2098,17 +2130,17 @@ def generate_comparison_report(
         "<head>",
         '<meta charset="UTF-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
-        f"<title>{config.title}</title>",
+        f"<title>{_escape(config.title)}</title>",
         f"<style>{_get_css(colors)}</style>",
         "<style>.summary-cards {display:flex; flex-wrap:wrap; gap:15px; justify-content:center;} .summary-card {flex:1 1 300px; min-width:280px;}</style>",
         "</head>",
         "<body>",
         '<div class="container">',
         '<header class="report-header">',
-        f"<h1>{config.title}</h1>",
+        f"<h1>{_escape(config.title)}</h1>",
         '<div class="report-meta">',
         f'<span>Generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</span>',
-        f'<span>Strategies: {", ".join(name for name, _ in results)}</span>',
+        f'<span>Strategies: {_escape(", ".join(name for name, _ in results))}</span>',
         "</div>",
         "</header>",
     ]

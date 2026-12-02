@@ -2880,3 +2880,64 @@ def test_risk_attribution_comparison_format_error_sanitizes_to_n_a() -> None:
 
     assert "Risk Attribution Comparison" in html
     assert "N/A" in html
+
+
+def _create_result_with_unsafe_text() -> BacktestResult:
+    """Build a result whose title/symbols/trades carry HTML-special characters."""
+    dates = pd.date_range("2024-01-01", periods=4, freq="D")
+    equity_curve = pd.Series([100000.0, 101000.0, 100500.0, 102000.0], index=dates)
+    trades_df = pd.DataFrame(
+        {
+            "timestamp": [dates[1], dates[2]],
+            "symbol": ["AT&T", "X<Y"],
+            "action": ["buy", "sell"],
+            "price": [101.0, 100.5],
+            "quantity": [10.0, 10.0],
+            "pnl": [0.0, 500.0],
+        }
+    )
+    metrics = BacktestMetrics(total_return=2000.0, total_return_pct=2.0, num_trades=1)
+    return BacktestResult(
+        equity_curve=equity_curve,
+        trades=trades_df,
+        positions={"AT&T": object(), "X<Y": object()},
+        metrics=metrics,
+        start_date=dates[0],
+        end_date=dates[-1],
+        initial_capital=100000.0,
+        final_value=102000.0,
+        total_return=2000.0,
+        total_return_pct=2.0,
+    )
+
+
+def test_generate_html_report_escapes_untrusted_text() -> None:
+    """Title, symbols, and trade cells are HTML-escaped, not injected raw."""
+    result = _create_result_with_unsafe_text()
+    config = ReportConfig(include_charts=False, title='My <Backtest> & "Co"')
+    html = generate_html_report(result, config)
+
+    # The raw, unescaped title must not appear; the escaped form must.
+    assert '<title>My <Backtest> & "Co"</title>' not in html
+    assert "<title>My &lt;Backtest&gt; &amp; &quot;Co&quot;</title>" in html
+    assert "<h1>My &lt;Backtest&gt; &amp; &quot;Co&quot;</h1>" in html
+    # Symbols and trade cells are escaped too.
+    assert "Symbols: AT&amp;T, X&lt;Y" in html
+    assert "<td>AT&amp;T</td>" in html
+    assert "<td>X&lt;Y</td>" in html
+    # No unescaped special-character symbol leaks into the markup.
+    assert "X<Y" not in html
+    assert "AT&T" not in html
+
+
+def test_generate_comparison_report_escapes_untrusted_text() -> None:
+    """Comparison title and strategy names are HTML-escaped."""
+    result = _create_result_with_unsafe_text()
+    config = ReportConfig(include_charts=False, title="A <B> & C")
+    html = generate_comparison_report([("Strat <X> & Y", result)], config)
+
+    assert "<title>A &lt;B&gt; &amp; C</title>" in html
+    assert "<h1>A &lt;B&gt; &amp; C</h1>" in html
+    assert "Strategies: Strat &lt;X&gt; &amp; Y" in html
+    assert "Strat &lt;X&gt; &amp; Y" in html
+    assert "Strat <X> & Y" not in html
