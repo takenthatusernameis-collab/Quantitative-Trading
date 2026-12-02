@@ -293,6 +293,41 @@ def test_regime_result_from_dict_defaults_for_missing_keys() -> None:
     assert result.total_return_pct == 0.0
 
 
+def test_regime_segment_from_dict_missing_timestamps_use_fixed_epoch() -> None:
+    """A segment without start/end falls back to a fixed epoch, not the clock."""
+    seg = RegimeSegment.from_dict({"regime": "bull_low_vol"})
+    epoch = pd.Timestamp(1970, 1, 1)
+    assert seg.start == epoch
+    assert seg.end == epoch
+
+
+def test_regime_segment_from_dict_is_deterministic_without_timestamps() -> None:
+    """Two deserializations of equal input reconstruct equal objects.
+
+    A wall-clock default for a missing ``start``/``end`` made two calls on the
+    same input produce different timestamps, so the reconstructed segments
+    compared unequal. The fixed epoch sentinel keeps deserialization
+    deterministic, matching ``BacktestRegimeAnalysis.from_dict``.
+    """
+    data = {"regime": "bull_low_vol", "start_index": 0, "end_index": 5}
+    first = RegimeSegment.from_dict(data)
+    second = RegimeSegment.from_dict(data)
+    assert first == second
+    assert first.start == second.start
+    assert first.end == second.end
+
+
+def test_regime_result_from_dict_is_deterministic_without_timestamps() -> None:
+    """RegimeResult deserialization is deterministic when segments lack times."""
+    data = {"segments": [{"regime": "bull_low_vol"}, {"regime": "bear_low_vol"}]}
+    first = RegimeResult.from_dict(data)
+    second = RegimeResult.from_dict(data)
+    assert first == second
+    for left, right in zip(first.segments, second.segments):
+        assert left.start == right.start
+        assert left.end == right.end
+
+
 def test_regime_result_from_dict_ignores_extra_keys() -> None:
     seg = RegimeSegment(
         regime=Regime.BULL_LOW_VOL,

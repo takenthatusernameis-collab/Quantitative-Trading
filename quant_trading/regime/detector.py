@@ -198,7 +198,11 @@ class RegimeSegment:
 
         Missing keys fall back to the dataclass defaults. Extra keys are
         ignored. The ``regime`` value is rebuilt from its serialized string
-        form, and ``start``/``end`` are parsed back into timestamps.
+        form, and ``start``/``end`` are parsed back into timestamps. A segment
+        without ``start``/``end`` falls back to a fixed epoch (1970-01-01)
+        rather than the wall clock so deserialization is deterministic: the
+        same input dictionary always reconstructs the same object, matching
+        :meth:`BacktestRegimeAnalysis.from_dict` and ``MonteCarloResult``.
         Non-finite numeric values (NaN/inf) are sanitized to safe defaults.
 
         Args:
@@ -217,12 +221,22 @@ class RegimeSegment:
             5.0
             >>> RegimeSegment.from_dict({"regime": "bull_low_vol", "start_index": float("nan"), "volatility": float("inf")}).start_index
             0
+            >>> missing = RegimeSegment.from_dict({"regime": "bull_low_vol"})
+            >>> missing.start == missing.end == pd.Timestamp(1970, 1, 1)
+            True
 
         """
+        # A missing timestamp falls back to a fixed epoch sentinel rather than
+        # ``pd.Timestamp.now()`` so deserialization is deterministic: the same
+        # input dictionary always reconstructs the same object, matching
+        # ``BacktestRegimeAnalysis.from_dict`` and ``MonteCarloResult``. A
+        # wall-clock default made two calls on equal input produce different
+        # ``start``/``end`` values.
+        epoch = pd.Timestamp(1970, 1, 1)
         return cls(
             regime=Regime(data.get("regime", Regime.UNKNOWN.value)),
-            start=pd.Timestamp(data.get("start", pd.Timestamp.now())),
-            end=pd.Timestamp(data.get("end", pd.Timestamp.now())),
+            start=pd.Timestamp(data.get("start", epoch)),
+            end=pd.Timestamp(data.get("end", epoch)),
             start_index=int(_finite(data.get("start_index", 0))),
             end_index=int(_finite(data.get("end_index", 0))),
             volatility=_finite(data.get("volatility", 0.0)),
