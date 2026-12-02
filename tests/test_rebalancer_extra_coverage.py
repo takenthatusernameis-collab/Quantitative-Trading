@@ -109,9 +109,9 @@ def test_set_target_allocation_rejects_non_numeric_weight() -> None:
     """set_target_allocation rejects non-numeric weights with ValueError, not TypeError."""
     rebalancer = Rebalancer(Portfolio(cash=100000.0, initial_capital=100000.0))
     with pytest.raises(ValueError, match="invalid target_allocation"):
-        rebalancer.set_target_allocation({"AAPL": "0.5"})
+        rebalancer.set_target_allocation({"AAPL": "0.5"})  # type: ignore[dict-item]
     with pytest.raises(ValueError, match="invalid target_allocation"):
-        rebalancer.set_target_allocation({"AAPL": None})
+        rebalancer.set_target_allocation({"AAPL": None})  # type: ignore[dict-item]
     with pytest.raises(ValueError, match="invalid target_allocation"):
         rebalancer.set_target_allocation({"AAPL": True})
 

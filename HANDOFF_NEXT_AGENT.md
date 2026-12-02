@@ -108,6 +108,51 @@
   Working-tree changes (this session's `engine.py` + this `HANDOFF_NEXT_AGENT.md`) are
   left uncommitted for the CI controller to stage, commit, and push.
 
+## Session 2026-12-02 (Fixed 2 mypy errors in tests/test_rebalancer_extra_coverage.py so the repo is fully green)
+
+### What changed
+- `tests/test_rebalancer_extra_coverage.py:112,114` — added `# type: ignore[dict-item]`
+  to the two `set_target_allocation({"AAPL": ...})` calls that intentionally pass a
+  `str` (`"0.5"`) and `None` as non-numeric weights to exercise the `ValueError`
+  rejection path. `set_target_allocation` is typed `dict[str, float]`, so these are
+  deliberate type violations at runtime, not bugs.
+
+### Why this area (demonstrable failure, not a guess)
+- `python3 -m pytest -q` reported `1 failed`:
+  `tests/test_repository_integrity.py::test_repository_is_mypy_clean` — the repo-level
+  mypy gate runs mypy over `tests/` and failed on exactly these 2 dict-item errors.
+- `quant_trading/ examples/` were already mypy-clean; only `tests/` tripped the gate.
+
+### What was verified (actually executed)
+- `python3 -m mypy tests/test_rebalancer_extra_coverage.py` → Success, no issues.
+- `python3 -m pytest tests/test_repository_integrity.py::test_repository_is_mypy_clean -q` → 1 passed.
+- `python3 -m ruff check tests/test_rebalancer_extra_coverage.py` → All checks passed.
+- `python3 -m black --check tests/test_rebalancer_extra_coverage.py` → 1 file unchanged.
+- Full suite `python3 -m pytest -q` → 7263 passed, 299 skipped, 166 deselected, 0 failed
+  (previously 1 failed; now fully green).
+- `python3 -m ruff check .` → All checks passed.
+- `python3 -m black --check quant_trading/ examples/` → 104 files unchanged.
+- `python3 -m mypy quant_trading/ examples/` → Success, no issues in 104 source files.
+- `git diff --check` → clean.
+
+### What remains unresolved
+- Nothing for this task. The repository is fully green at HEAD + this change.
+
+### Failed approaches (do not repeat)
+- None. Located the failure by running the full suite, then reproduced the 2 mypy
+  errors directly before editing.
+
+### Next task
+- Repository is FULLY green (0 failures). Do NOT re-fix the regime timestamp default,
+  the synthetic end-date default, the engine doctests, or the BacktestResult float
+  conversions — all done and locked.
+- Pick a genuinely different bounded area, or verify-and-hand-off. Verify any change
+  with `pytest`, `ruff`, `black`, `mypy` (all via `python -m ...`), using a 600-second
+  timeout for the full suite.
+- Working-tree changes (this session's `test_rebalancer_extra_coverage.py` + this
+  `HANDOFF_NEXT_AGENT.md`) are left uncommitted for the CI controller to stage,
+  commit, and push.
+
 ## Session 2026-12-02 (Fixed non-deterministic RegimeSegment/RegimeResult deserialization)
 
 ### What changed
