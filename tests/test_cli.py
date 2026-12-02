@@ -29,6 +29,7 @@ from examples.cli import (
     list_objectives,
     list_providers,
     list_strategies,
+    list_strategy_params,
     main,
     parse_args,
     resolve_periods_per_year,
@@ -1025,6 +1026,129 @@ class TestListProviders:
         assert "win_rate:" in captured.out
         assert "maximize_sharpe" in captured.out
         assert "maximize_sortino" in captured.out
+
+
+class TestListStrategyParams:
+    """Tests for list_strategy_params function."""
+
+    def test_primary_key_with_aliases_and_params(self, capsys: CaptureFixture[Any]) -> None:
+        """A primary key with aliases and configurable params is fully described."""
+        result = list_strategy_params("ma")
+        assert result == 0
+        out = capsys.readouterr().out
+        assert "Strategy: ma: MovingAverageCrossover" in out
+        assert "(aliases: ma_crossover, moving_average)" in out
+        assert "Description: Moving Average Crossover Strategy" in out
+        assert "Parameters:" in out
+        assert "fast_period" in out
+        assert "slow_period" in out
+        assert "default = 10" in out
+        assert "default = 30" in out
+        assert "Example YAML config:" in out
+        assert "type: ma" in out
+        assert "name: My_MovingAverageCrossover" in out
+        assert "fast_period: 10" in out
+        assert "slow_period: 30" in out
+
+    def test_alias_resolves_to_primary_key(self, capsys: CaptureFixture[Any]) -> None:
+        """Passing an alias reports the primary key and its alias annotation."""
+        result = list_strategy_params("ma_crossover")
+        assert result == 0
+        out = capsys.readouterr().out
+        assert "Strategy: ma: MovingAverageCrossover" in out
+        assert "(aliases: ma_crossover, moving_average)" in out
+        assert "type: ma" in out
+
+    def test_no_aliases_and_no_params(self, capsys: CaptureFixture[Any]) -> None:
+        """A primary key without aliases or params omits the alias note and params."""
+        result = list_strategy_params("vwap")
+        assert result == 0
+        out = capsys.readouterr().out
+        assert "Strategy: vwap: VWAPStrategy" in out
+        assert "aliases:" not in out
+        assert "(no configurable parameters)" in out
+        assert "type: vwap" in out
+        assert "name: My_VWAPStrategy" in out
+
+    def test_unknown_strategy_is_reported(self, capsys: CaptureFixture[Any]) -> None:
+        """An unknown strategy key prints the available keys and returns 1."""
+        result = list_strategy_params("not_a_real_strategy")
+        assert result == 1
+        out = capsys.readouterr().out
+        assert "Error: Unknown strategy 'not_a_real_strategy'." in out
+        assert "Available:" in out
+        assert "ma" in out
+
+    def test_unresolvable_primary_key_is_reported(
+        self, capsys: CaptureFixture[Any], monkeypatch: MonkeyPatch
+    ) -> None:
+        """A class without a resolvable primary key is reported and returns 1."""
+        import quant_trading.strategies as strategies_pkg
+
+        class _DummyStrategy:
+            pass
+
+        class _Registry:
+            _strategies: ClassVar[dict[str, Any]] = {}
+
+            def aliases_for(self, key: str) -> list[str]:
+                return []
+
+        monkeypatch.setattr(strategies_pkg, "get_registry", lambda: _Registry())
+        monkeypatch.setattr(strategies_pkg, "get_strategy", lambda key: _DummyStrategy)
+
+        result = list_strategy_params("ghost")
+        assert result == 1
+        assert "Could not resolve primary key for 'ghost'" in capsys.readouterr().out
+
+    def test_signature_inspection_error_is_reported(
+        self, capsys: CaptureFixture[Any], monkeypatch: MonkeyPatch
+    ) -> None:
+        """A constructor whose signature cannot be inspected is reported."""
+        import inspect
+
+        def _raise(*args: Any, **kwargs: Any) -> Any:
+            raise ValueError("no signature available")
+
+        monkeypatch.setattr(inspect, "signature", _raise)
+
+        result = list_strategy_params("ma")
+        assert result == 1
+        assert "Could not inspect constructor" in capsys.readouterr().out
+
+    def test_required_and_variadic_params_and_no_description(
+        self, capsys: CaptureFixture[Any], monkeypatch: MonkeyPatch
+    ) -> None:
+        """Required, variadic, and undocumented strategies are all handled."""
+        import quant_trading.strategies as strategies_pkg
+
+        class _BareStrategy:
+            def __init__(
+                self, required_param: int, optional=1.0, *args: Any, **kwargs: Any
+            ) -> None:
+                self.required_param = required_param
+
+        class _Registry:
+            _strategies: ClassVar[dict[str, Any]] = {"bare": _BareStrategy}
+
+            def aliases_for(self, key: str) -> list[str]:
+                return []
+
+        monkeypatch.setattr(strategies_pkg, "get_registry", lambda: _Registry())
+        monkeypatch.setattr(strategies_pkg, "get_strategy", lambda key: _BareStrategy)
+
+        result = list_strategy_params("bare")
+        assert result == 0
+        out = capsys.readouterr().out
+        assert "Strategy: bare: _BareStrategy" in out
+        assert "Description:" not in out
+        assert "required_param" in out
+        assert "required" in out
+        assert "optional" in out
+        assert "default = 1.0" in out
+        # Variadic params are skipped in both the parameter list and the YAML.
+        assert "args:" not in out
+        assert "kwargs:" not in out
 
 
 class TestValidateConfig:
@@ -3145,6 +3269,15 @@ class TestMain:
             result = main()
         assert result == 0
         mock_list_objectives.assert_called_once()
+
+    @patch("examples.cli.list_strategy_params")
+    def test_main_list_strategy_params(self, mock_list_strategy_params: MagicMock) -> None:
+        mock_list_strategy_params.return_value = 0
+        args = ["--list-strategy-params", "rsi"]
+        with patch("sys.argv", ["cli.py"] + args):
+            result = main()
+        assert result == 0
+        mock_list_strategy_params.assert_called_once_with("rsi")
 
     @patch("examples.cli.init_config")
     def test_main_init_config(self, mock_init_config: MagicMock) -> None:
