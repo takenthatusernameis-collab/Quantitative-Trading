@@ -14,6 +14,7 @@ from quant_trading.monte_carlo import (
     MonteCarloSimulator,
     run_monte_carlo,
 )
+from quant_trading.monte_carlo.simulator import _coerce_datetime
 
 
 def _make_equity_curve(n: int = 60, seed: int = 0) -> pd.Series:
@@ -943,3 +944,26 @@ class TestMonteCarloParallelExecution:
         seq_std = np.std(seq_returns)
         par_std = np.std(par_returns)
         assert abs(seq_std - par_std) / max(abs(seq_std), 1e-10) < 0.2
+
+
+class TestCoerceDatetime:
+    """Tests for the private ``_coerce_datetime`` helper in monte_carlo.simulator."""
+
+    def test_coerce_datetime_returns_datetime_unchanged(self) -> None:
+        """A ``datetime`` input must be returned as-is (covers simulator.py:125)."""
+        value = datetime(2024, 6, 15, 12, 0, 0)
+        assert _coerce_datetime(value) is value
+
+    def test_coerce_datetime_returns_none_for_none(self) -> None:
+        assert _coerce_datetime(None) is None
+
+    def test_coerce_datetime_parses_iso_string(self) -> None:
+        assert _coerce_datetime("2024-01-15T12:30:45") == datetime(2024, 1, 15, 12, 30, 45)
+
+    def test_coerce_datetime_returns_none_for_malformed_string(self) -> None:
+        assert _coerce_datetime("not-a-date") is None
+        assert _coerce_datetime("2024-13-45T99:99:99") is None
+
+    def test_coerce_datetime_returns_none_for_non_string(self) -> None:
+        assert _coerce_datetime(123) is None
+        assert _coerce_datetime(["2024-01-15"]) is None
