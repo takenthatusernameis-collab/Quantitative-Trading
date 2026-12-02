@@ -1343,6 +1343,92 @@ def test_base_optimizer_evaluate_params_error_quiet() -> None:
     assert result is None
 
 
+def test_base_optimizer_evaluate_params_non_finite_score_verbose(
+    capsys: pytest.CaptureFixture[Any],
+) -> None:
+    """_evaluate_params prints when verbose=True and objective returns non-finite score (base.py:1318)."""
+    from quant_trading.optimization.base import BaseOptimizer, ParameterGrid, ParameterSpace
+
+    class TestOptimizer(BaseOptimizer):
+        def run(self) -> OptimizationResult:
+            return OptimizationResult(best_params={}, best_score=0.0)
+
+    symbols = ["AAPL"]
+    mock_data = {"AAPL": create_test_data("AAPL", days=60)}
+    provider = MockDataProvider(mock_data)
+    data_manager = DataManager([provider])
+
+    param_grid = ParameterGrid()
+    param_grid.add(ParameterSpace("fast_period", values=[5], param_type=int))
+    param_grid.add(ParameterSpace("slow_period", values=[20], param_type=int))
+
+    def objective_nan(_result: BacktestResult) -> float:
+        return float("nan")
+
+    optimizer = TestOptimizer(
+        strategy_cls=MovingAverageCrossover,
+        param_grid=param_grid,
+        objective=objective_nan,
+        symbols=symbols,
+        start=datetime(2026, 1, 15) - timedelta(days=50),
+        end=datetime(2026, 1, 15),
+        initial_capital=100000.0,
+        data_manager=data_manager,
+        verbose=True,
+    )
+
+    params, score, result = optimizer._evaluate_params({"fast_period": 5, "slow_period": 20})
+    assert params == {"fast_period": 5, "slow_period": 20}
+    assert score == float("-inf")
+    assert result is None
+    out = capsys.readouterr().out
+    assert "Non-finite score nan for" in out
+    assert "treating as failure" in out
+
+
+def test_base_optimizer_evaluate_params_inf_score_verbose(
+    capsys: pytest.CaptureFixture[Any],
+) -> None:
+    """_evaluate_params prints when verbose=True and objective returns inf score (base.py:1318)."""
+    from quant_trading.optimization.base import BaseOptimizer, ParameterGrid, ParameterSpace
+
+    class TestOptimizer(BaseOptimizer):
+        def run(self) -> OptimizationResult:
+            return OptimizationResult(best_params={}, best_score=0.0)
+
+    symbols = ["AAPL"]
+    mock_data = {"AAPL": create_test_data("AAPL", days=60)}
+    provider = MockDataProvider(mock_data)
+    data_manager = DataManager([provider])
+
+    param_grid = ParameterGrid()
+    param_grid.add(ParameterSpace("fast_period", values=[5], param_type=int))
+    param_grid.add(ParameterSpace("slow_period", values=[20], param_type=int))
+
+    def objective_inf(_result: BacktestResult) -> float:
+        return float("inf")
+
+    optimizer = TestOptimizer(
+        strategy_cls=MovingAverageCrossover,
+        param_grid=param_grid,
+        objective=objective_inf,
+        symbols=symbols,
+        start=datetime(2026, 1, 15) - timedelta(days=50),
+        end=datetime(2026, 1, 15),
+        initial_capital=100000.0,
+        data_manager=data_manager,
+        verbose=True,
+    )
+
+    params, score, result = optimizer._evaluate_params({"fast_period": 5, "slow_period": 20})
+    assert params == {"fast_period": 5, "slow_period": 20}
+    assert score == float("-inf")
+    assert result is None
+    out = capsys.readouterr().out
+    assert "Non-finite score inf for" in out
+    assert "treating as failure" in out
+
+
 def test_base_optimizer_n_jobs_minus_one_uses_cpu_count() -> None:
     """n_jobs=-1 resolves to os.cpu_count() (base.py:640-641)."""
     from quant_trading.optimization.base import BaseOptimizer, ParameterGrid, ParameterSpace
