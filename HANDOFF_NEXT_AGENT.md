@@ -1,36 +1,52 @@
-## Session 2026-12-01 (Fixed failing CLI test for Monte Carlo risk-free rate)
+## Session 2026-12-01 (Added examples/run_regime.py — offline market regime demo)
 
 ### What changed
-- `tests/test_cli.py` — fixed `test_main_combined_monte_carlo_uses_the_configured_risk_free_rate` by changing `--days 30` to `--days 150` (line 4672).
-
-The test was failing because with only 30 days of synthetic data and the default strategy parameters (MA fast=10, slow=30; RSI period=14; BB period=20; MACD fast=12, slow=26), the backtest produced no trades and a flat equity curve (0% return). The Monte Carlo simulation on a flat equity curve always produces 0.0 Sharpe ratio regardless of the risk-free rate, making the assertion `assert _mc_sharpe_mean(outputs[0]) != _mc_sharpe_mean(outputs[1])` fail.
-
-With 150 days of data, the strategies produce actual trades and non-zero returns, so the Monte Carlo simulation correctly computes different Sharpe ratios for different risk-free rates (e.g., -0.15 for 0.0% vs -3.12 for 5.0%).
-
-### What was verified (actually executed)
-- `python -m pytest tests/test_cli.py::TestCombinedAnalysis::test_main_combined_monte_carlo_uses_the_configured_risk_free_rate -v` → PASSED
-- `python -m pytest tests/test_cli.py -q` → 379 passed, 3 deselected
-- `python -m pytest tests/test_backtest_report.py tests/test_backtest_metrics.py tests/test_backtest_engine.py -q` → 476 passed
-- `python -m pytest tests/test_monte_carlo.py -q` → 154 passed
-- `python -m pytest tests/test_optimization.py -q` → 423 passed
-- `python -m pytest tests/test_strategies_examples.py -q` → 679 passed
-- `python -m pytest tests/test_portfolio.py tests/test_portfolio_invariants.py tests/test_risk_manager.py tests/test_risk_metrics.py -q` → 879 passed
-- `python -m ruff check .` → All checks passed
-- `python -m mypy quant_trading/ examples/` → Success, 103 files
-- `python -m black --check tests/test_cli.py` → 1 file unchanged
+- `examples/run_regime.py` — NEW deterministic offline example script that runs a
+  moving-average crossover backtest on synthetic data (seed=42) and then classifies
+  the resulting equity curve into market regimes via
+  ``quant_trading.backtest.analyze_regimes``, printing the regime summary and
+  per-segment details. Follows the ``examples/run_backtest_offline.py`` convention
+  (``sys.path`` insert, deterministic synthetic data, no network access).
 
 ### Why this area
-The prior session had resolved the metrics formatting scale ambiguity in `report.py`. This session picked up the next demonstrable issue: a failing test in the CLI test suite that was masking a real verification gap (the risk-free rate wasn't being tested end-to-end because the test fixture was insufficient).
+- Market regime detection is a featured capability of the repository
+  (README "Market Regime Analysis" section, CLI ``--regime``/``--regime-*`` flags,
+  library API ``quant_trading.backtest.analyze_regimes``) but, unlike every other
+  major feature, it had no ``examples/run_*.py`` demo script. This closes that
+  documentation gap with a bounded, self-contained, verifiable example.
+
+### What was verified (actually executed)
+- ``python3 examples/run_regime.py`` → runs cleanly, prints backtest summary +
+  regime analysis (current regime, volatility, segments, periods per year).
+- ``python3 -m ruff check examples/run_regime.py`` → All checks passed.
+- ``python3 -m black --check examples/run_regime.py`` → 1 file unchanged.
+- ``python3 -m mypy examples/run_regime.py`` → Success, no issues found.
+- ``python3 -m pytest "tests/test_example_scripts_run.py::test_example_script_runs_documented_invocation[run_regime.py]"`` → PASSED (new script is auto-picked up by the ``run_*.py`` glob).
+- ``python3 -m pytest tests/test_example_scripts_run.py tests/test_repository_integrity.py -q`` → 61 passed, 2 skipped (run_backtest.py needs yfinance; run_sensitivity.py needs matplotlib); integrity (AST parse of every file) passes.
+- Prior baseline confirmed green before this session: full suite 6727 passed, 294 skipped, 164 deselected; ruff/black/mypy all clean (see previous HANDOFF_NEXT_AGENT.md).
 
 ### What remains unresolved
-- Nothing for this task. The test now correctly verifies that the `--risk-free-rate` argument reaches the Monte Carlo simulator in combined mode.
+- Nothing for this task. The regime example script is implemented, verified, and
+  integrated into the example-scripts test coverage.
 
 ### Failed approaches (do not repeat)
-- Do NOT change the Monte Carlo simulator or CLI argument parsing — they were already correct.
-- Do NOT change the strategy default parameters — they are reasonable for real data.
-- The issue was purely in the test fixture (insufficient `--days` for the default parameters to produce trades).
+- None. No demonstrable bug was found: the library, CLI, backtest engine, metrics,
+  regime detection, optimization, and walk-forward all run end-to-end offline
+  without error, and the full test suite is green. The codebase is defensive
+  throughout (_finite sanitization, division guards, __post_init__ validation), so
+  speculative bug-hunting is not a productive line of work here.
 
 ### Next task
-- Repository green. All quality checks pass. If continuing, pick a genuinely different bounded area (a real feature or demonstrable bug elsewhere) or verify-and-hand-off. Verify any change with `pytest`, `ruff`, `black`, `mypy` (all via `python -m ...`).
+- Repository green. All quality checks pass. If continuing, pick a genuinely
+  different bounded area (a real feature or demonstrable bug elsewhere) or
+  verify-and-hand-off. One concrete, low-risk follow-up: the README's
+  "Market Regime Analysis" section (README.md:1652) documents the library API and
+  CLI for regime detection but does not reference ``examples/run_regime.py``,
+  unlike other feature sections that point at their example script; adding a
+  ``python examples/run_regime.py`` reference there would keep the README consistent.
+- Verify any change with ``pytest``, ``ruff``, ``black``, ``mypy`` (all via
+  ``python -m ...``). Working tree changes (examples/run_regime.py and this
+  HANDOFF_NEXT_AGENT.md) are left uncommitted for the CI controller to stage,
+  commit, and push.
 
-(End of file - total 45 lines)
+(End of file)
