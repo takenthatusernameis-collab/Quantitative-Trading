@@ -1,3 +1,76 @@
+## Session 2026-12-02 (Fixed 10 stale `_evaluate_params_worker` test call sites — added missing `periods_per_year`)
+
+### What changed
+- `tests/test_optimization.py` — inserted the required `periods_per_year` argument
+  (value `252`, the default for daily `"1d"` data) at its correct positional slot
+  (11th, immediately after `interval` and before the `data_config` argument) in all
+  10 stale `_evaluate_params_worker(...)` calls:
+  - grid: `test_evaluate_params_worker_grid`, `..._grid_none_config`,
+    `..._grid_config_branch`, `..._grid_fallthrough_branch`, `..._grid_error`.
+  - random: `test_evaluate_params_worker_random`, `..._random_none_config`,
+    `..._random_config_branch`, `..._random_fallthrough_branch`, `..._random_error`.
+  No source (`quant_trading/`) was touched.
+
+### Why this area (demonstrable, deterministic failure verified against HEAD d7ac34b)
+- Reproduced before editing: full suite reported **11 failed** —
+  `TypeError: _evaluate_params_worker() missing 1 required positional argument: 'params'`
+  for the 10 worker tests, plus `tests/test_repository_integrity.py::test_repository_is_mypy_clean`
+  (the repo mypy gate fails on the same 10 sites with
+  `Missing positional argument "periods_per_year" [call-arg]`).
+- Root cause (confirmed by reading both source call sites, not guessed): the source
+  `_evaluate_params_worker` in `quant_trading/optimization/grid_search.py:31` and
+  `random_search.py:40` has a **required** `periods_per_year: int` parameter at
+  position 11 (before `data_config`, `params`), and both `executor.submit(...)`
+  call sites pass `self.periods_per_year` there
+  (`grid_search.py:451`, `random_search.py:500`). The 10 test call sites were stale:
+  they passed `data_config` into the `periods_per_year` slot and `params` into the
+  `data_config` slot, leaving `params` missing. The source is correct and
+  self-consistent; only the tests were out of date.
+- Note on the prior "fully green" handoff: in THIS environment (Python 3.14.4,
+  numpy 2.5.5, pandas 3.1.2, mypy 2.4.1, yfinance installed so `skip_if_no_yfinance`
+  tests run) these 10 tests fail deterministically at the single squashed commit
+  `d7ac34b`. The earlier per-session HEAD hashes (9e19937, 8883ad2, …) are not in
+  this repo, so the squash that produced `d7ac34b` left the source/tests inconsistent.
+  This is a genuine, reproducible defect, not an environment/version artifact.
+
+### What was verified (actually executed)
+- Reproduced baseline: `python3 -m pytest -q` → 11 failed, 7552 passed, 3 skipped,
+  166 deselected.
+- Focused: `python3 -m pytest tests/test_optimization.py -q -k evaluate_params_worker`
+  → 10 passed.
+- Gate: `python3 -m pytest tests/test_repository_integrity.py::test_repository_is_mypy_clean -q`
+  → 1 passed.
+- Full suite `python3 -m pytest -q` → **7563 passed, 3 skipped, 166 deselected, 0 failed**
+  (baseline 7552 passed + 11 failed; +11 = 10 worker tests + 1 mypy gate).
+- `python3 -m ruff check .` → All checks passed.
+- `python3 -m black --check tests/test_optimization.py` → 1 file unchanged.
+- `python3 -m mypy quant_trading/ examples/` → Success, no issues in 104 source files.
+- `python3 -m mypy tests/test_optimization.py` → Success.
+- `git diff --check` → clean.
+
+### What remains unresolved
+- Nothing for this task. The fix is test-only, additive (one positional arg per call),
+  and matches the source's own call convention. Runtime behavior is unchanged.
+
+### Failed approaches (do not repeat)
+- None. Located the defect by running the full suite, reproduced a single failing test,
+  then confirmed the correct argument position by reading both source `executor.submit`
+  call sites before editing.
+
+### Next task
+- Repository is FULLY green (0 failures) at HEAD + this change. Do NOT re-fix the
+  regime timestamp default, synthetic end-date default, engine doctests,
+  `BacktestResult` float conversions, rebalancer mypy, report HTML escaping, or these
+  `_evaluate_params_worker` test call sites — all done and locked by tests.
+- Pick a genuinely different bounded area, or verify-and-hand-off. First produce a
+  minimal deterministic reproduction. Verify any change with `pytest`, `ruff`, `black`,
+  `mypy` (all via `python -m ...`), using a 600-second timeout for the full suite.
+- Environment note: this sandbox has yfinance installed, so `skip_if_no_yfinance` tests
+  execute (only 3 skips total). The full suite takes ~6.5 minutes.
+- Working-tree changes (this session's `tests/test_optimization.py` and this
+  `HANDOFF_NEXT_AGENT.md`) are left uncommitted for the CI controller to stage, commit,
+  and push.
+
 ## Session 2026-12-02 (HTML-escaped user-controlled text in backtest reports)
 
 ### What changed

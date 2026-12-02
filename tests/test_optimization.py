@@ -3344,6 +3344,7 @@ def test_evaluate_params_worker_grid() -> None:
         0.001,
         0.0005,
         "1d",
+        252,
         data_config,
         {"fast_period": 5, "slow_period": 20},
     )
@@ -3374,6 +3375,7 @@ def test_evaluate_params_worker_grid_none_config(mock_get_default: MagicMock) ->
         0.001,
         0.0005,
         "1d",
+        252,
         None,
         {"fast_period": 5, "slow_period": 20},
     )
@@ -3404,6 +3406,7 @@ def test_evaluate_params_worker_grid_config_branch() -> None:
         0.001,
         0.0005,
         "1d",
+        252,
         config,
         {"fast_period": 5, "slow_period": 20},
     )
@@ -3434,6 +3437,7 @@ def test_evaluate_params_worker_grid_fallthrough_branch() -> None:
         0.001,
         0.0005,
         "1d",
+        252,
         data_config,
         {"fast_period": 5, "slow_period": 20},
     )
@@ -3457,6 +3461,7 @@ def test_evaluate_params_worker_grid_error() -> None:
             0.001,
             0.0005,
             "1d",
+            252,
             None,
             {"fast_period": 5, "slow_period": 20},
         )
@@ -3479,6 +3484,7 @@ def test_evaluate_params_worker_random() -> None:
         0.001,
         0.0005,
         "1d",
+        252,
         data_config,
         {"fast_period": 5, "slow_period": 20},
     )
@@ -3508,6 +3514,7 @@ def test_evaluate_params_worker_random_none_config(mock_get_default: MagicMock) 
         0.001,
         0.0005,
         "1d",
+        252,
         None,
         {"fast_period": 5, "slow_period": 20},
     )
@@ -3538,6 +3545,7 @@ def test_evaluate_params_worker_random_config_branch() -> None:
         0.001,
         0.0005,
         "1d",
+        252,
         config,
         {"fast_period": 5, "slow_period": 20},
     )
@@ -3568,6 +3576,7 @@ def test_evaluate_params_worker_random_fallthrough_branch() -> None:
         0.001,
         0.0005,
         "1d",
+        252,
         data_config,
         {"fast_period": 5, "slow_period": 20},
     )
@@ -3591,6 +3600,7 @@ def test_evaluate_params_worker_random_error() -> None:
             0.001,
             0.0005,
             "1d",
+            252,
             None,
             {"fast_period": 5, "slow_period": 20},
         )
