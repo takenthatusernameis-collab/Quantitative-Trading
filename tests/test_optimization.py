@@ -904,6 +904,13 @@ def test_bayesian_config_coerces_integer_valued_float_int_fields(
 
 
 @skip_if_no_skopt
+def test_bayesian_config_rejects_n_initial_points_above_n_calls() -> None:
+    """``n_initial_points`` must not exceed ``n_calls``."""
+    with pytest.raises(ValueError, match="must not exceed n_calls"):
+        BayesianOptimizerConfig(n_initial_points=10, n_calls=5)
+
+
+@skip_if_no_skopt
 @pytest.mark.parametrize("field", ["n_initial_points", "n_calls", "random_state"])
 @pytest.mark.parametrize("value", [2.5, 1.5, 3.0001])
 def test_bayesian_optimizer_rejects_fractional_int_fields(field: str, value: float) -> None:
