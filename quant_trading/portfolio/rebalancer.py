@@ -1432,11 +1432,11 @@ class Rebalancer:
             None.
 
         Raises:
-            ValueError: If the fractions sum to zero, because they cannot be
-                rescaled to sum to 1.0.
+            ValueError: If any weight is not a finite number, or if the
+                fractions sum to zero, because they cannot be rescaled to
+                sum to 1.0.
 
         """
-        total = sum(allocation.values())
         for symbol, weight in allocation.items():
             if (
                 isinstance(weight, bool)
@@ -1446,6 +1446,7 @@ class Rebalancer:
                 raise ValueError(
                     f"invalid target_allocation: weight for {symbol!r} must be a finite number (got {weight!r})"
                 )
+        total = sum(allocation.values())
         if allocation and abs(total - 1.0) > 0.01:
             if total == 0:
                 raise ValueError("Target allocation fractions must not sum to zero")

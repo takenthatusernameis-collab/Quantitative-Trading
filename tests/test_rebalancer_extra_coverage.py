@@ -105,6 +105,17 @@ def test_set_target_allocation_rejects_non_finite_weight() -> None:
         rebalancer.set_target_allocation({"AAPL": float("-inf")})
 
 
+def test_set_target_allocation_rejects_non_numeric_weight() -> None:
+    """set_target_allocation rejects non-numeric weights with ValueError, not TypeError."""
+    rebalancer = Rebalancer(Portfolio(cash=100000.0, initial_capital=100000.0))
+    with pytest.raises(ValueError, match="invalid target_allocation"):
+        rebalancer.set_target_allocation({"AAPL": "0.5"})
+    with pytest.raises(ValueError, match="invalid target_allocation"):
+        rebalancer.set_target_allocation({"AAPL": None})
+    with pytest.raises(ValueError, match="invalid target_allocation"):
+        rebalancer.set_target_allocation({"AAPL": True})
+
+
 def test_rebalance_plan_sanitizes_non_finite_fee_rate() -> None:
     """_RebalancePlan.__post_init__ sanitizes non-finite fee_rate to 0.0 (rebalancer.py:369-370)."""
     from quant_trading.portfolio.rebalancer import _RebalancePlan
