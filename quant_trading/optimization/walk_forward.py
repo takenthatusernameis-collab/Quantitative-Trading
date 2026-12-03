@@ -873,6 +873,52 @@ class WalkForwardOptimizer:
             ...  for w in optimizer._generate_windows()]
             [('2024-01-01', '2024-01-03', '2024-01-03', '2024-01-06'), ('2024-01-01', '2024-01-08', '2024-01-08', '2024-01-11')]
 
+        Rolling (sliding) windows keep the training length fixed and slide it
+        forward by one step per window:
+        >>> rolling = WalkForwardOptimizer(
+        ...     strategy_cls=None,
+        ...     param_grid=ParameterGrid(),
+        ...     objective=maximize_sharpe,
+        ...     start=datetime(2024, 1, 1),
+        ...     end=datetime(2024, 1, 11),
+        ...     n_windows=2,
+        ...     train_size=0.5,
+        ...     anchored=False,
+        ... )
+        >>> [(w.train_start.date().isoformat(), w.train_end.date().isoformat(),
+        ...   w.test_start.date().isoformat(), w.test_end.date().isoformat())
+        ...  for w in rolling._generate_windows()]
+        [('2024-01-01', '2024-01-03', '2024-01-03', '2024-01-06'), ('2024-01-06', '2024-01-08', '2024-01-08', '2024-01-11')]
+
+        Missing start or end dates raise a clear error:
+        >>> missing = WalkForwardOptimizer(
+        ...     strategy_cls=None,
+        ...     param_grid=ParameterGrid(),
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     n_windows=2,
+        ...     train_size=0.5,
+        ... )
+        >>> missing._generate_windows()  # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+            ...
+        ValueError
+
+        A window whose test span degenerates to zero length is skipped, and a
+        ``train_size`` of 1.0 leaves no out-of-sample span at all:
+        >>> degenerate = WalkForwardOptimizer(
+        ...     strategy_cls=None,
+        ...     param_grid=ParameterGrid(),
+        ...     objective=maximize_sharpe,
+        ...     start=datetime(2024, 1, 1),
+        ...     end=datetime(2024, 1, 11),
+        ...     n_windows=2,
+        ...     train_size=1.0,
+        ... )
+        >>> degenerate._generate_windows()
+        []
+
         """
         if self.start is None or self.end is None:
             raise ValueError("start and end dates must be provided")
