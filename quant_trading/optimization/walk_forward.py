@@ -126,7 +126,7 @@ class WalkForwardWindow:
         '2024-02-01T00:00:00'
         >>> w.best_params is None
         True
-"""
+    """
 
     train_start: datetime
     train_end: datetime
@@ -993,16 +993,44 @@ class WalkForwardOptimizer:
                 start/end dates) or an unknown optimizer type was configured.
 
         Examples:
+            >>> from datetime import datetime
             >>> from quant_trading.optimization.walk_forward import WalkForwardOptimizer
-            >>> optimizer = WalkForwardOptimizer(
-            ...     strategy_cls=None,  # doctest: +SKIP
-            ...     param_grid=ParameterGrid(),
-            ...     objective=maximize_sharpe,
-            ...     start=None,
-            ...     end=None,
+            >>> from quant_trading.optimization.base import (
+            ...     ParameterGrid, ParameterSpace, maximize_sharpe,
             ... )
-            >>> optimizer.run()  # doctest: +SKIP
-            WalkForwardResult(windows=[...], anchored=True)
+            >>> from quant_trading.data.providers import DataManager
+            >>> from quant_trading.data.synthetic import create_synthetic_provider
+            >>> from quant_trading.strategies.examples import MovingAverageCrossover
+            >>> symbols = ["AAPL"]
+            >>> provider = create_synthetic_provider(
+            ...     symbols, days=120, seed=42, end_date=datetime(2024, 4, 30)
+            ... )
+            >>> data_manager = DataManager([provider])
+            >>> grid = (
+            ...     ParameterGrid()
+            ...     .add(ParameterSpace("fast_period", values=[5], param_type=int))
+            ...     .add(ParameterSpace("slow_period", values=[20], param_type=int))
+            ... )
+            >>> optimizer = WalkForwardOptimizer(
+            ...     strategy_cls=MovingAverageCrossover,
+            ...     param_grid=grid,
+            ...     objective=maximize_sharpe,
+            ...     symbols=symbols,
+            ...     start=datetime(2024, 1, 1),
+            ...     end=datetime(2024, 4, 30),
+            ...     n_windows=2,
+            ...     train_size=0.5,
+            ...     data_manager=data_manager,
+            ... )
+            >>> result = optimizer.run()
+            >>> result.anchored
+            True
+            >>> len(result.windows)
+            2
+            >>> result.windows[0].best_params
+            {'fast_period': 5, 'slow_period': 20}
+            >>> result.combined_test_result is not None
+            True
 
         """
         windows = self._generate_windows()
@@ -1092,17 +1120,77 @@ class WalkForwardOptimizer:
 
         Examples:
             >>> from datetime import datetime
-            >>> from quant_trading.optimization.walk_forward import WalkForwardOptimizer
+            >>> from quant_trading.optimization.walk_forward import (
+            ...     WalkForwardOptimizer, WalkForwardWindow,
+            ... )
             >>> from quant_trading.optimization.base import ParameterGrid, maximize_sharpe
             >>> optimizer = WalkForwardOptimizer(
-            ...     strategy_cls=None,  # doctest: +SKIP
+            ...     strategy_cls=None,
             ...     param_grid=ParameterGrid(),
             ...     objective=maximize_sharpe,
             ...     start=datetime(2024, 1, 1),
             ...     end=datetime(2024, 1, 11),
             ... )
-            >>> optimizer._combine_test_results([])  # doctest: +SKIP
-            None
+
+            An empty list, or windows that produced no test result, yield ``None``:
+            >>> optimizer._combine_test_results([]) is None
+            True
+            >>> window_without_test = WalkForwardWindow(
+            ...     train_start=datetime(2024, 1, 1), train_end=datetime(2024, 1, 3),
+            ...     test_start=datetime(2024, 1, 3), test_end=datetime(2024, 1, 6),
+            ... )
+            >>> optimizer._combine_test_results([window_without_test]) is None
+            True
+
+            Test equity curves are chained end to end. A window whose curve has
+            fewer than two points is skipped, a window whose trades carry a
+            ``pnl`` column has that PnL rescaled into the combined account's
+            dollars, and a point that is not later than the last emitted one
+            (an overlapping out-of-sample period) is dropped:
+            >>> import pandas as pd
+            >>> from quant_trading.backtest.engine import BacktestResult
+            >>> from quant_trading.backtest.metrics import BacktestMetrics
+            >>> def _result(start, end, values, trades=None):
+            ...     index = pd.date_range(start=start, end=end, periods=len(values))
+            ...     equity = pd.Series(values, index=index)
+            ...     return BacktestResult(
+            ...         equity_curve=equity,
+            ...         trades=trades if trades is not None else pd.DataFrame(),
+            ...         positions={}, metrics=BacktestMetrics(),
+            ...         start_date=start, end_date=end, initial_capital=values[0],
+            ...         final_value=values[-1], total_return=values[-1] - values[0],
+            ...         total_return_pct=(values[-1] / values[0] - 1) * 100,
+            ...         total_costs=1.0,
+            ...     )
+            >>> too_short = WalkForwardWindow(
+            ...     train_start=datetime(2024, 1, 1), train_end=datetime(2024, 1, 3),
+            ...     test_start=datetime(2024, 1, 3), test_end=datetime(2024, 1, 6),
+            ...     test_result=_result("2024-01-03", "2024-01-03", [100000]),
+            ... )
+            >>> trades = pd.DataFrame({"symbol": ["AAPL"], "action": ["sell"], "pnl": [500.0]})
+            >>> first = WalkForwardWindow(
+            ...     train_start=datetime(2024, 1, 1), train_end=datetime(2024, 1, 3),
+            ...     test_start=datetime(2024, 1, 3), test_end=datetime(2024, 1, 6),
+            ...     test_result=_result(
+            ...         "2024-01-03", "2024-01-06", [100000, 101000, 102000], trades
+            ...     ),
+            ... )
+            >>> overlapping = WalkForwardWindow(
+            ...     train_start=datetime(2024, 1, 1), train_end=datetime(2024, 1, 8),
+            ...     test_start=datetime(2024, 1, 5), test_end=datetime(2024, 1, 11),
+            ...     test_result=_result("2024-01-04", "2024-01-08", [100000, 99000, 98000]),
+            ... )
+            >>> combined = optimizer._combine_test_results([too_short, first, overlapping])
+            >>> combined is not None
+            True
+            >>> len(combined.equity_curve)
+            4
+            >>> combined.total_costs
+            2.0
+
+            When every window's curve is too short, nothing can be combined:
+            >>> optimizer._combine_test_results([too_short]) is None
+            True
 
         """
         import pandas as pd
