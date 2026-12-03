@@ -74,8 +74,11 @@ def _coerce_datetime(value: Any) -> datetime | None:
         >>> _coerce_datetime(None)
         >>> _coerce_datetime("not-a-date")
         >>> _coerce_datetime(123)
+        >>> _coerce_datetime(datetime(2024, 1, 15, 12, 30, 45))
+        datetime.datetime(2024, 1, 15, 12, 30, 45)
 
     """
+
     if value is None:
         return None
     if isinstance(value, datetime):
