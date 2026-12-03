@@ -208,6 +208,9 @@ class WalkForwardWindow:
             >>> w4 = WalkForwardWindow.from_dict({"train_result": None})
             >>> w4.train_result is None
             True
+            >>> w5 = WalkForwardWindow.from_dict({"train_result": {}})
+            >>> w5.train_result is not None
+            True
 
         """
         epoch = datetime(1970, 1, 1)
