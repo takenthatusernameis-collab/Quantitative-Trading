@@ -192,6 +192,23 @@ class WalkForwardWindow:
         (1970-01-01) so deserialization is deterministic (no wall-clock
         dependency). Valid ISO-8601 strings and ``datetime`` objects parse
         normally.
+
+        Examples:
+            >>> from datetime import datetime
+            >>> from quant_trading.optimization.walk_forward import WalkForwardWindow
+            >>> w = WalkForwardWindow.from_dict({"train_start": "not-a-date"})
+            >>> w.train_start
+            datetime.datetime(1970, 1, 1, 0, 0)
+            >>> w2 = WalkForwardWindow.from_dict({"train_start": datetime(2024, 1, 1)})
+            >>> w2.train_start
+            datetime.datetime(2024, 1, 1, 0, 0)
+            >>> w3 = WalkForwardWindow.from_dict({"train_result": "garbage"})
+            >>> w3.train_result is None
+            True
+            >>> w4 = WalkForwardWindow.from_dict({"train_result": None})
+            >>> w4.train_result is None
+            True
+
         """
         epoch = datetime(1970, 1, 1)
         train_start = _coerce_datetime(data.get("train_start")) or epoch
