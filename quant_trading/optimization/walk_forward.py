@@ -546,6 +546,105 @@ class WalkForwardOptimizer:
         Traceback (most recent call last):
             ...
         ValueError: invalid n_windows: the value must be at least 1 (got True)
+        >>> WalkForwardOptimizer(  # doctest: +IGNORE_EXCEPTION_DETAIL
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     n_windows=5.5,
+        ... )
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid n_windows: the value must be an integer (got 5.5)
+        >>> WalkForwardOptimizer(  # doctest: +IGNORE_EXCEPTION_DETAIL
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     train_size=1.5,
+        ... )
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid train_size: the value must be in the range (0, 1] (got 1.5)
+        >>> WalkForwardOptimizer(  # doctest: +IGNORE_EXCEPTION_DETAIL
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     step_size=0.0,
+        ... )
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid step_size: the value must be in the range (0, 1] (got 0.0)
+        >>> WalkForwardOptimizer(  # doctest: +IGNORE_EXCEPTION_DETAIL
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     initial_capital=-100,
+        ... )
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid initial_capital: the value must be positive and finite (got -100)
+        >>> WalkForwardOptimizer(  # doctest: +IGNORE_EXCEPTION_DETAIL
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     periods_per_year=0,
+        ... )
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid periods_per_year: the value must be at least 1 and finite (got 0)
+        >>> WalkForwardOptimizer(  # doctest: +IGNORE_EXCEPTION_DETAIL
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     periods_per_year=252.5,
+        ... )
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid periods_per_year: the value must be an integer (got 252.5)
+        >>> WalkForwardOptimizer(  # doctest: +IGNORE_EXCEPTION_DETAIL
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     commission=1.5,
+        ... )
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid commission: the value must be in the range [0, 1] (got 1.5)
+        >>> WalkForwardOptimizer(  # doctest: +IGNORE_EXCEPTION_DETAIL
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     slippage=-0.1,
+        ... )
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid slippage: the value must be in the range [0, 1] (got -0.1)
+        >>> WalkForwardOptimizer(  # doctest: +IGNORE_EXCEPTION_DETAIL
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     risk_free_rate=float("nan"),
+        ... )
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid risk_free_rate: the value must be finite (got nan)
 
     """
 
