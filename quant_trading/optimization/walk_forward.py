@@ -125,9 +125,8 @@ class WalkForwardWindow:
         >>> w.to_dict()["test_start"]
         '2024-02-01T00:00:00'
         >>> w.best_params is None
-            True
-
-        """
+        True
+"""
 
     train_start: datetime
     train_end: datetime
