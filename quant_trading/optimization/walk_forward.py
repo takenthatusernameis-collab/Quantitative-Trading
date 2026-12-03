@@ -477,6 +477,17 @@ class WalkForwardOptimizer:
         'grid'
         >>> optimizer.anchored
         True
+        >>> WalkForwardOptimizer(  # doctest: +IGNORE_EXCEPTION_DETAIL
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     n_windows=True,
+        ... )
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid n_windows: the value must be at least 1 (got True)
 
     """
 
