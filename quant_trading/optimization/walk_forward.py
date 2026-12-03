@@ -761,14 +761,14 @@ class WalkForwardOptimizer:
             >>> from quant_trading.optimization.base import ParameterGrid, ParameterSpace, maximize_sharpe
             >>> grid = ParameterGrid().add(ParameterSpace("fast_period", values=[5], param_type=int))
             >>> optimizer = WalkForwardOptimizer(
-            ...     strategy_cls=None,  # doctest: +SKIP
+            ...     strategy_cls=None,
             ...     param_grid=grid,
             ...     objective=maximize_sharpe,
             ...     start=None,
             ...     end=None,
             ... )
-            >>> optimizer._create_optimizer()  # doctest: +SKIP
-            GridSearch(...)
+            >>> type(optimizer._create_optimizer()).__name__
+            'GridSearch'
 
         """
         if self.optimizer_type == "grid":
