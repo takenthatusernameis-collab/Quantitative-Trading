@@ -125,9 +125,9 @@ class WalkForwardWindow:
         >>> w.to_dict()["test_start"]
         '2024-02-01T00:00:00'
         >>> w.best_params is None
-        True
+            True
 
-    """
+        """
 
     train_start: datetime
     train_end: datetime
@@ -351,6 +351,11 @@ class WalkForwardResult:
             >>> r2.combined_test_result is None
             True
             >>> r2.anchored
+            True
+            >>> r3 = WalkForwardResult.from_dict({"windows": [w]})
+            >>> len(r3.windows)
+            1
+            >>> r3.windows[0] is w
             True
 
         """
