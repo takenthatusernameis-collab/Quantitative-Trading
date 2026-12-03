@@ -319,7 +319,41 @@ class WalkForwardResult:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "WalkForwardResult":
-        """Deserialize result from a dictionary."""
+        """Deserialize result from a dictionary.
+
+        Malformed ``windows`` entries (anything that is not a dict or an
+        existing ``WalkForwardWindow``) are skipped, and a missing or
+        unrecognizable ``combined_test_result`` falls back to ``None``.
+        Missing keys default to an empty window list and ``anchored=True``.
+
+        Examples:
+            >>> from datetime import datetime
+            >>> from quant_trading.optimization.walk_forward import WalkForwardResult, WalkForwardWindow
+            >>> w = WalkForwardWindow(
+            ...     train_start=datetime(2024, 1, 1),
+            ...     train_end=datetime(2024, 2, 1),
+            ...     test_start=datetime(2024, 2, 1),
+            ...     test_end=datetime(2024, 3, 1),
+            ... )
+            >>> r = WalkForwardResult.from_dict({
+            ...     "windows": [w.to_dict(), "garbage"],
+            ...     "combined_test_result": "not-a-result",
+            ... })
+            >>> len(r.windows)
+            1
+            >>> r.combined_test_result is None
+            True
+            >>> r.anchored
+            True
+            >>> r2 = WalkForwardResult.from_dict({})
+            >>> len(r2.windows)
+            0
+            >>> r2.combined_test_result is None
+            True
+            >>> r2.anchored
+            True
+
+        """
         windows_data = data.get("windows", []) or []
         windows = []
         for wdata in windows_data:

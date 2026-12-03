@@ -1,24 +1,18 @@
-## Session 2026-12-03 (walk_forward.py: validation branch coverage)
+## Session 2026-12-03 (walk_forward.py: from_dict branch coverage)
 
 ### What changed
-- Added doctest in `WalkForwardOptimizer` class docstring covering `n_windows=True` ValueError branch (line 490-497 in walk_forward.py).
+- Added doctest in `WalkForwardResult.from_dict` docstring (quant_trading/optimization/walk_forward.py:320-356) covering:
+  - malformed `windows` entry (string `"garbage"` skipped)
+  - unrecognizable `combined_test_result` (`"not-a-result"` → `None`)
+  - missing keys defaults (`{}` → `windows=[]`, `combined_test_result=None`, `anchored=True`)
 
 ### Verified
-- `python -m doctest quant_trading/optimization/walk_forward.py` → 81 passed (was 80).
+- `python -m doctest quant_trading/optimization/walk_forward.py` → 104 passed (was 93).
 - `pytest tests/test_walk_forward.py` → 66 passed.
-- Combined coverage: `python -m coverage run --branch -m pytest --doctest-modules tests/test_walk_forward.py quant_trading/optimization/walk_forward.py` → module coverage 53% (was 44%), partial branches 4 (was 15).
-- All validation branches in `WalkForwardOptimizer.__init__` now covered:
-  - `n_windows` bool/float checks (lines 558-577)
-  - `train_size` validation (lines 578-586)
-  - `step_size` validation (lines 587-596)
-  - `initial_capital` validation (lines 597-606)
-  - `periods_per_year` validation (lines 607-622)
-  - `commission` validation (lines 623-631)
-  - `slippage` validation (lines 632-640)
-  - `risk_free_rate` validation (lines 641-648)
+- `python -m coverage run --branch -m pytest tests/test_walk_forward.py quant_trading/optimization/walk_forward.py` + `coverage report` → module coverage 64%.
 
 ### Unresolved
-- Remaining missing branches in `from_dict` methods (lines 196-211, 303-315), `to_dataframe` (364-366), `_create_optimizer` (716-769), `_generate_windows` (819-872), `run` (904-953), `_combine_test_results` (1004-1077).
+- Remaining missing branches: `WalkForwardResult.from_dict` `elif isinstance(wdata, WalkForwardWindow)` passthrough branch (lines ~326-329), `to_dataframe` (~387-389), `_create_optimizer` (~739-792), `_generate_windows` (~842-895), `run` (~927-976), `_combine_test_results` (~1027-1100). Line numbers shifted +23 by this edit.
 
 ### Next task
-- Close one `from_dict` branch (e.g., `WalkForwardWindow.from_dict` with malformed timestamps falling back to epoch) by adding a doctest, then rerun coverage.
+- Close the `WalkForwardResult.from_dict` `WalkForwardWindow` passthrough branch by adding a doctest that passes an actual `WalkForwardWindow` instance in `windows`, then rerun doctest + coverage.
