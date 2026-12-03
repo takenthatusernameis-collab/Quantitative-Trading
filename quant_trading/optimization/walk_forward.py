@@ -770,6 +770,41 @@ class WalkForwardOptimizer:
             >>> type(optimizer._create_optimizer()).__name__
             'GridSearch'
 
+            >>> optimizer = WalkForwardOptimizer(
+            ...     strategy_cls=object,
+            ...     param_grid=grid,
+            ...     objective=maximize_sharpe,
+            ...     start=None,
+            ...     end=None,
+            ...     optimizer="random",
+            ... )
+            >>> type(optimizer._create_optimizer()).__name__
+            'RandomSearch'
+
+            >>> optimizer = WalkForwardOptimizer(
+            ...     strategy_cls=object,
+            ...     param_grid=grid,
+            ...     objective=maximize_sharpe,
+            ...     start=None,
+            ...     end=None,
+            ...     optimizer="bayesian",
+            ... )
+            >>> type(optimizer._create_optimizer()).__name__
+            'BayesianOptimizer'
+
+            >>> optimizer = WalkForwardOptimizer(
+            ...     strategy_cls=None,
+            ...     param_grid=grid,
+            ...     objective=maximize_sharpe,
+            ...     start=None,
+            ...     end=None,
+            ...     optimizer="nope",
+            ... )
+            >>> optimizer._create_optimizer()
+            Traceback (most recent call last):
+            ...
+            ValueError: Unknown optimizer type: nope
+
         """
         if self.optimizer_type == "grid":
             return GridSearch(
