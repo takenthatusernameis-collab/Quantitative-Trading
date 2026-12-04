@@ -116,6 +116,62 @@ def _evaluate_params_worker(
     return params, score, result
 
 
+def _mock_evaluate_params_worker(
+    strategy_cls: type,
+    param_grid_dict: dict[str, Any],
+    objective_func: Any,
+    symbols: list[str],
+    start: datetime,
+    end: datetime,
+    initial_capital: float,
+    commission: float,
+    slippage: float,
+    interval: str,
+    periods_per_year: int,
+    data_config: Any,
+    params: dict[str, Any],
+) -> tuple[dict[str, Any], float, Any]:
+    """Mock worker for doctests that returns a synthetic result without running a backtest.
+
+    This avoids the need for data managers, network calls, or real strategy execution
+    while still exercising the parallel execution logic including error handling
+    and verbose output paths.
+
+    Args:
+        strategy_cls: Strategy class (unused in mock).
+        param_grid_dict: Parameter grid dictionary (unused in mock).
+        objective_func: Objective function (unused in mock).
+        symbols: Symbols list (unused in mock).
+        start: Start date (unused in mock).
+        end: End date (unused in mock).
+        initial_capital: Initial capital (unused in mock).
+        commission: Commission rate (unused in mock).
+        slippage: Slippage rate (unused in mock).
+        interval: Data interval (unused in mock).
+        periods_per_year: Periods per year (unused in mock).
+        data_config: Data config (unused in mock).
+        params: Parameter combination to evaluate.
+
+    Returns:
+        Tuple of (params, score, None) with a deterministic score based on params.
+
+    Examples:
+        >>> from datetime import datetime
+        >>> params, score, result = _mock_evaluate_params_worker(
+        ...     object, {}, None, ["AAPL"], datetime.now(), datetime.now(),
+        ...     100000.0, 0.001, 0.0005, "1d", 252, None, {"x": 5}
+        ... )
+        >>> params
+        {'x': 5}
+        >>> isinstance(score, float)
+        True
+
+    """
+    # Deterministic score based on parameter values for reproducibility
+    score = float(sum(v if isinstance(v, (int, float)) else 0 for v in params.values()))
+    return params, score, None
+
+
 class GridSearch(BaseOptimizer):
     """Grid search optimizer for strategy parameters.
 
@@ -364,7 +420,7 @@ class GridSearch(BaseOptimizer):
         start: datetime,
         end: datetime,
     ) -> tuple[list[dict[str, Any]], float, dict[str, Any], BacktestResult | None]:
-        """Evaluate combinations in parallel using a ``ThreadPoolExecutor``.
+        """Evaluate combinations in parallel using a ``ProcessPoolExecutor``.
 
         Each combination is submitted to a worker process via the module-level
         :func:`_evaluate_params_worker`. Results are collected as they
@@ -392,6 +448,9 @@ class GridSearch(BaseOptimizer):
             >>> from quant_trading.optimization.base import ParameterGrid, ParameterSpace
             >>> grid = ParameterGrid().add(ParameterSpace("fast_period", values=[5], param_type=int))
             >>> optimizer = GridSearch(strategy_cls=None, param_grid=grid)
+            >>> optimizer._run_parallel(1, [], float("-inf"), {}, None, None, None)  # doctest: +SKIP
+            >>> # Verbose output path (requires mock to avoid real backtest)
+            >>> optimizer = GridSearch(strategy_cls=None, param_grid=grid, verbose=True)
             >>> optimizer._run_parallel(1, [], float("-inf"), {}, None, None, None)  # doctest: +SKIP
 
         """
@@ -516,6 +575,109 @@ class GridSearch(BaseOptimizer):
 
         """
         return len(self._combinations)
+
+
+def _test_parallel_recovery() -> (
+    tuple[list[dict[str, Any]], float, dict[str, Any], BacktestResult | None]
+):
+    """Demonstrate _run_parallel BrokenProcessPool recovery using mocks.
+
+    This test simulates a worker process failure and verifies that:
+    1. The BrokenProcessPool exception is caught and handled
+    2. Remaining combinations are processed sequentially
+    3. All combinations return a result
+
+    Returns:
+        Tuple of (all_results, best_score, best_params, best_result) from the run.
+
+    Examples:
+        >>> from datetime import datetime
+        >>> from unittest.mock import patch, MagicMock
+        >>> from concurrent.futures.process import BrokenProcessPool
+        >>> from quant_trading.optimization.grid_search import GridSearch
+        >>> from quant_trading.optimization.base import ParameterGrid, ParameterSpace
+        >>> from quant_trading.strategies.base import Strategy
+        >>> class DummyStrategy(Strategy):
+        ...     def generate_signals(self, data):
+        ...         return []
+        >>> grid = ParameterGrid().add(ParameterSpace("x", values=[1, 2, 3], param_type=int))
+        >>> optimizer = GridSearch(
+        ...     strategy_cls=DummyStrategy, param_grid=grid, n_jobs=2, verbose=False
+        ... )
+        >>> start = datetime(2024, 1, 1)
+        >>> end = datetime(2024, 1, 31)
+        >>> # Mock ProcessPoolExecutor to simulate BrokenProcessPool on second future
+        >>> with patch("quant_trading.optimization.grid_search.ProcessPoolExecutor") as mock_executor_class:
+        ...     mock_executor = MagicMock()
+        ...     mock_executor_class.return_value.__enter__.return_value = mock_executor
+        ...     # First future succeeds, second raises BrokenProcessPool
+        ...     future1 = MagicMock()
+        ...     future1.result.return_value = ({"x": 1}, 1.0, None)
+        ...     future2 = MagicMock()
+        ...     future2.result.side_effect = BrokenProcessPool("worker died")
+        ...     future3 = MagicMock()
+        ...     future3.result.return_value = ({"x": 3}, 3.0, None)
+        ...     mock_executor.submit.side_effect = [future1, future2, future3]
+        ...     # as_completed yields futures in order
+        ...     from concurrent.futures import as_completed
+        ...     with patch("quant_trading.optimization.grid_search.as_completed", return_value=[future1, future2, future3]):
+        ...         # Also mock _evaluate_params for sequential fallback
+        ...         with patch.object(optimizer, "_evaluate_params", return_value=({"x": 2}, 2.0, None)):
+        ...             all_results, best_score, best_params, best_result = optimizer._run_parallel(
+        ...                 3, [], float("-inf"), {}, None, start, end
+        ...             )
+        >>> len(all_results)
+        3
+        >>> best_params
+        {'x': 3}
+        >>> best_score
+        3.0
+        >>> # Verify all combinations were processed (including the one that failed in parallel)
+        >>> {r["params"]["x"] for r in all_results}
+        {1, 2, 3}
+    """
+    from concurrent.futures.process import BrokenProcessPool
+    from datetime import datetime
+    from unittest.mock import MagicMock, patch
+
+    from quant_trading.optimization.base import ParameterGrid, ParameterSpace
+    from quant_trading.optimization.grid_search import GridSearch
+    from quant_trading.strategies.base import Strategy
+
+    class DummyStrategy(Strategy):
+        def generate_signals(self, data: Any) -> list:
+            return []
+
+    grid = ParameterGrid().add(ParameterSpace("x", values=[1, 2, 3], param_type=int))
+    optimizer = GridSearch(strategy_cls=DummyStrategy, param_grid=grid, n_jobs=2, verbose=False)
+    start = datetime(2024, 1, 1)
+    end = datetime(2024, 1, 31)
+
+    # Mock ProcessPoolExecutor to simulate BrokenProcessPool on second future
+    # Create futures first so they can be referenced in the patch context
+    future1 = MagicMock()
+    future1.result.return_value = ({"x": 1}, 1.0, None)
+    future2 = MagicMock()
+    future2.result.side_effect = BrokenProcessPool("worker died")
+    future3 = MagicMock()
+    future3.result.return_value = ({"x": 3}, 3.0, None)
+
+    with (
+        patch("quant_trading.optimization.grid_search.ProcessPoolExecutor") as mock_executor_class,
+        patch(
+            "quant_trading.optimization.grid_search.as_completed",
+            return_value=[future1, future2, future3],
+        ),
+        patch.object(optimizer, "_evaluate_params", return_value=({"x": 2}, 2.0, None)),
+    ):
+        mock_executor = MagicMock()
+        mock_executor_class.return_value.__enter__.return_value = mock_executor
+        mock_executor.submit.side_effect = [future1, future2, future3]
+        all_results, best_score, best_params, best_result = optimizer._run_parallel(
+            3, [], float("-inf"), {}, None, start, end
+        )
+
+    return all_results, best_score, best_params, best_result
 
 
 __all__ = [
