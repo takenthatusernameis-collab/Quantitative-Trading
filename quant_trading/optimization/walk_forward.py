@@ -1217,6 +1217,27 @@ class WalkForwardOptimizer:
             >>> result.combined_test_result is not None
             True
 
+        An empty parameter grid yields a falsy ``best_params`` and no
+        out-of-sample test result for that window:
+
+            >>> empty_grid = ParameterGrid()
+            >>> opt2 = WalkForwardOptimizer(
+            ...     strategy_cls=MovingAverageCrossover,
+            ...     param_grid=empty_grid,
+            ...     objective=maximize_sharpe,
+            ...     symbols=symbols,
+            ...     start=datetime(2024, 1, 1),
+            ...     end=datetime(2024, 4, 30),
+            ...     n_windows=2,
+            ...     train_size=0.5,
+            ...     data_manager=data_manager,
+            ... )
+            >>> result2 = opt2.run()
+            >>> bool(result2.windows[0].best_params)
+            False
+            >>> result2.windows[0].test_result is None
+            True
+
         """
         windows = self._generate_windows()
 
