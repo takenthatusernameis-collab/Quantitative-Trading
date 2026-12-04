@@ -68,3 +68,40 @@ Fix: added `tests/test_strategy_coppock.py` (13 tests) following the `test_strat
 
 ### Failed approaches
 - `test_coppock_calculation_falling` initially used `100 - arange(60)*5` (prices go negative) -> ROC division by negative/near-zero previous close produced a positive coppock; fixed by using a positive decaying series.
+
+### Session 2026-12-04 (add dedicated tests for `fisher` strategy)
+The `fisher` strategy (`FisherTransformStrategy`, registry key `fisher`) had **no dedicated test file** — only generic coverage via `test_strategy_nan_inf_robustness.py` and shared tests in `test_strategies_examples.py`.
+
+Fix: added `tests/test_strategy_fisher.py` (15 tests) following the `test_strategy_aroon.py` / `test_strategy_coppock.py` conventions:
+- `test_initialization`, `test_defaults`, `test_validate_parameters` (period must be positive)
+- `test_generate_signals_insufficient_data` (< period + 2 bars -> [])
+- `test_generate_signals_bullish_cross` (buy, signal_type `bullish_cross`)
+- `test_generate_signals_bearish_cross` (sell, signal_type `bearish_cross`)
+- `test_generate_signals_no_cross` (no signal when no crossover)
+- `test_generate_signals_multiple_symbols`
+- `test_generate_signals_skips_missing_columns` (high/low/close)
+- `test_generate_signals_skips_nan_last_close`
+- `test_generate_signals_skips_when_fisher_is_nan` (flat data)
+- `test_generate_signals_skips_nan_previous_fisher`
+- `test_calculate_fisher_transform` (internal helper with rising prices)
+- `test_calculate_fisher_transform_flat` (flat prices -> all NaN)
+- `test_calculate_fisher_transform_oscillating` (sine wave -> alternating signs)
+
+### Verified (all green, evidence)
+- `pytest tests/test_strategy_fisher.py` -> **15 passed**
+- `pytest tests/test_repository_integrity.py` -> **52 passed** (includes black/ruff/mypy checks)
+- `pytest tests/test_strategy_registry_coverage.py tests/test_examples_smoke.py tests/test_strategy_nan_inf_robustness.py -m "not slow and not network"` -> **1473 passed**
+- `pytest tests/test_strategies_examples.py -k "Fisher" -m "not slow and not network"` -> **12 passed**
+- `python examples/run_fisher_transform.py` -> runs clean (0 trades expected on synthetic data)
+- `python -m ruff check tests/test_strategy_fisher.py` -> clean; `black --check` -> unchanged; `mypy` -> no issues
+
+### Notes / gotchas
+- `ruff`/`black`/`mypy` are NOT on PATH; run as `python -m ruff` etc.
+- The oscillating test data uses a sine wave with period 20; slices `[:19]` and `[:29]` produce bullish/bearish crosses respectively (validated against existing `TestFisherTransformStrategy` in `test_strategies_examples.py`).
+- Flat prices produce NaN Fisher values (zero span -> division by zero guarded by `.replace(0.0, np.nan)`), which the strategy correctly skips.
+
+### Remaining (unresolved / out of scope)
+- Many other registered strategies still lack dedicated test files (e.g., `donchian`, `eom`, `kst`, `lrc`, `stoch`, `ichimoku`, `hma`, `vwap`, `vroc`, `vwma`, `ao`, `vol`, `vortex`, `vpt`, `ppo`, `pvo`, `adx`, `adl`, `williamsr`, `obv`, `cmf`, `cho`, `cmo`, `elder_ray`, `roc`, `force_index`, `mfi`, `nvi`, `pvi`, `trix`, `ultimate_oscillator`, `dpo`, `smi`, `fisher` now done, `tsi`, `rvi`). This is a systematic pattern for future work.
+
+### Failed approaches
+- None this session (all tests passed first try following established conventions).
