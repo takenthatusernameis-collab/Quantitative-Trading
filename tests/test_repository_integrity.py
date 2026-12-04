@@ -3406,23 +3406,50 @@ def _has_doctest_line(lines: list[str]) -> bool:
     return False
 
 
-def _validate_doctest_lines(lines: list[str]) -> list[str]:
-    """Validate that all ``>>>`` lines in the examples section parse as Python.
+def _strip_doctest_prompt(line: str, prompt: str) -> str:
+    """Return the code following a ``>>>``/``...`` prompt, preserving indentation.
 
-    Returns a list of error messages for unparseable lines (empty if all valid).
+    ``line`` is expected to be already left-stripped so the prompt sits at the
+    start. Exactly one optional space after the prompt is removed; any further
+    leading whitespace is significant (it is the block indentation of a
+    multi-line statement) and is preserved.
+    """
+    rest = line[len(prompt) :]
+    rest = rest.removeprefix(" ")
+    return rest
+
+
+def _validate_doctest_lines(lines: list[str]) -> list[str]:
+    """Validate that all ``>>>`` doctest statements in the examples section parse.
+
+    A ``>>>`` line and any immediately following ``...`` continuation lines are
+    joined into a single logical statement (preserving relative indentation)
+    before compiling. This validates multi-line doctests -- a call split across
+    lines, or a ``class``/``with`` block -- correctly, instead of rejecting each
+    ``>>>`` fragment in isolation as an unparseable partial statement.
+
+    Returns a list of error messages for unparseable statements (empty if all valid).
     """
     errors: list[str] = []
-    for i, line in enumerate(lines):
-        stripped = line.lstrip()
+    i = 0
+    total = len(lines)
+    while i < total:
+        stripped = lines[i].lstrip()
         if not stripped.startswith(">>>"):
+            i += 1
             continue
-        code = stripped[3:].strip()
-        if not code:
-            continue
-        try:
-            compile(code, "<doctest>", "exec")
-        except SyntaxError as exc:
-            errors.append(f"line {i}: {exc.msg}")
+        parts = [_strip_doctest_prompt(stripped, ">>>")]
+        j = i + 1
+        while j < total and lines[j].lstrip().startswith("..."):
+            parts.append(_strip_doctest_prompt(lines[j].lstrip(), "..."))
+            j += 1
+        code = "\n".join(parts)
+        if code.strip():
+            try:
+                compile(code, "<doctest>", "exec")
+            except SyntaxError as exc:
+                errors.append(f"line {i}: {exc.msg}")
+        i = j
     return errors
 
 

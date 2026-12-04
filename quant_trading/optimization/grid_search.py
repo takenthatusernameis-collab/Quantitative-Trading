@@ -742,12 +742,14 @@ def _test_parallel_recovery() -> (
     from datetime import datetime
     from unittest.mock import MagicMock, patch
 
+    import pandas as pd
+
     from quant_trading.optimization.base import ParameterGrid, ParameterSpace
     from quant_trading.optimization.grid_search import GridSearch
-    from quant_trading.strategies.base import Strategy
+    from quant_trading.strategies.base import Signal, Strategy
 
     class DummyStrategy(Strategy):
-        def generate_signals(self, data: Any) -> list:
+        def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
             return []
 
     grid = ParameterGrid().add(ParameterSpace("x", values=[1, 2, 3], param_type=int))
