@@ -1238,6 +1238,55 @@ class WalkForwardOptimizer:
             >>> result2.windows[0].test_result is None
             True
 
+        Verbose mode prints per-window progress (captured stdout)::
+
+            >>> opt3 = WalkForwardOptimizer(
+            ...     strategy_cls=MovingAverageCrossover,
+            ...     param_grid=grid,
+            ...     objective=maximize_sharpe,
+            ...     symbols=symbols,
+            ...     start=datetime(2024, 1, 1),
+            ...     end=datetime(2024, 4, 30),
+            ...     n_windows=2,
+            ...     train_size=0.5,
+            ...     data_manager=data_manager,
+            ...     verbose=True,
+            ... )
+            >>> r3 = opt3.run()
+            WalkForwardOptimizer: 2 windows, anchored=True
+            <BLANKLINE>
+            Window 1/2:
+              Train: 2024-01-01 to 2024-01-31
+              Test:  2024-01-31 to 2024-03-01
+            GridSearch: Evaluating 1 parameter combinations...
+              [1/1] {'fast_period': 5, 'slow_period': 20}
+                -> New best: 0.0000
+            <BLANKLINE>
+            GridSearch complete in 0.0s
+            Best parameters: {'fast_period': 5, 'slow_period': 20}
+            Best score: 0.0000
+              Best params: {'fast_period': 5, 'slow_period': 20}
+              Train score: 0.0000
+              Test return: -0.00%
+              Test Sharpe: -1204.6060
+            <BLANKLINE>
+            Window 2/2:
+              Train: 2024-01-01 to 2024-03-31
+              Test:  2024-03-31 to 2024-04-30
+            GridSearch: Evaluating 1 parameter combinations...
+              [1/1] {'fast_period': 5, 'slow_period': 20}
+                -> New best: -28.1693
+            <BLANKLINE>
+            GridSearch complete in 0.0s
+            Best parameters: {'fast_period': 5, 'slow_period': 20}
+            Best score: -28.1693
+              Best params: {'fast_period': 5, 'slow_period': 20}
+              Train score: -28.1693
+              Test return: 0.01%
+              Test Sharpe: -21.3098
+            >>> r3.windows[0].best_params
+            {'fast_period': 5, 'slow_period': 20}
+
         """
         windows = self._generate_windows()
 
