@@ -2627,6 +2627,7 @@ class TestRunCombined:
             ("Ease_Of_Movement", 17.5),
             ("Chaikin_Oscillator", 16.5),
             ("Choppiness_14_38.2_61.8", 16.0),
+            ("Coppock_Curve", 12.0),
             ("Awesome_Oscillator", 12.8),
             ("Chande_Momentum_Oscillator", 15.5),
             ("TRIX", 14.0),
@@ -2741,6 +2742,7 @@ class TestRunCombined:
         assert "Ease_Of_Movement" in captured.out
         assert "Chande_Momentum_Oscillator" in captured.out
         assert "Hull_Moving_Average" in captured.out
+        assert "Coppock_Curve" in captured.out
         assert "Best strategy (by Sharpe)" in captured.out
 
     @patch("examples.cli.run_backtest")
