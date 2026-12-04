@@ -240,6 +240,52 @@ def prepare_sensitivity_data(
             result (for example a non-dict ``params`` read back from a JSON
             cache) is reported as a clear ``TypeError`` instead of leaking an
             ``AttributeError`` from ``.items()``/``in`` on the wrong type.
+
+    Examples:
+        >>> from quant_trading.optimization.sensitivity import prepare_sensitivity_data
+        >>> import pandas as pd
+        >>> import numpy as np
+        >>> # Empty results
+        >>> df = prepare_sensitivity_data([])
+        >>> df.empty
+        True
+        >>> # Normal results with params and score
+        >>> results = [
+        ...     {"params": {"fast": 5, "slow": 20}, "score": 1.5},
+        ...     {"params": {"fast": 10, "slow": 30}, "score": 2.0},
+        ... ]
+        >>> df = prepare_sensitivity_data(results)
+        >>> list(df.columns)
+        ['score', 'fast', 'slow']
+        >>> len(df)
+        2
+        >>> # Results without params (skipped)
+        >>> results = [{"score": 1.0}, {"params": {"x": 1}, "score": 2.0}]
+        >>> df = prepare_sensitivity_data(results)
+        >>> len(df)
+        1
+        >>> # Non-dict result raises TypeError
+        >>> try:
+        ...     prepare_sensitivity_data(["not a dict"])
+        ... except TypeError as e:
+        ...     "each result must be a dict" in str(e)
+        True
+        >>> # Non-dict params raises TypeError
+        >>> try:
+        ...     prepare_sensitivity_data([{"params": "not a dict", "score": 1.0}])
+        ... except TypeError as e:
+        ...     "params must be a dict" in str(e)
+        True
+        >>> # param_names filters columns
+        >>> results = [{"params": {"a": 1, "b": 2}, "score": 1.0}]
+        >>> df = prepare_sensitivity_data(results, param_names=["a"])
+        >>> list(df.columns)
+        ['score', 'a']
+        >>> # score_key can be customized
+        >>> results = [{"params": {"x": 1}, "sharpe": 1.5}]
+        >>> df = prepare_sensitivity_data(results, score_key="sharpe")
+        >>> df["score"].iloc[0]
+        np.float64(1.5)
     """
     if not all_results:
         return pd.DataFrame()  # type: ignore[no-any-return]
@@ -545,6 +591,27 @@ def generate_sensitivity_report_html(
 
     Returns:
         HTML string of the report.
+
+    Examples:
+        >>> from quant_trading.optimization.sensitivity import generate_sensitivity_report_html, SensitivityConfig
+        >>> # Empty results
+        >>> html = generate_sensitivity_report_html([])
+        >>> "No data for sensitivity analysis" in html
+        True
+        >>> # Results with charts disabled
+        >>> results = [{"params": {"fast": 5, "slow": 20}, "score": 1.5}]
+        >>> config = SensitivityConfig(include_charts=False)
+        >>> html = generate_sensitivity_report_html(results, config=config)
+        >>> "Parameter Sensitivity Analysis" in html
+        True
+        >>> "Summary Statistics" in html
+        True
+        >>> "fast" in html
+        True
+        >>> # Results with param_names specified
+        >>> html = generate_sensitivity_report_html(results, param_names=["fast"])
+        >>> "1D Sensitivity: fast" in html
+        True
     """
     if config is None:
         config = SensitivityConfig()

@@ -52,6 +52,16 @@ def _convert_to_native(obj: Any) -> Any:
         [1, 2]
         >>> _convert_to_native({"a": np.int64(1)})
         {'a': 1}
+        >>> _convert_to_native([np.int64(1), np.float64(2.5)])
+        [1, 2.5]
+        >>> _convert_to_native((np.int64(1), np.float64(2.5)))
+        [1, 2.5]
+        >>> _convert_to_native("string")
+        'string'
+        >>> _convert_to_native(42)
+        42
+        >>> _convert_to_native(None) is None
+        True
 
     """
     import numpy as np
@@ -94,6 +104,16 @@ class BayesianOptimizerConfig:
         >>> restored = BayesianOptimizerConfig.from_dict({"noise": 1e-4})
         >>> restored.noise
         0.0001
+        >>> restored = BayesianOptimizerConfig.from_dict({
+        ...     "n_initial_points": 5,
+        ...     "n_calls": 30,
+        ...     "acq_func": "PI",
+        ...     "acq_optimizer": "lbfgs",
+        ...     "random_state": 123,
+        ...     "noise": 1e-5
+        ... })
+        >>> restored.n_initial_points, restored.n_calls, restored.acq_func, restored.acq_optimizer, restored.random_state, restored.noise
+        (5, 30, 'PI', 'lbfgs', 123, 1e-05)
 
     """
 
@@ -524,6 +544,47 @@ class BayesianOptimizer(BaseOptimizer):
 
         Returns:
             List of scikit-optimize dimension objects, one per parameter.
+
+        Examples:
+            >>> try:
+            ...     import skopt  # noqa
+            ... except Exception:
+            ...     import pytest
+            ...     _ = pytest.importorskip("skopt")
+            >>> from quant_trading.optimization.base import ParameterGrid, ParameterSpace
+            >>> from quant_trading.optimization.bayesian import BayesianOptimizer
+            >>> # Categorical (discrete values)
+            >>> grid = ParameterGrid().add(ParameterSpace("fast_period", values=[5, 10, 15], param_type=int))
+            >>> optimizer = BayesianOptimizer(strategy_cls=object, param_grid=grid, n_calls=10, n_initial_points=5, random_state=42)
+            >>> space = optimizer._create_skopt_space()
+            >>> len(space) == 1
+            True
+            >>> space[0].name
+            'fast_period'
+            >>> # Integer bounds
+            >>> grid = ParameterGrid().add(ParameterSpace("slow_period", min_val=20, max_val=30, param_type=int))
+            >>> optimizer = BayesianOptimizer(strategy_cls=object, param_grid=grid, n_calls=10, n_initial_points=5, random_state=42)
+            >>> space = optimizer._create_skopt_space()
+            >>> space[0].name
+            'slow_period'
+            >>> # Real uniform
+            >>> grid = ParameterGrid().add(ParameterSpace("threshold", min_val=0.1, max_val=0.9, param_type=float))
+            >>> optimizer = BayesianOptimizer(strategy_cls=object, param_grid=grid, n_calls=10, n_initial_points=5, random_state=42)
+            >>> space = optimizer._create_skopt_space()
+            >>> space[0].prior
+            'uniform'
+            >>> # Real log-uniform
+            >>> grid = ParameterGrid().add(ParameterSpace("alpha", min_val=0.01, max_val=1.0, param_type=float, distribution="log"))
+            >>> optimizer = BayesianOptimizer(strategy_cls=object, param_grid=grid, n_calls=10, n_initial_points=5, random_state=42)
+            >>> space = optimizer._create_skopt_space()
+            >>> space[0].prior
+            'log-uniform'
+            >>> # Collapsed bounds (min_val == max_val)
+            >>> grid = ParameterGrid().add(ParameterSpace("fixed", min_val=5, max_val=5, param_type=int))
+            >>> optimizer = BayesianOptimizer(strategy_cls=object, param_grid=grid, n_calls=10, n_initial_points=5, random_state=42)
+            >>> space = optimizer._create_skopt_space()
+            >>> space[0].categories
+            (5,)
 
         """
         from skopt.space import Categorical, Integer, Real
