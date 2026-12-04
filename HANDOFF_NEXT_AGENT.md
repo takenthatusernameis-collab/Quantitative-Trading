@@ -1,64 +1,40 @@
-## Session 2026-12-04 (fix 2 pre-existing test_repository_integrity failures; full suite now green)
+## Session 2026-12-04 (fix RED baseline: register `coppock` in CLI BUILTIN_STRATEGY_KEYS)
 
-### What changed (working tree, NOT committed)
+### What changed (committed this session)
+The previous session (commit `78e5058`) added the Coppock Curve strategy
+(`CoppockCurveStrategy`, registry key `coppock`, `examples/run_coppock_curve.py`,
+README section) but **forgot to add `coppock` to `BUILTIN_STRATEGY_KEYS` in
+`examples/cli.py`**. That left the repo RED: `tests/test_repository_integrity.py::
+test_cli_strategy_keys_match_registry` failed with
+`registry keys missing from BUILTIN_STRATEGY_KEYS: ['coppock']`.
 
-The prior handoff's "next task" was to run the full verification pass. That pass
-surfaced 2 deterministic, pre-existing failures in `tests/test_repository_integrity.py`
-that earlier sessions never ran (they only ran `test_optimization.py` / `test_walk_forward.py`).
-Both are now fixed:
+Fix (one line): added `"coppock"` to `BUILTIN_STRATEGY_KEYS` in `examples/cli.py`,
+placed right after `"chop"` to mirror the registry order in
+`quant_trading/strategies/__init__.py` (`register_strategy("chop", ...)` then
+`register_strategy("coppock", ...)`).
 
-1. **`tests/test_repository_integrity.py` — `_validate_doctest_lines` (Issue A).**
-   The validator compiled each `>>>` line in isolation, so valid *multi-line* doctests
-   (using `...` continuation lines — a split call, or a `class`/`with` block) were
-   falsely rejected as "unparseable". The doctests themselves pass under
-   `--doctest-modules`. Fix: join a `>>>` line with its immediately following `...`
-   continuation lines into one logical statement (preserving relative indentation via
-   new `_strip_doctest_prompt` helper) before `compile()`. This is a strict
-   improvement — the negative control (`>>> this is not valid python`) still fires and
-   the positive control still passes. Affected functions that now validate:
-   `_mock_evaluate_params_worker`, `_run_parallel`, `_test_parallel_recovery`
-   (in both `grid_search.py` and `random_search.py`).
-
-2. **`quant_trading/optimization/grid_search.py` & `random_search.py` — `DummyStrategy`
-   (Issue B).** The real `DummyStrategy` helper classes inside `_test_parallel_recovery`
-   declared `def generate_signals(self, data: Any) -> list`, drifting from the base
-   `Strategy.generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]`.
-   The structural guard `test_generate_signals_overrides_return_list_signal` flagged it.
-   Fix: use the canonical signature and add local `import pandas as pd` +
-   `Signal` to the existing local-import block in each function.
-
-### Verified (all green)
-- `pytest tests/ -m "not slow and not network"` → **7105 passed, 166 deselected** (~7 min; was 2 failed / 7103 passed before the fix)
-- `pytest tests/test_repository_integrity.py` → 52 passed
-- `pytest quant_trading/ --doctest-modules` → 541 passed, 3 skipped (matches prior baseline)
-- `pytest quant_trading/optimization/ --doctest-modules` → 80 passed
-- `pytest tests/test_optimization.py tests/test_walk_forward.py -m "not slow and not network"` → 521 passed
-- `ruff check quant_trading/ tests/test_repository_integrity.py` → clean
-- `black --check quant_trading/ tests/test_repository_integrity.py` → 40 files unchanged
-- `mypy quant_trading/` → no issues in 39 source files
+### Verified (all green, evidence)
+- `pytest tests/test_repository_integrity.py` -> **52 passed** (was 1 failed / 51 passed)
+- `pytest tests/test_strategy_registry_coverage.py tests/test_examples_smoke.py -m "not slow and not network"` -> **13 passed**
+- `pytest tests/test_strategies_examples.py -k coppock -m "not slow and not network"` -> **36 passed**
+- `python examples/run_coppock_curve.py` -> runs clean (0 trades expected on short synthetic series; long-term momentum strategy)
+- `python -m ruff check examples/cli.py` -> clean; `black --check` -> unchanged; `mypy examples/cli.py` -> no issues
 
 ### Notes / gotchas
-- `ruff`/`black`/`mypy` are NOT on PATH in this env; run them as `python -m ruff` etc.
-- The full `pytest tests/` run takes ~7 min (pre-existing suite slowness). The default
-  `addopts` already applies `--doctest-modules -m "not slow and not network"`.
-- No `from __future__ import annotations` in the optimization modules, so the
-  `DummyStrategy` annotations are runtime-evaluated; that is why the local
-  `import pandas as pd` / `Signal` imports are required (and why ruff/mypy stay clean).
+- `ruff`/`black`/`mypy` are NOT on PATH; run as `python -m ruff` etc.
+- Full `pytest tests/` is ~7 min; default `addopts` already applies `--doctest-modules -m "not slow and not network"`.
+- The integrity test parses `examples/cli.py` via AST (does not import it, to avoid the optional yfinance dep), so the fix must be a literal string in the `BUILTIN_STRATEGY_KEYS` list.
+- Prior sessions left empty commit messages; this session uses a descriptive message.
 
 ### Remaining (unresolved / out of scope)
-- Nothing blocking. The repo is fully green under the targeted + full `tests/` commands above.
-- Changes are UNCOMMITTED in the working tree (3 files). Commit only if the task owner asks.
+- Nothing blocking. Repo is green under the targeted commands above.
+- README line 8 says "54 registered strategies"; not re-counted this session (out of scope for this fix). If a future session adds/removes a strategy, re-verify that count.
 
 ### Failed approaches
-- Tried to fix Issue A by rewriting the multi-line doctests to single-line `>>>` lines:
-  not viable — `_run_parallel` / `_test_parallel_recovery` use `class`/`with` blocks that
-  cannot be expressed as a single `>>>` line. Fixing the validator was the correct path.
-- Considered adding the 6 functions to `_EXAMPLES_ALLOWLIST_NAMES`: rejected because it
-  disables *all* Examples checks for them (weakens the guard) rather than fixing the bug.
+- None this session (single deterministic fix, worked first try).
 
 ### Next task
-No code task required — repo is green. If continuing, the only sensible next step is to
-commit the 3 modified files (grid_search.py, random_search.py,
-tests/test_repository_integrity.py) with a message describing the integrity-test fix, then
-re-run `pytest tests/test_repository_integrity.py` + `ruff/black/mypy` to confirm. Do NOT
-re-run the full ~7 min suite unless something changed.
+No code task required — repo is green. If continuing, pick a NEW bounded task
+(do NOT re-run the full ~7 min suite unless something changed). Candidate: verify
+the README "54 registered strategies" count matches `len(list_strategies())` and
+fix if off-by-one after the Coppock addition. Do not repeat the coppock CLI fix — done.

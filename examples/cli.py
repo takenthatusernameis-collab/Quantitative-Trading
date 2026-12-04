@@ -111,6 +111,7 @@ BUILTIN_STRATEGY_KEYS = [
     "vroc",
     "vpt",
     "chop",
+    "coppock",
     "nvi",
     "pvi",
     "ao",
