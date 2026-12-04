@@ -503,6 +503,96 @@ class RandomSearch(BaseOptimizer):
             >>> optimizer = RandomSearch(n_iter=1, random_state=42, strategy_cls=object, param_grid=grid, verbose=True)
             >>> optimizer._run_parallel([], [], float("-inf"), {}, None, None, None)  # doctest: +SKIP
 
+            >>> # Test verbose output with mock worker (no real backtest needed)
+            >>> from datetime import datetime
+            >>> from unittest.mock import patch, MagicMock
+            >>> from quant_trading.optimization.random_search import RandomSearch
+            >>> from quant_trading.optimization.base import ParameterGrid, ParameterSpace
+            >>> from quant_trading.strategies.base import Strategy
+            >>> class DummyStrategy(Strategy):
+            ...     def generate_signals(self, data):
+            ...         return []
+            >>> grid = ParameterGrid().add(ParameterSpace("x", values=[1, 2], param_type=int))
+            >>> optimizer = RandomSearch(n_iter=2, random_state=42, strategy_cls=DummyStrategy, param_grid=grid, n_jobs=2, verbose=True)
+            >>> start = datetime(2024, 1, 1)
+            >>> end = datetime(2024, 1, 31)
+            >>> combinations = [{"x": 1}, {"x": 2}]
+            >>> with patch("quant_trading.optimization.random_search.ProcessPoolExecutor") as mock_executor_class:
+            ...     mock_executor = MagicMock()
+            ...     mock_executor_class.return_value.__enter__.return_value = mock_executor
+            ...     future1 = MagicMock()
+            ...     future1.result.return_value = ({"x": 1}, 1.0, None)
+            ...     future2 = MagicMock()
+            ...     future2.result.return_value = ({"x": 2}, 2.0, None)
+            ...     mock_executor.submit.side_effect = [future1, future2]
+            ...     from concurrent.futures import as_completed
+            ...     with patch("quant_trading.optimization.random_search.as_completed", return_value=[future1, future2]):
+            ...         all_results, best_score, best_params, best_result = optimizer._run_parallel(
+            ...             combinations, [], float("-inf"), {}, None, start, end
+            ...         )
+            >>> len(all_results)
+            2
+            >>> best_params
+            {'x': 2}
+            >>> best_score
+            2.0
+
+            >>> # Test BrokenProcessPool recovery with verbose output
+            >>> from concurrent.futures.process import BrokenProcessPool
+            >>> grid = ParameterGrid().add(ParameterSpace("x", values=[1, 2, 3], param_type=int))
+            >>> optimizer = RandomSearch(n_iter=3, random_state=42, strategy_cls=DummyStrategy, param_grid=grid, n_jobs=2, verbose=True)
+            >>> start = datetime(2024, 1, 1)
+            >>> end = datetime(2024, 1, 31)
+            >>> combinations = [{"x": 1}, {"x": 2}, {"x": 3}]
+            >>> with patch("quant_trading.optimization.random_search.ProcessPoolExecutor") as mock_executor_class:
+            ...     mock_executor = MagicMock()
+            ...     mock_executor_class.return_value.__enter__.return_value = mock_executor
+            ...     future1 = MagicMock()
+            ...     future1.result.return_value = ({"x": 1}, 1.0, None)
+            ...     future2 = MagicMock()
+            ...     future2.result.side_effect = BrokenProcessPool("worker died")
+            ...     future3 = MagicMock()
+            ...     future3.result.return_value = ({"x": 3}, 3.0, None)
+            ...     mock_executor.submit.side_effect = [future1, future2, future3]
+            ...     from concurrent.futures import as_completed
+            ...     with patch("quant_trading.optimization.random_search.as_completed", return_value=[future1, future2, future3]):
+            ...         with patch.object(optimizer, "_evaluate_params", return_value=({"x": 2}, 2.0, None)):
+            ...             all_results, best_score, best_params, best_result = optimizer._run_parallel(
+            ...                 combinations, [], float("-inf"), {}, None, start, end
+            ...             )
+            >>> len(all_results)
+            3
+            >>> best_params
+            {'x': 3}
+            >>> best_score
+            3.0
+            >>> {r["params"]["x"] for r in all_results}
+            {1, 2, 3}
+
+            >>> # Test ValueError/RuntimeError/KeyError handling in parallel with verbose
+            >>> grid = ParameterGrid().add(ParameterSpace("x", values=[1, 2], param_type=int))
+            >>> optimizer = RandomSearch(n_iter=2, random_state=42, strategy_cls=DummyStrategy, param_grid=grid, n_jobs=2, verbose=True)
+            >>> start = datetime(2024, 1, 1)
+            >>> end = datetime(2024, 1, 31)
+            >>> combinations = [{"x": 1}, {"x": 2}]
+            >>> with patch("quant_trading.optimization.random_search.ProcessPoolExecutor") as mock_executor_class:
+            ...     mock_executor = MagicMock()
+            ...     mock_executor_class.return_value.__enter__.return_value = mock_executor
+            ...     future1 = MagicMock()
+            ...     future1.result.return_value = ({"x": 1}, 1.0, None)
+            ...     future2 = MagicMock()
+            ...     future2.result.side_effect = ValueError("invalid parameter")
+            ...     mock_executor.submit.side_effect = [future1, future2]
+            ...     from concurrent.futures import as_completed
+            ...     with patch("quant_trading.optimization.random_search.as_completed", return_value=[future1, future2]):
+            ...         all_results, best_score, best_params, best_result = optimizer._run_parallel(
+            ...             combinations, [], float("-inf"), {}, None, start, end
+            ...         )
+            >>> len(all_results)
+            2
+            >>> all_results[1]["score"]
+            -inf
+
         """
         from quant_trading.config.settings import Config
 

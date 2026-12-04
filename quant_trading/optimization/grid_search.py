@@ -453,6 +453,110 @@ class GridSearch(BaseOptimizer):
             >>> optimizer = GridSearch(strategy_cls=None, param_grid=grid, verbose=True)
             >>> optimizer._run_parallel(1, [], float("-inf"), {}, None, None, None)  # doctest: +SKIP
 
+            >>> # Test verbose output with mock worker (no real backtest needed)
+            >>> from datetime import datetime
+            >>> from unittest.mock import patch, MagicMock
+            >>> from quant_trading.optimization.grid_search import GridSearch, _mock_evaluate_params_worker
+            >>> from quant_trading.optimization.base import ParameterGrid, ParameterSpace
+            >>> from quant_trading.strategies.base import Strategy
+            >>> class DummyStrategy(Strategy):
+            ...     def generate_signals(self, data):
+            ...         return []
+            >>> grid = ParameterGrid().add(ParameterSpace("x", values=[1, 2], param_type=int))
+            >>> optimizer = GridSearch(strategy_cls=DummyStrategy, param_grid=grid, n_jobs=2, verbose=True)
+            >>> start = datetime(2024, 1, 1)
+            >>> end = datetime(2024, 1, 31)
+            >>> with patch("quant_trading.optimization.grid_search.ProcessPoolExecutor") as mock_executor_class:
+            ...     mock_executor = MagicMock()
+            ...     mock_executor_class.return_value.__enter__.return_value = mock_executor
+            ...     future1 = MagicMock()
+            ...     future1.result.return_value = ({"x": 1}, 1.0, None)
+            ...     future2 = MagicMock()
+            ...     future2.result.return_value = ({"x": 2}, 2.0, None)
+            ...     mock_executor.submit.side_effect = [future1, future2]
+            ...     from concurrent.futures import as_completed
+            ...     with patch("quant_trading.optimization.grid_search.as_completed", return_value=[future1, future2]):
+            ...         all_results, best_score, best_params, best_result = optimizer._run_parallel(
+            ...             2, [], float("-inf"), {}, None, start, end
+            ...         )
+              [1/2] {'x': 1}
+                -> New best: 1.0000
+              [2/2] {'x': 2}
+                -> New best: 2.0000
+            >>> len(all_results)
+            2
+            >>> best_params
+            {'x': 2}
+            >>> best_score
+            2.0
+
+            >>> # Test BrokenProcessPool recovery with verbose output
+            >>> from concurrent.futures.process import BrokenProcessPool
+            >>> grid = ParameterGrid().add(ParameterSpace("x", values=[1, 2, 3], param_type=int))
+            >>> optimizer = GridSearch(strategy_cls=DummyStrategy, param_grid=grid, n_jobs=2, verbose=True)
+            >>> start = datetime(2024, 1, 1)
+            >>> end = datetime(2024, 1, 31)
+            >>> with patch("quant_trading.optimization.grid_search.ProcessPoolExecutor") as mock_executor_class:
+            ...     mock_executor = MagicMock()
+            ...     mock_executor_class.return_value.__enter__.return_value = mock_executor
+            ...     future1 = MagicMock()
+            ...     future1.result.return_value = ({"x": 1}, 1.0, None)
+            ...     future2 = MagicMock()
+            ...     future2.result.side_effect = BrokenProcessPool("worker died")
+            ...     future3 = MagicMock()
+            ...     future3.result.return_value = ({"x": 3}, 3.0, None)
+            ...     mock_executor.submit.side_effect = [future1, future2, future3]
+            ...     from concurrent.futures import as_completed
+            ...     with patch("quant_trading.optimization.grid_search.as_completed", return_value=[future1, future2, future3]):
+            ...         with patch.object(optimizer, "_evaluate_params", return_value=({"x": 2}, 2.0, None)):
+            ...             all_results, best_score, best_params, best_result = optimizer._run_parallel(
+            ...                 3, [], float("-inf"), {}, None, start, end
+            ...             )
+            GridSearch: Evaluating 3 parameter combinations...
+              [1/3] {'x': 1}
+                -> New best: 1.0000
+              [2/3] {'x': 2} -> Error: worker died
+              [3/3] {'x': 3}
+                -> New best: 3.0000
+              [parallel] a worker process terminated; finishing remaining combinations sequentially
+              [3/3] {'x': 2}
+                -> New best: 2.0000
+            >>> len(all_results)
+            3
+            >>> best_params
+            {'x': 3}
+            >>> best_score
+            3.0
+            >>> {r["params"]["x"] for r in all_results}
+            {1, 2, 3}
+
+            >>> # Test ValueError/RuntimeError/KeyError handling in parallel with verbose
+            >>> grid = ParameterGrid().add(ParameterSpace("x", values=[1, 2], param_type=int))
+            >>> optimizer = GridSearch(strategy_cls=DummyStrategy, param_grid=grid, n_jobs=2, verbose=True)
+            >>> start = datetime(2024, 1, 1)
+            >>> end = datetime(2024, 1, 31)
+            >>> with patch("quant_trading.optimization.grid_search.ProcessPoolExecutor") as mock_executor_class:
+            ...     mock_executor = MagicMock()
+            ...     mock_executor_class.return_value.__enter__.return_value = mock_executor
+            ...     future1 = MagicMock()
+            ...     future1.result.return_value = ({"x": 1}, 1.0, None)
+            ...     future2 = MagicMock()
+            ...     future2.result.side_effect = ValueError("invalid parameter")
+            ...     mock_executor.submit.side_effect = [future1, future2]
+            ...     from concurrent.futures import as_completed
+            ...     with patch("quant_trading.optimization.grid_search.as_completed", return_value=[future1, future2]):
+            ...         all_results, best_score, best_params, best_result = optimizer._run_parallel(
+            ...             2, [], float("-inf"), {}, None, start, end
+            ...         )
+            GridSearch: Evaluating 2 parameter combinations...
+              [1/2] {'x': 1}
+                -> New best: 1.0000
+              [2/2] {'x': 2} -> Error: invalid parameter
+            >>> len(all_results)
+            2
+            >>> all_results[1]["score"]
+            -inf
+
         """
         from quant_trading.config.settings import Config
 
