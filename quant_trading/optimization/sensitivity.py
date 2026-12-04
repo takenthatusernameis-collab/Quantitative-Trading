@@ -333,6 +333,31 @@ def create_2d_sensitivity_heatmap(
 
     Raises:
         ValueError: If required columns are missing or insufficient data.
+
+    Examples:
+        >>> try:
+        ...     import matplotlib  # noqa
+        ... except Exception:
+        ...     import pytest
+        ...     _ = pytest.importorskip("matplotlib")
+        >>> import pandas as pd
+        >>> import base64
+        >>> df = pd.DataFrame({
+        ...     "fast": [5, 5, 10, 10],
+        ...     "slow": [20, 30, 20, 30],
+        ...     "score": [1.0, 2.0, 3.0, 4.0],
+        ... })
+        >>> png = create_2d_sensitivity_heatmap(df, "fast", "slow")
+        >>> isinstance(png, str)
+        True
+        >>> len(png) > 0
+        True
+        >>> len(base64.b64decode(png)) > 0
+        True
+        >>> create_2d_sensitivity_heatmap(df, "fast", "missing")  # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+        ...
+        ValueError
     """
     _check_matplotlib()
     if config is None:
@@ -419,6 +444,30 @@ def create_1d_sensitivity_plot(
 
     Raises:
         ValueError: If required columns are missing or insufficient data.
+
+    Examples:
+        >>> try:
+        ...     import matplotlib  # noqa
+        ... except Exception:
+        ...     import pytest
+        ...     _ = pytest.importorskip("matplotlib")
+        >>> import pandas as pd
+        >>> import base64
+        >>> df = pd.DataFrame({
+        ...     "fast": [5, 5, 10, 10],
+        ...     "score": [1.0, 2.0, 3.0, 4.0],
+        ... })
+        >>> png = create_1d_sensitivity_plot(df, "fast")
+        >>> isinstance(png, str)
+        True
+        >>> len(png) > 0
+        True
+        >>> len(base64.b64decode(png)) > 0
+        True
+        >>> create_1d_sensitivity_plot(df, "missing")  # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+        ...
+        ValueError
     """
     _check_matplotlib()
     if config is None:
@@ -482,6 +531,31 @@ def create_parameter_interaction_heatmap(
     Raises:
         ValueError: If fewer than 2 parameters are provided, if a required
             column is missing, or if there is insufficient data.
+
+    Examples:
+        >>> try:
+        ...     import matplotlib  # noqa
+        ... except Exception:
+        ...     import pytest
+        ...     _ = pytest.importorskip("matplotlib")
+        >>> import pandas as pd
+        >>> import base64
+        >>> df = pd.DataFrame({
+        ...     "fast": [5, 5, 10, 10],
+        ...     "slow": [20, 30, 20, 30],
+        ...     "score": [1.0, 2.0, 3.0, 4.0],
+        ... })
+        >>> png = create_parameter_interaction_heatmap(df, ["fast", "slow"])
+        >>> isinstance(png, str)
+        True
+        >>> len(png) > 0
+        True
+        >>> len(base64.b64decode(png)) > 0
+        True
+        >>> create_parameter_interaction_heatmap(df, ["fast"])  # doctest: +IGNORE_EXCEPTION_DETAIL
+        Traceback (most recent call last):
+        ...
+        ValueError
     """
     _check_matplotlib()
     if config is None:
@@ -611,6 +685,17 @@ def generate_sensitivity_report_html(
         >>> # Results with param_names specified
         >>> html = generate_sensitivity_report_html(results, param_names=["fast"])
         >>> "1D Sensitivity: fast" in html
+        True
+        >>> # Charts enabled (matplotlib available) embed base64 PNG images
+        >>> try:
+        ...     import matplotlib  # noqa
+        ... except Exception:
+        ...     import pytest
+        ...     _ = pytest.importorskip("matplotlib")
+        >>> html = generate_sensitivity_report_html(results)
+        >>> "1D Sensitivity: fast" in html
+        True
+        >>> "data:image/png;base64," in html
         True
     """
     if config is None:
