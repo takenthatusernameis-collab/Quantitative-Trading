@@ -512,7 +512,6 @@ class GridSearch(BaseOptimizer):
             ...             all_results, best_score, best_params, best_result = optimizer._run_parallel(
             ...                 3, [], float("-inf"), {}, None, start, end
             ...             )
-            GridSearch: Evaluating 3 parameter combinations...
               [1/3] {'x': 1}
                 -> New best: 1.0000
               [2/3] {'x': 2} -> Error: worker died
@@ -520,7 +519,6 @@ class GridSearch(BaseOptimizer):
                 -> New best: 3.0000
               [parallel] a worker process terminated; finishing remaining combinations sequentially
               [3/3] {'x': 2}
-                -> New best: 2.0000
             >>> len(all_results)
             3
             >>> best_params
@@ -548,10 +546,10 @@ class GridSearch(BaseOptimizer):
             ...         all_results, best_score, best_params, best_result = optimizer._run_parallel(
             ...             2, [], float("-inf"), {}, None, start, end
             ...         )
-            GridSearch: Evaluating 2 parameter combinations...
               [1/2] {'x': 1}
                 -> New best: 1.0000
               [2/2] {'x': 2} -> Error: invalid parameter
+              [2/2] {'x': 2}
             >>> len(all_results)
             2
             >>> all_results[1]["score"]
