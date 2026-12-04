@@ -16,6 +16,7 @@ from .examples import (
     ChaikinOscillatorStrategy,
     ChandeMomentumOscillatorStrategy,
     ChoppinessIndexStrategy,
+    CoppockCurveStrategy,
     DetrendedPriceOscillatorStrategy,
     DonchianChannelStrategy,
     EaseOfMovementStrategy,
@@ -141,6 +142,7 @@ register_strategy("ultimate_oscillator", UltimateOscillatorStrategy, aliases=["u
 register_strategy("dpo", DetrendedPriceOscillatorStrategy, aliases=["detrended_price_oscillator"])
 register_strategy("smi", StochasticMomentumIndexStrategy, aliases=["stochastic_momentum_index"])
 register_strategy("chop", ChoppinessIndexStrategy, aliases=["choppiness", "choppiness_index"])
+register_strategy("coppock", CoppockCurveStrategy)
 register_strategy("fisher", FisherTransformStrategy, aliases=["fisher_transform"])
 register_strategy(
     "tsi",
@@ -170,6 +172,7 @@ __all__ = [
     "ChaikinOscillatorStrategy",
     "ChandeMomentumOscillatorStrategy",
     "ChoppinessIndexStrategy",
+    "CoppockCurveStrategy",
     "DetrendedPriceOscillatorStrategy",
     "DonchianChannelStrategy",
     "EMACrossover",

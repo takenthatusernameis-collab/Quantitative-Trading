@@ -20,6 +20,7 @@ from quant_trading.strategies.examples import (
     ChaikinOscillatorStrategy,
     ChandeMomentumOscillatorStrategy,
     ChoppinessIndexStrategy,
+    CoppockCurveStrategy,
     DetrendedPriceOscillatorStrategy,
     DonchianChannelStrategy,
     EaseOfMovementStrategy,
@@ -9426,3 +9427,139 @@ class TestRelativeVigorIndexStrategy:
             index=dates,
         )
         assert strategy.generate_signals({"AAPL": df}) == []
+
+
+def _coppock_reference(closes: list[float], long: int, short: int, wma: int) -> pd.Series:
+    """Independent NumPy/pandas reference for the Coppock Curve.
+
+    Used to cross-check ``CoppockCurveStrategy._coppock_curve`` without reusing
+    the strategy's own code path.
+    """
+    close = pd.Series(closes, dtype=float)
+    roc_long = (close - close.shift(long)) / close.shift(long) * 100.0
+    roc_short = (close - close.shift(short)) / close.shift(short) * 100.0
+    combined = (roc_long + roc_short).replace([np.inf, -np.inf], np.nan)
+    weights = np.arange(1, wma + 1, dtype=float)
+
+    def weighted(values: np.ndarray) -> float:
+        w = weights[-len(values) :]
+        return float(np.dot(values, w) / w.sum())
+
+    return cast(
+        pd.Series,
+        combined.rolling(window=wma, min_periods=1).apply(weighted, raw=True),
+    )
+
+
+def _coppock_frame(closes: list[float]) -> pd.DataFrame:
+    """Build an OHLCV frame from a close series for Coppock tests."""
+    return cast(
+        pd.DataFrame,
+        pd.DataFrame(
+            {
+                "open": closes,
+                "high": [c + 1 for c in closes],
+                "low": [c - 1 for c in closes],
+                "close": closes,
+                "volume": [1000] * len(closes),
+            },
+            index=pd.date_range("2023-01-01", periods=len(closes), freq="D"),
+        ),
+    )
+
+
+class TestCoppockCurveStrategy:
+    """Tests for CoppockCurveStrategy."""
+
+    def test_initialization(self) -> None:
+        strategy = CoppockCurveStrategy(long_period=14, short_period=11, wma_period=10)
+        assert strategy.long_period == 14
+        assert strategy.short_period == 11
+        assert strategy.wma_period == 10
+        assert strategy.parameters == {
+            "long_period": 14,
+            "short_period": 11,
+            "wma_period": 10,
+        }
+
+    def test_initialization_defaults(self) -> None:
+        strategy = CoppockCurveStrategy()
+        assert strategy.long_period == 14
+        assert strategy.short_period == 11
+        assert strategy.wma_period == 10
+        assert strategy.name == "Coppock_Curve"
+
+    @pytest.mark.parametrize("field", ["long_period", "short_period", "wma_period"])
+    @pytest.mark.parametrize("value", [0, -1, True, False, "5", None, float("nan"), float("inf")])
+    def test_validate_parameters_rejects_invalid(self, field: str, value: Any) -> None:
+        kwargs: dict[str, Any] = {"long_period": 14, "short_period": 11, "wma_period": 10}
+        kwargs[field] = value
+        with pytest.raises(ValueError, match=f"invalid {field}: the value must be positive"):
+            CoppockCurveStrategy(**kwargs)
+
+    def test_validate_parameters_accepts_positive(self) -> None:
+        strategy = CoppockCurveStrategy(long_period=1, short_period=1, wma_period=1)
+        assert strategy.long_period == 1
+
+    def test_coppock_curve_matches_reference(self) -> None:
+        closes = [100.0, 101.0, 99.0, 103.0, 98.0, 110.0, 95.0, 120.0]
+        strategy = CoppockCurveStrategy(long_period=2, short_period=1, wma_period=2)
+        actual = strategy._coppock_curve(pd.Series(closes, dtype=float))
+        expected = _coppock_reference(closes, 2, 1, 2)
+        np.testing.assert_allclose(actual.to_numpy(), expected.to_numpy(), equal_nan=True)
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        strategy = CoppockCurveStrategy(long_period=14, short_period=11, wma_period=10)
+        data = {"AAPL": create_trending_data("AAPL", days=10)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_returns_list(self) -> None:
+        strategy = CoppockCurveStrategy(long_period=2, short_period=1, wma_period=2)
+        data = {"AAPL": create_trending_data("AAPL", days=80)}
+        signals = strategy.generate_signals(data)
+        assert isinstance(signals, list)
+        for s in signals:
+            assert s.symbol == "AAPL"
+            assert s.action in ("buy", "sell")
+
+    def test_generate_signals_buy_cross(self) -> None:
+        strategy = CoppockCurveStrategy(long_period=2, short_period=1, wma_period=2)
+        closes = [100.0, 100.0, 100.0, 100.0, 95.0, 90.0, 120.0]
+        signals = strategy.generate_signals({"AAPL": _coppock_frame(closes)})
+        assert len(signals) == 1
+        assert signals[0].action == "buy"
+        assert signals[0].metadata["signal_type"] == "coppock_cross_above_zero"
+        assert signals[0].metadata["long_period"] == 2
+
+    def test_generate_signals_sell_cross(self) -> None:
+        strategy = CoppockCurveStrategy(long_period=2, short_period=1, wma_period=2)
+        closes = [100.0, 100.0, 100.0, 100.0, 105.0, 110.0, 80.0]
+        signals = strategy.generate_signals({"AAPL": _coppock_frame(closes)})
+        assert len(signals) == 1
+        assert signals[0].action == "sell"
+        assert signals[0].metadata["signal_type"] == "coppock_cross_below_zero"
+
+    def test_generate_signals_no_cross_no_signal(self) -> None:
+        strategy = CoppockCurveStrategy(long_period=2, short_period=1, wma_period=2)
+        closes = [100.0 + i for i in range(10)]
+        assert strategy.generate_signals({"AAPL": _coppock_frame(closes)}) == []
+
+    def test_generate_signals_flat_series_no_signal(self) -> None:
+        strategy = CoppockCurveStrategy(long_period=2, short_period=1, wma_period=2)
+        closes = [100.0] * 20
+        assert strategy.generate_signals({"AAPL": _coppock_frame(closes)}) == []
+
+    def test_generate_signals_skips_nan_last_close(self) -> None:
+        strategy = CoppockCurveStrategy(long_period=2, short_period=1, wma_period=2)
+        closes = [100.0, 100.0, 100.0, 100.0, 95.0, 90.0, 120.0]
+        closes[-1] = float("nan")
+        assert strategy.generate_signals({"AAPL": _coppock_frame(closes)}) == []
+
+    def test_generate_signals_multiple_symbols(self) -> None:
+        strategy = CoppockCurveStrategy(long_period=2, short_period=1, wma_period=2)
+        buy = [100.0, 100.0, 100.0, 100.0, 95.0, 90.0, 120.0]
+        sell = [100.0, 100.0, 100.0, 100.0, 105.0, 110.0, 80.0]
+        data = {"AAPL": _coppock_frame(buy), "MSFT": _coppock_frame(sell)}
+        signals = strategy.generate_signals(data)
+        by_symbol = {s.symbol: s.action for s in signals}
+        assert by_symbol == {"AAPL": "buy", "MSFT": "sell"}

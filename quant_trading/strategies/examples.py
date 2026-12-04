@@ -23,6 +23,7 @@ __all__ = [
     "ChaikinOscillatorStrategy",
     "ChandeMomentumOscillatorStrategy",
     "ChoppinessIndexStrategy",
+    "CoppockCurveStrategy",
     "DetrendedPriceOscillatorStrategy",
     "DonchianChannelStrategy",
     "EMACrossover",
@@ -9347,4 +9348,151 @@ class RelativeVigorIndexStrategy(Strategy):
                     )
                 )
 
+        return signals
+
+
+class CoppockCurveStrategy(Strategy):
+    """Coppock Curve Strategy.
+
+    The Coppock Curve is a long-term momentum indicator that adds two rates of
+    change together and smooths the result with a weighted moving average:
+
+    - ``ROC_long = (close - close[long_period]) / close[long_period] * 100``
+    - ``ROC_short = (close - close[short_period]) / close[short_period] * 100``
+    - ``Coppock = WMA(ROC_long + ROC_short, wma_period)``
+
+    The curve oscillates around zero. A positive reading means long-term
+    momentum is expanding; a negative reading means it is contracting.
+
+    Trading signals:
+    - Buy when the Coppock Curve crosses above zero (momentum turns up).
+    - Sell when the Coppock Curve crosses below zero (momentum turns down).
+
+    Requires a ``"close"`` column.
+
+
+    Examples:
+        >>> from quant_trading.strategies.examples import CoppockCurveStrategy
+        >>> s = CoppockCurveStrategy(long_period=14, short_period=11, wma_period=10)
+        >>> s.long_period
+        14
+        >>> s.short_period
+        11
+        >>> s.wma_period
+        10
+    """
+
+    def __init__(
+        self,
+        long_period: int = 14,
+        short_period: int = 11,
+        wma_period: int = 10,
+        name: str = "Coppock_Curve",
+    ) -> None:
+        super().__init__(
+            name,
+            {
+                "long_period": long_period,
+                "short_period": short_period,
+                "wma_period": wma_period,
+            },
+        )
+        self.long_period = long_period
+        self.short_period = short_period
+        self.wma_period = wma_period
+        self.validate_parameters()
+
+    def validate_parameters(self) -> None:
+        _validate_init_param(
+            self.long_period,
+            "long_period",
+            lambda value: value > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.short_period,
+            "short_period",
+            lambda value: value > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.wma_period,
+            "wma_period",
+            lambda value: value > 0,
+            "the value must be positive",
+        )
+
+    def _wma(self, series: pd.Series, period: int) -> pd.Series:
+        weights = np.arange(1, period + 1, dtype=float)
+
+        def weighted(values: np.ndarray) -> float:
+            w = weights[-len(values) :]
+            return float(np.dot(values, w) / w.sum())
+
+        return series.rolling(window=period, min_periods=1).apply(weighted, raw=True)
+
+    def _rate_of_change(self, close: pd.Series, period: int) -> pd.Series:
+        prev = close.shift(period)
+        roc = (close - prev) / prev * 100.0
+        return cast(pd.Series, roc.replace([np.inf, -np.inf], np.nan))
+
+    def _coppock_curve(self, close: pd.Series) -> pd.Series:
+        roc_long = self._rate_of_change(close, self.long_period)
+        roc_short = self._rate_of_change(close, self.short_period)
+        combined = roc_long + roc_short
+        return cast(pd.Series, self._wma(combined, self.wma_period))
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        signals: list[Signal] = []
+        min_history = self.long_period + self.wma_period + 2
+        for symbol, df in data.items():
+            if len(df) < min_history:
+                continue
+            close = df["close"]
+            current_price = close.iloc[-1]
+            if pd.isna(current_price) or current_price == 0:
+                continue
+            coppock = self._coppock_curve(close)
+            curr = coppock.iloc[-1]
+            prev = coppock.iloc[-2]
+            timestamp = df.index[-1]
+            if pd.isna(curr) or pd.isna(prev):
+                continue
+            strength = min(1.0, abs(float(curr)) / (abs(float(curr)) + 100.0))
+            if prev <= 0 and curr > 0:
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=strength,
+                        price=float(current_price),
+                        timestamp=timestamp,
+                        metadata={
+                            "coppock": float(curr),
+                            "coppock_prev": float(prev),
+                            "long_period": self.long_period,
+                            "short_period": self.short_period,
+                            "wma_period": self.wma_period,
+                            "signal_type": "coppock_cross_above_zero",
+                        },
+                    )
+                )
+            elif prev >= 0 and curr < 0:
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=strength,
+                        price=float(current_price),
+                        timestamp=timestamp,
+                        metadata={
+                            "coppock": float(curr),
+                            "coppock_prev": float(prev),
+                            "long_period": self.long_period,
+                            "short_period": self.short_period,
+                            "wma_period": self.wma_period,
+                            "signal_type": "coppock_cross_below_zero",
+                        },
+                    )
+                )
         return signals
