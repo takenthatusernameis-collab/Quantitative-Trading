@@ -11,7 +11,7 @@ def create_roc_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     """Create deterministic close data for ROC tests."""
     close = np.asarray(closes, dtype=float)
     dates = pd.date_range("2023-01-01", periods=len(close), freq="D")
-    return pd.DataFrame(
+    return pd.DataFrame(  # type: ignore[no-any-return]
         {
             "open": close,
             "high": [c + 1 for c in close],
@@ -84,7 +84,9 @@ class TestRateOfChangeStrategy:
 
     def test_generate_signals_missing_close_column_raises(self) -> None:
         strategy = RateOfChangeStrategy(period=2)
-        df = pd.DataFrame({"open": [1.0, 2.0, 3.0, 4.0]}, index=pd.date_range("2023-01-01", periods=4))
+        df = pd.DataFrame(
+            {"open": [1.0, 2.0, 3.0, 4.0]}, index=pd.date_range("2023-01-01", periods=4)
+        )
         with pytest.raises(KeyError):
             strategy.generate_signals({"AAPL": df})
 

@@ -61,6 +61,8 @@
 - `tests/test_strategy_pvo.py` (15 tests) for `PercentageVolumeOscillatorStrategy` — see git history.
 - `tests/test_strategy_cho.py` (24 tests) for `ChaikinOscillatorStrategy` — see git history.
 - `tests/test_strategy_cmo.py` (18 tests) for `ChandeMomentumOscillatorStrategy` — see git history.
+- `tests/test_strategy_elder_ray.py` (19 tests) for `ElderRayStrategy` — see git history.
+- `tests/test_strategy_roc.py` (14 tests) for `RateOfChangeStrategy` — committed but left dirty (mypy `no-any-return` on `create_roc_data`, black reformat). Cleaned in this session: added `# type: ignore[no-any-return]` to the `return pd.DataFrame(...)` line and applied black. Now fully green.
 
 ### Notes / gotchas
 - CMO requires only `close` column; needs `len(df) >= period + 2` bars.
@@ -76,13 +78,13 @@
 - Strength formula: `min(1.0, abs(power) / (abs(power) + 1.0))` — bounded 0-1.
 
 ### Remaining (unresolved / out of scope)
-- Many other registered strategies still lack dedicated test files (e.g., `roc`, `force_index`, `mfi`, `nvi`, `pvi`, `ultimate_oscillator`, `dpo`, `smi`, `tsi`, `rvi`, `eom`, `vroc`, `ma_envelope`, `klinger`). `ema`, `kst`, `lrc`, `ichimoku`, `adl`, `hma`, `vwma`, `ppo`, `pvo`, `cho`, `cmo`, `elder_ray` now have dedicated tests.
+- Many other registered strategies still lack dedicated test files (e.g., `force_index`, `mfi`, `nvi`, `pvi`, `ultimate_oscillator`, `dpo`, `smi`, `tsi`, `rvi`, `eom`, `vroc`, `ma_envelope`, `klinger`). `ema`, `kst`, `lrc`, `ichimoku`, `adl`, `hma`, `vwma`, `ppo`, `pvo`, `cho`, `cmo`, `elder_ray`, `roc` now have dedicated tests.
 - Pre-existing mypy failures in `tests/test_strategy_stoch.py` and `tests/test_strategy_obv.py` remain unfixed (out of scope).
 
 ### Failed approaches
-- None this session; all checks green on first run.
+- None this session; all checks green on first run after cleaning `test_strategy_roc.py`.
 
 ### Next task
-Repo is fully green for the new Elder Ray test file. Do NOT re-run the full ~7 min suite unless something changed. Pick a NEW bounded task: add a dedicated test file for another strategy lacking one (e.g., `roc`, `force_index`, `mfi`, `nvi`, `pvi`, `ultimate_oscillator`, `dpo`, `smi`, `tsi`, `rvi`, `eom`, `vroc`, `ma_envelope`, `klinger`) following the same pattern. Suggested concrete next: `tests/test_strategy_roc.py` for `RateOfChangeStrategy` (registry key `roc`). Review `generate_signals` in `quant_trading/strategies/examples.py` and reuse proven deterministic scenarios from `TestRateOfChangeStrategy` in `tests/test_strategies_examples.py`.
+Repo is fully green for the cleaned `tests/test_strategy_roc.py`. Do NOT re-run the full ~7 min suite unless something changed. Pick a NEW bounded task: add a dedicated test file for another strategy lacking one (e.g., `force_index`, `mfi`, `nvi`, `pvi`, `ultimate_oscillator`, `dpo`, `smi`, `tsi`, `rvi`, `eom`, `vroc`, `ma_envelope`, `klinger`) following the same pattern as `test_strategy_cmo.py` / `test_strategy_elder_ray.py` / `test_strategy_roc.py`. Suggested concrete next: `tests/test_strategy_force_index.py` for `ForceIndexStrategy` (registry key `force_index`). Review `generate_signals` in `quant_trading/strategies/examples.py:4439` and reuse proven deterministic scenarios from `TestForceIndexStrategy` in `tests/test_strategies_examples.py:4056`. Verify with `pytest tests/test_strategy_force_index.py`, `python -m mypy tests/test_strategy_force_index.py`, `python -m ruff check tests/test_strategy_force_index.py`, `python -m black --check tests/test_strategy_force_index.py`.
 
 (End of file)
