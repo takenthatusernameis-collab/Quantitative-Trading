@@ -1252,7 +1252,7 @@ class WalkForwardOptimizer:
             ...     data_manager=data_manager,
             ...     verbose=True,
             ... )
-            >>> r3 = opt3.run()
+            >>> r3 = opt3.run()  # doctest: +ELLIPSIS
             WalkForwardOptimizer: 2 windows, anchored=True
             <BLANKLINE>
             Window 1/2:
@@ -1262,7 +1262,7 @@ class WalkForwardOptimizer:
               [1/1] {'fast_period': 5, 'slow_period': 20}
                 -> New best: 0.0000
             <BLANKLINE>
-            GridSearch complete in 0.0s
+            GridSearch complete in ...s
             Best parameters: {'fast_period': 5, 'slow_period': 20}
             Best score: 0.0000
               Best params: {'fast_period': 5, 'slow_period': 20}
@@ -1277,7 +1277,7 @@ class WalkForwardOptimizer:
               [1/1] {'fast_period': 5, 'slow_period': 20}
                 -> New best: -28.1693
             <BLANKLINE>
-            GridSearch complete in 0.0s
+            GridSearch complete in ...s
             Best parameters: {'fast_period': 5, 'slow_period': 20}
             Best score: -28.1693
               Best params: {'fast_period': 5, 'slow_period': 20}

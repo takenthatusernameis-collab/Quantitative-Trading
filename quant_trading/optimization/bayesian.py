@@ -625,6 +625,122 @@ class BayesianOptimizer(BaseOptimizer):
     def run(self) -> OptimizationResult:
         """Run Bayesian optimization.
 
+        Examples:
+            >>> try:
+            ...     import skopt  # noqa
+            ... except Exception:
+            ...     import pytest
+            ...     _ = pytest.importorskip("skopt")
+            >>> from datetime import datetime, timedelta
+            >>> from quant_trading.data.providers import DataManager
+            >>> from quant_trading.data.synthetic import create_synthetic_provider
+            >>> from quant_trading.optimization import (
+            ...     ParameterGrid,
+            ...     ParameterSpace,
+            ...     maximize_sharpe,
+            ... )
+            >>> from quant_trading.optimization.bayesian import BayesianOptimizer
+            >>> from quant_trading.strategies.examples import MovingAverageCrossover
+            >>> provider = create_synthetic_provider(["AAPL"], days=60, seed=42)
+            >>> data_manager = DataManager([provider])
+            >>> param_grid = ParameterGrid()
+            >>> _ = param_grid.add(ParameterSpace("fast_period", values=[5, 10], param_type=int))
+            >>> _ = param_grid.add(ParameterSpace("slow_period", values=[20, 30], param_type=int))
+            >>> optimizer = BayesianOptimizer(
+            ...     strategy_cls=MovingAverageCrossover,
+            ...     param_grid=param_grid,
+            ...     objective=maximize_sharpe,
+            ...     symbols=["AAPL"],
+            ...     start=datetime(2026, 1, 15) - timedelta(days=50),
+            ...     end=datetime(2026, 1, 15),
+            ...     data_manager=data_manager,
+            ...     n_initial_points=1,
+            ...     n_calls=2,
+            ...     random_state=42,
+            ...     verbose=True,
+            ... )
+            >>> result = optimizer.run()  # doctest: +ELLIPSIS
+            BayesianOptimizer: 2 calls (1 initial random, 1 guided)
+            Iteration No: 1 started. Evaluating function at random point.
+              -> New best: ... with {'fast_period': 10, 'slow_period': 20}
+            Iteration No: 1 ended. Evaluation done at random point.
+            Time taken: ...
+            Function value obtained: ...
+            Current minimum: ...
+            Iteration No: 2 started. Searching for the next optimal point.
+            Iteration No: 2 ended. Search finished for the next optimal point.
+            Time taken: ...
+            Function value obtained: ...
+            Current minimum: ...
+
+            BayesianOptimizer complete in ...s
+            Best parameters: {'fast_period': 10, 'slow_period': 20}
+            Best score: ...
+            >>> result.best_params is not None
+            True
+            >>> len(result.all_results) == optimizer.n_calls
+            True
+
+        Non-finite objective scores are penalized (``1e10``) and never become best,
+        leaving ``best_score == -inf`` and ``best_params == {}``:
+
+            >>> import math
+            >>> def non_finite_objective(result):  # always returns NaN
+            ...     return float("nan")
+            >>> optimizer = BayesianOptimizer(
+            ...     strategy_cls=MovingAverageCrossover,
+            ...     param_grid=param_grid,
+            ...     objective=non_finite_objective,
+            ...     symbols=["AAPL"],
+            ...     start=datetime(2026, 1, 15) - timedelta(days=50),
+            ...     end=datetime(2026, 1, 15),
+            ...     data_manager=data_manager,
+            ...     n_initial_points=1,
+            ...     n_calls=2,
+            ...     random_state=42,
+            ...     verbose=False,
+            ... )
+            >>> result = optimizer.run()
+            >>> result.best_score == float("-inf")
+            True
+            >>> result.best_params == {}
+            True
+            >>> len(result.all_results) == optimizer.n_calls
+            True
+            >>> all(r["score"] == float("-inf") for r in result.all_results)
+            True
+            >>> all(not math.isfinite(r["score"]) for r in result.all_results)
+            True
+
+        Optimizer infrastructure errors are captured in ``result.error`` and best
+        stays empty:
+
+            >>> from unittest import mock
+            >>> import skopt
+            >>> optimizer = BayesianOptimizer(
+            ...     strategy_cls=MovingAverageCrossover,
+            ...     param_grid=param_grid,
+            ...     objective=maximize_sharpe,
+            ...     symbols=["AAPL"],
+            ...     start=datetime(2026, 1, 15) - timedelta(days=50),
+            ...     end=datetime(2026, 1, 15),
+            ...     data_manager=data_manager,
+            ...     n_initial_points=1,
+            ...     n_calls=2,
+            ...     random_state=42,
+            ...     verbose=False,
+            ... )
+            >>> with mock.patch.object(skopt, "gp_minimize", side_effect=ValueError("simulated skopt failure")):
+            ...     result = optimizer.run()
+            >>> result.best_score == float("-inf")
+            True
+            >>> result.best_params == {}
+            True
+            >>> result.error is not None
+            True
+            >>> "simulated skopt failure" in result.error
+            True
+
         Returns:
             OptimizationResult with best parameters and all results.
 
