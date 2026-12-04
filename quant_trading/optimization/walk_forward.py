@@ -210,6 +210,11 @@ class WalkForwardWindow:
             >>> w5 = WalkForwardWindow.from_dict({"train_result": {}})
             >>> w5.train_result is not None
             True
+            >>> from quant_trading.backtest.engine import BacktestResult
+            >>> br = BacktestResult.from_dict({})
+            >>> w6 = WalkForwardWindow.from_dict({"train_result": br})
+            >>> w6.train_result is br
+            True
 
         """
         epoch = datetime(1970, 1, 1)
@@ -301,9 +306,11 @@ class WalkForwardResult:
             True
             >>> r.summary()["n_windows"]
             1
+            >>> r.to_dict()["anchored"]
+            True
             >>> import json
-            >>> json.dumps(r.to_dict()) is None  # doctest: +SKIP
-            False
+            >>> json.dumps(r.to_dict()) is not None
+            True
 
         """
         return {
@@ -356,6 +363,12 @@ class WalkForwardResult:
             1
             >>> r3.windows[0] is w
             True
+            >>> from quant_trading.backtest.engine import BacktestResult
+            >>> r4 = WalkForwardResult.from_dict({
+            ...     "combined_test_result": BacktestResult.from_dict({}).to_dict(),
+            ... })
+            >>> r4.combined_test_result is not None
+            True
 
         """
         windows_data = data.get("windows", []) or []
@@ -400,6 +413,17 @@ class WalkForwardResult:
             True
             >>> len(df)
             1
+            >>> w_plain = WalkForwardWindow(
+            ...     train_start=datetime(2024, 1, 1),
+            ...     train_end=datetime(2024, 2, 1),
+            ...     test_start=datetime(2024, 2, 1),
+            ...     test_end=datetime(2024, 3, 1),
+            ... )
+            >>> df2 = WalkForwardResult(windows=[w, w_plain], anchored=True).to_dataframe()
+            >>> len(df2)
+            2
+            >>> "param_fast_period" in df2.columns
+            True
 
         """
         rows: list[dict[str, Any]] = []
@@ -645,6 +669,33 @@ class WalkForwardOptimizer:
         Traceback (most recent call last):
             ...
         ValueError: invalid risk_free_rate: the value must be finite (got nan)
+        >>> WalkForwardOptimizer(
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     n_windows=5.0,
+        ... ).n_windows
+        5
+        >>> WalkForwardOptimizer(
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     periods_per_year=252.0,
+        ... ).periods_per_year
+        252
+        >>> WalkForwardOptimizer(
+        ...     strategy_cls=None,
+        ...     param_grid=grid,
+        ...     objective=maximize_sharpe,
+        ...     start=None,
+        ...     end=None,
+        ...     step_size=0.5,
+        ... ).step_size
+        0.5
 
     """
 
