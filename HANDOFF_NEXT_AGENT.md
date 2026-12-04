@@ -39,4 +39,32 @@ The coppock addition registered the strategy and wired it into `BUILTIN_STRATEGY
 Fix: added `("Coppock_Curve", 12.0)` to the `mock_results` list in `test_run_combined_all_strategies` and `assert "Coppock_Curve" in captured.out` so combined mode actually exercises coppock.
 
 ### Next task
-Repo is fully green. Pick a NEW bounded task (do NOT re-run the full ~7 min suite unless something changed). Do NOT repeat the coppock CLI or combined-mode fixes — done.
+Repo is fully green. Pick a NEW bounded task (do NOT re-run the full ~7 min suite unless something changed). Do NOT repeat the coppock CLI, combined-mode, or coppock test additions — done.
+
+### Session 2026-12-04 (add dedicated tests for `coppock` strategy)
+The `coppock` strategy (`CoppockCurveStrategy`, registry key `coppock`) was recently added and wired into the CLI and combined mode, but had **no dedicated test file** — only generic coverage via `test_strategy_nan_inf_robustness.py` (`create_strategy("coppock")` with NaN/flat/short frames).
+
+Fix: added `tests/test_strategy_coppock.py` (13 tests) following the `test_strategy_aroon.py` conventions:
+- `test_initialization`, `test_defaults`, `test_validate_parameters` (long/short/wma period must be positive)
+- `test_generate_signals_insufficient_data` (< long_period + wma_period + 2 bars -> [])
+- `test_generate_signals_cross_above_zero` (buy, signal_type `coppock_cross_above_zero`)
+- `test_generate_signals_cross_below_zero` (sell, signal_type `coppock_cross_below_zero`)
+- `test_generate_signals_no_cross` (steady rise, no signal)
+- `test_generate_signals_multiple_symbols`
+- `test_rate_of_change`, `test_wma` (private helper math)
+- `test_coppock_calculation_flat / rising / falling`
+
+### Verified (all green, evidence)
+- `pytest tests/test_strategy_coppock.py` -> **13 passed**
+- `pytest tests/test_repository_integrity.py::test_repository_is_black_formatted tests/test_strategy_registry_coverage.py tests/test_strategy_nan_inf_robustness.py -m "not slow and not network"` -> **passed** (black-format integrity check now green after `black` on the new file)
+- `python -m ruff check tests/test_strategy_coppock.py` -> clean; `black --check` -> unchanged; `mypy` -> no issues
+
+### Notes / gotchas
+- `ruff`/`black`/`mypy` are NOT on PATH; run as `python -m ruff` etc.
+- The falling-price calculation test uses a positive decaying series (`100 * exp(-x*0.05)`); a linear decline that crosses zero breaks ROC division and must be avoided.
+
+### Remaining (unresolved / out of scope)
+- None blocking.
+
+### Failed approaches
+- `test_coppock_calculation_falling` initially used `100 - arange(60)*5` (prices go negative) -> ROC division by negative/near-zero previous close produced a positive coppock; fixed by using a positive decaying series.
