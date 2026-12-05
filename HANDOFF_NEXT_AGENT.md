@@ -129,3 +129,42 @@ Constraints: do not modify production behavior unless the established pattern re
 Expand `tests/test_strategy_lrc.py` (currently 9 function-based tests, `classes=0`) to the comprehensive class-based pattern (`TestLinearRegressionChannelStrategy`), mirroring `test_strategy_macd.py` / `test_strategy_choppiness.py`: initialization/defaults (assert `parameters` dict), full `validate_parameters` (all params incl. bool/non-numeric/non-finite), insufficient-data, exact-numeric buy/sell behavior, multiple symbols, NaN skips, strength-bounded, larger-period, and missing-column behavior (LinearRegressionChannelStrategy reads `close`/`high`/`low` directly — check whether it `continue`s or raises `KeyError` and document actual behavior with a test). Pre-verify numeric values with a scratch script in `/home/runner/work/_temp/kilo-tmp/kilo/` before hardcoding. Verify with `pytest`, `mypy`, `ruff`, `black --check`, then run the full `tests/test_strategy_*.py` suite.
 
 Constraints: do not modify production behavior unless the established pattern requires it; keep changes to the single test file; preserve the green baseline (2420 strategy tests currently passing).
+
+## Session 2026-12-05 (expand Linear Regression Channel tests to comprehensive pattern) — SEVENTEENTH SESSION
+
+### What changed
+- **Rewrote `tests/test_strategy_lrc.py`** from 9 function-based tests (`classes=0`) to 17 class-based tests (`TestLinearRegressionChannelStrategy`), mirroring `test_strategy_macd.py` / `test_strategy_choppiness.py`.
+- Added a `create_lrc_data` helper (fixed date range `"2023-01-01"`, close-only DataFrame; `Sequence[float]` matches the convention used by `test_strategy_dpo.py`, `test_strategy_vol.py`, etc.).
+- Added comprehensive coverage: initialization/defaults (assert `parameters` dict), full `validate_parameters` (non-positive period/num_std, bool/non-numeric/non-finite rejection for both via `_validate_init_param`), boundary-valid values, insufficient-data (< period+1), exact-numeric buy/sell crossovers with `pytest.approx` verified values, no-crossover, flat-data (bands collapse, channel_width=0), multiple symbols, NaN skips (last close, interior indicator), `_calculate_channel` direct value + leading-NaN check, strength-bounded [0,1], larger default period (20), and missing-column behavior.
+- No production/behavior changes: `quant_trading/strategies/examples.py` was NOT modified. **LinearRegressionChannelStrategy `generate_signals` uses `continue` (not `KeyError`) when `close` column is missing** — documented by `test_generate_signals_missing_close_column_returns_empty` (asserts `== []`). This differs from MACD/EMA which raise `KeyError`.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategy_lrc.py -v` → **17 passed**
+- `python -m pytest tests/test_strategy_*.py -q` → **2428 passed** (full strategy suite; green baseline preserved; was 2420, +8 net from 9→17 tests)
+- `python -m pytest tests/test_strategies_examples.py -q` → **715 passed** (broad coverage still passes)
+- `python -m ruff check tests/test_strategy_lrc.py` → **All checks passed**
+- `python -m black --check tests/test_strategy_lrc.py` → **Clean**
+- `python -m mypy tests/test_strategy_lrc.py` → **1 pre-existing `no-any-return` on `pd.DataFrame(...)` constructor (line 15)** — identical to `test_strategy_macd.py:12` and `test_strategy_choppiness.py:17`; matches established convention, not a regression.
+
+### Numeric values (pre-verified via `/home/runner/work/_temp/kilo-tmp/kilo/lrc_scratch.py`)
+- Buy scenario: `period=8, num_std=1.5`; 20 closes → buy at price 113.36812600894173, strength 0.5140536763001023, middle 115.25343027854, upper 117.08719235098322, lower 113.41966820609677, slope 0.17955852463931876, signal_type `uptrend_pullback`.
+- Sell scenario: `period=8, num_std=1.5`; 20 closes → sell at price 93.83526248361706, strength 0.5646350197591642, middle 91.18634209737513, upper 93.53203470724175, lower 88.84064948750851, slope -0.048908967429071026, signal_type `downtrend_rally`.
+- `_calculate_channel` on linear data: first `period-1` values NaN, last values middle=upper=lower=119.0 (perfect linear fit, zero residuals).
+- Flat data: channel_width = 0.0 → no signal.
+
+### Strategy behavior verified
+- **LinearRegressionChannelStrategy**: Fits OLS regression over `period` bars; middle = regression at last point; upper/lower = middle ± `num_std` * residual_std. Defaults `period=20`, `num_std=2.0`, name `Linear_Regression_Channel`. `min_required = period + 1` bars. Buy when slope > 0 and price crosses below lower (pullback in uptrend); sell when slope < 0 and price crosses above upper (rally in downtrend). Strength: buy = min(1, (lower - price)/channel_width + 0.5) if channel_width > 0 else 0.5; sell = min(1, (price - upper)/channel_width + 0.5) if channel_width > 0 else 0.5. Metadata: `middle`, `upper`, `lower`, `slope`, `period`, `num_std`, `signal_type` (`uptrend_pullback`/`downtrend_rally`). Skips bars with NaN last close or NaN channel values. Missing `close` column → `continue` (no signal, no raise).
+
+### Failed approaches
+- None; all tests passed on first implementation with correct numeric verification.
+
+### Notes / context for next agent
+- `tests/test_strategies_examples.py` already contains a broad `TestLinearRegressionChannelStrategy` (and a class for essentially every strategy). The per-strategy `tests/test_strategy_*.py` files are the established expansion target and are being brought up to the comprehensive class-based standard one file at a time. MACD, Bollinger Bands, SuperTrend, ATR, Bollinger %B, Momentum, EMA, Keltner Channel, Choppiness Index, and now Linear Regression Channel are done.
+- Remaining dedicated files still function-based (`classes=0`): `test_strategy_ma.py` (9), `test_strategy_parabolic_sar.py` (7), `test_strategy_vwap.py` (7). (`test_strategy_nan_inf_robustness.py` has 3 tests, `classes=0`, but is a cross-strategy robustness file, not a per-strategy expansion target.)
+
+### One precise next task
+Expand `tests/test_strategy_ma.py` (currently 9 function-based tests, `classes=0`) to the comprehensive class-based pattern (`TestMovingAverageCrossover`), mirroring `test_strategy_macd.py` / `test_strategy_ema.py`: initialization/defaults (assert `parameters` dict), full `validate_parameters` (fast_period/slow_period positivity + non-finite + fast < slow via `_validate_init_param`), insufficient-data, exact-numeric buy/sell crossovers (golden/death cross) with `pytest.approx` verified values, no-crossover, flat-data, multiple symbols, NaN skips (last close, interior indicator), strength-bounded [0,1], larger default period, and missing-column behavior (MovingAverageCrossover reads `df["close"]` directly; missing column raises `KeyError` — document actual behavior with a test). Pre-verify numeric values with a scratch script in `/home/runner/work/_temp/kilo-tmp/kilo/` before hardcoding. Verify with `pytest`, `mypy`, `ruff`, `black --check`, then run the full `tests/test_strategy_*.py` suite.
+
+Constraints: do not modify production behavior unless the established pattern requires it; keep changes to the single test file; preserve the green baseline (2428 strategy tests currently passing).
+
+(End of file)
