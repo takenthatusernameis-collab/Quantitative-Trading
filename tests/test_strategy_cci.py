@@ -11,7 +11,7 @@ def create_cci_data(
 ) -> pd.DataFrame:
     """Create deterministic OHLC data for CCI tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame(
+    return pd.DataFrame(  # type: ignore[no-any-return]
         {
             "high": [c * high_mult for c in closes],
             "low": [c * low_mult for c in closes],

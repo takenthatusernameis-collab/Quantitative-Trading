@@ -9,7 +9,7 @@ from quant_trading.strategies.examples import BollingerPercentBStrategy
 def create_pb_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     """Create deterministic close data for Bollinger %B tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)
+    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
 
 
 class TestBollingerPercentBStrategy:

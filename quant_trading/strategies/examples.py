@@ -9595,6 +9595,13 @@ class KAMA(Strategy):
         Returns:
             Series of KAMA values aligned with ``close``. The first
             ``period + 1`` values are NaN and KAMA is seeded at close[period].
+
+        Examples:
+            >>> import pandas as pd
+            >>> from quant_trading.strategies.examples import KAMA
+            >>> close = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+            >>> KAMA()._calculate_kama(close).shape[0]
+            6
         """
         period = self.period
         fastest = 2.0 / (self.fast_period + 1.0)

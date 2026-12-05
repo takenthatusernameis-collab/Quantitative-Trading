@@ -9,7 +9,7 @@ from quant_trading.strategies.examples import KeltnerChannelStrategy
 def create_kc_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     """Create deterministic OHLC data for Keltner Channel tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes, "high": closes, "low": closes}, index=dates)
+    return pd.DataFrame({"close": closes, "high": closes, "low": closes}, index=dates)  # type: ignore[no-any-return]
 
 
 class TestKeltnerChannelStrategy:

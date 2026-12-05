@@ -13,7 +13,7 @@ def create_obv_data(
 ) -> pd.DataFrame:
     """Create deterministic close/volume data for OBV tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame(
+    return pd.DataFrame(  # type: ignore[no-any-return]
         {
             "close": closes,
             "volume": [volume] * len(closes),

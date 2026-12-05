@@ -12,7 +12,7 @@ def create_lrc_data(symbol: str, closes: Sequence[float]) -> pd.DataFrame:
     """Create deterministic close data for Linear Regression Channel tests."""
     closes = list(closes)
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)
+    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
 
 
 class TestLinearRegressionChannelStrategy:

@@ -9,7 +9,7 @@ from quant_trading.strategies.examples import TrueStrengthIndexStrategy
 def create_tsi_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     """Create deterministic close-only data for True Strength Index tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": list(closes)}, index=dates)
+    return pd.DataFrame({"close": list(closes)}, index=dates)  # type: ignore[no-any-return]
 
 
 class TestTrueStrengthIndexStrategy:

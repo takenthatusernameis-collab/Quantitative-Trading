@@ -164,7 +164,7 @@ class TestVolumeOscillatorStrategy:
         strategy = VolumeOscillatorStrategy(fast_period=5, slow_period=13)
         volumes = [1_000_000.0] * 19 + [1_000_000.0]
         df = create_vol_data("AAPL", volumes)
-        df.iloc[-1, df.columns.get_loc("close")] = float("nan")
+        df.at[df.index[-1], "close"] = float("nan")
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_zero_last_close(self) -> None:
@@ -172,7 +172,7 @@ class TestVolumeOscillatorStrategy:
         strategy = VolumeOscillatorStrategy(fast_period=5, slow_period=13)
         volumes = [1_000_000.0] * 19 + [1_000_000.0]
         df = create_vol_data("AAPL", volumes)
-        df.iloc[-1, df.columns.get_loc("close")] = 0.0
+        df.at[df.index[-1], "close"] = 0.0
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_nan_volume(self) -> None:
