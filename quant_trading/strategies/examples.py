@@ -604,6 +604,9 @@ class RSIStrategy(Strategy):
             if len(df) < self.period + 1:
                 continue
 
+            if "close" not in df.columns:
+                continue
+
             close = df["close"]
             state = self._rsi_state.get(symbol)
             n = len(close)
