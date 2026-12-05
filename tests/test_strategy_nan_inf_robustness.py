@@ -1,4 +1,4 @@
-"""Regression tests: strategy generate_signals with NaN/inf frames never crashes."""
+"""Cross-strategy robustness: generate_signals never crashes on bad frames."""
 
 import math
 
@@ -9,6 +9,7 @@ from quant_trading.strategies.factory import create_strategy, strategy_keys
 
 
 def _df(prices: list[float]) -> pd.DataFrame:
+    """Create a deterministic OHLCV DataFrame for testing."""
     dates = pd.date_range(end=pd.Timestamp("2024-01-01"), periods=len(prices), freq="D")
     data: dict[str, list[float | int]] = {
         "open": prices,
@@ -59,6 +60,7 @@ class TestStrategyNaNInfRobustness:
     def test_generate_signals_tolerates_non_finite_prices(
         self, key: str, prices: list[float]
     ) -> None:
+        """Non-finite prices (NaN, ±inf) must not crash; any signals must have finite fields."""
         strategy = create_strategy(key)
         _assert_only_finite_signal_fields(strategy.generate_signals({"AAPL": _df(prices)}))
 
