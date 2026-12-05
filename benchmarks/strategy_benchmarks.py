@@ -3,9 +3,9 @@
 This module provides a small, dependency-free benchmark harness that measures
 how long each registered strategy takes to run ``generate_signals`` over
 deterministic synthetic market data. It uses only the standard library
-(:mod:`timeit`, :mod:`argparse`) plus the project's existing ``pandas`` /
-``numpy`` dependencies, so it runs anywhere the test suite runs without extra
-tooling.
+(:mod:`timeit`, :mod:`argparse`, :mod:`json`) plus the project's existing
+``pandas`` / ``numpy`` dependencies, so it runs anywhere the test suite runs
+without extra tooling.
 
 The harness is intentionally simple: it constructs each strategy once, warms it
 up with a single call (so one-time lazy setup is excluded and the reported
@@ -20,6 +20,8 @@ Run it as a script::
     python -m benchmarks.strategy_benchmarks
     python -m benchmarks.strategy_benchmarks --days 504 --number 20 --repeat 5
     python -m benchmarks.strategy_benchmarks --key rsi --key macd
+    python -m benchmarks.strategy_benchmarks --output baseline.json
+    python -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2
 
 Examples:
     >>> from benchmarks.strategy_benchmarks import benchmark_strategy, build_benchmark_data
@@ -32,9 +34,12 @@ Examples:
 """
 
 import argparse
+import json
+import sys
 import timeit
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 import pandas as pd
 
@@ -46,9 +51,12 @@ __all__ = [
     "BenchmarkResult",
     "benchmark_strategy",
     "build_benchmark_data",
+    "compare_results",
     "format_results",
+    "load_results",
     "main",
     "run_all_benchmarks",
+    "save_results",
 ]
 
 DEFAULT_SYMBOLS: tuple[str, ...] = ("AAPL", "MSFT", "GOOG")
@@ -87,6 +95,15 @@ class BenchmarkResult:
     per_call_best: float
     per_call_mean: float
     signal_count: int
+
+    def to_dict(self) -> dict:
+        """Return a JSON-serializable dictionary representation."""
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "BenchmarkResult":
+        """Create a BenchmarkResult from a dictionary."""
+        return cls(**data)
 
 
 def _validate_positive_int(name: str, value: int) -> None:
@@ -242,9 +259,7 @@ def format_results(results: Sequence[BenchmarkResult]) -> str:
         ------------------------------------------------------------------------------------------------
         rsi                  RSI                                         10     1.0000     1.2000        4
     """
-    header = (
-        f"{'key':<20} {'name':<32} {'calls':>6} {'best_ms':>10} {'mean_ms':>10} {'signals':>8}"
-    )
+    header = f"{'key':<20} {'name':<32} {'calls':>6} {'best_ms':>10} {'mean_ms':>10} {'signals':>8}"
     lines = [header, "-" * len(header)]
     for result in results:
         lines.append(
@@ -255,6 +270,95 @@ def format_results(results: Sequence[BenchmarkResult]) -> str:
     return "\n".join(lines)
 
 
+def save_results(results: Sequence[BenchmarkResult], path: str | Path) -> None:
+    """Save benchmark results to a JSON file.
+
+    Args:
+        results: Benchmark results to save.
+        path: Output file path.
+
+    Returns:
+        None.
+    """
+    data = {
+        "results": [r.to_dict() for r in results],
+    }
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+
+
+def load_results(path: str | Path) -> list[BenchmarkResult]:
+    """Load benchmark results from a JSON file.
+
+    Args:
+        path: Input file path.
+
+    Returns:
+        List of BenchmarkResult objects.
+
+    Raises:
+        ValueError: If the file format is invalid.
+    """
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    if "results" not in data:
+        raise ValueError("Invalid benchmark file: missing 'results' key")
+    return [BenchmarkResult.from_dict(r) for r in data["results"]]
+
+
+def compare_results(
+    current: Sequence[BenchmarkResult],
+    baseline: Sequence[BenchmarkResult],
+    threshold: float = 0.2,
+) -> tuple[bool, list[str]]:
+    """Compare current results against a baseline, detecting regressions.
+
+    A regression is flagged when a strategy's ``per_call_best`` time exceeds
+    the baseline by more than ``threshold`` (fractional, e.g. 0.2 = 20%).
+
+    Args:
+        current: Current benchmark results.
+        baseline: Baseline benchmark results to compare against.
+        threshold: Fractional threshold for regression detection (default 0.2).
+
+    Returns:
+        Tuple of (has_regression, messages). ``has_regression`` is True if any
+        strategy regressed beyond the threshold. ``messages`` contains
+        human-readable descriptions of each comparison.
+    """
+    baseline_map = {r.key: r for r in baseline}
+    messages = []
+    has_regression = False
+
+    for curr in current:
+        base = baseline_map.get(curr.key)
+        if base is None:
+            messages.append(f"{curr.key}: no baseline available (new strategy)")
+            continue
+
+        ratio = curr.per_call_best / base.per_call_best if base.per_call_best > 0 else float("inf")
+        pct_change = (ratio - 1.0) * 100
+
+        if ratio > 1.0 + threshold:
+            has_regression = True
+            messages.append(
+                f"{curr.key}: REGRESSION - {pct_change:.1f}% slower "
+                f"({base.per_call_best * 1000:.4f}ms -> {curr.per_call_best * 1000:.4f}ms)"
+            )
+        elif ratio < 1.0 - threshold:
+            messages.append(
+                f"{curr.key}: IMPROVEMENT - {abs(pct_change):.1f}% faster "
+                f"({base.per_call_best * 1000:.4f}ms -> {curr.per_call_best * 1000:.4f}ms)"
+            )
+        else:
+            messages.append(
+                f"{curr.key}: OK - {pct_change:+.1f}% "
+                f"({base.per_call_best * 1000:.4f}ms -> {curr.per_call_best * 1000:.4f}ms)"
+            )
+
+    return has_regression, messages
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Command-line entry point for the strategy benchmark suite.
 
@@ -262,7 +366,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: Optional argument vector (defaults to ``sys.argv[1:]``).
 
     Returns:
-        Process exit code (0 on success).
+        Process exit code (0 on success, 1 on regression detected).
 
     Examples:
         >>> main(["--days", "80", "--number", "1", "--repeat", "1", "--key", "rsi"])  # doctest: +ELLIPSIS
@@ -285,6 +389,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="Restrict to a strategy key (repeatable). Defaults to all primary keys.",
     )
+    parser.add_argument(
+        "--output",
+        type=str,
+        default=None,
+        help="Save results to a JSON file for later comparison.",
+    )
+    parser.add_argument(
+        "--baseline",
+        type=str,
+        default=None,
+        help="Compare results against a baseline JSON file (saved with --output).",
+    )
+    parser.add_argument(
+        "--threshold",
+        type=float,
+        default=0.2,
+        help="Regression threshold as a fraction (default 0.2 = 20%%).",
+    )
     args = parser.parse_args(argv)
 
     results = run_all_benchmarks(
@@ -295,6 +417,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         repeat=args.repeat,
         keys=args.keys,
     )
+
+    if args.output:
+        save_results(results, args.output)
+        print(f"Saved benchmark results to {args.output}")
+
+    if args.baseline:
+        baseline = load_results(args.baseline)
+        has_regression, messages = compare_results(results, baseline, args.threshold)
+        for msg in messages:
+            print(msg)
+        if has_regression:
+            print(
+                f"\nREGRESSION DETECTED (threshold: {args.threshold * 100:.0f}%)", file=sys.stderr
+            )
+            return 1
+        else:
+            print(f"\nNo regressions detected (threshold: {args.threshold * 100:.0f}%)")
+            return 0
+
     print(format_results(results))
     return 0
 

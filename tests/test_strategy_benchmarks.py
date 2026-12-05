@@ -8,6 +8,10 @@ manually as a module (``python -m benchmarks.strategy_benchmarks``).
 No production code is modified; changes are confined to this single test file.
 """
 
+import json
+import tempfile
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -19,9 +23,12 @@ from benchmarks.strategy_benchmarks import (
     BenchmarkResult,
     benchmark_strategy,
     build_benchmark_data,
+    compare_results,
     format_results,
+    load_results,
     main,
     run_all_benchmarks,
+    save_results,
 )
 from quant_trading.strategies.factory import create_strategy, get_registry
 
@@ -125,6 +132,164 @@ class TestBenchmarkHarness:
         assert DEFAULT_NUMBER == 50
         assert DEFAULT_REPEAT == 5
         assert DEFAULT_SYMBOLS == ("AAPL", "MSFT", "GOOG")
+
+    def test_benchmark_result_to_dict_and_from_dict(self) -> None:
+        """BenchmarkResult serializes to dict and round-trips correctly."""
+        result = BenchmarkResult(
+            key="rsi",
+            name="RSI",
+            number=10,
+            repeat=3,
+            total_best=0.01,
+            per_call_best=0.001,
+            per_call_mean=0.0012,
+            signal_count=4,
+        )
+        d = result.to_dict()
+        assert d["key"] == "rsi"
+        assert d["name"] == "RSI"
+        assert d["number"] == 10
+        assert d["repeat"] == 3
+        assert d["total_best"] == 0.01
+        assert d["per_call_best"] == 0.001
+        assert d["per_call_mean"] == 0.0012
+        assert d["signal_count"] == 4
+
+        restored = BenchmarkResult.from_dict(d)
+        assert restored == result
+
+    def test_save_and_load_results(self) -> None:
+        """save_results and load_results round-trip correctly."""
+        results = [
+            BenchmarkResult("rsi", "RSI", 10, 3, 0.01, 0.001, 0.0012, 4),
+            BenchmarkResult("macd", "MACD", 10, 3, 0.02, 0.002, 0.0025, 2),
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "bench.json"
+            save_results(results, path)
+            assert path.exists()
+            loaded = load_results(path)
+            assert len(loaded) == 2
+            assert loaded[0] == results[0]
+            assert loaded[1] == results[1]
+
+    def test_load_results_rejects_invalid_format(self) -> None:
+        """load_results raises ValueError for missing 'results' key."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "bad.json"
+            path.write_text(json.dumps({"not_results": []}))
+            with pytest.raises(ValueError, match="missing 'results' key"):
+                load_results(path)
+
+    def test_compare_results_detects_regression(self) -> None:
+        """compare_results flags regression when current exceeds baseline by threshold."""
+        current = [BenchmarkResult("rsi", "RSI", 1, 1, 0.01, 0.01, 0.01, 0)]
+        baseline = [BenchmarkResult("rsi", "RSI", 1, 1, 0.001, 0.001, 0.001, 0)]
+        has_regression, messages = compare_results(current, baseline, threshold=0.2)
+        assert has_regression is True
+        assert any("REGRESSION" in m for m in messages)
+        assert "rsi" in messages[0]
+
+    def test_compare_results_detects_improvement(self) -> None:
+        """compare_results reports improvement when current is faster than baseline."""
+        current = [BenchmarkResult("rsi", "RSI", 1, 1, 0.001, 0.001, 0.001, 0)]
+        baseline = [BenchmarkResult("rsi", "RSI", 1, 1, 0.01, 0.01, 0.01, 0)]
+        has_regression, messages = compare_results(current, baseline, threshold=0.2)
+        assert has_regression is False
+        assert any("IMPROVEMENT" in m for m in messages)
+
+    def test_compare_results_ok_within_threshold(self) -> None:
+        """compare_results reports OK when change is within threshold."""
+        current = [BenchmarkResult("rsi", "RSI", 1, 1, 0.0011, 0.0011, 0.0011, 0)]
+        baseline = [BenchmarkResult("rsi", "RSI", 1, 1, 0.001, 0.001, 0.001, 0)]
+        has_regression, messages = compare_results(current, baseline, threshold=0.2)
+        assert has_regression is False
+        assert any("OK" in m for m in messages)
+
+    def test_compare_results_missing_baseline_key(self) -> None:
+        """compare_results handles missing baseline key gracefully."""
+        current = [BenchmarkResult("rsi", "RSI", 1, 1, 0.001, 0.001, 0.001, 0)]
+        baseline = [BenchmarkResult("macd", "MACD", 1, 1, 0.001, 0.001, 0.001, 0)]
+        has_regression, messages = compare_results(current, baseline, threshold=0.2)
+        assert has_regression is False
+        assert any("no baseline available" in m for m in messages)
+
+    def test_main_with_output_flag(self) -> None:
+        """main() writes JSON output when --output is given."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "out.json"
+            exit_code = main(
+                [
+                    "--days",
+                    str(CI_DAYS),
+                    "--number",
+                    "1",
+                    "--repeat",
+                    "1",
+                    "--key",
+                    "rsi",
+                    "--output",
+                    str(path),
+                ]
+            )
+            assert exit_code == 0
+            assert path.exists()
+            loaded = load_results(path)
+            assert len(loaded) == 1
+            assert loaded[0].key == "rsi"
+
+    def test_main_with_baseline_no_regression(self) -> None:
+        """main() exits 0 when --baseline comparison shows no regression."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base_path = Path(tmpdir) / "base.json"
+            # Create a baseline with times similar to actual runs (~1-5ms per call)
+            # Use a slightly slower baseline so actual runs pass as OK/improvement
+            baseline = [BenchmarkResult("rsi", "RSI", 1, 1, 0.01, 0.01, 0.01, 0)]
+            save_results(baseline, base_path)
+
+            exit_code = main(
+                [
+                    "--days",
+                    str(CI_DAYS),
+                    "--number",
+                    "1",
+                    "--repeat",
+                    "1",
+                    "--key",
+                    "rsi",
+                    "--baseline",
+                    str(base_path),
+                    "--threshold",
+                    "0.5",
+                ]
+            )
+            assert exit_code == 0
+
+    def test_main_with_baseline_regression(self) -> None:
+        """main() exits 1 when --baseline comparison detects regression."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base_path = Path(tmpdir) / "base.json"
+            # Create a baseline with impossibly fast times to force regression
+            baseline = [BenchmarkResult("rsi", "RSI", 1, 1, 1e-12, 1e-12, 1e-12, 0)]
+            save_results(baseline, base_path)
+
+            exit_code = main(
+                [
+                    "--days",
+                    str(CI_DAYS),
+                    "--number",
+                    "1",
+                    "--repeat",
+                    "1",
+                    "--key",
+                    "rsi",
+                    "--baseline",
+                    str(base_path),
+                    "--threshold",
+                    "0.2",
+                ]
+            )
+            assert exit_code == 1
 
 
 if __name__ == "__main__":
