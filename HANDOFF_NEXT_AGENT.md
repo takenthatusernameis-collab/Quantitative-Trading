@@ -312,4 +312,34 @@ Option C: extend `test_strategy_properties.py` with a `validate_parameters` prop
 
 Constraints: keep changes minimal and reversible; preserve the green baseline (3187 strategy tests); do not weaken safety controls or remove existing tests.
 
+
+## Session 2026-12-05 (add CI plumbing tests for the strategy benchmark harness) — TWENTY-SECOND SESSION
+
+### What changed
+- **Added `tests/test_strategy_benchmarks.py`** with 9 class-based tests (`TestBenchmarkHarness`, all typed `-> None` with docstrings) exercising the `benchmarks.strategy_benchmarks` harness at tiny CI scale, as the `benchmarks/__init__.py` docstring says it should ("exercises the harness at a tiny scale so the plumbing is verified by CI").
+- Coverage: `build_benchmark_data` deterministic OHLCV output, `benchmark_strategy` well-formed `BenchmarkResult` (best <= mean, signal_count matches warm-up), unknown-key and non-positive number/repeat rejection, `run_all_benchmarks` covering every primary key, `format_results` table rendering, `main()` CLI exit code 0, and module default constants.
+- No production/behavior changes; `benchmarks/` is not part of the installed package (`pyproject.toml` packages only `quant_trading` and `examples`) and is outside `testpaths`, so its doctests are not collected by pytest.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategy_benchmarks.py -v` → **9 passed**
+- `python -m pytest tests/test_strategy_*.py tests/test_strategies_examples.py -q` → **3196 passed** (baseline was 3187; +9 net from the new file; green baseline preserved)
+- `python -m ruff check tests/test_strategy_benchmarks.py` → **All checks passed** (after `ruff check --fix` import re-sort)
+- `python -m black --check tests/test_strategy_benchmarks.py` → **Clean** (after `black` apply)
+- `python -m mypy tests/test_strategy_benchmarks.py` → **Success: no issues found**
+
+### Failed approaches
+- None; all checks passed on first implementation.
+
+### Notes / context for next agent
+- The benchmark harness (`benchmarks/strategy_benchmarks.py`) already existed with stdlib-only (`timeit`/`argparse`) timing and doctests; this session only added its CI test coverage. Production-scale timing runs remain manual via `python -m benchmarks.strategy_benchmarks [--days N --number N --repeat N --key K]`.
+- Baseline is now **3196** strategy/example tests passing.
+- The per-strategy test expansion campaign and property-based tests are complete; no `classes=0` per-strategy files remain.
+
+### One precise next task
+Option A (recommended): add a new strategy (e.g. KAMA / Kaufman's Adaptive Moving Average) with its full test suite (`test_strategy_kama.py`), example script (`examples/run_kama.py`), CLI flags, registry registration, and README entry following the established pattern — touching `quant_trading/strategies/examples.py`, `quant_trading/strategies/factory.py`, `examples/cli.py`, the new example, the new test file, `test_strategies_examples.py`, `README.md`, and `HANDOFF_NEXT_AGENT.md`.
+Option B: extend `tests/test_strategy_properties.py` with a `validate_parameters` property fuzz across all strategies.
+Option C: add `--output` benchmark comparison / regression guard to `benchmarks/strategy_benchmarks.py`.
+
+Constraints: keep changes minimal and reversible; preserve the green baseline (3196 strategy tests); do not weaken safety controls or remove existing tests.
+
 (End of file)
