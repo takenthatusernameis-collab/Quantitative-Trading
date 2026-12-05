@@ -84,3 +84,30 @@ Constraints: Any new work must preserve the green baseline (~3677+ tests) and fo
 
 ### Verified
 - `python -m pytest tests/test_strategy_properties.py::TestStrategyProperties::test_generate_signals_does_not_mutate_input -q` → 1 passed
+
+## Session 2026-12-05 (signal-frequency-bounds property test) — TWENTY-EIGHTH SESSION
+
+### What changed
+- Added `test_all_strategies_signal_rate_is_bounded` property test in `tests/test_strategy_properties.py`. It fuzzes all 55 registered strategies on synthetic random-walk data (50–90 days, 2 symbols) and asserts the signal rate (signals per bar per symbol) stays in `[0, 1.0]`, i.e. no strategy emits more than one signal per bar per symbol on average — catching runaway/degenerate always-on signal emission while allowing normal crossover activity.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategy_properties.py -q` → **9 passed** (8 pre-existing + 1 new)
+- `python -m pytest tests/test_strategy_properties.py tests/test_strategy_*.py tests/test_strategies_examples.py tests/test_readme.py tests/test_cli.py -q` → **3679 passed**, 0 failures
+- `python -m ruff check tests/test_strategy_properties.py` → **clean**
+- `python -m mypy tests/test_strategy_properties.py` → **clean**
+- `python -m black --check tests/test_strategy_properties.py` → **clean**
+
+### Strategy ecosystem status
+- Unchanged: all 55 registered strategies retain full class-based test coverage, example scripts, CLI coverage, README docs, and registry registration. Baseline remains green (~3679 tests).
+
+### Notes / context for next agent
+- No regressions introduced. The only pre-existing, non-regression issues remain: `keltner_scratch.py` lint warnings (scratch file, outside package), ~20 mypy `no-any-return` on `pd.DataFrame(...)` (pandas stubs limitation), and 2 mypy index errors in `test_strategy_vol.py`.
+- The established per-strategy expansion campaign and property-test suite are complete.
+
+### One precise next task
+No critical tasks remain. Optional future work (follows the established pattern):
+- **Option A**: Add a new strategy (e.g., MACD Histogram, Bollinger Band Width, etc.) — requires strategy class in `quant_trading/strategies/examples.py`, registration + export in `quant_trading/strategies/__init__.py`, test file `tests/test_strategy_<key>.py` (≥14 tests, `Test<ClassName>` pattern), example script `examples/run_<key>.py`, README registry/example-script/count updates (55→56), and CLI allowlist entry in `examples/cli.py` if tunable.
+- **Option B**: Extend property-based tests with further invariants (e.g., parameter sensitivity).
+- **Option C**: Re-run production-scale benchmarks via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json`.
+
+Constraints: Any new work must preserve the green baseline (~3679+ tests) and follow existing conventions; README strategy-count and example-script checks are enforced by `test_readme.py`.

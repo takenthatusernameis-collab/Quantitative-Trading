@@ -196,6 +196,33 @@ class TestStrategyProperties:
             strategy.generate_signals(data)
         pd.testing.assert_frame_equal(df, before)
 
+    @settings(max_examples=8, deadline=None)
+    @given(
+        seed=st.integers(min_value=0, max_value=300),
+        days=st.integers(min_value=50, max_value=90),
+    )
+    def test_all_strategies_signal_rate_is_bounded(self, seed: int, days: int) -> None:
+        """Signal frequency per bar per symbol stays bounded on random-walk data.
+
+        A well-behaved strategy emits at most one signal per bar per symbol on
+        average. A rate above one signals runaway emission (e.g. degenerate
+        always-on behaviour) rather than a genuine trading signal.
+        """
+        registry = get_registry()
+        data = create_synthetic_data(["AAPL", "MSFT"], days=days, seed=seed)
+        rows = len(next(iter(data.values())))
+        n_symbols = len(data)
+        for key in registry.primary_keys():
+            strategy = create_strategy(key)
+            signals = strategy.generate_signals(data)
+            assert isinstance(signals, list)
+            rate = len(signals) / (rows * n_symbols)
+            assert (
+                0.0 <= rate <= 1.0
+            ), f"{key}: signal rate {rate:.3f} exceeds one signal per bar per symbol"
+            for signal in signals:
+                _assert_signal_invariants(signal, set(data.keys()))
+
     def test_registry_strategies_are_constructible(self) -> None:
         """Every registered strategy builds with defaults and exposes parameters."""
         registry = get_registry()
