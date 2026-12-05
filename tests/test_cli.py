@@ -2545,6 +2545,9 @@ class TestCreateConfig:
             "sar_max_step_range": "0.10,0.20,0.05",
             "atr_period_range": "10,30,5",
             "atr_multiplier_range": "1.0,3.0,0.5",
+            "kama_period_range": "5,20,2",
+            "kama_fast_period_range": "2,6,1",
+            "kama_slow_period_range": "20,50,5",
         }
         registry = get_registry()
         empty = []
@@ -2600,6 +2603,7 @@ class TestRunCombined:
             ("Stoch_14_3_20_80", 12.5),
             ("StochRSI", 12.0),
             ("Ichimoku_Cloud", 9.0),
+            ("KAMA_10_2_30", 11.5),
             ("Parabolic_SAR_0.02_0.2", 7.5),
             ("VWAP", 5.0),
             ("VWMA_Crossover_10_30", 6.0),
