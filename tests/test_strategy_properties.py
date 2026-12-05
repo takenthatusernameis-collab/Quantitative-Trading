@@ -1,0 +1,150 @@
+"""Property-based tests for trading strategies.
+
+Uses :mod:`hypothesis` to generate randomized market data and assert invariants
+that must hold for every registered strategy:
+
+- signals are finite and well-formed (strength in ``[0, 1]``, valid action,
+  positive price when set, finite numeric metadata)
+- signal generation is deterministic for identical inputs
+- strategies are robust on degenerate market data (flat series, zero volume,
+  near-zero range) without leaking NaN/inf into signals
+
+These properties complement the per-strategy deterministic tests and the
+registry coverage suite by fuzzing all built-in strategies over generated data,
+surfacing edge cases that hand-picked scenarios may miss.
+"""
+
+import numpy as np
+import pandas as pd
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from quant_trading.data.synthetic import create_synthetic_data
+from quant_trading.strategies.base import Signal
+from quant_trading.strategies.factory import create_strategy, get_registry
+
+VALID_ACTIONS = ("buy", "sell", "hold", "short")
+
+
+def _assert_signal_invariants(signal: Signal, valid_symbols: set[str]) -> None:
+    """Assert a single signal carries only finite, well-formed values."""
+    assert isinstance(signal, Signal)
+    assert signal.symbol in valid_symbols
+    assert signal.action in VALID_ACTIONS
+    assert np.isfinite(signal.strength)
+    assert 0.0 <= signal.strength <= 1.0
+    if signal.price is not None:
+        assert np.isfinite(signal.price)
+        assert signal.price > 0.0
+    for key, value in (signal.metadata or {}).items():
+        if isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, bool):
+            assert np.isfinite(value), f"signal.metadata[{key!r}] is not finite: {value!r}"
+
+
+def _signal_rows(signals: list[Signal]) -> list[tuple]:
+    """Return a comparable, hashable representation of a signal list."""
+    return [
+        (s.symbol, s.action, s.strength, s.price, tuple(sorted((s.metadata or {}).items())))
+        for s in signals
+    ]
+
+
+class TestStrategyProperties:
+    """Cross-strategy property tests over generated market data."""
+
+    @settings(max_examples=10, deadline=None)
+    @given(
+        seed=st.integers(min_value=0, max_value=400),
+        days=st.integers(min_value=50, max_value=90),
+    )
+    def test_all_strategies_emit_finite_signals_on_random_walk(self, seed: int, days: int) -> None:
+        """Every strategy emits only finite, well-formed signals on synthetic data."""
+        registry = get_registry()
+        data = create_synthetic_data(["AAPL", "MSFT"], days=days, seed=seed)
+        valid_symbols = set(data.keys())
+        for key in registry.primary_keys():
+            strategy = create_strategy(key)
+            signals = strategy.generate_signals(data)
+            assert isinstance(signals, list)
+            for signal in signals:
+                _assert_signal_invariants(signal, valid_symbols)
+
+    @settings(max_examples=10, deadline=None)
+    @given(
+        seed=st.integers(min_value=0, max_value=400),
+        days=st.integers(min_value=50, max_value=90),
+    )
+    def test_all_strategies_are_deterministic(self, seed: int, days: int) -> None:
+        """Identical inputs produce identical signals across repeated calls."""
+        registry = get_registry()
+        data = create_synthetic_data(["AAPL", "MSFT"], days=days, seed=seed)
+        for key in registry.primary_keys():
+            strategy = create_strategy(key)
+            first = strategy.generate_signals(data)
+            second = strategy.generate_signals(data)
+            assert _signal_rows(first) == _signal_rows(second)
+
+    @settings(max_examples=8, deadline=None)
+    @given(seed=st.integers(min_value=0, max_value=300))
+    def test_all_strategies_robust_on_degenerate_data(self, seed: int) -> None:
+        """Strategies emit finite signals on flat, zero-volume, tiny-range data."""
+        registry = get_registry()
+        n = 80
+        rng = np.random.default_rng(seed)
+        close = 100.0 + np.cumsum(rng.normal(0.0, 1.0, n))
+        close = np.abs(close) + 10.0
+        index = pd.date_range("2021-01-01", periods=n, freq="D")
+        base = pd.DataFrame(
+            {
+                "open": close + rng.normal(0.0, 0.5, n),
+                "high": close + rng.uniform(0.1, 2.0, n),
+                "low": close - rng.uniform(0.1, 2.0, n),
+                "close": close,
+                "volume": rng.uniform(1_000_000, 5_000_000, n),
+            },
+            index=index,
+        )
+
+        flat = base.copy()
+        for column in ("open", "high", "low", "close"):
+            flat[column] = 100.0
+        flat["volume"] = 1_000_000.0
+
+        zero_volume = base.copy()
+        zero_volume["volume"] = 0.0
+
+        tiny_range = base.copy()
+        tiny_range["high"] = tiny_range["close"] + 1e-9
+        tiny_range["low"] = tiny_range["close"] - 1e-9
+
+        datasets = [
+            {"AAPL": flat},
+            {"AAPL": zero_volume},
+            {"AAPL": tiny_range},
+        ]
+
+        for data in datasets:
+            for key in registry.primary_keys():
+                strategy = create_strategy(key)
+                signals = strategy.generate_signals(data)
+                assert isinstance(signals, list)
+                for signal in signals:
+                    _assert_signal_invariants(signal, {"AAPL"})
+
+    def test_registry_strategies_are_constructible(self) -> None:
+        """Every registered strategy builds with defaults and exposes parameters."""
+        registry = get_registry()
+        for key in registry.primary_keys():
+            strategy = create_strategy(key)
+            assert isinstance(strategy.parameters, dict)
+            assert isinstance(strategy.name, str) and strategy.name
+
+    def test_create_strategy_rejects_unknown_key(self) -> None:
+        """Creating an unknown strategy raises a ValueError listing available keys."""
+        with pytest.raises(ValueError, match="Unknown strategy"):
+            create_strategy("no_such_strategy")
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

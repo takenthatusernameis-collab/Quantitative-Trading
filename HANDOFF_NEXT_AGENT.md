@@ -275,3 +275,41 @@ No further test expansion tasks remain. The test suite is in a stable, comprehen
 - Performance benchmarks for strategy execution
 
 (End of file)
+
+
+## Session 2026-12-05 (add cross-strategy property-based tests) — TWENTY-FIRST SESSION
+
+### What changed
+- **Added `tests/test_strategy_properties.py`** with cross-strategy property-based tests using `hypothesis` (`TestStrategyProperties`), fuzzing all registered strategies over generated market data:
+  - `test_all_strategies_emit_finite_signals_on_random_walk`: every strategy emits only finite, well-formed signals (strength in [0,1], valid action, positive price, finite numeric metadata) on synthetic random-walk data.
+  - `test_all_strategies_are_deterministic`: identical inputs produce identical signals across repeated calls.
+  - `test_all_strategies_robust_on_degenerate_data`: every strategy emits finite signals on flat, zero-volume, and near-zero-range data without leaking NaN/inf.
+  - `test_registry_strategies_are_constructible` / `test_create_strategy_rejects_unknown_key`: registry sanity checks.
+- **Declared `hypothesis>=6.0.0`** as a dev dependency in `pyproject.toml` and `requirements.txt` (installed hypothesis 6.170.28 into the environment).
+- No production/behavior changes: `quant_trading/strategies/examples.py` was NOT modified. Strategy count remains 54; README still matches the registry.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategy_properties.py -v` → **5 passed**
+- `python -m pytest tests/test_strategy_*.py tests/test_strategies_examples.py -q` → **3187 passed** (baseline was 3182; +5 net from the new property file; green baseline preserved)
+- `python -m pytest tests/test_strategies_examples.py -q` → **715 passed** (broad coverage still passes)
+- `python -m ruff check tests/test_strategy_properties.py` → **All checks passed**
+- `python -m black --check tests/test_strategy_properties.py` → **Clean**
+- `python -m mypy tests/test_strategy_properties.py` → **Success: no issues found**
+- `python -m pytest tests/test_readme.py tests/test_packaging.py tests/test_readme_cli.py -q` → **29 passed** (pyproject/requirements edits did not break packaging/readme checks)
+
+### Failed approaches
+- None; property tests passed on first implementation.
+
+### Notes / context for next agent
+- `hypothesis` is now a declared dev dependency and installed; property-based tests run under the pytest `hypothesis` CI profile (`deadline=None`, `derandomize=True`).
+- The per-strategy expansion campaign remains complete (all 54 strategies class-based, comprehensive; registry coverage enforced by `test_strategy_registry_coverage.py`).
+- Baseline is now **3187** strategy/example tests passing.
+
+### One precise next task
+Option A (recommended): add performance benchmarks for strategy execution (new `benchmarks/` directory, stdlib `timeit` only, no new deps), verifying no regressions across the 54 strategies on synthetic data.
+Option B: add a new strategy (e.g. KAMA) with its full test suite, example script, CLI flags, and README entry following the established pattern — touches `examples.py`, `__init__.py`, `cli.py`, `examples/run_*.py`, a new `test_strategy_*.py`, `test_strategies_examples.py`, and `README.md`.
+Option C: extend `test_strategy_properties.py` with a `validate_parameters` property fuzz across strategies.
+
+Constraints: keep changes minimal and reversible; preserve the green baseline (3187 strategy tests); do not weaken safety controls or remove existing tests.
+
+(End of file)
