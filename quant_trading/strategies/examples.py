@@ -9,6 +9,7 @@ import pandas as pd
 from .base import Signal, Strategy
 
 __all__ = [
+    "KAMA",
     "PPO",
     "PVO",
     "ADXStrategy",
@@ -9501,6 +9502,195 @@ class CoppockCurveStrategy(Strategy):
                             "short_period": self.short_period,
                             "wma_period": self.wma_period,
                             "signal_type": "coppock_cross_below_zero",
+                        },
+                    )
+                )
+        return signals
+
+
+class KAMA(Strategy):
+    """Kaufman's Adaptive Moving Average (KAMA) strategy.
+
+    Signals:
+        - Buy when price crosses above the KAMA line
+        - Sell when price crosses below the KAMA line
+
+    Parameters:
+        period (int): Efficiency ratio lookback (default: 10). Must be positive.
+        fast_period (int): Fastest smoothing constant (default: 2). Must be positive.
+        slow_period (int): Slowest smoothing constant (default: 30). Must be positive.
+
+    Examples:
+        >>> from quant_trading.strategies.examples import KAMA
+        >>> s = KAMA(period=10, fast_period=2, slow_period=30)
+        >>> s.period, s.fast_period, s.slow_period
+        (10, 2, 30)
+    """
+
+    def __init__(
+        self,
+        period: int = 10,
+        fast_period: int = 2,
+        slow_period: int = 30,
+        name: str = "KAMA",
+        **kwargs: Any,
+    ) -> None:
+        """Initialize the KAMA strategy.
+
+        Args:
+            period: Efficiency ratio lookback window.
+            fast_period: Fastest EMA constant used in the smoothing constant.
+            slow_period: Slowest EMA constant used in the smoothing constant.
+            name: Strategy name.
+            **kwargs: Additional arguments.
+
+        Raises:
+            ValueError: If parameters are invalid.
+        """
+        super().__init__(
+            name,
+            {
+                "period": period,
+                "fast_period": fast_period,
+                "slow_period": slow_period,
+            },
+        )
+        self.period = period
+        self.fast_period = fast_period
+        self.slow_period = slow_period
+        self.validate_parameters()
+
+    def validate_parameters(self) -> None:
+        """Validate strategy parameters."""
+        _validate_init_param(
+            self.period,
+            "period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.fast_period,
+            "fast_period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.slow_period,
+            "slow_period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+
+    def _calculate_kama(self, close: pd.Series) -> pd.Series:
+        """Compute Kaufman's Adaptive Moving Average for a close series.
+
+        The efficiency ratio measures how directional price is over ``period``
+        bars; the smoothing constant squares an interpolation between the
+        fastest and slowest EMA constants, so KAMA tracks fast in strong trends
+        and slows down in choppy ranges.
+
+        Args:
+            close: Series of closing prices.
+
+        Returns:
+            Series of KAMA values aligned with ``close``. The first
+            ``period + 1`` values are NaN and KAMA is seeded at close[period].
+        """
+        period = self.period
+        fastest = 2.0 / (self.fast_period + 1.0)
+        slowest = 2.0 / (self.slow_period + 1.0)
+
+        close = close.astype(float)
+        direction = close.diff(period).abs()
+        volatility = close.diff().abs().rolling(window=period, min_periods=period).sum()
+        er = direction / volatility
+        sc = (er * (fastest - slowest) + slowest) ** 2
+
+        kama = pd.Series(index=close.index, dtype=float)
+        kama.iloc[: period + 1] = float("nan")
+        if len(close) > period:
+            kama.iloc[period] = float(close.iloc[period])
+            for i in range(period + 1, len(close)):
+                prev_kama = kama.iloc[i - 1]
+                current_sc = sc.iloc[i]
+                if pd.isna(prev_kama) or pd.isna(current_sc):
+                    kama.iloc[i] = float("nan")
+                else:
+                    kama.iloc[i] = prev_kama + float(current_sc) * (
+                        float(close.iloc[i]) - prev_kama
+                    )
+        return kama
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        """Generate buy/sell signals based on price crossing the KAMA line.
+
+        Args:
+            data: Dictionary mapping symbols to OHLCV DataFrames.
+
+        Returns:
+            List of trading signals.
+        """
+        signals: list[Signal] = []
+        min_required = self.period + 2
+        for symbol, df in data.items():
+            if len(df) < min_required:
+                continue
+
+            close = df["close"]
+            kama = self._calculate_kama(close)
+
+            timestamp = df.index[-1]
+            current_price = close.iloc[-1]
+            current_kama = kama.iloc[-1]
+            prev_price = close.iloc[-2]
+            prev_kama = kama.iloc[-2]
+
+            if (
+                pd.isna(current_price)
+                or pd.isna(current_kama)
+                or pd.isna(prev_price)
+                or pd.isna(prev_kama)
+                or current_price == 0
+            ):
+                continue
+
+            # Buy when price crosses above the KAMA line.
+            if prev_price <= prev_kama and current_price > current_kama:
+                strength = (
+                    min(1.0, abs(current_price - current_kama) / current_price * 10.0 + 0.5)
+                    if current_price
+                    else 0.5
+                )
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "kama": current_kama,
+                            "signal_type": "cross_above_kama",
+                        },
+                    )
+                )
+            # Sell when price crosses below the KAMA line.
+            elif prev_price >= prev_kama and current_price < current_kama:
+                strength = (
+                    min(1.0, abs(current_price - current_kama) / current_price * 10.0 + 0.5)
+                    if current_price
+                    else 0.5
+                )
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "kama": current_kama,
+                            "signal_type": "cross_below_kama",
                         },
                     )
                 )

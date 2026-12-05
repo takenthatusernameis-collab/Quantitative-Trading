@@ -101,6 +101,7 @@ BUILTIN_STRATEGY_KEYS = [
     "stoch",
     "stochrsi",
     "ichimoku",
+    "kama",
     "klinger",
     "kst",
     "hma",
@@ -305,6 +306,9 @@ CLI_ARG_DEFAULTS = {
     "chop_period": 14,
     "chop_low_threshold": 38.2,
     "chop_high_threshold": 61.8,
+    "kama_period": 10,
+    "kama_fast_period": 2,
+    "kama_slow_period": 30,
 }
 
 
@@ -678,6 +682,24 @@ def _create_parser() -> argparse.ArgumentParser:
         help="ATR multiplier range for optimization as 'min,max,step' (default: 1.0,3.0,0.5)",
     )
     parser.add_argument(
+        "--kama-period-range",
+        type=str,
+        default="5,20,2",
+        help="KAMA efficiency-ratio period range for optimization as 'min,max,step' (default: 5,20,2)",
+    )
+    parser.add_argument(
+        "--kama-fast-period-range",
+        type=str,
+        default="2,6,1",
+        help="KAMA fastest smoothing constant range for optimization as 'min,max,step' (default: 2,6,1)",
+    )
+    parser.add_argument(
+        "--kama-slow-period-range",
+        type=str,
+        default="20,50,5",
+        help="KAMA slowest smoothing constant range for optimization as 'min,max,step' (default: 20,50,5)",
+    )
+    parser.add_argument(
         "--optimize",
         action="store_true",
         help="Run parameter optimization instead of a single backtest",
@@ -1017,6 +1039,24 @@ def _create_parser() -> argparse.ArgumentParser:
         type=int,
         default=CLI_ARG_DEFAULTS["aroon_period"],
         help="Aroon period",
+    )
+    parser.add_argument(
+        "--kama-period",
+        type=int,
+        default=CLI_ARG_DEFAULTS["kama_period"],
+        help="Kaufman's Adaptive Moving Average efficiency-ratio lookback period",
+    )
+    parser.add_argument(
+        "--kama-fast-period",
+        type=int,
+        default=CLI_ARG_DEFAULTS["kama_fast_period"],
+        help="KAMA fastest smoothing constant (EMA span)",
+    )
+    parser.add_argument(
+        "--kama-slow-period",
+        type=int,
+        default=CLI_ARG_DEFAULTS["kama_slow_period"],
+        help="KAMA slowest smoothing constant (EMA span)",
     )
     parser.add_argument(
         "--kc-ema-period",
@@ -1381,6 +1421,11 @@ def create_strategy(args: argparse.Namespace):
             ("senkou_b_period", "senkou_b_period"),
         ],
         "sar": [("sar_step", "step"), ("sar_max_step", "max_step")],
+        "kama": [
+            ("kama_period", "period"),
+            ("kama_fast_period", "fast_period"),
+            ("kama_slow_period", "slow_period"),
+        ],
         "adx": [("adx_period", "period"), ("adx_threshold", "threshold")],
         "chop": [
             ("chop_period", "period"),
@@ -1434,6 +1479,10 @@ def create_strategy(args: argparse.Namespace):
             )
         elif args.strategy == "sar":
             kwargs["name"] = f"Parabolic_SAR_{args.sar_step}_{args.sar_max_step}"
+        elif args.strategy == "kama":
+            kwargs["name"] = (
+                f"KAMA_{args.kama_period}_{args.kama_fast_period}_{args.kama_slow_period}"
+            )
         elif args.strategy == "adx":
             kwargs["name"] = f"ADX_{args.adx_period}_{args.adx_threshold}"
         elif args.strategy == "chop":
@@ -2149,6 +2198,39 @@ def create_param_grid(args: argparse.Namespace) -> "ParameterGrid":
             )
         )
         grid.set_validator(lambda p: p["step"] <= p["max_step"])
+
+    elif args.strategy == "kama":
+        period_min, period_max, period_step = parse_range(args.kama_period_range)
+        fast_min, fast_max, fast_step = parse_range(args.kama_fast_period_range)
+        slow_min, slow_max, slow_step = parse_range(args.kama_slow_period_range)
+        grid.add(
+            ParameterSpace(
+                "period",
+                min_val=period_min,
+                max_val=period_max,
+                step=period_step,
+                param_type=int,
+            )
+        )
+        grid.add(
+            ParameterSpace(
+                "fast_period",
+                min_val=fast_min,
+                max_val=fast_max,
+                step=fast_step,
+                param_type=int,
+            )
+        )
+        grid.add(
+            ParameterSpace(
+                "slow_period",
+                min_val=slow_min,
+                max_val=slow_max,
+                step=slow_step,
+                param_type=int,
+            )
+        )
+        grid.set_validator(lambda p: p["fast_period"] <= p["slow_period"])
 
     elif args.strategy == "vwap":
         # VWAP has no configurable parameters
@@ -3095,6 +3177,10 @@ def run_combined(
         elif strategy_key == "sar":
             strategy_args.sar_step = getattr(args, "sar_step", 0.02)
             strategy_args.sar_max_step = getattr(args, "sar_max_step", 0.20)
+        elif strategy_key == "kama":
+            strategy_args.kama_period = getattr(args, "kama_period", 10)
+            strategy_args.kama_fast_period = getattr(args, "kama_fast_period", 2)
+            strategy_args.kama_slow_period = getattr(args, "kama_slow_period", 30)
         elif strategy_key == "atr":
             strategy_args.atr_period = getattr(args, "atr_period", 14)
             strategy_args.atr_multiplier = getattr(args, "atr_multiplier", 2.0)

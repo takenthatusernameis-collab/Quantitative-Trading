@@ -2,6 +2,7 @@
 
 from .base import BaseStrategy, Position, Signal, Strategy, StrategyManager
 from .examples import (
+    KAMA,
     PPO,
     PVO,
     AccumulationDistributionStrategy,
@@ -96,6 +97,7 @@ register_strategy(
 register_strategy("stoch", StochasticOscillatorStrategy, aliases=["stochastic", "stoch_oscillator"])
 register_strategy("stochrsi", StochRSIStrategy, aliases=["stochastic_rsi", "stoch_rsi"])
 register_strategy("ichimoku", IchimokuCloudStrategy, aliases=["ichimoku_cloud"])
+register_strategy("kama", KAMA, aliases=["kaufman_adaptive_ma", "kaufman"])
 register_strategy("hma", HullMovingAverageStrategy, aliases=["hull_moving_average"])
 register_strategy("sar", ParabolicSARStrategy, aliases=["parabolic_sar", "psar"])
 register_strategy("vwap", VWAPStrategy)
@@ -157,6 +159,7 @@ register_strategy(
 
 
 __all__ = [
+    "KAMA",
     "PPO",
     "PVO",
     "ADXStrategy",

@@ -5,7 +5,7 @@ A modular Python framework for algorithmic trading strategies, backtesting, and 
 ## Features
 
 - **Strategy Framework**: Abstract base class for creating custom trading strategies
-- **Built-in Strategies**: 54 registered strategies (see Strategy Registry below), including MA/EMA crossover, RSI, Stochastic RSI, Bollinger Bands/%B, MACD, SuperTrend, Donchian/Keltner channels, ATR channel breakout, Ichimoku, HMA, Parabolic SAR, VWAP, VWMA crossover, Vortex, ADX, CCI, Williams %R, OBV/CMF/MFI/Force Index, Elder Ray, momentum/ROC/TRIX/DPO, Coppock Curve, volume oscillators (VROC, PVO, VPT, NVI/PVI), Aroon, PPO, Chande/Chaikin oscillators, Ultimate Oscillator, SMI, Fisher Transform, KST, True Strength Index, Relative Vigor Index, Accumulation/Distribution, Linear Regression Channel, and more
+- **Built-in Strategies**: 55 registered strategies (see Strategy Registry below), including MA/EMA crossover, RSI, Stochastic RSI, Bollinger Bands/%B, MACD, SuperTrend, Donchian/Keltner channels, ATR channel breakout, Ichimoku, HMA, Parabolic SAR, VWAP, VWMA crossover, Vortex, ADX, CCI, Williams %R, OBV/CMF/MFI/Force Index, Elder Ray, momentum/ROC/TRIX/DPO, Coppock Curve, volume oscillators (VROC, PVO, VPT, NVI/PVI), Aroon, PPO, Chande/Chaikin oscillators, Ultimate Oscillator, SMI, Fisher Transform, KST, True Strength Index, Relative Vigor Index, Accumulation/Distribution, Linear Regression Channel, KAMA, and more
 - **Backtesting Engine**: Event-driven backtest with realistic costs (commission, slippage), long and short positions
 - **Data Providers**: Yahoo Finance and Alpha Vantage integrations with caching support, plus an offline synthetic data provider (`SyntheticDataProvider`, `create_synthetic_data`, `create_synthetic_provider`)
 - **Portfolio Management**: Position tracking, rebalancing, and allocation
@@ -122,6 +122,7 @@ key, with optional aliases. The built-in strategies are pre-registered:
 - `stoch` (aliases: `stochastic`, `stoch_oscillator`) → `StochasticOscillatorStrategy`
 - `stochrsi` (aliases: `stochastic_rsi`, `stoch_rsi`) → `StochRSIStrategy`
 - `ichimoku` (alias: `ichimoku_cloud`) → `IchimokuCloudStrategy`
+- `kama` (aliases: `kaufman_adaptive_ma`, `kaufman`) → `KAMA`
 - `klinger` (aliases: `klinger_oscillator`) → `KlingerOscillatorStrategy`
 - `hma` (alias: `hull_moving_average`) → `HullMovingAverageStrategy`
 - `sar` (aliases: `parabolic_sar`, `psar`) → `ParabolicSARStrategy`
@@ -1181,6 +1182,15 @@ signals when it crosses below zero (long-term momentum turns down):
 
 ```bash
 python examples/run_coppock_curve.py
+```
+
+For a Kaufman's Adaptive Moving Average demonstration, see
+`examples/run_kama.py`. It runs the `KAMA` strategy against seeded synthetic
+data, generating buy signals when price crosses above the KAMA line and sell
+signals when price crosses below it:
+
+```bash
+python examples/run_kama.py
 ```
 
 For a Detrended Price Oscillator demonstration, see
