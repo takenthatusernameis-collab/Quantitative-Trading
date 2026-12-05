@@ -2485,6 +2485,9 @@ class StochasticOscillatorStrategy(Strategy):
             if len(df) < min_required:
                 continue
 
+            if not {"high", "low", "close"}.issubset(df.columns):
+                continue
+
             high = df["high"]
             low = df["low"]
             close = df["close"]
@@ -4203,6 +4206,9 @@ class OBVStrategy(Strategy):
 
         for symbol, df in data.items():
             if len(df) < self.signal_period + 1:
+                continue
+
+            if not {"close", "volume"}.issubset(df.columns):
                 continue
 
             close = df["close"]
