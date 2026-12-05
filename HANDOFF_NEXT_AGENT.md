@@ -91,3 +91,41 @@ Constraints: do not modify production behavior unless the established pattern re
 Expand `tests/test_strategy_keltner_channel.py` (currently 7 function-based tests, `classes=0`) to the comprehensive class-based pattern (`TestKeltnerChannelStrategy`), mirroring `test_strategy_macd.py`: initialization/defaults (assert `parameters` dict), full `validate_parameters` (ema_period, atr_period, multiplier positivity + non-finite), insufficient-data, exact-numeric buy/sell behavior, multiple symbols, NaN skips, strength-bounded, larger-period, and missing-column behavior. KeltnerChannelStrategy reads `close`/`high`/`low` directly; missing columns raise `KeyError` — document actual behavior with a test unless the pattern requires a guard. Pre-verify numeric values with a scratch script before hardcoding. Verify with `pytest`, `mypy`, `ruff`, `black --check`, then run the full `tests/test_strategy_*.py` suite.
 
 Constraints: do not modify production behavior unless the established pattern requires it; keep changes to the single test file; preserve the green baseline (2403 strategy tests currently passing).
+
+
+## Session 2026-12-05 (expand Choppiness Index tests to comprehensive pattern) — SIXTEENTH SESSION
+
+### What changed
+- **Rewrote `tests/test_strategy_choppiness.py`** from 8 function-based validation tests (`classes=0`) to 17 class-based tests (`TestChoppinessIndexStrategy`), mirroring `test_strategy_macd.py` / `test_strategy_bollinger_bands.py`.
+- Added a `create_chop_data(symbol, closes: Sequence[float], band=1.0)` helper (fixed date range `"2023-01-01"`, high/low/close DataFrame; `Sequence[float]` matches the convention used by `test_strategy_dpo.py`, `test_strategy_vol.py`, etc.).
+- Added comprehensive coverage: initialization/defaults (assert `parameters` dict), full `validate_parameters` (period positivity, low_threshold non-negative, high_threshold ≤ 100, low < high ordering, bool/non-numeric/non-finite rejection for all three via `_validate_init_param`), boundary-valid thresholds (low=0/high=100 and low=0/high=1), insufficient-data (< period+2), exact-numeric buy/sell crossovers with `pytest.approx` verified values, no-crossover, flat/collapsed-band (NaN CHOP), multiple symbols, NaN skips (last close, interior indicator), `_calculate_choppiness_index` direct value + leading-NaN check, strength-bounded [0,1], larger default period (14), and missing-column behavior.
+- No production/behavior changes: `quant_trading/strategies/examples.py` was NOT modified. **ChoppinessIndexStrategy `generate_signals` uses `continue` (not `KeyError`) when `high`/`low`/`close` columns are missing** — documented by `test_generate_signals_missing_columns_returns_empty` (asserts `== []`). This differs from MACD/EMA which raise `KeyError`.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategy_choppiness.py -v` → **17 passed**
+- `python -m pytest tests/test_strategy_*.py -q` → **2420 passed** (full strategy suite; green baseline preserved; was 2411, +9 net from 8→17 tests)
+- `python -m pytest tests/test_strategies_examples.py -q` → **715 passed** (broad coverage still passes)
+- `python -m ruff check tests/test_strategy_choppiness.py` → **All checks passed**
+- `python -m black --check tests/test_strategy_choppiness.py` → **Clean**
+- `python -m mypy tests/test_strategy_choppiness.py` → **1 pre-existing `no-any-return` on `pd.DataFrame(...)` constructor (line 17)** — identical to `test_strategy_macd.py:12`; matches established convention, not a regression.
+
+### Numeric values (pre-verified via `/home/runner/work/_temp/kilo-tmp/kilo/choppiness_scratch.py`)
+- Buy scenario: `period=5, low_threshold=38.2, high_threshold=61.8, band=1.0`; closes `[100,104,100,104,100,104,100,104,105,106,107]` → buy at price 107.0, strength 0.5641522426136086, choppiness_index 35.749384332160155, signal_type `cross_below_low_threshold`.
+- Sell scenario: same params; closes `[100,101,102,103,104,105,106,107,108,104,108,104]` → sell at price 104.0, strength 0.7570681881564716, choppiness_index 71.62000478757722, signal_type `cross_above_high_threshold`.
+- `_calculate_choppiness_index` on buy series: first `period-1` values NaN, last value 35.749384332160155.
+
+### Strategy behavior verified
+- **ChoppinessIndexStrategy**: CHOP = `100 * log10(sum(TR, n) / (HH(n) - LL(n))) / log10(n)`, `inf`/`-inf` replaced with NaN, `range_hl == 0` replaced with NaN. Defaults `period=14`, `low_threshold=38.2`, `high_threshold=61.8`, name `Choppiness_Index`. `min_required = period + 2` bars. Buy when CHOP crosses below `low_threshold` (prev ≥ low, current < low); sell when CHOP crosses above `high_threshold` (prev ≤ high, current > high). Strength: buy = `min(1, (low - chop)/low + 0.5)` (0.5 if low==0); sell = `min(1, (chop - high)/(100 - high) + 0.5)` (0.5 if high≥100). Metadata: `choppiness_index`, `signal_type`, `period`. Skips bars with NaN last close or NaN current/prev CHOP. Missing high/low/close columns → `continue` (no signal, no raise).
+
+### Failed approaches
+- First mypy run flagged `list[int]` vs `list[float]` invariance on integer close literals; fixed by switching the helper to `Sequence[float]` (covariant, the suite's established convention) rather than editing every literal.
+
+### Notes / context for next agent (UPDATED — prior handoff was stale again)
+- `test_strategy_keltner_channel.py` is ALREADY complete (14 tests, `classes=1`) — the prior handoff's "next task" was stale. Do not redo it. Baseline is now **2420** strategy tests.
+- Remaining dedicated files still function-based (`classes=0`): `test_strategy_lrc.py` (9), `test_strategy_ma.py` (9), `test_strategy_parabolic_sar.py` (7), `test_strategy_vwap.py` (7). (`test_strategy_nan_inf_robustness.py` has 3 tests, `classes=0`, but is a cross-strategy robustness file, not a per-strategy expansion target.)
+- Done so far: MACD, Bollinger Bands, SuperTrend, ATR, Bollinger %B, Momentum, EMA, Keltner Channel, and now Choppiness Index.
+
+### One precise next task
+Expand `tests/test_strategy_lrc.py` (currently 9 function-based tests, `classes=0`) to the comprehensive class-based pattern (`TestLinearRegressionChannelStrategy`), mirroring `test_strategy_macd.py` / `test_strategy_choppiness.py`: initialization/defaults (assert `parameters` dict), full `validate_parameters` (all params incl. bool/non-numeric/non-finite), insufficient-data, exact-numeric buy/sell behavior, multiple symbols, NaN skips, strength-bounded, larger-period, and missing-column behavior (LinearRegressionChannelStrategy reads `close`/`high`/`low` directly — check whether it `continue`s or raises `KeyError` and document actual behavior with a test). Pre-verify numeric values with a scratch script in `/home/runner/work/_temp/kilo-tmp/kilo/` before hardcoding. Verify with `pytest`, `mypy`, `ruff`, `black --check`, then run the full `tests/test_strategy_*.py` suite.
+
+Constraints: do not modify production behavior unless the established pattern requires it; keep changes to the single test file; preserve the green baseline (2420 strategy tests currently passing).
