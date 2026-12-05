@@ -28,18 +28,12 @@ _NON_FINITE_FRAMES = [
     [float("inf")] * 5,
 ]
 
-# A flat (constant) finite price series is a realistic "no movement" market.
-# It differs from the NaN/inf frames above: every value is finite, but
-# range- and dispersion-based indicators divide by a zero window range or a
-# zero standard deviation, a common source of inf/NaN signals.
 _FLAT_FRAMES = [
     [5.0] * 5,
     [5.0] * 20,
     [5.0] * 60,
 ]
 
-# A very short history (cold start / newly listed symbol) must not crash a
-# strategy that reads the previous bar (``iloc[-2]``) or needs a full window.
 _SHORT_FRAMES = [
     [100.0],
     [100.0, 101.0],
@@ -57,25 +51,32 @@ def _assert_only_finite_signal_fields(sigs: list) -> None:
             assert math.isfinite(sig.price)
 
 
-@pytest.mark.parametrize("key", strategy_keys())
-@pytest.mark.parametrize("prices", _NON_FINITE_FRAMES)
-def test_generate_signals_tolerates_non_finite_prices(key, prices):
-    strategy = create_strategy(key)
-    _assert_only_finite_signal_fields(strategy.generate_signals({"AAPL": _df(prices)}))
+class TestStrategyNaNInfRobustness:
+    """Cross-strategy robustness: generate_signals never crashes on bad frames."""
+
+    @pytest.mark.parametrize("key", strategy_keys())
+    @pytest.mark.parametrize("prices", _NON_FINITE_FRAMES)
+    def test_generate_signals_tolerates_non_finite_prices(
+        self, key: str, prices: list[float]
+    ) -> None:
+        strategy = create_strategy(key)
+        _assert_only_finite_signal_fields(strategy.generate_signals({"AAPL": _df(prices)}))
+
+    @pytest.mark.parametrize("key", strategy_keys())
+    @pytest.mark.parametrize("prices", _FLAT_FRAMES)
+    def test_generate_signals_tolerates_flat_prices(self, key: str, prices: list[float]) -> None:
+        """A constant-price series (flat market) yields only finite signals."""
+        strategy = create_strategy(key)
+        _assert_only_finite_signal_fields(strategy.generate_signals({"AAPL": _df(prices)}))
+
+    @pytest.mark.parametrize("key", strategy_keys())
+    @pytest.mark.parametrize("prices", _SHORT_FRAMES)
+    def test_generate_signals_tolerates_short_history(self, key: str, prices: list[float]) -> None:
+        """A 1-3 bar history must not raise (cold start / insufficient data)."""
+        strategy = create_strategy(key)
+        sigs = strategy.generate_signals({"AAPL": _df(prices)})
+        assert isinstance(sigs, list)
 
 
-@pytest.mark.parametrize("key", strategy_keys())
-@pytest.mark.parametrize("prices", _FLAT_FRAMES)
-def test_generate_signals_tolerates_flat_prices(key, prices):
-    """A constant-price series (flat market) yields only finite signals."""
-    strategy = create_strategy(key)
-    _assert_only_finite_signal_fields(strategy.generate_signals({"AAPL": _df(prices)}))
-
-
-@pytest.mark.parametrize("key", strategy_keys())
-@pytest.mark.parametrize("prices", _SHORT_FRAMES)
-def test_generate_signals_tolerates_short_history(key, prices):
-    """A 1-3 bar history must not raise (cold start / insufficient data)."""
-    strategy = create_strategy(key)
-    sigs = strategy.generate_signals({"AAPL": _df(prices)})
-    assert isinstance(sigs, list)
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
