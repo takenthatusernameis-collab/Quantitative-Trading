@@ -1,11 +1,12 @@
 """Scratch script to verify Keltner Channel numeric values for tests."""
 
-import pandas as pd
 import numpy as np
+import pandas as pd
+
 from quant_trading.strategies.examples import KeltnerChannelStrategy
 
 
-def create_kc_data(symbol: str, closes: list[float], highs: list[float] = None, lows: list[float] = None) -> pd.DataFrame:
+def create_kc_data(symbol: str, closes: list[float], highs: list[float] | None = None, lows: list[float] | None = None) -> pd.DataFrame:
     """Create deterministic OHLC data for Keltner Channel tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
     if highs is None:
