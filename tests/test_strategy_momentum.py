@@ -108,6 +108,12 @@ class TestMomentumStrategy:
         data = {"AAPL": create_mom_data("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
+    def test_generate_signals_flat_no_signal(self) -> None:
+        """Test generate_signals produces no signal on flat data (zero momentum)."""
+        strategy = MomentumStrategy(period=5, threshold=0.01)
+        data = {"AAPL": create_mom_data("AAPL", [100.0] * 12)}
+        assert strategy.generate_signals(data) == []
+
     def test_generate_signals_multiple_symbols(self) -> None:
         """Test generate_signals evaluates each symbol independently."""
         strategy = MomentumStrategy(period=5, threshold=0.01)
@@ -128,28 +134,73 @@ class TestMomentumStrategy:
         data = {"AAPL": create_mom_data("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
-    def test_generate_signals_skips_nan_prev_close(self) -> None:
+    def test_generate_signals_skips_nan_indicator(self) -> None:
         """Test generate_signals skips when the lookback close is NaN."""
         strategy = MomentumStrategy(period=5, threshold=0.01)
+        # NaN at the lookback position (index -6 for period=5)
         closes = [100.0, float("nan"), 100.0, 100.0, 100.0, 100.0, 110.0]
         data = {"AAPL": create_mom_data("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_strength_calculation(self) -> None:
-        """Test that signal strength is bounded 0-1."""
+        """Test that signal strength is bounded 0-1 when a signal is generated."""
+        # With threshold > 0, strength is always 1.0 when signal fires
         strategy = MomentumStrategy(period=5, threshold=0.01)
-        closes = [100.0] * 6 + [100.5]
+        closes = [100.0] * 6 + [110.0]
         data = {"AAPL": create_mom_data("AAPL", closes)}
         signals = strategy.generate_signals(data)
-        # momentum 0.005 < 0.01 threshold -> no signal
-        assert signals == []
+        assert len(signals) == 1
+        assert 0.0 <= signals[0].strength <= 1.0
+        assert signals[0].strength == pytest.approx(1.0)
+
+        # With threshold = 0, any non-zero momentum generates a signal
+        # strength = min(1.0, abs(momentum) / 0) = 1.0 (division by zero yields inf)
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            strategy_zero = MomentumStrategy(period=5, threshold=0.0)
+            closes = [100.0] * 6 + [100.01]
+            data = {"AAPL": create_mom_data("AAPL", closes)}
+            signals = strategy_zero.generate_signals(data)
+            assert len(signals) == 1
+            assert 0.0 <= signals[0].strength <= 1.0
+            assert signals[0].strength == pytest.approx(1.0)
 
     def test_generate_signals_with_larger_period(self) -> None:
-        """Test generate_signals with default parameters."""
+        """Test generate_signals with the default (10, 0.01) parameters."""
         strategy = MomentumStrategy()
-        closes = [100.0] * 11
+        # 11 bars is above period+1=11; steady trend -> momentum within threshold.
+        closes = [100.0 + i * 0.001 for i in range(11)]
         data = {"AAPL": create_mom_data("AAPL", closes)}
-        assert strategy.generate_signals(data) == []
+        signals = strategy.generate_signals(data)
+        assert signals == []
+
+    def test_generate_signals_threshold_zero_edge(self) -> None:
+        """Test generate_signals with threshold=0 (edge case: division by zero in strength)."""
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            strategy = MomentumStrategy(period=5, threshold=0.0)
+            # Any non-zero momentum generates a signal with strength=1.0
+            closes = [100.0] * 6 + [100.01]  # momentum = 0.0001
+            data = {"AAPL": create_mom_data("AAPL", closes)}
+            signals = strategy.generate_signals(data)
+            assert len(signals) == 1
+            signal = signals[0]
+            assert signal.action == "buy"
+            assert signal.strength == pytest.approx(1.0)
+            assert signal.metadata["momentum"] == pytest.approx(9.999999999998899e-05)
+
+            # Negative momentum with threshold=0
+            closes = [100.0] * 6 + [99.99]  # momentum = -0.0001
+            data = {"AAPL": create_mom_data("AAPL", closes)}
+            signals = strategy.generate_signals(data)
+            assert len(signals) == 1
+            signal = signals[0]
+            assert signal.action == "sell"
+            assert signal.strength == pytest.approx(1.0)
 
     def test_generate_signals_missing_close_column_raises(self) -> None:
         """Test generate_signals raises KeyError when the close column is missing."""
