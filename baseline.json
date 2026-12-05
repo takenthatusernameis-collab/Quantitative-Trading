@@ -1,0 +1,554 @@
+{
+  "results": [
+    {
+      "key": "ema",
+      "name": "EMA_Crossover",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.015477380000447738,
+      "per_call_best": 0.00030954760000895476,
+      "per_call_mean": 0.0003371017560057225,
+      "signal_count": 0
+    },
+    {
+      "key": "ma",
+      "name": "MA_Crossover",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.027439580000645947,
+      "per_call_best": 0.000548791600012919,
+      "per_call_mean": 0.0005545187559982878,
+      "signal_count": 0
+    },
+    {
+      "key": "ma_envelope",
+      "name": "MA_Envelope",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.011714610000126413,
+      "per_call_best": 0.00023429220000252825,
+      "per_call_mean": 0.00024485804800497134,
+      "signal_count": 1
+    },
+    {
+      "key": "rsi",
+      "name": "RSI_MeanReversion",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.119735293001213,
+      "per_call_best": 0.0023947058600242597,
+      "per_call_mean": 0.0024161023080014276,
+      "signal_count": 0
+    },
+    {
+      "key": "bb",
+      "name": "Bollinger_Bands",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.021332917000108864,
+      "per_call_best": 0.0004266583400021773,
+      "per_call_mean": 0.00043096865600091407,
+      "signal_count": 0
+    },
+    {
+      "key": "bbpct",
+      "name": "Bollinger_Percent_B",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.0480143759996281,
+      "per_call_best": 0.000960287519992562,
+      "per_call_mean": 0.0009777358240025931,
+      "signal_count": 0
+    },
+    {
+      "key": "macd",
+      "name": "MACD",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.028827468000599765,
+      "per_call_best": 0.0005765493600119954,
+      "per_call_mean": 0.000589034943986917,
+      "signal_count": 0
+    },
+    {
+      "key": "supertrend",
+      "name": "SuperTrend",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 3.8431935720000183,
+      "per_call_best": 0.07686387144000037,
+      "per_call_mean": 0.07692311562399846,
+      "signal_count": 0
+    },
+    {
+      "key": "donchian",
+      "name": "Donchian_Channel",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.06324063000101887,
+      "per_call_best": 0.0012648126000203775,
+      "per_call_mean": 0.001269882888009306,
+      "signal_count": 0
+    },
+    {
+      "key": "eom",
+      "name": "Ease_Of_Movement",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.04962487299962959,
+      "per_call_best": 0.0009924974599925917,
+      "per_call_mean": 0.0010153782879933715,
+      "signal_count": 0
+    },
+    {
+      "key": "aroon",
+      "name": "Aroon",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 3.957709113999954,
+      "per_call_best": 0.07915418227999908,
+      "per_call_mean": 0.07950616822000302,
+      "signal_count": 0
+    },
+    {
+      "key": "keltner",
+      "name": "Keltner_Channel",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.08656116999918595,
+      "per_call_best": 0.001731223399983719,
+      "per_call_mean": 0.0017472471759974722,
+      "signal_count": 1
+    },
+    {
+      "key": "klinger",
+      "name": "Klinger_Oscillator",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.07604366600025969,
+      "per_call_best": 0.0015208733200051938,
+      "per_call_mean": 0.0015321732680022252,
+      "signal_count": 1
+    },
+    {
+      "key": "kst",
+      "name": "KST",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.12595178599985957,
+      "per_call_best": 0.0025190357199971914,
+      "per_call_mean": 0.002539490316004958,
+      "signal_count": 0
+    },
+    {
+      "key": "lrc",
+      "name": "Linear_Regression_Channel",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 2.4346019459990202,
+      "per_call_best": 0.048692038919980404,
+      "per_call_mean": 0.048892349743997324,
+      "signal_count": 0
+    },
+    {
+      "key": "stoch",
+      "name": "Stochastic_Oscillator",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.042508775999522186,
+      "per_call_best": 0.0008501755199904437,
+      "per_call_mean": 0.0008574268320007832,
+      "signal_count": 0
+    },
+    {
+      "key": "stochrsi",
+      "name": "StochRSI",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.13705971499985026,
+      "per_call_best": 0.0027411942999970053,
+      "per_call_mean": 0.0027531097000028236,
+      "signal_count": 1
+    },
+    {
+      "key": "ichimoku",
+      "name": "Ichimoku_Cloud",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.08759568999994372,
+      "per_call_best": 0.0017519137999988743,
+      "per_call_mean": 0.0017691555479977977,
+      "signal_count": 0
+    },
+    {
+      "key": "kama",
+      "name": "KAMA",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.7586806880008226,
+      "per_call_best": 0.015173613760016452,
+      "per_call_mean": 0.015248479984009465,
+      "signal_count": 0
+    },
+    {
+      "key": "hma",
+      "name": "Hull_Moving_Average",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.17425611399994523,
+      "per_call_best": 0.0034851222799989045,
+      "per_call_mean": 0.003512282755997148,
+      "signal_count": 1
+    },
+    {
+      "key": "sar",
+      "name": "Parabolic_SAR",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.10036675599985756,
+      "per_call_best": 0.0020073351199971514,
+      "per_call_mean": 0.002023926380003104,
+      "signal_count": 0
+    },
+    {
+      "key": "vwap",
+      "name": "VWAP",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.038105405001260806,
+      "per_call_best": 0.0007621081000252161,
+      "per_call_mean": 0.0007695406600032584,
+      "signal_count": 0
+    },
+    {
+      "key": "vroc",
+      "name": "Volume_Rate_Of_Change",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.029786789998979657,
+      "per_call_best": 0.0005957357999795931,
+      "per_call_mean": 0.0006050951799916219,
+      "signal_count": 1
+    },
+    {
+      "key": "vwma",
+      "name": "VWMA_Crossover",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.06099657600134378,
+      "per_call_best": 0.0012199315200268756,
+      "per_call_mean": 0.0012227828199975193,
+      "signal_count": 0
+    },
+    {
+      "key": "ao",
+      "name": "Awesome_Oscillator",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.031710007999208756,
+      "per_call_best": 0.0006342001599841751,
+      "per_call_mean": 0.0006469820679922123,
+      "signal_count": 0
+    },
+    {
+      "key": "vol",
+      "name": "Volume_Oscillator",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.032489365999936126,
+      "per_call_best": 0.0006497873199987225,
+      "per_call_mean": 0.0006630913439876167,
+      "signal_count": 0
+    },
+    {
+      "key": "vortex",
+      "name": "Vortex",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.11112087500077905,
+      "per_call_best": 0.002222417500015581,
+      "per_call_mean": 0.0022433453960111365,
+      "signal_count": 0
+    },
+    {
+      "key": "vpt",
+      "name": "Volume_Price_Trend",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.05206611799985694,
+      "per_call_best": 0.0010413223599971388,
+      "per_call_mean": 0.0010568304599873953,
+      "signal_count": 2
+    },
+    {
+      "key": "ppo",
+      "name": "Percentage_Price_Oscillator",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.04059028899973782,
+      "per_call_best": 0.0008118057799947565,
+      "per_call_mean": 0.0008162523039936787,
+      "signal_count": 0
+    },
+    {
+      "key": "pvo",
+      "name": "Percentage_Volume_Oscillator",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.042088129001058405,
+      "per_call_best": 0.000841762580021168,
+      "per_call_mean": 0.0008557605600071839,
+      "signal_count": 0
+    },
+    {
+      "key": "momentum",
+      "name": "Momentum",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.0027730080000765156,
+      "per_call_best": 5.546016000153031e-05,
+      "per_call_mean": 5.673735600430519e-05,
+      "signal_count": 3
+    },
+    {
+      "key": "adx",
+      "name": "ADX",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.30502572799923655,
+      "per_call_best": 0.006100514559984731,
+      "per_call_mean": 0.006145923427997332,
+      "signal_count": 0
+    },
+    {
+      "key": "atr",
+      "name": "Average_True_Range",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.08311845500065829,
+      "per_call_best": 0.0016623691000131656,
+      "per_call_mean": 0.0016845008760064957,
+      "signal_count": 0
+    },
+    {
+      "key": "adl",
+      "name": "Accumulation_Distribution",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.05088493900075264,
+      "per_call_best": 0.0010176987800150528,
+      "per_call_mean": 0.0010321174080017955,
+      "signal_count": 1
+    },
+    {
+      "key": "cci",
+      "name": "CCI",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.1689068479990965,
+      "per_call_best": 0.00337813695998193,
+      "per_call_mean": 0.0033850196879939174,
+      "signal_count": 0
+    },
+    {
+      "key": "williamsr",
+      "name": "Williams %R",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.039964728999621,
+      "per_call_best": 0.0007992945799924201,
+      "per_call_mean": 0.0008083473720034817,
+      "signal_count": 2
+    },
+    {
+      "key": "obv",
+      "name": "OBV",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.9066934789989318,
+      "per_call_best": 0.018133869579978635,
+      "per_call_mean": 0.018432850819990562,
+      "signal_count": 0
+    },
+    {
+      "key": "cmf",
+      "name": "Chaikin_Money_Flow",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.05682628700014902,
+      "per_call_best": 0.0011365257400029805,
+      "per_call_mean": 0.0011445146159894649,
+      "signal_count": 0
+    },
+    {
+      "key": "cho",
+      "name": "Chaikin_Oscillator",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.0570909029993345,
+      "per_call_best": 0.00114181805998669,
+      "per_call_mean": 0.001150984320003772,
+      "signal_count": 1
+    },
+    {
+      "key": "cmo",
+      "name": "Chande_Momentum_Oscillator",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.10373826199975156,
+      "per_call_best": 0.0020747652399950313,
+      "per_call_mean": 0.0021146151319917407,
+      "signal_count": 2
+    },
+    {
+      "key": "elder_ray",
+      "name": "Elder_Ray",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.022075879000112764,
+      "per_call_best": 0.00044151758000225526,
+      "per_call_mean": 0.00044430289999581875,
+      "signal_count": 1
+    },
+    {
+      "key": "roc",
+      "name": "Rate_Of_Change",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.0293163469996216,
+      "per_call_best": 0.0005863269399924321,
+      "per_call_mean": 0.0005910590799976489,
+      "signal_count": 0
+    },
+    {
+      "key": "force_index",
+      "name": "Force_Index",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.02546657400125696,
+      "per_call_best": 0.0005093314800251391,
+      "per_call_mean": 0.0005230866040146794,
+      "signal_count": 1
+    },
+    {
+      "key": "mfi",
+      "name": "Money_Flow_Index",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.12428909799928078,
+      "per_call_best": 0.0024857819599856156,
+      "per_call_mean": 0.0025130100280075568,
+      "signal_count": 0
+    },
+    {
+      "key": "nvi",
+      "name": "Negative_Volume_Index",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 2.7613999918685295e-05,
+      "per_call_best": 5.522799983737059e-07,
+      "per_call_mean": 5.839000077685341e-07,
+      "signal_count": 0
+    },
+    {
+      "key": "pvi",
+      "name": "Positive_Volume_Index",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 2.8243999622645788e-05,
+      "per_call_best": 5.648799924529158e-07,
+      "per_call_mean": 5.861919999006205e-07,
+      "signal_count": 0
+    },
+    {
+      "key": "trix",
+      "name": "TRIX",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.03740867700071249,
+      "per_call_best": 0.0007481735400142498,
+      "per_call_mean": 0.0007530729480058654,
+      "signal_count": 0
+    },
+    {
+      "key": "ultimate_oscillator",
+      "name": "Ultimate_Oscillator",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.1563282770002843,
+      "per_call_best": 0.0031265655400056856,
+      "per_call_mean": 0.003162501304002944,
+      "signal_count": 0
+    },
+    {
+      "key": "dpo",
+      "name": "Detrended_Price_Oscillator",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.02188341699911689,
+      "per_call_best": 0.0004376683399823378,
+      "per_call_mean": 0.0004417585719929775,
+      "signal_count": 0
+    },
+    {
+      "key": "smi",
+      "name": "Stochastic_Momentum_Index",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.06433488800030318,
+      "per_call_best": 0.0012866977600060636,
+      "per_call_mean": 0.0012953014919985435,
+      "signal_count": 3
+    },
+    {
+      "key": "chop",
+      "name": "Choppiness_Index",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.12199299999883806,
+      "per_call_best": 0.002439859999976761,
+      "per_call_mean": 0.002456537327998376,
+      "signal_count": 1
+    },
+    {
+      "key": "coppock",
+      "name": "Coppock_Curve",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.11138422200019704,
+      "per_call_best": 0.002227684440003941,
+      "per_call_mean": 0.002258197951996408,
+      "signal_count": 0
+    },
+    {
+      "key": "fisher",
+      "name": "Fisher_Transform",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.15100030400026299,
+      "per_call_best": 0.00302000608000526,
+      "per_call_mean": 0.00303877933199692,
+      "signal_count": 0
+    },
+    {
+      "key": "tsi",
+      "name": "True_Strength_Index",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.06547097899965593,
+      "per_call_best": 0.0013094195799931185,
+      "per_call_mean": 0.0013338615719985683,
+      "signal_count": 0
+    },
+    {
+      "key": "rvi",
+      "name": "Relative_Vigor_Index",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.19578106600056344,
+      "per_call_best": 0.0039156213200112686,
+      "per_call_mean": 0.003940655860009429,
+      "signal_count": 0
+    }
+  ]
+}
