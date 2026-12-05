@@ -69,7 +69,7 @@ def test_generate_signals_skips_nan_close() -> None:
 
 
 def test_calculate_stochastic() -> None:
-    closes = list(range(1, 21))
+    closes = [float(i) for i in range(1, 21)]
     df = _make_data(closes)
     s = StochasticOscillatorStrategy(k_period=5, d_period=2)
     k, _ = s._calculate_stochastic(df["high"], df["low"], df["close"])
