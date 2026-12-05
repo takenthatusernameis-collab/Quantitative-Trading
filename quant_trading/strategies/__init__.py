@@ -60,6 +60,7 @@ from .examples import (
     VolumeWeightedMovingAverageCrossover,
     VortexStrategy,
     VWAPStrategy,
+    VWMAEnvelopeStrategy,
     WilliamsRStrategy,
 )
 from .factory import (
@@ -106,6 +107,11 @@ register_strategy(
     "vwma",
     VolumeWeightedMovingAverageCrossover,
     aliases=["volume_weighted_ma", "vwma_crossover"],
+)
+register_strategy(
+    "vwma_envelope",
+    VWMAEnvelopeStrategy,
+    aliases=["volume_weighted_ma_envelope", "vwma_env"],
 )
 register_strategy("ao", AwesomeOscillatorStrategy, aliases=["awesome_oscillator"])
 register_strategy("vol", VolumeOscillatorStrategy, aliases=["volume_oscillator"])
@@ -218,6 +224,7 @@ __all__ = [
     "TrueStrengthIndexStrategy",
     "UltimateOscillatorStrategy",
     "VWAPStrategy",
+    "VWMAEnvelopeStrategy",
     "VolumeOscillatorStrategy",
     "VolumePriceTrendStrategy",
     "VolumeRateOfChangeStrategy",

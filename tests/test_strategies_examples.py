@@ -62,6 +62,7 @@ from quant_trading.strategies.examples import (
     VolumeWeightedMovingAverageCrossover,
     VortexStrategy,
     VWAPStrategy,
+    VWMAEnvelopeStrategy,
     WilliamsRStrategy,
 )
 
@@ -5108,6 +5109,127 @@ class TestVolumeWeightedMovingAverageCrossover:
         data = {
             "AAPL": create_vwma_data("AAPL", bullish),
             "MSFT": create_vwma_data("MSFT", bearish),
+        }
+        signals = strategy.generate_signals(data)
+        by_symbol = {s.symbol: s for s in signals}
+        assert set(by_symbol) == {"AAPL", "MSFT"}
+        assert by_symbol["AAPL"].action == "buy"
+        assert by_symbol["MSFT"].action == "sell"
+
+
+class TestVWMAEnvelopeStrategy:
+    """Tests for the VWMA Envelope strategy."""
+
+    def test_initialization(self) -> None:
+        """Test strategy initialization and exposed parameters."""
+        strategy = VWMAEnvelopeStrategy(period=15, percentage=3.0, name="Test_VWMA_Env")
+        assert strategy.name == "Test_VWMA_Env"
+        assert strategy.period == 15
+        assert strategy.percentage == 3.0
+        assert strategy.parameters["period"] == 15
+        assert strategy.parameters["percentage"] == 3.0
+
+    def test_defaults(self) -> None:
+        """The default parameters are period=20, percentage=2.5."""
+        strategy = VWMAEnvelopeStrategy()
+        assert strategy.period == 20
+        assert strategy.percentage == 2.5
+        assert strategy.name == "VWMA_Envelope"
+
+    def test_validate_parameters(self) -> None:
+        """Test parameter validation raises for invalid values."""
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            VWMAEnvelopeStrategy(period=0)
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            VWMAEnvelopeStrategy(period=-5)
+        with pytest.raises(ValueError, match="invalid percentage: the value must be positive"):
+            VWMAEnvelopeStrategy(percentage=0)
+        with pytest.raises(ValueError, match="invalid percentage: the value must be positive"):
+            VWMAEnvelopeStrategy(percentage=-1.0)
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        """No signals when there are fewer bars than period + 1."""
+        strategy = VWMAEnvelopeStrategy(period=5, percentage=2.5)
+        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 5, [1000.0] * 5)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_buy_cross(self) -> None:
+        """Price crossing below lower envelope produces buy signal."""
+        strategy = VWMAEnvelopeStrategy(period=20, percentage=2.5)
+        # Long stable period to establish VWMA at ~100, then sharp drop below lower envelope (~97.5)
+        closes = [100.0] * 50 + [97.0]
+        volumes = [1000.0] * 51
+        data = {"AAPL": create_vwma_data("AAPL", closes, volumes)}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "buy"
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.price == pytest.approx(97.0)
+        assert signal.timestamp is not None
+        assert signal.metadata["signal_type"] == "lower_envelope_cross"
+
+    def test_generate_signals_sell_cross(self) -> None:
+        """Price crossing above upper envelope produces sell signal."""
+        strategy = VWMAEnvelopeStrategy(period=20, percentage=2.5)
+        # Long stable period to establish VWMA at ~100, then sharp rise above upper envelope (~102.5)
+        closes = [100.0] * 50 + [103.0]
+        volumes = [1000.0] * 51
+        data = {"AAPL": create_vwma_data("AAPL", closes, volumes)}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "sell"
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.price == pytest.approx(103.0)
+        assert signal.timestamp is not None
+        assert signal.metadata["signal_type"] == "upper_envelope_cross"
+
+    def test_generate_signals_no_crossover(self) -> None:
+        """No signal when price stays within envelopes."""
+        strategy = VWMAEnvelopeStrategy(period=20, percentage=2.5)
+        closes = [100.0 + i * 0.1 for i in range(50)]
+        volumes = [1000.0] * 50
+        data = {"AAPL": create_vwma_data("AAPL", closes, volumes)}
+        assert strategy.generate_signals(data) == []
+
+    def test_flat_prices_no_signals(self) -> None:
+        """Constant close and volume produce VWMA at price center, no crossover."""
+        strategy = VWMAEnvelopeStrategy(period=5, percentage=2.5)
+        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 20, [1000.0] * 20)}
+        assert strategy.generate_signals(data) == []
+
+    def test_zero_volume_is_skipped(self) -> None:
+        """A zero-volume window cannot produce a VWMA and yields no signal."""
+        strategy = VWMAEnvelopeStrategy(period=5, percentage=2.5)
+        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 20, [0.0] * 20)}
+        assert strategy.generate_signals(data) == []
+
+    def test_nan_last_close_is_skipped(self) -> None:
+        """A NaN last close is rejected before any signal is derived."""
+        strategy = VWMAEnvelopeStrategy(period=5, percentage=2.5)
+        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 19 + [float("nan")], [1000.0] * 20)}
+        assert strategy.generate_signals(data) == []
+
+    def test_missing_columns_are_skipped(self) -> None:
+        """A frame without close or volume columns cannot produce signals."""
+        strategy = VWMAEnvelopeStrategy(period=5, percentage=2.5)
+        data = {"AAPL": pd.DataFrame({"close": [1.0, 2.0, 3.0, 4.0, 5.0]})}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_multiple_symbols(self) -> None:
+        """Each symbol is evaluated independently."""
+        strategy = VWMAEnvelopeStrategy(period=20, percentage=2.5)
+        closes_buy = [100.0] * 50 + [97.0]
+        closes_sell = [100.0] * 50 + [103.0]
+        volumes = [1000.0] * 51
+        data = {
+            "AAPL": create_vwma_data("AAPL", closes_buy, volumes),
+            "MSFT": create_vwma_data("MSFT", closes_sell, volumes),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}

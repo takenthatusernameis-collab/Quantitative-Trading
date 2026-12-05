@@ -62,6 +62,7 @@ __all__ = [
     "TrueStrengthIndexStrategy",
     "UltimateOscillatorStrategy",
     "VWAPStrategy",
+    "VWMAEnvelopeStrategy",
     "VolumeOscillatorStrategy",
     "VolumePriceTrendStrategy",
     "VolumeRateOfChangeStrategy",
@@ -488,6 +489,174 @@ class VolumeWeightedMovingAverageCrossover(Strategy):
                             "fast_vwma": fast_current,
                             "slow_vwma": slow_current,
                             "crossover_type": "death_cross",
+                        },
+                    )
+                )
+
+        return signals
+
+
+class VWMAEnvelopeStrategy(Strategy):
+    """Volume-Weighted Moving Average Envelope Strategy.
+
+    Envelopes are percentage-based bands above and below a volume-weighted
+    moving average (VWMA)::
+
+        VWMA_t = sum(close_i * volume_i) / sum(volume_i)
+        upper = VWMA * (1 + percentage / 100)
+        lower = VWMA * (1 - percentage / 100)
+
+    The strategy is mean-reverting: it buys when the price crosses below the
+    lower envelope (oversold) and sells when the price crosses above the
+    upper envelope (overbought). Only the crossover between the last two bars
+    emits a signal, so a price that lingers outside a band does not repeat.
+
+    Requires ``"close"`` and ``"volume"`` columns.
+
+    Examples:
+        >>> from quant_trading.strategies.examples import VWMAEnvelopeStrategy
+        >>> s = VWMAEnvelopeStrategy(period=20, percentage=2.5)
+        >>> s.period, s.percentage
+        (20, 2.5)
+    """
+
+    def __init__(
+        self,
+        period: int = 20,
+        percentage: float = 2.5,
+        name: str = "VWMA_Envelope",
+    ) -> None:
+        """Initialize the volume-weighted moving average envelope strategy.
+
+        Args:
+            period: Lookback window for the volume-weighted moving average.
+            percentage: Band width as a percent of the VWMA; must be positive.
+            name: Human-readable name of the strategy.
+
+        Raises:
+            ValueError: If ``period`` is non-positive or ``percentage`` is not
+                positive and finite.
+
+        """
+        super().__init__(
+            name,
+            {
+                "period": period,
+                "percentage": percentage,
+            },
+        )
+        self.period = period
+        self.percentage = percentage
+        self.validate_parameters()
+
+    def validate_parameters(self) -> None:
+        """Validate strategy parameters.
+
+        Raises:
+            ValueError: If ``period`` is non-positive or ``percentage`` is not
+                positive and finite.
+
+        """
+        _validate_init_param(
+            self.period,
+            "period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.percentage,
+            "percentage",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        """Generate buy/sell signals from VWMA envelope crossovers.
+
+        Args:
+            data: Mapping of symbol to a DataFrame containing at least
+                ``"close"`` and ``"volume"`` columns indexed by timestamp.
+
+        Returns:
+            List of :class:`Signal` objects for symbols whose close crosses
+            the lower envelope (buy) or upper envelope (sell) between the
+            last two bars.
+
+        """
+        signals: list[Signal] = []
+        band = self.percentage / 100.0
+
+        for symbol, df in data.items():
+            if len(df) < self.period + 1:
+                continue
+            if "close" not in df.columns or "volume" not in df.columns:
+                continue
+
+            close = pd.to_numeric(df["close"], errors="coerce")
+            volume = pd.to_numeric(df["volume"], errors="coerce")
+            current_price = float(close.iloc[-1])
+            prev_price = float(close.iloc[-2])
+            if pd.isna(current_price) or pd.isna(prev_price) or current_price == 0:
+                continue
+
+            close_volume = close * volume
+            vwma = close_volume.rolling(window=self.period).sum() / volume.rolling(
+                window=self.period
+            ).sum().replace(0, np.nan)
+
+            current_vwma = float(vwma.iloc[-1])
+            prev_vwma = float(vwma.iloc[-2])
+            if pd.isna(current_vwma) or pd.isna(prev_vwma):
+                continue
+
+            current_upper = current_vwma * (1.0 + band)
+            current_lower = current_vwma * (1.0 - band)
+            prev_upper = prev_vwma * (1.0 + band)
+            prev_lower = prev_vwma * (1.0 - band)
+
+            timestamp = df.index[-1]
+
+            # Buy: price crosses below the lower envelope (oversold).
+            if prev_price >= prev_lower and current_price < current_lower:
+                strength = (
+                    min(1.0, (prev_lower - current_price) / prev_lower + 0.5) if prev_lower else 0.5
+                )
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "vwma": current_vwma,
+                            "upper_band": current_upper,
+                            "lower_band": current_lower,
+                            "period": self.period,
+                            "percentage": self.percentage,
+                            "signal_type": "lower_envelope_cross",
+                        },
+                    )
+                )
+            # Sell: price crosses above the upper envelope (overbought).
+            elif prev_price <= prev_upper and current_price > current_upper:
+                strength = (
+                    min(1.0, (current_price - prev_upper) / prev_upper + 0.5) if prev_upper else 0.5
+                )
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "vwma": current_vwma,
+                            "upper_band": current_upper,
+                            "lower_band": current_lower,
+                            "period": self.period,
+                            "percentage": self.percentage,
+                            "signal_type": "upper_envelope_cross",
                         },
                     )
                 )

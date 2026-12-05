@@ -108,6 +108,7 @@ BUILTIN_STRATEGY_KEYS = [
     "sar",
     "vwap",
     "vwma",
+    "vwma_envelope",
     "vortex",
     "vroc",
     "vpt",
@@ -309,6 +310,8 @@ CLI_ARG_DEFAULTS = {
     "kama_period": 10,
     "kama_fast_period": 2,
     "kama_slow_period": 30,
+    "vwma_env_period": 20,
+    "vwma_env_percentage": 2.5,
 }
 
 
@@ -700,6 +703,18 @@ def _create_parser() -> argparse.ArgumentParser:
         help="KAMA slowest smoothing constant range for optimization as 'min,max,step' (default: 20,50,5)",
     )
     parser.add_argument(
+        "--vwma-env-period-range",
+        type=str,
+        default="10,40,5",
+        help="VWMA Envelope period range for optimization as 'min,max,step' (default: 10,40,5)",
+    )
+    parser.add_argument(
+        "--vwma-env-percentage-range",
+        type=str,
+        default="1.0,5.0,0.5",
+        help="VWMA Envelope percentage range for optimization as 'min,max,step' (default: 1.0,5.0,0.5)",
+    )
+    parser.add_argument(
         "--optimize",
         action="store_true",
         help="Run parameter optimization instead of a single backtest",
@@ -1057,6 +1072,18 @@ def _create_parser() -> argparse.ArgumentParser:
         type=int,
         default=CLI_ARG_DEFAULTS["kama_slow_period"],
         help="KAMA slowest smoothing constant (EMA span)",
+    )
+    parser.add_argument(
+        "--vwma-env-period",
+        type=int,
+        default=CLI_ARG_DEFAULTS["vwma_env_period"],
+        help="VWMA Envelope lookback period",
+    )
+    parser.add_argument(
+        "--vwma-env-percentage",
+        type=float,
+        default=CLI_ARG_DEFAULTS["vwma_env_percentage"],
+        help="VWMA Envelope band width as percentage",
     )
     parser.add_argument(
         "--kc-ema-period",
@@ -1426,6 +1453,10 @@ def create_strategy(args: argparse.Namespace):
             ("kama_fast_period", "fast_period"),
             ("kama_slow_period", "slow_period"),
         ],
+        "vwma_envelope": [
+            ("vwma_env_period", "period"),
+            ("vwma_env_percentage", "percentage"),
+        ],
         "adx": [("adx_period", "period"), ("adx_threshold", "threshold")],
         "chop": [
             ("chop_period", "period"),
@@ -1482,6 +1513,10 @@ def create_strategy(args: argparse.Namespace):
         elif args.strategy == "kama":
             kwargs["name"] = (
                 f"KAMA_{args.kama_period}_{args.kama_fast_period}_{args.kama_slow_period}"
+            )
+        elif args.strategy == "vwma_envelope":
+            kwargs["name"] = (
+                f"VWMA_Envelope_{args.vwma_env_period}_{args.vwma_env_percentage}"
             )
         elif args.strategy == "adx":
             kwargs["name"] = f"ADX_{args.adx_period}_{args.adx_threshold}"

@@ -2607,6 +2607,7 @@ class TestRunCombined:
             ("Parabolic_SAR_0.02_0.2", 7.5),
             ("VWAP", 5.0),
             ("VWMA_Crossover_10_30", 6.0),
+            ("VWMA_Envelope_20_2.5", 6.5),
             ("Vortex", 17.0),
             ("EMA_Crossover_10_30", 6.5),
             ("Momentum", 9.5),
