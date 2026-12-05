@@ -51,7 +51,29 @@ Constraints: Any new work should preserve the green baseline (3685 tests) and fo
 - Benchmark suite: `python -m pytest tests/test_strategy_benchmarks.py -q` → **19 passed**
 - `baseline.json` diff: 165 insertions / 165 deletions (refreshed in place, no structural change).
 
+## Session 2026-12-05 (short-data property test) — TWENTY-SIXTH SESSION
+
+### What changed
+- **Added one property-based test** in `tests/test_strategy_properties.py`: `test_all_strategies_robust_on_short_data`. It fuzzes all 55 registered strategies on short (20–60 row) synthetic OHLCV datasets that sit below the typical `period + 2` lookback guard, asserting `generate_signals` never raises and any emitted signals are finite and well-formed (strength in `[0, 1]`, valid action, finite price/metadata). This closes the gap between the existing random-walk test (50–90 days) and the 80-row degenerate test: short-data was not previously property-covered.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategy_properties.py -q` → **7 passed** (6 pre-existing + 1 new)
+- `python -m pytest tests/test_strategy_properties.py tests/test_strategy_*.py tests/test_strategies_examples.py tests/test_readme.py tests/test_cli.py -q` → **3677 passed**, 0 failures
+- `python -m ruff check tests/test_strategy_properties.py` → **clean**
+- `python -m mypy tests/test_strategy_properties.py` → **clean**
+
+### Strategy ecosystem status
+- Unchanged: all 55 registered strategies retain full class-based test coverage, example scripts, CLI coverage, README docs, and registry registration. Baseline remains green.
+
+### Notes / context for next agent
+- No regressions introduced. The only pre-existing, non-regression issues remain: `keltner_scratch.py` lint warnings (scratch file, outside package), ~20 mypy `no-any-return` on `pd.DataFrame(...)` (pandas stubs limitation), and 2 mypy index errors in `test_strategy_vol.py`.
+
 ### One precise next task
-No critical tasks remain. Baseline is refreshed. Optional: Option A/B above.
+No critical tasks remain. Optional future work (follows the established 25-times-repeated pattern):
+- **Option A**: Add a new strategy (e.g., MACD Histogram, Bollinger Band Width, etc.) — requires strategy class in `quant_trading/strategies/examples.py`, registration + export in `quant_trading/strategies/__init__.py`, test file `tests/test_strategy_<key>.py` (≥14 tests, `Test<ClassName>` pattern), example script `examples/run_<key>.py`, README registry/example-script/count updates (55→56), and CLI allowlist entry in `examples/cli.py` if tunable.
+- **Option B**: Extend property-based tests with further invariants (e.g., parameter sensitivity, signal frequency bounds).
+- **Option C**: Re-run production-scale benchmarks via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json`.
+
+Constraints: Any new work must preserve the green baseline (~3677+ tests) and follow existing conventions; README strategy-count and example-script checks are enforced by `test_readme.py`.
 
 (End of file)

@@ -132,6 +132,43 @@ class TestStrategyProperties:
                 for signal in signals:
                     _assert_signal_invariants(signal, {"AAPL"})
 
+    @settings(max_examples=8, deadline=None)
+    @given(
+        seed=st.integers(min_value=0, max_value=300),
+        rows=st.integers(min_value=20, max_value=60),
+    )
+    def test_all_strategies_robust_on_short_data(self, seed: int, rows: int) -> None:
+        """Strategies never crash and emit only well-formed signals on short datasets.
+
+        Short datasets sit below the typical ``period + 2`` lookback guard, so most
+        strategies return an empty signal list; the property exercised here is that
+        generate_signals never raises and, when it does emit signals, they are
+        finite and well-formed.
+        """
+        registry = get_registry()
+        rng = np.random.default_rng(seed)
+        close = 100.0 + np.cumsum(rng.normal(0.0, 1.0, rows))
+        close = np.abs(close) + 10.0
+        index = pd.date_range("2021-01-01", periods=rows, freq="D")
+        data = {
+            "AAPL": pd.DataFrame(
+                {
+                    "open": close + rng.normal(0.0, 0.5, rows),
+                    "high": close + rng.uniform(0.1, 2.0, rows),
+                    "low": close - rng.uniform(0.1, 2.0, rows),
+                    "close": close,
+                    "volume": rng.uniform(1_000_000, 5_000_000, rows),
+                },
+                index=index,
+            )
+        }
+        for key in registry.primary_keys():
+            strategy = create_strategy(key)
+            signals = strategy.generate_signals(data)
+            assert isinstance(signals, list)
+            for signal in signals:
+                _assert_signal_invariants(signal, {"AAPL"})
+
     def test_registry_strategies_are_constructible(self) -> None:
         """Every registered strategy builds with defaults and exposes parameters."""
         registry = get_registry()
