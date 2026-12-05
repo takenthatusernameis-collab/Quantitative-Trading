@@ -1,3 +1,47 @@
+## Session 2026-12-05 (add dedicated tests for `ultimate_oscillator` strategy) — SIXTH SESSION
+
+### Context correction (repo advanced past prior handoff)
+- `tests/test_strategy_vpt.py` (21 tests) from the prior session remains UNCOMMITTED along with this session's new file `tests/test_strategy_ultimate_oscillator.py` (21 tests), per the Kilo rule of not committing without explicit request. Working tree contains exactly those two new uncommitted files. `cmf`, `vroc`, `pvi`, `nvi`, `eom` tests are already committed and must NOT be re-added.
+
+### What changed (UNCOMMITTED — new file only, not committed per Kilo rule)
+- Created `tests/test_strategy_ultimate_oscillator.py` (21 tests) for `UltimateOscillatorStrategy` (registry key `ultimate_oscillator`), following `test_strategy_vpt.py` conventions. UO = 100*(4*avg1+2*avg2+avg3)/7 over buying-pressure/true-range rolling sums for short/medium/long periods. Buy = `ultimate_oversold_rising` (`uo < 30` and `prev_uo < 30` and uo rising), sell = `ultimate_overbought_falling` (`uo > 70` and `prev_uo > 70` and uo falling). Defaults short=7, medium=14, long=28, name="Ultimate_Oscillator". Needs `len(df) >= long_period + 2` bars (default 30) and `high` + `low` + `close` columns (volume is NOT used by the strategy); skips on NaN/zero last close or NaN UO. `generate_signals` only inspects the last two bars. Metadata keys: `uo`, `short_period`, `medium_period`, `long_period`, `signal_type`. Strength = buy `min(1.0, (30-uo)/30)`, sell `min(1.0, (uo-70)/30)` (both bounded 0-1).
+
+### Tests added in `test_strategy_ultimate_oscillator.py`:
+- `test_initialization`, `test_defaults` (short=7, medium=14, long=28, name="Ultimate_Oscillator")
+- `test_validate_parameters` (rejects non-positive periods and non-increasing short < medium < long), `test_validate_parameters_rejects_bool_non_numeric_non_finite`, `test_validate_parameters_accepts_valid_periods`
+- `test_generate_signals_insufficient_data` (29 bars < long_period + 2 = 30)
+- `test_generate_signals_buy_cross` (29 declining bars + up bar -> uo 18.07, strength 0.3976), `test_generate_signals_sell_cross` (29 rising bars + down bar -> uo 81.93, strength 0.3976)
+- `test_generate_signals_no_crossover` (steady rise, uo = 100), `test_generate_signals_flat_no_signal` (uo NaN), `test_generate_signals_multiple_symbols`
+- `test_generate_signals_missing_high_column_raises`, `test_generate_signals_missing_low_column_raises`, `test_generate_signals_missing_close_column_raises`
+- `test_generate_signals_skips_nan_last_close`, `test_generate_signals_skips_zero_last_close`
+- `test_calculate_ultimate_up` (100), `test_calculate_ultimate_down` (0), `test_calculate_ultimate_flat` (NaN)
+- `test_generate_signals_strength_calculation`, `test_generate_signals_with_larger_period` (short=3, med=6, long=10, uo 18.63)
+
+### Verified (all green, evidence)
+- `pytest tests/test_strategy_ultimate_oscillator.py` -> **21 passed** (0.13s)
+- `pytest tests/test_strategies_examples.py::TestUltimateOscillatorStrategy` -> **5 passed** (no regression)
+- `python -m mypy tests/test_strategy_ultimate_oscillator.py` -> no issues
+- `python -m ruff check tests/test_strategy_ultimate_oscillator.py` -> clean
+- `python -m black --check tests/test_strategy_ultimate_oscillator.py` -> clean
+- Numeric scenarios pre-verified via a scratch reproduction script before writing the file (script removed after use); values hardcoded with `pytest.approx`.
+
+### Notes / gotchas
+- UO needs `high`, `low`, `close`; volume is NOT used, so there is no missing-volume test (and none should be added).
+- `generate_signals` only evaluates the final two bars; craft the fresh condition on the last bar. Flat data -> UO is NaN (zero true range) -> skipped via the NaN branch.
+- `_calculate_ultimate` returns NaN for series shorter than the longest rolling window.
+
+### Remaining (unresolved / out of scope)
+- Strategies STILL lacking dedicated test files: `ma_envelope`, `ao`, `vol`, `vortex`, `smi`, `tsi`, `rvi`. (`ultimate_oscillator` and `vpt` now covered; `cmf`/`vroc`/`pvi`/`nvi`/`eom` already done.)
+- Pre-existing mypy failures in `tests/test_strategy_stoch.py` and `tests/test_strategy_obv.py` remain unfixed (out of scope).
+
+### Failed approaches
+- None this session; all checks green on first run.
+
+### Next task
+Pick a NEW bounded task: add a dedicated test file for another strategy still lacking one — `ma_envelope`, `ao`, `vol`, `vortex`, `smi`, `tsi`, or `rvi` — following the same pattern as `test_strategy_ultimate_oscillator.py` / `test_strategy_vpt.py`. Recommended next: `ma_envelope` or `vortex` (self-contained). Verify with `pytest tests/test_strategy_<X>.py`, `python -m mypy tests/test_strategy_<X>.py`, `python -m ruff check tests/test_strategy_<X>.py`, `python -m black --check tests/test_strategy_<X>.py`. Do NOT re-run the full ~7 min suite unless something changed. Do NOT re-add cmf/vroc/pvi/nvi/eom/vpt/ultimate_oscillator tests (already present).
+
+---
+
 ## Session 2026-12-05 (add dedicated tests for `vpt` strategy) — FIFTH SESSION
 
 ### Context correction (repo advanced past prior handoff)
@@ -34,7 +78,7 @@
 - Signal metadata keys: `vpt`, `fast_ema`, `slow_ema`, `fast_period`, `slow_period`, `signal_type`.
 
 ### Remaining (unresolved / out of scope)
-- Strategies STILL lacking dedicated test files (verified against `quant_trading/strategies/__init__.py` registry vs `tests/`): `ma_envelope`, `ao`, `vol`, `vortex`, `ultimate_oscillator`, `dpo`, `smi`, `tsi`, `rvi`. (`vpt` now covered; `cmf`/`vroc`/`pvi`/`nvi`/`eom` already done.)
+- Strategies STILL lacking dedicated test files (verified against `quant_trading/strategies/__init__.py` registry vs `tests/`): `ma_envelope`, `ao`, `vol`, `vortex`, `dpo`, `smi`, `tsi`, `rvi`. (`vpt` and `ultimate_oscillator` now covered; `cmf`/`vroc`/`pvi`/`nvi`/`eom` already done.)
 - Pre-existing mypy failures in `tests/test_strategy_stoch.py` and `tests/test_strategy_obv.py` remain unfixed (out of scope).
 
 ### Failed approaches
