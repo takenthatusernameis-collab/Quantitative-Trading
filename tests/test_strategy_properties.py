@@ -169,6 +169,33 @@ class TestStrategyProperties:
             for signal in signals:
                 _assert_signal_invariants(signal, {"AAPL"})
 
+    @settings(max_examples=8, deadline=None)
+    @given(seed=st.integers(min_value=0, max_value=300))
+    def test_generate_signals_does_not_mutate_input(self, seed: int) -> None:
+        """generate_signals never mutates the caller's input dataframes."""
+        registry = get_registry()
+        rows = 60
+        rng = np.random.default_rng(seed)
+        close = 100.0 + np.cumsum(rng.normal(0.0, 1.0, rows))
+        close = np.abs(close) + 10.0
+        index = pd.date_range("2021-01-01", periods=rows, freq="D")
+        df = pd.DataFrame(
+            {
+                "open": close + rng.normal(0.0, 0.5, rows),
+                "high": close + rng.uniform(0.1, 2.0, rows),
+                "low": close - rng.uniform(0.1, 2.0, rows),
+                "close": close,
+                "volume": rng.uniform(1_000_000, 5_000_000, rows),
+            },
+            index=index,
+        )
+        before = df.copy(deep=True)
+        data = {"AAPL": df}
+        for key in registry.primary_keys():
+            strategy = create_strategy(key)
+            strategy.generate_signals(data)
+        pd.testing.assert_frame_equal(df, before)
+
     def test_registry_strategies_are_constructible(self) -> None:
         """Every registered strategy builds with defaults and exposes parameters."""
         registry = get_registry()

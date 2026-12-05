@@ -77,3 +77,10 @@ No critical tasks remain. Optional future work (follows the established 25-times
 Constraints: Any new work must preserve the green baseline (~3677+ tests) and follow existing conventions; README strategy-count and example-script checks are enforced by `test_readme.py`.
 
 (End of file)
+## Session 2026-12-05 (mutate-input property test) — TWENTY-SEVENTH SESSION
+
+### What changed
+- Added `test_generate_signals_does_not_mutate_input` property test in `tests/test_strategy_properties.py`.
+
+### Verified
+- `python -m pytest tests/test_strategy_properties.py::TestStrategyProperties::test_generate_signals_does_not_mutate_input -q` → 1 passed
