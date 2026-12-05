@@ -463,8 +463,12 @@ class Strategy(ABC):
 
         try:
             self.validate_parameters()
-        except ValueError:
-            # Rollback on validation failure
+        except (ValueError, TypeError):
+            # Rollback on validation failure. validate_parameters may raise
+            # ValueError (_validate_init_param) or TypeError (e.g. a manual
+            # comparison of a non-numeric parameter); either way the tentative
+            # update must be undone so the strategy is never left in an
+            # inconsistent state.
             if key_existed:
                 self.parameters[key] = old_param_value
             else:

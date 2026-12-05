@@ -145,6 +145,41 @@ class TestStrategyProperties:
         with pytest.raises(ValueError, match="Unknown strategy"):
             create_strategy("no_such_strategy")
 
+    def test_validate_parameters_rejection_rolls_back(self) -> None:
+        """A rejected ``set_parameter`` never mutates ``parameters`` (rollback).
+
+        For every registered strategy, every parameter, and every clearly
+        invalid probe (NaN, +/-inf, non-numeric string), ``set_parameter``
+        either rejects the value with ``ValueError``/``TypeError`` and rolls
+        ``parameters`` back to its pre-call state, or accepts the probe as a
+        legitimate value for that parameter (e.g. a boolean flag or an
+        optional ``None`` period) in which case restoring the original default
+        round-trips cleanly. This asserts the rollback invariant across all 55
+        strategies without assuming every parameter is validated.
+        """
+        registry = get_registry()
+        probes = (float("nan"), float("inf"), float("-inf"), "not-a-number")
+        for key in registry.primary_keys():
+            strategy = create_strategy(key)
+            snapshot = dict(strategy.parameters)
+            for param_name in list(strategy.parameters):
+                for probe in probes:
+                    try:
+                        strategy.set_parameter(param_name, probe)
+                    except (ValueError, TypeError):
+                        # Rejected: validation failure must not corrupt state.
+                        assert strategy.parameters == snapshot, (
+                            f"{key}: set_parameter({param_name!r}, {probe!r}) "
+                            "raised but did not roll back"
+                        )
+                    else:
+                        # Accepted: probe treated as valid; reset to the default
+                        # so later probes start from a clean state.
+                        strategy.set_parameter(param_name, snapshot[param_name])
+                        assert strategy.parameters == snapshot
+                assert strategy.parameters == snapshot
+            assert strategy.parameters == snapshot
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
