@@ -201,3 +201,37 @@ Constraints: do not modify production behavior unless the established pattern re
 Expand `tests/test_strategy_parabolic_sar.py` (currently 7 function-based tests, `classes=0`) to the comprehensive class-based pattern (`TestParabolicSARStrategy`), mirroring `test_strategy_macd.py`: initialization/defaults (assert `parameters` dict), full `validate_parameters` (all params incl. bool/non-numeric/non-finite), insufficient-data, exact-numeric buy/sell behavior with `pytest.approx` verified values, no-crossover, flat-data, multiple symbols, NaN skips, strength-bounded, larger-period, and missing-column behavior (ParabolicSARStrategy reads `close`/`high`/`low` directly — check whether it `continue`s or raises `KeyError` and document actual behavior with a test). Pre-verify numeric values with a scratch script in `/home/runner/work/_temp/kilo-tmp/kilo/` before hardcoding. Verify with `pytest`, `mypy`, `ruff`, `black --check`, then run the full `tests/test_strategy_*.py` suite.
 
 Constraints: do not modify production behavior unless the established pattern requires it; keep changes to the single test file; preserve the green baseline (2437 strategy tests currently passing).
+
+
+## Session 2026-12-05 (expand StochRSI tests to comprehensive pattern) — NINETEENTH SESSION
+
+### What changed
+- **Rewrote `tests/test_strategy_stochrsi.py`** from 5 class-based but minimal tests (non-deterministic `np.random`/`pd.Timestamp.now()` data) to 18 comprehensive class-based tests (`TestStochRSIStrategy`), mirroring `test_strategy_macd.py` / `test_strategy_ema.py`.
+- Added a `create_stochrsi_data(symbol, closes: list[float])` helper (fixed date range `"2023-01-01"`, close-only DataFrame).
+- Replaced non-deterministic random data with deterministic, pre-verified close series and exact-numeric `pytest.approx` expectations.
+- Added comprehensive coverage: initialization/defaults (assert `parameters` dict), full `validate_parameters` (non-positive rsi/stoch/k/d/oversold/overbought, oversold>=overbought ordering, bool/non-numeric/non-finite rejection via `_validate_init_param`), accepts-valid-values, insufficient-data (< min_required=39 bars), exact-numeric buy/sell `%K`/`%D` crossovers, no-crossover, flat-data, multiple symbols, NaN skips (last close, interior indicator), strength-bounded [0,1], default-periods steady-trend no-signal, missing-column KeyError, and midline cross up/down (`use_midline=True`).
+- No production/behavior changes: `quant_trading/strategies/examples.py` was NOT modified. StochRSIStrategy reads `df["close"]` directly, so a missing column raises `KeyError` (documented by `test_generate_signals_missing_close_column_raises`). `generate_signals` `continue`s (no signal, no raise) on insufficient data and on NaN `%K`/`%D`.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategy_stochrsi.py -v` → **18 passed**
+- `python -m pytest tests/test_strategy_*.py -q` → **2467 passed** (full strategy suite; green baseline preserved; was 2454, +13 net from 5→18 tests)
+- `python -m ruff check tests/test_strategy_stochrsi.py` → **All checks passed**
+- `python -m black --check tests/test_strategy_stochrsi.py` → **Clean**
+- `python -m mypy tests/test_strategy_stochrsi.py` → **1 pre-existing `no-any-return` on `pd.DataFrame(...)` constructor (line 12)** — identical to `test_strategy_macd.py:12` / `test_strategy_ema.py:12`; matches established convention, not a regression.
+- Numeric values pre-verified via scratch scripts in `/home/runner/work/_temp/kilo-tmp/kilo/stochrsi_scratch.py`, `stochrsi_search.py` (buy: price 89.66581905816643, strength 0.685748741806516, k 16.28502516386968, d 12.002733395865208; sell: price 110.00823546372929, strength 1.0, k 95.94132598311087, d 98.64710866103695; midline buy/sell also captured).
+
+### Strategy behavior verified
+- **StochRSIStrategy**: Buy when %K crosses above %D in oversold territory (k<oversold); sell when %K crosses below %D in overbought territory (k>overbought). Optional midline crosses on `use_midline=True`. Defaults `rsi_period=14`, `stoch_period=14`, `k_period=3`, `d_period=3`, `oversold=20`, `overbought=80`, `use_midline=False`, name `StochRSI`. `min_required = rsi_period + stoch_period + k_period + d_period + 5 = 39` bars. Strength: buy = `min(1, (oversold-k)/oversold + 0.5)`; sell = `min(1, (k-overbought)/(100-overbought) + 0.5)`. Metadata: `k_percent`, `d_percent`, `signal_type` (`oversold_crossover`/`overbought_crossover`/`midline_cross_up`/`midline_cross_down`). Skips bars with NaN last close or NaN %K/%D. Missing `close` column → `KeyError`. `validate_parameters` uses `_validate_init_param`: booleans, non-numeric, non-finite rejected with `ValueError`; periods positive; oversold/overbought in (0,100) exclusive; oversold < overbought.
+
+### Failed approaches
+- None; all tests passed on first implementation with correct numeric verification.
+- Note: monotonic price series saturate RSI at exactly 0/100 (fillna(100.0)) making StochRSI degenerate (NaN); buy/sell scenarios use mixed gains/losses to keep a non-degenerate range. Interior-NaN skip verified via an interior NaN that poisons the EMA so %K/%D are NaN at the last bar.
+
+### Notes / context for next agent
+- The per-strategy expansion campaign is now complete: every dedicated `tests/test_strategy_*.py` file is class-based with comprehensive coverage (>=14 tests). Done: MACD, Bollinger Bands, SuperTrend, ATR, Bollinger %B, Momentum, EMA, Keltner Channel, Choppiness Index, Linear Regression Channel, Moving Average Crossover, Parabolic SAR, VWAP, CCI, and StochRSI.
+- The only remaining `classes=0` strategy test file is `tests/test_strategy_nan_inf_robustness.py` (3 parametrized function-based tests, cross-strategy robustness over `strategy_keys()`); prior handoffs excluded it from the per-strategy expansion target.
+
+### One precise next task
+Expand `tests/test_strategy_nan_inf_robustness.py` (currently 3 parametrized function-based tests, `classes=0`) to a comprehensive class-based pattern (`TestStrategyNaNInfRobustness`), mirroring the strategy test files: class-based structure with methods for non-finite prices, flat prices, and short history across all `strategy_keys()`, asserting only finite signal fields (strength/price) and no crashes. Keep the parametrized cross-strategy coverage but organize into a class with typed methods (`-> None`) and docstrings, matching the `test_strategy_*.py` conventions. Do not modify production behavior. Pre-verify by running against all strategy keys. Verify with `pytest`, `mypy`, `ruff`, `black --check`, then run the full `tests/test_strategy_*.py` suite (baseline 2467 passing). Preserve the green baseline; changes confined to the single test file.
+
+(End of file)
