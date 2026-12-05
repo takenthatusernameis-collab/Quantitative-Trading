@@ -1,3 +1,49 @@
+## Session 2026-12-05 (add dedicated tests for `vroc` strategy) — FOURTH SESSION
+
+### Context correction (repo advanced past prior handoff)
+- The prior handoff's "next task" (`pvi`) was ALREADY DONE and committed: `tests/test_strategy_pvi.py` (21 tests) and `tests/test_strategy_nvi.py` (21 tests) both exist in the committed tree and pass (42 passed together). `tests/test_strategy_eom.py` was the most recent commit (`63388d9`). The handoff's "UNCOMMITTED" notes are stale — the working tree was clean at session start. Do NOT re-add pvi/nvi/eom tests.
+
+### What changed (UNCOMMITTED — new file only, not committed per Kilo rule)
+- Created `tests/test_strategy_vroc.py` (21 tests) for `VolumeRateOfChangeStrategy` (registry key `vroc`), following the `test_strategy_roc.py` / `test_strategy_nvi.py` conventions. VROC = `(volume - volume.shift(period)) / volume.shift(period) * 100` (NaN when prior volume is 0/NaN). Buy when VROC crosses above zero (`vroc_cross_above_zero`), sell when crosses below zero (`vroc_cross_below_zero`). Default period=14, name="Volume_Rate_Of_Change". Needs `len(df) >= period + 2` bars and `close` + `volume` columns; skips on NaN/zero last close or NaN current/prev VROC. `generate_signals` only inspects the last two bars. Metadata keys: `vroc`, `period`, `signal_type`. Strength = `min(1.0, abs(vroc)/(abs(vroc)+100.0))`.
+
+### Tests added in `test_strategy_vroc.py`:
+- `test_initialization`, `test_defaults` (period=14, name="Volume_Rate_Of_Change")
+- `test_validate_parameters`, `test_validate_parameters_rejects_bool_non_numeric_non_finite`, `test_validate_parameters_accepts_positive_period`
+- `test_generate_signals_insufficient_data` (period=12, 13 bars < 14)
+- `test_generate_signals_buy_cross` (period=2, volumes [100,100,100,200] -> VROC [nan,nan,0,100]; price 110; strength 0.5)
+- `test_generate_signals_sell_cross` (period=2, volumes [100,100,200,50] -> VROC [nan,nan,100,-50]; strength 0.3333...)
+- `test_generate_signals_no_crossover`, `test_generate_signals_flat_no_signal`, `test_generate_signals_multiple_symbols`
+- `test_generate_signals_missing_close_column_raises`, `test_generate_signals_missing_volume_column_raises`
+- `test_generate_signals_skips_nan_last_close`, `test_generate_signals_skips_zero_last_close`, `test_generate_signals_skips_nan_vroc` (NaN volume two bars back -> last VROC NaN, last close valid)
+- `test_calculate_vroc_up` (+50), `test_calculate_vroc_down` (-50), `test_calculate_vroc_flat` (0)
+- `test_generate_signals_strength_calculation`, `test_generate_signals_with_larger_period` (period=5, 7 flat bars)
+
+### Verified (all green, evidence)
+- `pytest tests/test_strategy_vroc.py` -> **21 passed** (0.13s)
+- `pytest tests/test_strategies_examples.py -k "VolumeRateOfChange or VROC"` -> **18 passed, 697 deselected** (no regression)
+- `python -m mypy tests/test_strategy_vroc.py` -> no issues
+- `python -m ruff check tests/test_strategy_vroc.py` -> clean
+- `python -m black --check tests/test_strategy_vroc.py` -> clean (applied black once; re-verified)
+- Numeric scenarios proven via a scratch reproduction script BEFORE writing tests (caught a shift(period) off-by-one in the sell scenario: shift(2) reads index-2, not index-1).
+
+### Notes / gotchas
+- VROC needs `close` + `volume`; needs `len(df) >= period + 2` bars (default 14 -> 16 bars).
+- `_calculate_vroc` uses `volume.shift(period)` and `prior_volume.replace(0, np.nan)`; first `period` values are NaN.
+- `generate_signals` only evaluates the final two bars; craft the fresh zero cross on the last bar. A zero VROC (flat volume) is NOT a cross (needs strict > 0 / < 0).
+- Signal metadata keys: `vroc`, `period`, `signal_type` (no separate strength key).
+
+### Remaining (unresolved / out of scope)
+- Strategies STILL lacking dedicated test files (verified against `quant_trading/strategies/__init__.py` registry vs `tests/`): `ma_envelope`, `ao`, `vol`, `vortex`, `vpt`, `cmf`, `ultimate_oscillator`, `dpo`, `smi`, `tsi`, `rvi`. (`vroc` now covered; `pvi`/`nvi`/`eom` already done.)
+- Pre-existing mypy failures in `tests/test_strategy_stoch.py` and `tests/test_strategy_obv.py` remain unfixed (out of scope).
+
+### Failed approaches
+- One arithmetic slip in the sell scenario during scratch verification (used index-1 instead of index-2 for shift(2)); fixed before writing the file. No test/check failures after that.
+
+### Next task
+Pick a NEW bounded task: add a dedicated test file for another strategy still lacking one — e.g. `cmf` (ChaikinMoneyFlow), `vpt` (VolumePriceTrend), `ultimate_oscillator`, `dpo`, `smi`, `tsi`, `rvi`, `vortex`, `ao`, `vol`, or `ma_envelope` — following the same pattern as `test_strategy_vroc.py` / `test_strategy_roc.py`. Recommended next: `cmf` or `vpt` (both volume/price-derived and self-contained). Verify with `pytest tests/test_strategy_<X>.py`, `python -m mypy tests/test_strategy_<X>.py`, `python -m ruff check tests/test_strategy_<X>.py`, `python -m black --check tests/test_strategy_<X>.py`. Do NOT re-run the full ~7 min suite unless something changed. Do NOT re-add pvi/nvi/eom/vroc tests (already present).
+
+---
+
 ## Session 2026-12-05 (add dedicated tests for `nvi` strategy) — THIRD SESSION
 
 ### What changed (UNCOMMITTED — working tree only, not committed per Kilo rule)
