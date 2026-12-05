@@ -2596,6 +2596,7 @@ class TestRunCombined:
             ("BB_20_2.0", 18.7),
             ("Bollinger_Percent_B", 17.0),
             ("MACD_12_26_9", 10.0),
+            ("MACD_Histogram_12_26_9", 10.0),
             ("SuperTrend_10_3.0", 8.5),
             ("Donchian_20_20", 14.2),
             ("Aroon_25", 11.0),

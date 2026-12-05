@@ -35,6 +35,7 @@ from quant_trading.strategies.examples import (
     KlingerOscillatorStrategy,
     KSTStrategy,
     LinearRegressionChannelStrategy,
+    MACDHistogramStrategy,
     MACDStrategy,
     MomentumStrategy,
     MoneyFlowIndexStrategy,
@@ -1745,6 +1746,124 @@ class TestMACDStrategy:
         col_idx = df.columns.get_loc("close")
         assert isinstance(col_idx, int)
         df.iat[-1, col_idx] = 0.0
+        assert strategy.generate_signals(data) == []
+
+
+def create_macd_histogram_data(symbol: str, closes: list[float]) -> pd.DataFrame:
+    """Create deterministic close data for MACD Histogram tests."""
+    dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
+    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
+
+
+def _macd_hist_buy_cross_closes() -> list[float]:
+    """Close series whose MACD histogram crosses above zero on the last bar."""
+    return [100.0 - i * 0.5 for i in range(37)] + [100.0 - 37 * 0.5 + i * 1.0 for i in range(3)]
+
+
+def _macd_hist_sell_cross_closes() -> list[float]:
+    """Close series whose MACD histogram crosses below zero on the last bar."""
+    return [100.0 + i * 0.5 for i in range(37)] + [100.0 + 37 * 0.5 - i * 1.0 for i in range(3)]
+
+
+class TestMACDHistogramStrategy:
+    """Tests for the MACD Histogram strategy."""
+
+    def test_initialization(self) -> None:
+        """Test strategy initialization and exposed parameters."""
+        strategy = MACDHistogramStrategy(
+            fast_period=8, slow_period=21, signal_period=5, name="Test_MACD_Hist"
+        )
+        assert strategy.name == "Test_MACD_Hist"
+        assert strategy.fast_period == 8
+        assert strategy.slow_period == 21
+        assert strategy.signal_period == 5
+        assert strategy.parameters["fast_period"] == 8
+
+    def test_defaults(self) -> None:
+        """The default parameters are fast=12, slow=26, signal=9."""
+        strategy = MACDHistogramStrategy()
+        assert strategy.fast_period == 12
+        assert strategy.slow_period == 26
+        assert strategy.signal_period == 9
+        assert strategy.name == "MACD_Histogram"
+
+    def test_validate_parameters(self) -> None:
+        """Test parameter validation raises for invalid values."""
+        with pytest.raises(ValueError, match="invalid fast_period: the value must be positive"):
+            MACDHistogramStrategy(fast_period=0)
+        with pytest.raises(ValueError, match="invalid slow_period: the value must be positive"):
+            MACDHistogramStrategy(slow_period=-5)
+        with pytest.raises(ValueError, match="invalid signal_period: the value must be positive"):
+            MACDHistogramStrategy(signal_period=0)
+        with pytest.raises(
+            ValueError, match="invalid fast_period: the value must be less than slow_period"
+        ):
+            MACDHistogramStrategy(fast_period=30, slow_period=20)
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        """No signals when there are fewer bars than slow + signal + 2."""
+        strategy = MACDHistogramStrategy()
+        data = {"AAPL": create_macd_histogram_data("AAPL", [100.0] * 36)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_buy_cross(self) -> None:
+        """Histogram crossing above zero produces a buy signal."""
+        strategy = MACDHistogramStrategy()
+        data = {"AAPL": create_macd_histogram_data("AAPL", _macd_hist_buy_cross_closes())}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "buy"
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.timestamp is not None
+        assert signal.metadata["signal_type"] == "histogram_zero_bullish"
+
+    def test_generate_signals_sell_cross(self) -> None:
+        """Histogram crossing below zero produces a sell signal."""
+        strategy = MACDHistogramStrategy()
+        data = {"AAPL": create_macd_histogram_data("AAPL", _macd_hist_sell_cross_closes())}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "sell"
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.timestamp is not None
+        assert signal.metadata["signal_type"] == "histogram_zero_bearish"
+
+    def test_generate_signals_no_crossover(self) -> None:
+        """Flat data keeps the histogram at zero, emitting no signal."""
+        strategy = MACDHistogramStrategy()
+        data = {"AAPL": create_macd_histogram_data("AAPL", [100.0] * 60)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_multiple_symbols(self) -> None:
+        """Each symbol is evaluated independently."""
+        strategy = MACDHistogramStrategy()
+        data = {
+            "AAPL": create_macd_histogram_data("AAPL", _macd_hist_buy_cross_closes()),
+            "MSFT": create_macd_histogram_data("MSFT", _macd_hist_sell_cross_closes()),
+        }
+        signals = strategy.generate_signals(data)
+        by_symbol = {s.symbol: s for s in signals}
+        assert set(by_symbol) == {"AAPL", "MSFT"}
+        assert by_symbol["AAPL"].action == "buy"
+        assert by_symbol["MSFT"].action == "sell"
+
+    def test_nan_last_close_is_skipped(self) -> None:
+        """A NaN last close is rejected before any signal is derived."""
+        strategy = MACDHistogramStrategy()
+        closes = _macd_hist_buy_cross_closes()[:-1] + [float("nan")]
+        data = {"AAPL": create_macd_histogram_data("AAPL", closes)}
+        assert strategy.generate_signals(data) == []
+
+    def test_missing_close_column_is_skipped(self) -> None:
+        """A frame without a close column cannot produce signals."""
+        strategy = MACDHistogramStrategy()
+        data = {"AAPL": pd.DataFrame({"volume": [1.0, 2.0, 3.0, 4.0, 5.0]})}
         assert strategy.generate_signals(data) == []
 
 

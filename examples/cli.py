@@ -92,6 +92,7 @@ BUILTIN_STRATEGY_KEYS = [
     "bb",
     "bbpct",
     "macd",
+    "macd_hist",
     "supertrend",
     "trix",
     "donchian",
@@ -1425,6 +1426,11 @@ def create_strategy(args: argparse.Namespace):
             ("macd_signal", "signal_period"),
             ("macd_zero_line", "use_zero_line"),
         ],
+        "macd_hist": [
+            ("macd_fast", "fast_period"),
+            ("macd_slow", "slow_period"),
+            ("macd_signal", "signal_period"),
+        ],
         "supertrend": [("st_period", "period"), ("st_multiplier", "multiplier")],
         "donchian": [("dc_period", "period"), ("dc_exit_period", "exit_period")],
         "aroon": [("aroon_period", "period")],
@@ -1490,6 +1496,10 @@ def create_strategy(args: argparse.Namespace):
         elif args.strategy == "macd":
             kwargs["name"] = (
                 f"MACD_{getattr(args, 'macd_fast', 12)}_{getattr(args, 'macd_slow', 26)}_{getattr(args, 'macd_signal', 9)}"
+            )
+        elif args.strategy == "macd_hist":
+            kwargs["name"] = (
+                f"MACD_Histogram_{getattr(args, 'macd_fast', 12)}_{getattr(args, 'macd_slow', 26)}_{getattr(args, 'macd_signal', 9)}"
             )
         elif args.strategy == "supertrend":
             kwargs["name"] = f"SuperTrend_{args.st_period}_{args.st_multiplier}"

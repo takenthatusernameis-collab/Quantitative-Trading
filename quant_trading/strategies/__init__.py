@@ -31,6 +31,7 @@ from .examples import (
     KlingerOscillatorStrategy,
     KSTStrategy,
     LinearRegressionChannelStrategy,
+    MACDHistogramStrategy,
     MACDStrategy,
     MomentumStrategy,
     MoneyFlowIndexStrategy,
@@ -85,6 +86,11 @@ register_strategy("rsi", RSIStrategy, aliases=["rsi_mean_reversion"])
 register_strategy("bb", BollingerBandsStrategy, aliases=["bollinger_bands", "bollinger"])
 register_strategy("bbpct", BollingerPercentBStrategy, aliases=["bollinger_bands_pct", "percent_b"])
 register_strategy("macd", MACDStrategy, aliases=["macd_crossover"])
+register_strategy(
+    "macd_hist",
+    MACDHistogramStrategy,
+    aliases=["macd_histogram"],
+)
 register_strategy("supertrend", SuperTrendStrategy, aliases=["st", "super_trend"])
 register_strategy("donchian", DonchianChannelStrategy, aliases=["donchian_channel", "dc"])
 register_strategy("eom", EaseOfMovementStrategy, aliases=["ease_of_movement"])
@@ -195,6 +201,7 @@ __all__ = [
     "KeltnerChannelStrategy",
     "KlingerOscillatorStrategy",
     "LinearRegressionChannelStrategy",
+    "MACDHistogramStrategy",
     "MACDStrategy",
     "MomentumStrategy",
     "MoneyFlowIndexStrategy",

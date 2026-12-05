@@ -1786,6 +1786,204 @@ class MACDStrategy(Strategy):
         return signals
 
 
+class MACDHistogramStrategy(Strategy):
+    """MACD Histogram Strategy.
+
+    The MACD histogram is the difference between the MACD line and its signal
+    line::
+
+        macd = EMA(close, fast) - EMA(close, slow)
+        signal = EMA(macd, signal_period)
+        histogram = macd - signal
+
+    The histogram measures the momentum of the MACD line: it is positive when
+    the MACD line is above its signal (bullish momentum) and negative when it is
+    below (bearish momentum). The strategy is a momentum/reversal play on the
+    histogram crossing the zero axis: it buys when the histogram crosses above
+    zero (momentum turning bullish) and sells when it crosses below zero
+    (momentum turning bearish). Only the crossover between the last two bars
+    emits a signal, so a histogram that lingers on one side of zero does not
+    repeat.
+
+    Requires a ``"close"`` column.
+
+    Examples:
+        >>> from quant_trading.strategies.examples import MACDHistogramStrategy
+        >>> s = MACDHistogramStrategy(fast_period=12, slow_period=26, signal_period=9)
+        >>> s.fast_period, s.slow_period, s.signal_period
+        (12, 26, 9)
+    """
+
+    def __init__(
+        self,
+        fast_period: int = 12,
+        slow_period: int = 26,
+        signal_period: int = 9,
+        name: str = "MACD_Histogram",
+    ) -> None:
+        """Initialize the MACD Histogram strategy.
+
+        Args:
+            fast_period: Lookback window for the fast EMA.
+            slow_period: Lookback window for the slow EMA; must exceed ``fast_period``.
+            signal_period: Lookback window for the signal line EMA.
+            name: Human-readable name of the strategy.
+
+        Raises:
+            ValueError: If any parameter is invalid.
+
+        """
+        super().__init__(
+            name,
+            {
+                "fast_period": fast_period,
+                "slow_period": slow_period,
+                "signal_period": signal_period,
+            },
+        )
+        self.fast_period = fast_period
+        self.slow_period = slow_period
+        self.signal_period = signal_period
+        self.validate_parameters()
+
+    def validate_parameters(self) -> None:
+        """Validate strategy parameters.
+
+        Raises:
+            ValueError: If ``fast_period``, ``slow_period``, or ``signal_period``
+                is non-positive, or if ``fast_period`` is not less than ``slow_period``.
+
+        """
+        _validate_init_param(
+            self.fast_period,
+            "fast_period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.slow_period,
+            "slow_period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.signal_period,
+            "signal_period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        if self.fast_period >= self.slow_period:
+            raise ValueError("invalid fast_period: the value must be less than slow_period")
+
+    def _ema(self, close: pd.Series, period: int) -> pd.Series:
+        """Calculate an Exponential Moving Average.
+
+        Args:
+            close: Series of close prices.
+            period: Lookback window for the EMA.
+
+        Returns:
+            Series of EMA values aligned with ``close``.
+
+        """
+        return close.ewm(span=period, adjust=False).mean()
+
+    def _calculate_histogram(self, close: pd.Series) -> pd.Series:
+        """Calculate the MACD histogram (MACD line minus signal line).
+
+        Args:
+            close: Series of close prices.
+
+        Returns:
+            Series of histogram values aligned with ``close``.
+
+        """
+        fast_ema = self._ema(close, self.fast_period)
+        slow_ema = self._ema(close, self.slow_period)
+        macd_line = fast_ema - slow_ema
+        signal_line = self._ema(macd_line, self.signal_period)
+        return macd_line - signal_line
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        """Generate buy/sell signals from MACD histogram zero-axis crossovers.
+
+        Args:
+            data: Mapping of symbol to a DataFrame containing at least a
+                ``"close"`` column indexed by timestamp.
+
+        Returns:
+            List of :class:`Signal` objects for symbols whose MACD histogram
+            crosses above zero (buy) or below zero (sell) between the last two
+            bars.
+
+        """
+        signals: list[Signal] = []
+
+        for symbol, df in data.items():
+            # Need enough data for the slow EMA plus signal smoothing.
+            min_required = self.slow_period + self.signal_period + 2
+            if len(df) < min_required:
+                continue
+            if "close" not in df.columns:
+                continue
+
+            close = pd.to_numeric(df["close"], errors="coerce")
+            histogram = self._calculate_histogram(close)
+
+            hist_current = float(histogram.iloc[-1])
+            hist_prev = float(histogram.iloc[-2])
+            current_price = float(close.iloc[-1])
+            if pd.isna(hist_current) or pd.isna(hist_prev) or pd.isna(current_price):
+                continue
+            if current_price == 0:
+                continue
+
+            timestamp = df.index[-1]
+
+            # Bullish: histogram crosses above zero (momentum turning bullish).
+            if hist_prev <= 0.0 and hist_current > 0.0:
+                denom = abs(hist_prev) + abs(hist_current)
+                strength = min(1.0, abs(hist_current) / denom + 0.5) if denom > 0 else 0.5
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "histogram": hist_current,
+                            "fast_period": self.fast_period,
+                            "slow_period": self.slow_period,
+                            "signal_period": self.signal_period,
+                            "signal_type": "histogram_zero_bullish",
+                        },
+                    )
+                )
+            # Bearish: histogram crosses below zero (momentum turning bearish).
+            elif hist_prev >= 0.0 and hist_current < 0.0:
+                denom = abs(hist_prev) + abs(hist_current)
+                strength = min(1.0, abs(hist_current) / denom + 0.5) if denom > 0 else 0.5
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "histogram": hist_current,
+                            "fast_period": self.fast_period,
+                            "slow_period": self.slow_period,
+                            "signal_period": self.signal_period,
+                            "signal_type": "histogram_zero_bearish",
+                        },
+                    )
+                )
+
+        return signals
+
+
 class DonchianChannelStrategy(Strategy):
     """Donchian Channel Breakout Strategy.
 

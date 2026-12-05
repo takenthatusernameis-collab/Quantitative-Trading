@@ -111,3 +111,44 @@ No critical tasks remain. Optional future work (follows the established pattern)
 - **Option C**: Re-run production-scale benchmarks via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json`.
 
 Constraints: Any new work must preserve the green baseline (~3679+ tests) and follow existing conventions; README strategy-count and example-script checks are enforced by `test_readme.py`.
+
+## Session 2026-12-05 (MACD Histogram strategy) — TWENTY-NINTH SESSION
+
+### Prior-agent handoff reconciliation
+- The previous agent completed **Option A (add a new strategy): VWMA Envelope** in commit `4eb4b6a` but did **not** record it in this handoff file. Verified that work is complete and green before continuing: `tests/test_strategy_vwma_envelope.py tests/test_strategies_examples.py tests/test_strategy_registry_coverage.py tests/test_cli.py` → **1160 passed**. README count was already bumped to 56 and the registry/CLI/example-script/README touchpoints for `vwma_envelope` were all present.
+
+### What changed (this session)
+- **Added a new built-in strategy: MACD Histogram** (`macd_hist`, alias `macd_histogram`, class `MACDHistogramStrategy`), following the established per-strategy expansion pattern (the 26th+ repetition):
+  - `quant_trading/strategies/examples.py`: new `MACDHistogramStrategy` (params `fast_period=12`, `slow_period=26`, `signal_period=9`). Histogram = MACD line − signal line; **buy** when the histogram crosses above zero (momentum turning bullish), **sell** when it crosses below zero. Only the last-bar cross emits; guards for insufficient data (`slow+signal+2`), missing `close`, NaN, and zero price.
+  - `quant_trading/strategies/__init__.py`: import + `register_strategy("macd_hist", ..., aliases=["macd_histogram"])` + `__all__`.
+  - `tests/test_strategy_macd_hist.py`: **15** dedicated tests (`TestMACDHistogramStrategy`) with deterministic buy/sell zero-cross fixtures.
+  - `tests/test_strategies_examples.py`: `TestMACDHistogramStrategy` (11 tests) + module-level data helpers.
+  - `examples/run_macd_hist.py`: offline deterministic example script.
+  - `examples/cli.py`: `BUILTIN_STRATEGY_KEYS` entry, `strategy_param_map["macd_hist"]` (reuses `--macd-fast/--macd-slow/--macd-signal`), and the `MACD_Histogram_<f>_<s>_<sig>` name branch.
+  - `README.md`: feature count 56→**57**, "MACD Histogram" added to the strategy list, registry bullet, and an Example Scripts section.
+  - `tests/test_strategy_registry_coverage.py`: module docstring count 56→57.
+  - `tests/test_cli.py`: added `("MACD_Histogram_12_26_9", 10.0)` to the combined-mode mock results (required, else `test_run_combined_all_strategies` raises "Unknown strategy").
+
+### Verified (all green, evidence)
+- Full targeted suite: `python -m pytest tests/test_strategy_*.py tests/test_strategies_examples.py tests/test_strategy_benchmarks.py tests/test_strategy_properties.py tests/test_readme.py tests/test_packaging.py tests/test_cli.py -q` → **3798 passed, 4 deselected** (baseline was ~3685; +~113 from the new strategy's tests and the vwma_envelope tests).
+- Doctests: `python -m pytest --doctest-modules quant_trading/strategies/examples.py -q` → **66 passed** (includes the new class docstring example).
+- `python -m ruff check <changed files>` → **clean** (fixed import sort via `--fix`).
+- `python -m black --check <my files>` → **clean** (7 files unchanged; the 2 new files were given trailing newlines).
+- `python -m mypy quant_trading/strategies/examples.py examples/run_macd_hist.py` → **Success: no issues found in 2 source files**.
+- Example script runs: `python examples/run_macd_hist.py` → completes (0 trades, identical to the existing `run_vwma_envelope.py` on the same seeded synthetic data — expected for these single-strategy offline demos).
+
+### No failed approaches
+- The only hiccup was a self-inflicted `IndentationError` in `__init__.py` from an over-indented edit; fixed immediately. No repeated failures.
+
+### Notes / pre-existing (non-regression) issues
+- **`examples/cli.py` is black-non-compliant at HEAD** (the previous agent's `vwma_envelope` name branch is split across 3 lines but fits on one line at the configured `line-length = 100`). This predates this session and is unrelated to MACD Histogram, so it was left untouched to keep the diff focused. `black --check examples/` will report this one file until someone collapses that block.
+- `keltner_scratch.py` lint warnings (scratch file, outside package).
+- ~20 mypy `no-any-return` on `pd.DataFrame(...)` across test files (pandas stubs limitation) and 2 mypy index errors in `test_strategy_vol.py`.
+
+### One precise next task
+No critical tasks remain; the registry is now **57** strategies and the targeted suite is green (3798 passed). Optional future work (established pattern):
+- **Option A**: Add another strategy (e.g., Bollinger Band Width, Chaikin Volatility) — requires the class in `examples.py`, registration/export in `__init__.py`, `tests/test_strategy_<key>.py` (≥14 tests), `Test<ClassName>` in `test_strategies_examples.py`, `examples/run_<key>.py`, README count/registry/example-script updates (57→58), CLI `BUILTIN_STRATEGY_KEYS`/param-map/name wiring, and the `test_cli.py` combined-list entry.
+- **Option B**: Fix the pre-existing `examples/cli.py` black non-compliance (collapse the `vwma_envelope` name branch to one line) so `black --check examples/` is clean.
+- **Option C**: Extend property-based tests with further invariants (e.g., parameter sensitivity).
+
+Constraints: preserve the green baseline (3798 passed) and follow existing conventions; README strategy-count/example-script and registry-coverage counts are enforced by `test_readme.py` and `test_strategy_registry_coverage.py`.
