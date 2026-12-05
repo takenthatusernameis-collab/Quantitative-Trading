@@ -1,3 +1,47 @@
+## Session 2026-12-05 (add dedicated tests for `nvi` strategy) — THIRD SESSION
+
+### What changed (UNCOMMITTED — working tree only, not committed per Kilo rule)
+- Created a new dedicated test file `tests/test_strategy_nvi.py` (21 tests) for the Negative Volume Index strategy (`NegativeVolumeIndexStrategy`, registry key `nvi`), following the conventions established in `test_strategy_mfi.py` / `test_strategy_force_index.py`. Uses fixed date range `2023-01-01` and deterministic close/volume scenarios verified via a scratch reproduction script before writing the tests.
+- NVI starts at 1000.0 and only updates on bars where volume strictly decreases: `NVI_t = NVI_{t-1} * (1 + (close_t - close_{t-1}) / close_{t-1})`; otherwise unchanged. Signals fire when NVI crosses its EMA (`span=period`, `adjust=False`): buy on cross above, sell on cross below. Default period=255, name="Negative_Volume_Index". Needs `len(df) >= period + 2` bars and `close`, `volume` columns; skips on NaN/zero last close or NaN NVI/EMA. `generate_signals` only evaluates the final two bars, so crossover scenarios must place the fresh cross exactly on the last bar.
+
+### Tests added in `test_strategy_nvi.py`:
+- `test_initialization`, `test_defaults` (period=255, name="Negative_Volume_Index")
+- `test_validate_parameters`, `test_validate_parameters_rejects_bool_non_numeric_non_finite`, `test_validate_parameters_accepts_positive_period`
+- `test_generate_signals_insufficient_data` (period=5, 6 bars < period+2=7)
+- `test_generate_signals_buy_cross` (period=5: 6 flat bars then a down-volume up bar -> NVI 1100 > EMA 1033.33; strength 0.03125; metadata keys `nvi`, `ema`)
+- `test_generate_signals_sell_cross` (period=5: 6 flat, up down-volume bar, then down down-volume bar -> NVI 1000 < EMA 1022.22; strength ~0.010989)
+- `test_generate_signals_no_crossover`, `test_generate_signals_flat_no_signal`, `test_generate_signals_multiple_symbols`
+- `test_generate_signals_missing_close_column_raises`, `test_generate_signals_missing_volume_column_raises`
+- `test_generate_signals_skips_nan_last_close`, `test_generate_signals_skips_zero_last_close`, `test_generate_signals_skips_nan_nvi` (NaN second-to-last close -> last NVI NaN while last close valid)
+- `test_calculate_nvi_up`, `test_calculate_nvi_volume_increase_unchanged`, `test_calculate_nvi_down`
+- `test_generate_signals_strength_calculation`, `test_generate_signals_with_larger_period` (period=20, 22 flat bars)
+
+### Verified (all green, evidence)
+- `pytest tests/test_strategy_nvi.py` -> **21 passed** (0.41s)
+- `pytest tests/test_strategies_examples.py -k "NegativeVolume or NVI"` -> **12 passed** (no regression)
+- `python -m mypy tests/test_strategy_nvi.py` -> no issues
+- `python -m ruff check tests/test_strategy_nvi.py` -> clean
+- `python -m black --check tests/test_strategy_nvi.py` -> clean (applied black once; re-verified)
+
+### Notes / gotchas
+- NVI needs `close` and `volume` columns; needs `len(df) >= period + 2` bars (default 255 -> 257 bars, so tests use a small period like 5).
+- `generate_signals` only inspects the last two bars; craft the fresh EMA cross on the final bar.
+- Signal metadata keys: `nvi`, `ema` (no `signal_type`/`period` keys, unlike MFI/ForceIndex).
+- Strength = `min(1.0, abs(nvi-ema)/(abs(nvi)+abs(ema)+1e-12))` — bounded 0-1.
+- Non-decreasing volume keeps NVI flat; flat data -> no cross -> no signal.
+
+### Remaining (unresolved / out of scope)
+- Strategies still lacking dedicated test files: `pvi`, `ultimate_oscillator`, `dpo`, `smi`, `tsi`, `rvi`, `eom`, `vroc`, `ma_envelope`, `ao`, `vol`, `vortex`, `vpt`, `cmf`. (`nvi` now covered.)
+- Pre-existing mypy failures in `tests/test_strategy_stoch.py` and `tests/test_strategy_obv.py` remain unfixed (out of scope).
+
+### Failed approaches
+- None this session; all checks green after a single black reformat.
+
+### Next task
+Pick a NEW bounded task: add a dedicated test file for another strategy lacking one (e.g., `pvi`, `ultimate_oscillator`, `dpo`, `smi`, `tsi`, `rvi`, `eom`, `vroc`, `ma_envelope`) following the same pattern as `test_strategy_nvi.py` / `test_strategy_mfi.py`. Note `pvi` is the mirror of `nvi` (volume *increases* update PVI) and can reuse the NVI scenarios with the volume comparison flipped. Verify with `pytest tests/test_strategy_<X>.py`, `python -m mypy tests/test_strategy_<X>.py`, `python -m ruff check tests/test_strategy_<X>.py`, `python -m black --check tests/test_strategy_<X>.py`. Do NOT re-run the full ~7 min suite unless something changed.
+
+---
+
 ## Session 2026-12-05 (add dedicated tests for `force_index` strategy)
 
 ### What changed (UNCOMMITTED — working tree only, not committed per Kilo rule)
