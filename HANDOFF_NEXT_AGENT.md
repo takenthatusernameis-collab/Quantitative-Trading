@@ -1,3 +1,50 @@
+## Session 2026-12-05 (add dedicated tests for `vortex` strategy) — SEVENTH SESSION
+
+### Context correction (repo advanced past prior handoff)
+- The prior handoff's recommended `ma_envelope` was ALREADY DONE and committed: HEAD is `d75e897 tests/test_strategy_ma_envelope.py` (196 lines). `tests/test_strategy_vpt.py` and `tests/test_strategy_ultimate_oscillator.py` are also committed. Working tree was clean at session start. Do NOT re-add ma_envelope/vpt/ultimate_oscillator tests.
+- The only change this session is the new UNCOMMITTED file `tests/test_strategy_vortex.py` (per the Kilo rule of not committing without explicit request).
+
+### What changed (UNCOMMITTED — new file only, not committed per Kilo rule)
+- Created `tests/test_strategy_vortex.py` (21 tests) for `VortexStrategy` (registry key `vortex`), following `test_strategy_ultimate_oscillator.py` / `test_strategy_vpt.py` conventions. Vortex: `VIP+ = sum(|high - prev_low|)/sum(TrueRange)`, `VIP- = sum(|low - prev_high|)/sum(TrueRange)` over `period` bars; TrueRange = max(high-low, |high-prev_close|, |low-prev_close|). Buy = `vortex_up_cross_above_down` (`prev_plus <= prev_minus and current_plus > current_minus`), sell = `vortex_down_cross_above_up` (`prev_minus <= prev_plus and current_minus > current_plus`). Defaults period=14, name="Vortex". Needs `len(df) >= period + 2` bars and `high` + `low` + `close` columns (volume NOT used); skips on NaN/zero last close or NaN VIP. `generate_signals` only inspects the last two bars. Metadata keys: `vip_plus`, `vip_minus`, `period`, `signal_type`. Strength = buy `min(1.0, (current_plus-current_minus)+0.5)`, sell `min(1.0, (current_minus-current_plus)+0.5)`.
+
+### Tests added in `test_strategy_vortex.py`:
+- `test_initialization`, `test_defaults` (period=14, name="Vortex")
+- `test_validate_parameters` (rejects 0 and -5), `test_validate_parameters_rejects_bool_non_numeric_non_finite`, `test_validate_parameters_accepts_positive_period`
+- `test_generate_signals_insufficient_data` (period=14, 15 bars < 16)
+- `test_generate_signals_buy_cross` (period=2, rows `[(10,8,9),(9,7,8),(8,6,7),(7,5,6),(20,18,19)]` -> VIP+ 1.0, VIP- 0.875, strength 0.625, price 19)
+- `test_generate_signals_sell_cross` (period=2, rows `[(10,8,9),(12,10,11),(14,12,13),(16,14,15),(17,5,11)]` -> VIP+ 0.4667, VIP- 0.7333, strength 0.7667, price 11)
+- `test_generate_signals_no_crossover` (steady decline, lines flat), `test_generate_signals_flat_no_signal` (high==low==close -> VIP NaN), `test_generate_signals_multiple_symbols`
+- `test_generate_signals_missing_high_column_raises`, `test_generate_signals_missing_low_column_raises`, `test_generate_signals_missing_close_column_raises`
+- `test_generate_signals_skips_nan_last_close`, `test_generate_signals_skips_zero_last_close`
+- `test_calculate_vortex_up` (VIP+ 1.0 > VIP- 0.875), `test_calculate_vortex_down` (VIP- 0.7333 > VIP+ 0.4667), `test_calculate_vortex_flat` (NaN)
+- `test_generate_signals_strength_calculation`, `test_generate_signals_with_larger_period` (period=3, 5 quiet bars + `(30,18,19)` -> VIP+ 0.9655, VIP- 0.6207, strength 0.8448)
+
+### Verified (all green, evidence)
+- `pytest tests/test_strategy_vortex.py` -> **21 passed** (0.13s)
+- `pytest tests/test_strategies_examples.py::TestVortexStrategy` -> **8 passed** (no regression)
+- `python -m mypy tests/test_strategy_vortex.py` -> no issues
+- `python -m ruff check tests/test_strategy_vortex.py` -> clean
+- `python -m black --check tests/test_strategy_vortex.py` -> clean (applied black once; re-verified)
+- Numeric scenarios pre-verified via a scratch reproduction script before writing the file (script removed after use); values hardcoded with `pytest.approx`.
+
+### Notes / gotchas
+- Vortex needs `high`, `low`, `close`; volume is NOT used, so there is no missing-volume test (and none should be added).
+- `generate_signals` only evaluates the final two bars; craft the fresh cross on the last bar.
+- A constant `(high,low,close)` with high != low gives VIP+ == VIP- == 1.0 (equal, no cross). A TRUE flat (high==low==close) gives zero true range -> VIP NaN -> skipped via the NaN branch. Use high==low==close for the "flat -> NaN" test.
+- `_calculate_vortex` returns NaN until `period` bars of history exist.
+
+### Remaining (unresolved / out of scope)
+- Strategies STILL lacking dedicated test files (verified against registry vs `tests/`): `ao`, `vol`, `dpo`, `smi`, `tsi`, `rvi`. (`vortex` now covered; `ma_envelope`/`vpt`/`ultimate_oscillator`/`cmf`/`vroc`/`pvi`/`nvi`/`eom` already done.)
+- Pre-existing mypy failures in `tests/test_strategy_stoch.py` and `tests/test_strategy_obv.py` remain unfixed (out of scope).
+
+### Failed approaches
+- None this session; all checks green after a single black reformat.
+
+### Next task
+Pick a NEW bounded task: add a dedicated test file for another strategy still lacking one — `ao`, `vol`, `dpo`, `smi`, `tsi`, or `rvi` — following the same pattern as `test_strategy_vortex.py` / `test_strategy_ultimate_oscillator.py`. Recommended next: `ao` (AwesomeOscillator) or `vol` (VolumeOscillator) — self-contained, price/volume-derived. Verify with `pytest tests/test_strategy_<X>.py`, `python -m mypy tests/test_strategy_<X>.py`, `python -m ruff check tests/test_strategy_<X>.py`, `python -m black --check tests/test_strategy_<X>.py`. Do NOT re-run the full ~7 min suite unless something changed. Do NOT re-add ma_envelope/vpt/ultimate_oscillator/vortex/cmf/vroc/pvi/nvi/eom tests (already present).
+
+---
+
 ## Session 2026-12-05 (add dedicated tests for `ultimate_oscillator` strategy) — SIXTH SESSION
 
 ### Context correction (repo advanced past prior handoff)
