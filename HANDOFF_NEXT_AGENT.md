@@ -63,6 +63,60 @@
 - None this session; all checks green on first run.
 
 ### Next task
-Repo is fully green for the new `tests/test_strategy_force_index.py`. Do NOT re-run the full ~7 min suite unless something changed. Pick a NEW bounded task: add a dedicated test file for another strategy lacking one (e.g., `mfi`, `nvi`, `pvi`, `ultimate_oscillator`, `dpo`, `smi`, `tsi`, `rvi`, `eom`, `vroc`, `ma_envelope`, `klinger`) following the same pattern as `test_strategy_cmo.py` / `test_strategy_elder_ray.py` / `test_strategy_force_index.py`. Suggested concrete next: `tests/test_strategy_mfi.py` for `MoneyFlowIndexStrategy` (registry key `mfi`). Review `generate_signals` in `quant_trading/strategies/examples.py:4578` and reuse proven deterministic scenarios from `TestMoneyFlowIndexStrategy` in `tests/test_strategies_examples.py:4136`. Verify with `pytest tests/test_strategy_mfi.py`, `python -m mypy tests/test_strategy_mfi.py`, `python -m ruff check tests/test_strategy_mfi.py`, `python -m black --check tests/test_strategy_mfi.py`.
+Repo is fully green for `tests/test_strategy_mfi.py` (this session) and `tests/test_strategy_force_index.py` (prior session). Do NOT re-run the full ~7 min suite unless something changed. Pick a NEW bounded task: add a dedicated test file for another strategy lacking one (e.g., `nvi`, `pvi`, `ultimate_oscillator`, `dpo`, `smi`, `tsi`, `rvi`, `eom`, `vroc`, `ma_envelope`, `klinger`) following the same pattern as `test_strategy_cmo.py` / `test_strategy_elder_ray.py` / `test_strategy_force_index.py` / `test_strategy_mfi.py`. Verify with `pytest tests/test_strategy_<X>.py`, `python -m mypy tests/test_strategy_<X>.py`, `python -m ruff check tests/test_strategy_<X>.py`, `python -m black --check tests/test_strategy_<X>.py`.
+
+---
+
+
+## Session 2026-12-05 (add dedicated tests for `mfi` strategy) — SECOND SESSION
+
+### What changed (UNCOMMITTED — working tree only, not committed per Kilo rule)
+- Created a new dedicated test file `tests/test_strategy_mfi.py` (21 tests) for the Money Flow Index strategy (`MoneyFlowIndexStrategy`, registry key `mfi`), following the conventions established in `test_strategy_force_index.py`. Uses fixed date range `2023-01-01` and deterministic OHLCV scenarios proven via the existing `TestMoneyFlowIndexStrategy` in `tests/test_strategies_examples.py:4136`.
+- MFI = volume-weighted typical-price oscillator bounded (in this implementation's quirk) beyond [0,100] when negative money flow sums are negative. Buy when MFI crosses above 50 (`mfi_cross_above_50`), sell when crosses below 50 (`mfi_cross_below_50`). Default period=14, name="Money_Flow_Index". Needs `len(df) >= period + 1` bars and `high`, `low`, `close`, `volume` columns; skips on NaN/zero last close or NaN MFI. Raises KeyError on missing OHLCV column. Strength = `min(1.0, abs(mfi - 50) / 50)` — bounded 0-1. Metadata keys: `mfi`, `period`, `signal_type`.
+
+### Tests added in `test_strategy_mfi.py`:
+- `test_initialization` - Strategy initialization with custom parameters
+- `test_defaults` - Default parameter values (period=14, name="Money_Flow_Index")
+- `test_validate_parameters` - Parameter validation (positive period, rejects 0, negative, nan)
+- `test_validate_parameters_rejects_bool_non_numeric_non_finite` - Rejects booleans, strings, None, NaN, Inf
+- `test_validate_parameters_accepts_positive_period` - Accepts positive integer period
+- `test_generate_signals_insufficient_data` - Returns empty list when data < period + 1 (5 bars insufficient for period=5)
+- `test_generate_signals_buy_cross` - Detects MFI crossing above 50 -> buy (period=5, 4 down then 3 up bars)
+- `test_generate_signals_sell_cross` - Detects MFI crossing below 50 -> sell (period=5, 4 up then 3 down bars)
+- `test_generate_signals_no_crossover` - No signal on steady decline with no fresh cross
+- `test_generate_signals_flat_no_signal` - No signal on flat data (zero range -> NaN MFI)
+- `test_generate_signals_multiple_symbols` - Independent evaluation per symbol
+- `test_generate_signals_missing_high_column_raises` - Raises KeyError when high column is missing
+- `test_generate_signals_missing_low_column_raises` - Raises KeyError when low column is missing
+- `test_generate_signals_missing_close_column_raises` - Raises KeyError when close column is missing
+- `test_generate_signals_missing_volume_column_raises` - Raises KeyError when volume column is missing
+- `test_generate_signals_skips_nan_last_close` - Skips when last close is NaN
+- `test_generate_signals_skips_zero_last_close` - Skips when last close is zero
+- `test_generate_signals_skips_nan_mfi` - Skips when MFI calculation produces NaN (zero range on last bar)
+- `test_calculate_mfi` - Tests internal MFI calculation with buy pressure (MFI > 50)
+- `test_generate_signals_strength_calculation` - Signal strength bounded 0-1
+- `test_generate_signals_with_larger_period` - Works with custom period=20
+
+### Verified (all green, evidence)
+- `pytest tests/test_strategy_mfi.py` -> **21 passed** (0.50s)
+- `pytest tests/test_strategies_examples.py::TestMoneyFlowIndexStrategy` -> **16 passed** (no regression)
+- `python -m mypy tests/test_strategy_mfi.py` -> no issues
+- `python -m black --check tests/test_strategy_mfi.py` -> clean
+- `python -m ruff check tests/test_strategy_mfi.py` -> clean
+
+### Notes / gotchas
+- MFI requires `high`, `low`, `close`, `volume` columns; needs `len(df) >= period + 1` bars.
+- `generate_signals` skips when last close is NaN or zero, or when MFI values are NaN.
+- Signal metadata keys: `mfi`, `period`, `signal_type` (`mfi_cross_above_50`, `mfi_cross_below_50`).
+- Strength formula: `min(1.0, abs(mfi - 50) / 50)` — bounded 0-1.
+- Deterministic scenarios reuse closes/highs/lows from `TestMoneyFlowIndexStrategy` in `test_strategies_examples.py`; 7-bar up/down sequences produce a 50-line crossover on the final bar.
+- Flat data produces no signals because high==low makes the money-flow multiplier NaN.
+
+### Remaining (unresolved / out of scope)
+- Many other registered strategies still lack dedicated test files (e.g., `nvi`, `pvi`, `ultimate_oscillator`, `dpo`, `smi`, `tsi`, `rvi`, `eom`, `vroc`, `ma_envelope`, `klinger`). `ema`, `kst`, `lrc`, `ichimoku`, `adl`, `hma`, `vwma`, `ppo`, `pvo`, `cho`, `cmo`, `elder_ray`, `roc`, `force_index`, `mfi` now have dedicated tests.
+- Pre-existing mypy failures in `tests/test_strategy_stoch.py` and `tests/test_strategy_obv.py` remain unfixed (out of scope).
+
+### Failed approaches
+- None this session; all checks green on first run.
 
 (End of file)
