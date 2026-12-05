@@ -1,3 +1,45 @@
+## Session 2026-12-05 (add dedicated tests for `tsi` strategy) — TENTH SESSION
+
+### What changed (UNCOMMITTED — new file only, not committed per Kilo rule)
+- Created `tests/test_strategy_tsi.py` (19 tests) for `TrueStrengthIndexStrategy` (registry key `tsi`), following `test_strategy_rvi.py` / `test_strategy_vol.py` conventions. TSI = 100*smoothed(momentum)/smoothed(|momentum|) with signal line EMA(TSI, signal_period); buy = `bullish_cross` (`prev_tsi <= prev_signal and current_tsi > current_signal`), sell = `bearish_cross` (`prev_tsi >= prev_signal and current_tsi < current_signal`). Defaults long_period=25, short_period=13, signal_period=13, name="True_Strength_Index". Needs `len(df) >= short+long+signal` bars (default 51) and `close` column only; skips on NaN/zero last close or NaN TSI/signal. Metadata keys: `tsi`, `signal_line`, `long_period`, `short_period`, `signal_period`, `signal_type`. Strength = `min(1.0, abs(current_tsi-current_signal)/100.0 + 0.5)`.
+- Numeric scenarios pre-verified via scratch script before writing; values hardcoded with `pytest.approx`. Fixed-date range "2023-01-01".
+
+### Tests added in `test_strategy_tsi.py`:
+- `test_initialization`, `test_defaults` (long=25, short=13, signal=13, name="True_Strength_Index")
+- `test_validate_parameters` (rejects 0 and -5), `test_validate_parameters_rejects_bool_non_numeric_non_finite`, `test_validate_parameters_accepts_positive_period`
+- `test_generate_signals_insufficient_data` (short=2/long=3/signal=2 -> min_history 7, 6 bars)
+- `test_generate_signals_buy_cross` (tsi 76.47, signal 17.65, strength 1.0, bullish_cross), `test_generate_signals_sell_cross` (tsi -76.47, signal -17.65, strength 1.0, bearish_cross)
+- `test_generate_signals_no_crossover` (steady uptrend, TSI saturated at +100), `test_generate_signals_flat_no_signal` (TSI NaN), `test_generate_signals_multiple_symbols`
+- `test_generate_signals_skips_nan_last_close`, `test_generate_signals_skips_nan_tsi` (flat -> NaN TSI)
+- `test_calculate_tsi_up` (tsi > 0), `test_calculate_tsi_down` (tsi < 0), `test_calculate_tsi_flat` (NaN)
+- `test_generate_signals_strength_calculation`, `test_generate_signals_with_larger_period` (short=5/long=10/signal=5, tsi 53.62, signal -48.79, strength 1.0)
+- `test_generate_signals_missing_close_column_skips` (silently skips missing column, no KeyError)
+
+### Verified (all green, evidence)
+- `pytest tests/test_strategy_tsi.py` -> **19 passed** (0.13s)
+- `pytest tests/test_strategies_examples.py -k "TrueStrengthIndex or TSI"` -> **10 passed** (no regression)
+- `python -m mypy tests/test_strategy_tsi.py` -> no issues
+- `python -m ruff check tests/test_strategy_tsi.py` -> clean
+- `python -m black --check tests/test_strategy_tsi.py` -> clean
+
+### Notes / gotchas
+- TSI needs only `close`; high/low/volume NOT used, so no missing-volume/high/low tests.
+- Monotonic momentum saturates TSI at exactly +/-100, so cross scenarios require a direction change (rise-then-drop for sell, fall-then-rise for buy); verified via scratch scripts.
+- `generate_signals` silently skips missing columns (no KeyError) and skips on NaN last close / NaN TSI.
+- `metadata["long_period"]` maps to `self.long_period`, `metadata["short_period"]` to `self.short_period` (do not swap).
+
+### Remaining (unresolved / out of scope)
+- All registered strategies now have dedicated test files (`smi`, `rvi`, `tsi` complete; `ao`/`vol`/`dpo`/`vortex`/`ultimate_oscillator`/`ma_envelope`/`vpt`/`cmf`/`vroc`/`pvi`/`nvi`/`eom` already done).
+- Pre-existing mypy failures in `tests/test_strategy_stoch.py` and `tests/test_strategy_obv.py` remain unfixed (out of scope).
+- New file `tests/test_strategy_tsi.py` is UNCOMMITTED per the Kilo rule (do not commit without explicit request).
+
+### Failed approaches
+- None this session; all checks green on first run after correcting `long_period`/`short_period` metadata key mapping.
+
+### Next task
+Pick a NEW bounded task: fix the pre-existing mypy failures in `tests/test_strategy_stoch.py` and `tests/test_strategy_obv.py` (run `python -m mypy tests/test_strategy_stoch.py tests/test_strategy_obv.py` to see the errors), then verify with `python -m mypy`, `python -m ruff check`, `python -m black --check` on those files. Do NOT re-add already-done strategy tests. Do NOT commit without explicit request.
+
+
 ## Session 2026-12-05 (add dedicated tests for `rvi` strategy) — NINTH SESSION
 
 ### Context correction (repo advanced prior handoff)
