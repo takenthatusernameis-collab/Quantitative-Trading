@@ -1525,9 +1525,7 @@ def create_strategy(args: argparse.Namespace):
                 f"KAMA_{args.kama_period}_{args.kama_fast_period}_{args.kama_slow_period}"
             )
         elif args.strategy == "vwma_envelope":
-            kwargs["name"] = (
-                f"VWMA_Envelope_{args.vwma_env_period}_{args.vwma_env_percentage}"
-            )
+            kwargs["name"] = f"VWMA_Envelope_{args.vwma_env_period}_{args.vwma_env_percentage}"
         elif args.strategy == "adx":
             kwargs["name"] = f"ADX_{args.adx_period}_{args.adx_threshold}"
         elif args.strategy == "chop":
