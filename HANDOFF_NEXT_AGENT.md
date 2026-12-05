@@ -168,3 +168,36 @@ Expand `tests/test_strategy_ma.py` (currently 9 function-based tests, `classes=0
 Constraints: do not modify production behavior unless the established pattern requires it; keep changes to the single test file; preserve the green baseline (2428 strategy tests currently passing).
 
 (End of file)
+
+
+## Session 2026-12-05 (expand Moving Average Crossover tests to comprehensive pattern) — EIGHTEENTH SESSION
+
+### What changed
+- **Rewrote `tests/test_strategy_ma.py`** from 9 function-based tests (`classes=0`) to 18 class-based tests (`TestMovingAverageCrossover`), mirroring `test_strategy_macd.py` / `test_strategy_ema.py`.
+- Added a `create_ma_data(symbol, closes: list[float])` helper (fixed date range `"2023-01-01"`, close-only DataFrame).
+- Added comprehensive coverage: initialization/defaults (assert `parameters` dict), full `validate_parameters` (non-positive fast/slow, bool/non-numeric/non-finite rejected via `_validate_init_param`, fast >= slow ordering), insufficient-data (< slow_period bars), exact-numeric golden/death cross crossovers with `pytest.approx` verified values, no-crossover, flat-data, multiple symbols, NaN skips (last close, interior indicator), incremental update path agreement with full recompute, strength-bounded [0,1], larger default period, missing-column KeyError.
+- No production/behavior changes: `quant_trading/strategies/examples.py` was NOT modified. MovingAverageCrossover reads `df["close"]` directly, so a missing column raises `KeyError` (documented by `test_generate_signals_missing_close_column_raises`).
+- Also carried unique stateful coverage from the old file: incremental `_ma_state` update path and its agreement with a fresh recompute. The old vacuous zero-slow-MA test (iterated over an empty signal list) was dropped as it asserted nothing.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategy_ma.py -v` → **18 passed**
+- `python -m pytest tests/test_strategy_*.py -q` → **2437 passed** (full strategy suite; green baseline preserved; was 2428, +9 net from 9→18 tests)
+- `python -m ruff check tests/test_strategy_ma.py` → **All checks passed**
+- `python -m black --check tests/test_strategy_ma.py` → **Clean**
+- `python -m mypy tests/test_strategy_ma.py` → **1 pre-existing `no-any-return` on `pd.DataFrame(...)` constructor (line 12)** — identical to `test_strategy_macd.py:12`; matches established convention, not a regression.
+- Numeric values pre-verified via scratch script at `/home/runner/work/_temp/kilo-tmp/kilo/ma_scratch.py` (buy: price 105.0, strength 0.12031139419674372, fast_ma 95.33333333333333, slow_ma 94.2; sell: price 85.0, strength 0.11830201809324904, fast_ma 94.66666666666667, slow_ma 95.8; incremental: buy strength 0.6060606060606055).
+
+### Strategy behavior verified
+- **MovingAverageCrossover**: buy on golden cross (fast MA crosses above slow MA), sell on death cross (fast MA crosses below slow MA). Defaults `fast_period=10`, `slow_period=30`, name `MA_Crossover`. `min_required = slow_period` bars. Strength: buy = min(1, (fast-slow)/slow*10) if slow != 0 else 0.5; sell = min(1, (slow-fast)/slow*10) if slow != 0 else 0.5. Metadata: `fast_ma`, `slow_ma`, `crossover_type` (`golden_cross`/`death_cross`). Skips bars with NaN last close or NaN MA values. Missing `close` column → `KeyError`. Maintains incremental `_ma_state` when called with n == prev_n + 1 for the same symbol.
+
+### Failed approaches
+- None; all tests passed on first implementation with correct numeric verification.
+
+### Notes / context for next agent
+- `tests/test_strategies_examples.py` already contains a broad `TestMovingAverageCrossover` (and a class for essentially every strategy). The per-strategy `tests/test_strategy_*.py` files are the established expansion target and are being brought up to the comprehensive class-based standard one file at a time. MACD, Bollinger Bands, SuperTrend, ATR, Bollinger %B, Momentum, EMA, Keltner Channel, Choppiness Index, Linear Regression Channel, and now Moving Average Crossover are done.
+- Remaining dedicated files still function-based (`classes=0`): `test_strategy_parabolic_sar.py` (7), `test_strategy_vwap.py` (7). (`test_strategy_nan_inf_robustness.py` has 3 tests, `classes=0`, but is a cross-strategy robustness file, not a per-strategy expansion target.)
+
+### One precise next task
+Expand `tests/test_strategy_parabolic_sar.py` (currently 7 function-based tests, `classes=0`) to the comprehensive class-based pattern (`TestParabolicSARStrategy`), mirroring `test_strategy_macd.py`: initialization/defaults (assert `parameters` dict), full `validate_parameters` (all params incl. bool/non-numeric/non-finite), insufficient-data, exact-numeric buy/sell behavior with `pytest.approx` verified values, no-crossover, flat-data, multiple symbols, NaN skips, strength-bounded, larger-period, and missing-column behavior (ParabolicSARStrategy reads `close`/`high`/`low` directly — check whether it `continue`s or raises `KeyError` and document actual behavior with a test). Pre-verify numeric values with a scratch script in `/home/runner/work/_temp/kilo-tmp/kilo/` before hardcoding. Verify with `pytest`, `mypy`, `ruff`, `black --check`, then run the full `tests/test_strategy_*.py` suite.
+
+Constraints: do not modify production behavior unless the established pattern requires it; keep changes to the single test file; preserve the green baseline (2437 strategy tests currently passing).
