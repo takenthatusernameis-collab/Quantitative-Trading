@@ -42,4 +42,16 @@
 
 Constraints: Any new work should preserve the green baseline (3685 tests) and follow existing conventions.
 
+## Session 2026-12-05 (benchmark baseline refresh) — TWENTY-FIFTH SESSION
+
+### What changed
+- Regenerated `baseline.json` via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json` (production-scale run completed successfully; all strategies benchmarked, 0 errors).
+
+### Verified
+- Benchmark suite: `python -m pytest tests/test_strategy_benchmarks.py -q` → **19 passed**
+- `baseline.json` diff: 165 insertions / 165 deletions (refreshed in place, no structural change).
+
+### One precise next task
+No critical tasks remain. Baseline is refreshed. Optional: Option A/B above.
+
 (End of file)
