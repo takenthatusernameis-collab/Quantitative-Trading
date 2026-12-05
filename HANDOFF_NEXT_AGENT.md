@@ -1,8 +1,49 @@
-## Session 2026-12-05 (add dedicated tests for `vol` strategy) — EIGHTH SESSION
+## Session 2026-12-05 (add dedicated tests for `rvi` strategy) — NINTH SESSION
 
 ### Context correction (repo advanced prior handoff)
-- `tests/test_strategy_ao.py` (275 lines) was committed in HEAD `45615a0` after session 7, so `ao` is NOW DONE — do NOT re-add. `vortex`, `ultimate_oscillator`, `ao`, `vpt`, `cmf`, `vroc`, `pvi`, `nvi`, `eom`, `ma_envelope` are all committed and must NOT be re-added.
-- Working tree was clean at session start; the only change this session is the new UNCOMMITTED file `tests/test_strategy_vol.py` (21 tests), per the Kilo rule of not committing without explicit request.
+- `tests/test_strategy_dpo.py` and `tests/test_strategy_vol.py` were committed in HEAD `c9e0ee3` after session 8, so `dpo` and `vol` are NOW DONE — do NOT re-add.
+- `tests/test_strategy_ao.py` (HEAD `45615a0`) is also committed; `ao` is done.
+- Working tree was clean at session start; the only change this session is the new UNCOMMITTED file `tests/test_strategy_rvi.py` (19 tests), per the Kilo rule of not committing without explicit request.
+
+### What changed (UNCOMMITTED — new file only, not committed per Kilo rule)
+- Created `tests/test_strategy_rvi.py` (19 tests) for `RelativeVigorIndexStrategy` (registry key `rvi`), following `test_strategy_vol.py` conventions. RVI = SMA(num, period)/SMA(den, period) over 4-period symmetric weights of (close-open)/(high-low); Signal line = weighted avg of last 4 RVI values. Buy = `bullish_cross` (`prev_rvi <= prev_signal and current_rvi > current_signal`), sell = `bearish_cross` (`prev_rvi >= prev_signal and current_rvi < current_signal`). Default period=10, name="Relative_Vigor_Index". Needs `len(df) >= period + 3` bars and `open` + `high` + `low` + `close` columns (volume NOT used); skips on NaN last close or NaN RVI/signal. `generate_signals` only inspects the last two bars and silently skips symbols missing required columns (no KeyError). Metadata keys: `rvi`, `signal_line`, `period`, `signal_type`. Strength = `min(1.0, abs(current_rvi-current_signal)/2.0 + 0.5)`.
+
+### Tests added in `test_strategy_rvi.py`:
+- `test_initialization`, `test_defaults` (period=10, name="Relative_Vigor_Index")
+- `test_validate_parameters` (rejects 0 and -5), `test_validate_parameters_rejects_bool_non_numeric_non_finite`, `test_validate_parameters_accepts_positive_period`
+- `test_generate_signals_insufficient_data` (period=10, 12 bars < 13)
+- `test_generate_signals_buy_cross` (period=4, 12 flat + bullish -> rvi 1/24, signal 1/144, strength 0.51736, bullish_cross), `test_generate_signals_sell_cross` (bearish -> rvi -1/24, strength 0.51736, bearish_cross)
+- `test_generate_signals_no_crossover` (steady uptrend, RVI parallel to signal), `test_generate_signals_flat_no_signal` (RVI zero), `test_generate_signals_multiple_symbols`
+- `test_generate_signals_skips_nan_last_close`, `test_generate_signals_skips_nan_rvi` (NaN open -> last RVI NaN)
+- `test_calculate_rvi_up` (rvi 1/24 > 0), `test_calculate_rvi_down` (rvi -1/24 < 0), `test_calculate_rvi_flat` (rvi == 0)
+- `test_generate_signals_strength_calculation`, `test_generate_signals_with_larger_period` (period=7, rvi 0.035714, strength 0.514881)
+- `test_generate_signals_missing_open_column_skips` (RVI silently skips missing columns, no KeyError)
+- Numeric scenarios pre-verified via scratch script before writing; values hardcoded with `pytest.approx`. Fixed-date range "2023-01-01".
+
+### Verified (all green, evidence)
+- `pytest tests/test_strategy_rvi.py` -> **19 passed** (0.13s)
+- `pytest tests/test_strategies_examples.py -k "RelativeVigorIndex or RVI"` -> **14 passed** (no regression)
+- `python -m mypy tests/test_strategy_rvi.py` -> no issues
+- `python -m ruff check tests/test_strategy_rvi.py` -> clean
+- `python -m black --check tests/test_strategy_rvi.py` -> clean
+
+### Notes / gotchas
+- RVI needs `open`, `high`, `low`, `close`; volume is NOT used, so no volume tests and no missing-volume test.
+- `generate_signals` does NOT raise on missing columns (silently `continue`s) and does NOT skip on zero last close (only NaN). One test locks in the missing-column skip behavior.
+- Signal line needs 4 RVI values, so with period=4 at least ~10 bars are needed before a cross can fire; scenarios use 13+ bars.
+
+### Remaining (unresolved / out of scope)
+- Strategies STILL lacking dedicated test files: `smi`, `tsi`. (`rvi` now covered; `dpo`/`vol`/`ao`/`vortex`/`ultimate_oscillator`/`ma_envelope`/`vpt`/`cmf`/`vroc`/`pvi`/`nvi`/`eom` already done.)
+- Pre-existing mypy failures in `tests/test_strategy_stoch.py` and `tests/test_strategy_obv.py` remain unfixed (out of scope).
+
+### Failed approaches
+- None this session; all checks green on first run.
+
+### Next task
+Pick a NEW bounded task: add a dedicated test file for `smi` (StochasticMomentumIndexStrategy) or `tsi` (TrueStrengthIndexStrategy) — the last two strategies lacking dedicated tests — following the same pattern as `test_strategy_rvi.py` / `test_strategy_vol.py`. Verify with `pytest tests/test_strategy_<X>.py`, `python -m mypy tests/test_strategy_<X>.py`, `python -m ruff check tests/test_strategy_<X>.py`, `python -m black --check tests/test_strategy_<X>.py`. Do NOT re-run the full ~7 min suite unless something changed. Do NOT re-add already-done strategy tests.
+
+
+## Session 2026-12-05 (add dedicated tests for `vol` strategy) — EIGHTH SESSION
 
 ### What changed (UNCOMMITTED — new file only, not committed per Kilo rule)
 - Created `tests/test_strategy_vol.py` (21 tests) for `VolumeOscillatorStrategy` (registry key `vol`), following `test_strategy_vortex.py` / `test_strategy_ultimate_oscillator.py` conventions. VOL = (fast_vol_ema - slow_vol_ema)/slow_vol_ema * 100 over EMAs of `volume`; buy = `vol_cross_above_zero` (`prev_vol <= 0 and current_vol > 0`), sell = `vol_cross_below_zero` (`prev_vol >= 0 and current_vol < 0`). Defaults fast_period=5, slow_period=13 (fast must be < slow), name="Volume_Oscillator". Needs `len(df) >= slow_period + 2` bars (default 15) and `close` + `volume` columns (high/low NOT used); skips on NaN/zero last close or NaN vol. `generate_signals` only inspects the last two bars. Metadata keys: `vol`, `fast_period`, `slow_period`, `signal_type`. Strength = `min(1.0, abs(vol)/(abs(vol)+100.0))`.
@@ -32,14 +73,14 @@
 - NaN volume does NOT propagate to NaN through ewm in this build (yields 0.0), but still produces no cross signal; the test asserts no signal rather than NaN.
 
 ### Remaining (unresolved / out of scope)
-- Strategies STILL lacking dedicated test files: `dpo`, `smi`, `tsi`, `rvi`. (`vol` now covered; `ao`/`vortex`/`ultimate_oscillator`/`ma_envelope`/`vpt`/`cmf`/`vroc`/`pvi`/`nvi`/`eom` already done.)
+- Strategies STILL lacking dedicated test files (at session 8 time): `dpo`, `smi`, `tsi`, `rvi`. (`vol` now covered; `ao`/`vortex`/`ultimate_oscillator`/`ma_envelope`/`vpt`/`cmf`/`vroc`/`pvi`/`nvi`/`eom` already done.) — superseded by session 9: `dpo` and `rvi` are now done; only `smi` and `tsi` remain.
 - Pre-existing mypy failures in `tests/test_strategy_stoch.py` and `tests/test_strategy_obv.py` remain unfixed (out of scope).
 
 ### Failed approaches
 - None this session; all checks green after a single black reformat.
 
 ### Next task
-Pick a NEW bounded task: add a dedicated test file for another strategy still lacking one — `dpo`, `smi`, `tsi`, or `rvi` — following the same pattern as `test_strategy_vol.py` / `test_strategy_vortex.py`. Recommended next: `dpo` (DetrendedPriceOscillator) or `rvi` (RelativeVigorIndex) — self-contained, price-derived. Verify with `pytest tests/test_strategy_<X>.py`, `python -m mypy tests/test_strategy_<X>.py`, `python -m ruff check tests/test_strategy_<X>.py`, `python -m black --check tests/test_strategy_<X>.py`. Do NOT re-run the full ~7 min suite unless something changed. Do NOT re-add already-done strategy tests.
+Pick a NEW bounded task: add a dedicated test file for another strategy still lacking one — `dpo`, `smi`, `tsi`, or `rvi` — following the same pattern as `test_strategy_vol.py` / `test_strategy_vortex.py`. Recommended next: `dpo` (DetrendedPriceOscillator) or `rvi` (RelativeVigorIndex) — self-contained, price-derived. Verify with `pytest tests/test_strategy_<X>.py`, `python -m mypy tests/test_strategy_<X>.py`, `python -m ruff check tests/test_strategy_<X>.py`, `python -m black --check tests/test_strategy_<X>.py`. Do NOT re-run the full ~7 min suite unless something changed. Do NOT re-add already-done strategy tests. — superseded by session 9: see session 9 "Next task" (only `smi` and `tsi` remain).
 
 
 ## Session 2026-12-05 (add dedicated tests for `vortex` strategy) — SEVENTH SESSION
