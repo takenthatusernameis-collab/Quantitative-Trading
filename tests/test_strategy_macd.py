@@ -4,12 +4,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import MACDStrategy
-
-
-def create_macd_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close data for MACD tests."""
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
+from tests.test_helpers import close_only
 
 
 class TestMACDStrategy:
@@ -86,7 +81,7 @@ class TestMACDStrategy:
         """Test generate_signals with fewer bars than slow_period + signal_period + 2."""
         # fast=2, slow=4, signal=2 -> min_required = 4 + 2 + 2 = 8; 7 is insufficient.
         strategy = MACDStrategy(fast_period=2, slow_period=4, signal_period=2)
-        data = {"AAPL": create_macd_data("AAPL", [100.0] * 7)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 7)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -94,7 +89,7 @@ class TestMACDStrategy:
         strategy = MACDStrategy(fast_period=2, slow_period=4, signal_period=2)
         # Downtrend then a single up bar -> MACD crosses above signal on the last bar.
         closes = [100.0, 99.0, 98.0, 97.0, 96.0, 95.0, 94.0, 93.0, 92.0, 91.0, 90.0, 91.0]
-        data = {"AAPL": create_macd_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -127,7 +122,7 @@ class TestMACDStrategy:
             110.0,
             109.0,
         ]
-        data = {"AAPL": create_macd_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -147,13 +142,13 @@ class TestMACDStrategy:
         strategy = MACDStrategy(fast_period=2, slow_period=4, signal_period=2)
         # Steady uptrend keeps MACD and signal parallel with no crossover.
         closes = [100.0 + i for i in range(12)]
-        data = {"AAPL": create_macd_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data (MACD=signal=0)."""
         strategy = MACDStrategy(fast_period=2, slow_period=4, signal_period=2)
-        data = {"AAPL": create_macd_data("AAPL", [100.0] * 12)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 12)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -175,8 +170,8 @@ class TestMACDStrategy:
             109.0,
         ]
         data = {
-            "AAPL": create_macd_data("AAPL", closes_buy),
-            "MSFT": create_macd_data("MSFT", closes_sell),
+            "AAPL": close_only("AAPL", closes_buy),
+            "MSFT": close_only("MSFT", closes_sell),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -188,7 +183,7 @@ class TestMACDStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = MACDStrategy(fast_period=2, slow_period=4, signal_period=2)
         closes = [100.0] * 11 + [float("nan")]
-        data = {"AAPL": create_macd_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_indicator(self) -> None:
@@ -196,13 +191,13 @@ class TestMACDStrategy:
         strategy = MACDStrategy(fast_period=2, slow_period=4, signal_period=2)
         # A NaN in the penultimate close makes the previous MACD/signal NaN.
         closes = [100.0] * 10 + [float("nan"), 100.0]
-        data = {"AAPL": create_macd_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_calculate_macd_up(self) -> None:
         """Test MACD line is positive on rising closes."""
         strategy = MACDStrategy(fast_period=2, slow_period=4, signal_period=2)
-        df = create_macd_data("AAPL", [100.0, 101.0, 102.0, 103.0])
+        df = close_only("AAPL", [100.0, 101.0, 102.0, 103.0])
         macd, signal, hist = strategy._calculate_macd(df["close"])
         assert macd.iloc[-1] == pytest.approx(0.6945185185184926)
         assert signal.iloc[-1] == pytest.approx(0.5973333333333138)
@@ -211,7 +206,7 @@ class TestMACDStrategy:
     def test_calculate_macd_down(self) -> None:
         """Test MACD line is negative on falling closes."""
         strategy = MACDStrategy(fast_period=2, slow_period=4, signal_period=2)
-        df = create_macd_data("AAPL", [100.0, 99.0, 98.0, 97.0])
+        df = close_only("AAPL", [100.0, 99.0, 98.0, 97.0])
         macd, signal, hist = strategy._calculate_macd(df["close"])
         assert macd.iloc[-1] == pytest.approx(-0.6945185185185068)
         assert signal.iloc[-1] == pytest.approx(-0.5973333333333202)
@@ -220,7 +215,7 @@ class TestMACDStrategy:
     def test_calculate_macd_flat(self) -> None:
         """Test MACD line is zero on flat closes."""
         strategy = MACDStrategy(fast_period=2, slow_period=4, signal_period=2)
-        df = create_macd_data("AAPL", [100.0, 100.0, 100.0, 100.0])
+        df = close_only("AAPL", [100.0, 100.0, 100.0, 100.0])
         macd, signal, hist = strategy._calculate_macd(df["close"])
         assert macd.iloc[-1] == pytest.approx(0.0)
         assert signal.iloc[-1] == pytest.approx(0.0)
@@ -230,7 +225,7 @@ class TestMACDStrategy:
         """Test that signal strength is bounded 0-1."""
         strategy = MACDStrategy(fast_period=2, slow_period=4, signal_period=2)
         closes = [100.0, 99.0, 98.0, 97.0, 96.0, 95.0, 94.0, 93.0, 92.0, 91.0, 90.0, 91.0]
-        data = {"AAPL": create_macd_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -240,7 +235,7 @@ class TestMACDStrategy:
         strategy = MACDStrategy()
         # 40 bars is above min_required = 26 + 9 + 2 = 37; steady trend -> no signal.
         closes = [100.0 + i * 0.5 for i in range(40)]
-        data = {"AAPL": create_macd_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -248,7 +243,7 @@ class TestMACDStrategy:
         """Test use_zero_line emits a buy when MACD crosses zero (no signal cross)."""
         strategy = MACDStrategy(fast_period=2, slow_period=4, signal_period=2, use_zero_line=True)
         closes = [100.0, 99.0, 98.0, 97.0, 96.0, 95.0, 96.0, 97.0]
-        data = {"AAPL": create_macd_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -263,7 +258,7 @@ class TestMACDStrategy:
         """Test use_zero_line emits a sell when MACD crosses zero (no signal cross)."""
         strategy = MACDStrategy(fast_period=2, slow_period=4, signal_period=2, use_zero_line=True)
         closes = [100.0, 101.0, 102.0, 103.0, 104.0, 105.0, 104.0, 103.0]
-        data = {"AAPL": create_macd_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]

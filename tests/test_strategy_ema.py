@@ -4,12 +4,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import EMACrossover
-
-
-def create_ema_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close data for EMA crossover tests."""
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
+from tests.test_helpers import close_only
 
 
 class TestEMACrossover:
@@ -73,7 +68,7 @@ class TestEMACrossover:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than slow_period."""
         strategy = EMACrossover(fast_period=3, slow_period=5)
-        data = {"AAPL": create_ema_data("AAPL", [100.0] * 4)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 4)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -81,7 +76,7 @@ class TestEMACrossover:
         strategy = EMACrossover(fast_period=3, slow_period=5)
         # Downtrend then a sharp up bar on the last bar -> fast crosses above slow.
         closes = [100.0, 99.0, 98.0, 97.0, 96.0, 95.0, 94.0, 93.0, 92.0, 91.0, 90.0, 95.0]
-        data = {"AAPL": create_ema_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -112,7 +107,7 @@ class TestEMACrossover:
             110.0,
             105.0,
         ]
-        data = {"AAPL": create_ema_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -130,13 +125,13 @@ class TestEMACrossover:
         strategy = EMACrossover(fast_period=3, slow_period=5)
         # Steady uptrend keeps fast EMA above slow EMA with no cross.
         closes = [100.0 + i for i in range(12)]
-        data = {"AAPL": create_ema_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = EMACrossover(fast_period=3, slow_period=5)
-        data = {"AAPL": create_ema_data("AAPL", [100.0] * 12)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 12)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -158,8 +153,8 @@ class TestEMACrossover:
             105.0,
         ]
         data = {
-            "AAPL": create_ema_data("AAPL", closes_buy),
-            "MSFT": create_ema_data("MSFT", closes_sell),
+            "AAPL": close_only("AAPL", closes_buy),
+            "MSFT": close_only("MSFT", closes_sell),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -171,7 +166,7 @@ class TestEMACrossover:
         """Test generate_signals skips when the last close is NaN."""
         strategy = EMACrossover(fast_period=3, slow_period=5)
         closes = [100.0] * 11 + [float("nan")]
-        data = {"AAPL": create_ema_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_indicator(self) -> None:
@@ -179,14 +174,14 @@ class TestEMACrossover:
         strategy = EMACrossover(fast_period=3, slow_period=5)
         # A NaN at the penultimate close propagates through the EMA to the last bar.
         closes = [100.0] * 10 + [float("nan"), 100.0]
-        data = {"AAPL": create_ema_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is bounded 0-1 when a signal is generated."""
         strategy = EMACrossover(fast_period=3, slow_period=5)
         closes = [100.0, 99.0, 98.0, 97.0, 96.0, 95.0, 94.0, 93.0, 92.0, 91.0, 90.0, 95.0]
-        data = {"AAPL": create_ema_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -196,7 +191,7 @@ class TestEMACrossover:
         strategy = EMACrossover()
         # 40 bars is above slow_period=26; steady trend -> no signal.
         closes = [100.0 + i * 0.5 for i in range(40)]
-        data = {"AAPL": create_ema_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert signals == []
 

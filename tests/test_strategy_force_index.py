@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import ForceIndexStrategy
+from tests.test_helpers import flat_data
 
 
 def create_force_index_data(
@@ -34,24 +35,6 @@ def create_force_index_data(
         },
         index=dates,
     )
-
-
-def create_flat_force_index_data(
-    symbol: str, days: int = 50, price: float = 100.0, volume: float = 1_000_000.0
-) -> pd.DataFrame:
-    """Create flat price/volume data (no variation) for Force Index tests."""
-    dates = pd.date_range("2023-01-01", periods=days, freq="D")
-    df = pd.DataFrame(
-        {
-            "open": np.full(days, price),
-            "high": np.full(days, price),
-            "low": np.full(days, price),
-            "close": np.full(days, price),
-            "volume": np.full(days, volume),
-        },
-        index=dates,
-    )
-    return df  # type: ignore[no-any-return]
 
 
 class TestForceIndexStrategy:
@@ -158,7 +141,7 @@ class TestForceIndexStrategy:
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = ForceIndexStrategy(period=13)
-        data = {"AAPL": create_flat_force_index_data("AAPL", days=50)}
+        data = {"AAPL": flat_data("AAPL", days=50)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:

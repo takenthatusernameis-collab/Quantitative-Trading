@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import ElderRayStrategy
+from tests.test_helpers import flat_data
 
 
 def create_elder_ray_data(
@@ -47,22 +48,6 @@ def create_elder_ray_data(
         },
         index=dates,
     )
-
-
-def create_flat_elder_ray_data(symbol: str, days: int = 50, price: float = 100.0) -> pd.DataFrame:
-    """Create flat price data (no variation) for Elder Ray tests."""
-    dates = pd.date_range("2023-01-01", periods=days, freq="D")
-    df = pd.DataFrame(
-        {
-            "open": np.full(days, price),
-            "high": np.full(days, price),
-            "low": np.full(days, price),
-            "close": np.full(days, price),
-            "volume": np.full(days, 1000.0),
-        },
-        index=dates,
-    )
-    return df  # type: ignore[no-any-return]
 
 
 class TestElderRayStrategy:
@@ -196,7 +181,7 @@ class TestElderRayStrategy:
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = ElderRayStrategy(period=13)
-        data = {"AAPL": create_flat_elder_ray_data("AAPL", days=50)}
+        data = {"AAPL": flat_data("AAPL", days=50, volume=1000.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:

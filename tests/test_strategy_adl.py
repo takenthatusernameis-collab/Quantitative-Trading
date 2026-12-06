@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import AccumulationDistributionStrategy
+from tests.test_helpers import flat_data
 
 
 def create_adl_bullish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
@@ -58,22 +59,6 @@ def create_adl_bearish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
             "low": lows,
             "close": closes,
             "volume": volume,
-        },
-        index=dates,
-    )
-    return df  # type: ignore[no-any-return]
-
-
-def create_flat_data(symbol: str, days: int = 50, price: float = 100.0) -> pd.DataFrame:
-    """Create flat price data (no variation)."""
-    dates = pd.date_range("2023-01-01", periods=days, freq="D")
-    df = pd.DataFrame(
-        {
-            "open": np.full(days, price),
-            "high": np.full(days, price),
-            "low": np.full(days, price),
-            "close": np.full(days, price),
-            "volume": np.full(days, 1000000),
         },
         index=dates,
     )
@@ -150,7 +135,7 @@ class TestAccumulationDistributionStrategy:
     def test_generate_signals_no_cross(self) -> None:
         """Test generate_signals produces no signal when there is no cross (flat data)."""
         strategy = AccumulationDistributionStrategy(signal_period=21)
-        data = {"AAPL": create_flat_data("AAPL", days=50)}
+        data = {"AAPL": flat_data("AAPL", days=50, volume=1000000)}
         signals = strategy.generate_signals(data)
         assert signals == []
 

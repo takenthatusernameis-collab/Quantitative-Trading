@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import PercentageVolumeOscillatorStrategy
+from tests.test_helpers import flat_data
 from tests.test_strategies_examples import create_ppo_pvo_zero_line_data
 
 
@@ -32,24 +33,6 @@ def create_pvo_data(
         },
         index=dates,
     )
-
-
-def create_flat_pvo_data(
-    symbol: str, days: int = 60, price: float = 100.0, volume: float = 1_000_000.0
-) -> pd.DataFrame:
-    """Create flat price/volume data (no variation)."""
-    dates = pd.date_range("2023-01-01", periods=days, freq="D")
-    df = pd.DataFrame(
-        {
-            "open": np.full(days, price),
-            "high": np.full(days, price),
-            "low": np.full(days, price),
-            "close": np.full(days, price),
-            "volume": np.full(days, volume),
-        },
-        index=dates,
-    )
-    return df  # type: ignore[no-any-return]
 
 
 def create_pvo_zero_line_data(symbol: str, direction: str) -> pd.DataFrame:
@@ -126,7 +109,7 @@ class TestPercentageVolumeOscillatorStrategy:
         """Test generate_signals with fewer bars than slow_period + signal_period + 1."""
         # default: slow=26, signal=9 -> needs at least 36 bars; 35 is insufficient.
         strategy = PercentageVolumeOscillatorStrategy()
-        data = {"AAPL": create_flat_pvo_data("AAPL", days=35)}
+        data = {"AAPL": flat_data("AAPL", days=35)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_signal_line_cross_above(self) -> None:
@@ -186,7 +169,7 @@ class TestPercentageVolumeOscillatorStrategy:
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = PercentageVolumeOscillatorStrategy()
-        data = {"AAPL": create_flat_pvo_data("AAPL", days=60)}
+        data = {"AAPL": flat_data("AAPL", days=60)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
