@@ -4,12 +4,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import BollingerPercentBStrategy
-
-
-def create_pb_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close data for Bollinger %B tests."""
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
+from tests.test_helpers import close_only
 
 
 class TestBollingerPercentBStrategy:
@@ -111,7 +106,7 @@ class TestBollingerPercentBStrategy:
         """Test generate_signals with fewer bars than period + 1."""
         # period=5 requires at least 6 bars; 5 is insufficient.
         strategy = BollingerPercentBStrategy(period=5, std_dev=2.0)
-        data = {"AAPL": create_pb_data("AAPL", [100.0] * 5)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 5)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -119,7 +114,7 @@ class TestBollingerPercentBStrategy:
         # Eight flat bars at 100, a bump to 105, then a crash to 50 -> %B crosses below oversold.
         strategy = BollingerPercentBStrategy(period=5, std_dev=2.0, oversold=0.2, overbought=0.8)
         closes = [100.0] * 8 + [105.0, 50.0]
-        data = {"AAPL": create_pb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -144,7 +139,7 @@ class TestBollingerPercentBStrategy:
         # Declining run then a moderate bar and a spike -> %B crosses above overbought.
         strategy = BollingerPercentBStrategy(period=5, std_dev=2.0, oversold=0.2, overbought=0.8)
         closes = list(range(108, 100, -1)) + [100.0, 200.0]
-        data = {"AAPL": create_pb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -169,14 +164,14 @@ class TestBollingerPercentBStrategy:
         # Steady uptrend keeps %B between oversold and overbought.
         strategy = BollingerPercentBStrategy(period=5, std_dev=2.0, oversold=0.2, overbought=0.8)
         closes = [100.0 + i * 0.5 for i in range(15)]
-        data = {"AAPL": create_pb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data (bands collapse)."""
         # Flat data: bands collapse, band_width=0, %B is NaN -> no signal.
         strategy = BollingerPercentBStrategy(period=5, std_dev=2.0)
-        data = {"AAPL": create_pb_data("AAPL", [100.0] * 12)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 12)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -185,8 +180,8 @@ class TestBollingerPercentBStrategy:
         closes_buy = [100.0] * 8 + [105.0, 50.0]
         closes_sell = list(range(108, 100, -1)) + [100.0, 200.0]
         data = {
-            "AAPL": create_pb_data("AAPL", closes_buy),
-            "MSFT": create_pb_data("MSFT", closes_sell),
+            "AAPL": close_only("AAPL", closes_buy),
+            "MSFT": close_only("MSFT", closes_sell),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -198,7 +193,7 @@ class TestBollingerPercentBStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = BollingerPercentBStrategy(period=5, std_dev=2.0)
         closes = [100.0] * 10 + [float("nan")]
-        data = {"AAPL": create_pb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_indicator(self) -> None:
@@ -206,14 +201,14 @@ class TestBollingerPercentBStrategy:
         # A NaN inside the lookback window makes SMA/std/%B NaN at the last bar.
         strategy = BollingerPercentBStrategy(period=5, std_dev=2.0)
         closes = [100.0, 100.0, float("nan"), 100.0, 100.0, 100.0, 105.0, 50.0]
-        data = {"AAPL": create_pb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is bounded 0-1."""
         strategy = BollingerPercentBStrategy(period=5, std_dev=2.0, oversold=0.2, overbought=0.8)
         closes = [100.0] * 8 + [105.0, 50.0]
-        data = {"AAPL": create_pb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -223,7 +218,7 @@ class TestBollingerPercentBStrategy:
         # 25 bars is above period+1=21; steady trend -> no crossover.
         strategy = BollingerPercentBStrategy()
         closes = [100.0 + i * 0.5 for i in range(25)]
-        data = {"AAPL": create_pb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -233,7 +228,7 @@ class TestBollingerPercentBStrategy:
         strategy = BollingerPercentBStrategy(period=20, std_dev=2.0, oversold=0.0, overbought=0.8)
         # 28 flat bars, a bump, then a crash -> %B crosses below 0 (price < lower band).
         closes = [100.0] * 28 + [110.0, 50.0]
-        data = {"AAPL": create_pb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         # The signal may or may not fire depending on exact %B value; if it does, strength=1.0.
         if signals:
@@ -245,7 +240,7 @@ class TestBollingerPercentBStrategy:
         strategy = BollingerPercentBStrategy(period=20, std_dev=2.0, oversold=0.2, overbought=1.0)
         # A declining run then a moderate bar and a spike -> %B crosses above 1.0.
         closes = list(range(113, 85, -1)) + [100.0, 200.0]
-        data = {"AAPL": create_pb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         if signals:
             assert signals[0].strength == 1.0

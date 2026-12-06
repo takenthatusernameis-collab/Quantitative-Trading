@@ -4,12 +4,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import StochRSIStrategy
-
-
-def create_stochrsi_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close data for StochRSI tests."""
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
+from tests.test_helpers import close_only
 
 
 class TestStochRSIStrategy:
@@ -131,7 +126,7 @@ class TestStochRSIStrategy:
         """Test generate_signals with fewer bars than min_required."""
         strategy = StochRSIStrategy()
         # min_required = 14 + 14 + 3 + 3 + 5 = 39 bars.
-        data = {"AAPL": create_stochrsi_data("AAPL", [100.0 + i * 0.1 for i in range(30)])}
+        data = {"AAPL": close_only("AAPL", [100.0 + i * 0.1 for i in range(30)])}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -181,7 +176,7 @@ class TestStochRSIStrategy:
             89.32145864591915,
             89.66581905816643,
         ]
-        data = {"AAPL": create_stochrsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -241,7 +236,7 @@ class TestStochRSIStrategy:
             110.07889378568866,
             110.00823546372929,
         ]
-        data = {"AAPL": create_stochrsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -259,13 +254,13 @@ class TestStochRSIStrategy:
         strategy = StochRSIStrategy()
         # Steady uptrend keeps %K above %D in overbought territory with no cross.
         closes = [100.0 + i * 0.2 for i in range(42)]
-        data = {"AAPL": create_stochrsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = StochRSIStrategy()
-        data = {"AAPL": create_stochrsi_data("AAPL", [100.0] * 42)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 42)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -360,8 +355,8 @@ class TestStochRSIStrategy:
             110.00823546372929,
         ]
         data = {
-            "AAPL": create_stochrsi_data("AAPL", closes_buy),
-            "MSFT": create_stochrsi_data("MSFT", closes_sell),
+            "AAPL": close_only("AAPL", closes_buy),
+            "MSFT": close_only("MSFT", closes_sell),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -417,7 +412,7 @@ class TestStochRSIStrategy:
             89.66581905816643,
             float("nan"),
         ]
-        data = {"AAPL": create_stochrsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_interior_indicator(self) -> None:
@@ -425,7 +420,7 @@ class TestStochRSIStrategy:
         strategy = StochRSIStrategy()
         # NaN at an interior index poisons the EMA, leaving %K/%D NaN at the last bar.
         closes = [100.0 + i * 0.1 for i in range(28)] + [float("nan")] + [100.0] * 13
-        data = {"AAPL": create_stochrsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_strength_calculation(self) -> None:
@@ -475,7 +470,7 @@ class TestStochRSIStrategy:
             89.32145864591915,
             89.66581905816643,
         ]
-        data = {"AAPL": create_stochrsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -485,7 +480,7 @@ class TestStochRSIStrategy:
         strategy = StochRSIStrategy()
         # 45 bars is above min_required=39; steady trend -> no signal.
         closes = [100.0 + i * 0.25 for i in range(45)]
-        data = {"AAPL": create_stochrsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -546,7 +541,7 @@ class TestStochRSIStrategy:
             57.55712474892842,
             62.510163465604805,
         ]
-        data = {"AAPL": create_stochrsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -604,7 +599,7 @@ class TestStochRSIStrategy:
             66.82024744106387,
             62.19712021671456,
         ]
-        data = {"AAPL": create_stochrsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]

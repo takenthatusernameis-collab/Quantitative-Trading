@@ -4,12 +4,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import TrueStrengthIndexStrategy
-
-
-def create_tsi_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close-only data for True Strength Index tests."""
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": list(closes)}, index=dates)  # type: ignore[no-any-return]
+from tests.test_helpers import close_only
 
 
 class TestTrueStrengthIndexStrategy:
@@ -69,7 +64,7 @@ class TestTrueStrengthIndexStrategy:
         """Test generate_signals with fewer bars than short + long + signal."""
         # short=2 + long=3 + signal=2 = 7 bars minimum; 6 is insufficient.
         strategy = TrueStrengthIndexStrategy(short_period=2, long_period=3, signal_period=2)
-        data = {"AAPL": create_tsi_data("AAPL", [100.0] * 6)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 6)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -78,7 +73,7 @@ class TestTrueStrengthIndexStrategy:
         # Six falling bars saturate TSI at -100; a final sharp rise lifts TSI
         # above its lagging signal line on the last bar only.
         closes = [100.0 - i * 0.5 for i in range(6)] + [105.0]
-        data = {"AAPL": create_tsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -100,7 +95,7 @@ class TestTrueStrengthIndexStrategy:
         # Six rising bars saturate TSI at +100; a final sharp drop pushes TSI
         # below its lagging signal line on the last bar only.
         closes = [100.0 + i * 0.5 for i in range(6)] + [95.0]
-        data = {"AAPL": create_tsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -122,21 +117,21 @@ class TestTrueStrengthIndexStrategy:
         # no fresh crossover lands on the last bar.
         strategy = TrueStrengthIndexStrategy(short_period=2, long_period=3, signal_period=2)
         closes = [100.0 + i * 0.1 for i in range(12)]
-        data = {"AAPL": create_tsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data (TSI is NaN)."""
         strategy = TrueStrengthIndexStrategy(short_period=2, long_period=3, signal_period=2)
-        data = {"AAPL": create_tsi_data("AAPL", [100.0] * 30)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 30)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
         """Test generate_signals evaluates each symbol independently."""
         strategy = TrueStrengthIndexStrategy(short_period=2, long_period=3, signal_period=2)
         data = {
-            "AAPL": create_tsi_data("AAPL", [100.0 - i * 0.5 for i in range(6)] + [105.0]),
-            "MSFT": create_tsi_data("MSFT", [100.0 + i * 0.5 for i in range(6)] + [95.0]),
+            "AAPL": close_only("AAPL", [100.0 - i * 0.5 for i in range(6)] + [105.0]),
+            "MSFT": close_only("MSFT", [100.0 + i * 0.5 for i in range(6)] + [95.0]),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -148,21 +143,21 @@ class TestTrueStrengthIndexStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = TrueStrengthIndexStrategy(short_period=2, long_period=3, signal_period=2)
         closes = [100.0 - i * 0.5 for i in range(5)] + [100.0, float("nan")]
-        df = create_tsi_data("AAPL", closes)
+        df = close_only("AAPL", closes)
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_nan_tsi(self) -> None:
         """Test generate_signals skips when the last TSI value is NaN."""
         strategy = TrueStrengthIndexStrategy(short_period=2, long_period=3, signal_period=2)
         # Flat data has zero momentum, so TSI is NaN while the last close is valid.
-        df = create_tsi_data("AAPL", [100.0] * 30)
+        df = close_only("AAPL", [100.0] * 30)
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_calculate_tsi_up(self) -> None:
         """Test TSI is positive on a momentum reversal to the upside."""
         strategy = TrueStrengthIndexStrategy(short_period=2, long_period=3, signal_period=2)
         closes = [100.0 - i * 0.5 for i in range(6)] + [105.0]
-        df = create_tsi_data("AAPL", closes)
+        df = close_only("AAPL", closes)
         tsi, _ = strategy._calculate_tsi(df)
         assert tsi.iloc[-1] == pytest.approx(76.47058823529412)
         assert tsi.iloc[-1] > 0
@@ -171,7 +166,7 @@ class TestTrueStrengthIndexStrategy:
         """Test TSI is negative on a momentum reversal to the downside."""
         strategy = TrueStrengthIndexStrategy(short_period=2, long_period=3, signal_period=2)
         closes = [100.0 + i * 0.5 for i in range(6)] + [95.0]
-        df = create_tsi_data("AAPL", closes)
+        df = close_only("AAPL", closes)
         tsi, _ = strategy._calculate_tsi(df)
         assert tsi.iloc[-1] == pytest.approx(-76.47058823529412)
         assert tsi.iloc[-1] < 0
@@ -179,14 +174,14 @@ class TestTrueStrengthIndexStrategy:
     def test_calculate_tsi_flat(self) -> None:
         """Test TSI is NaN on flat data (zero-momentum denominator)."""
         strategy = TrueStrengthIndexStrategy(short_period=2, long_period=3, signal_period=2)
-        tsi, _ = strategy._calculate_tsi(create_tsi_data("AAPL", [100.0] * 30))
+        tsi, _ = strategy._calculate_tsi(close_only("AAPL", [100.0] * 30))
         assert pd.isna(tsi.iloc[-1])
 
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is bounded 0-1."""
         strategy = TrueStrengthIndexStrategy(short_period=2, long_period=3, signal_period=2)
         closes = [100.0 - i * 0.5 for i in range(6)] + [105.0]
-        data = {"AAPL": create_tsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -196,7 +191,7 @@ class TestTrueStrengthIndexStrategy:
         strategy = TrueStrengthIndexStrategy(short_period=5, long_period=10, signal_period=5)
         # min_history = 20; 19 falling bars then a rise -> bullish cross on last bar.
         closes = [100.0 - i * 0.3 for i in range(19)] + [110.0]
-        data = {"AAPL": create_tsi_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -216,7 +211,7 @@ class TestTrueStrengthIndexStrategy:
         instead.
         """
         strategy = TrueStrengthIndexStrategy(short_period=2, long_period=3, signal_period=2)
-        df = create_tsi_data("AAPL", [100.0] * 10).drop(columns=["close"])
+        df = close_only("AAPL", [100.0] * 10).drop(columns=["close"])
         assert strategy.generate_signals({"AAPL": df}) == []
 
 

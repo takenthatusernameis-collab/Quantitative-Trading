@@ -4,12 +4,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import MovingAverageCrossover
-
-
-def create_ma_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close data for MA crossover tests."""
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
+from tests.test_helpers import close_only
 
 
 class TestMovingAverageCrossover:
@@ -70,7 +65,7 @@ class TestMovingAverageCrossover:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than slow_period."""
         strategy = MovingAverageCrossover(fast_period=2, slow_period=4)
-        data = {"AAPL": create_ma_data("AAPL", [1.0, 2.0, 3.0])}
+        data = {"AAPL": close_only("AAPL", [1.0, 2.0, 3.0])}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -90,7 +85,7 @@ class TestMovingAverageCrossover:
             90.0,
             105.0,
         ]
-        data = {"AAPL": create_ma_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -120,7 +115,7 @@ class TestMovingAverageCrossover:
             100.0,
             85.0,
         ]
-        data = {"AAPL": create_ma_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -137,13 +132,13 @@ class TestMovingAverageCrossover:
         """Test generate_signals emits nothing when no crossover occurs."""
         strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
         closes = [100.0 + i for i in range(12)]
-        data = {"AAPL": create_ma_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
-        data = {"AAPL": create_ma_data("AAPL", [100.0] * 12)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 12)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -178,8 +173,8 @@ class TestMovingAverageCrossover:
             85.0,
         ]
         data = {
-            "AAPL": create_ma_data("AAPL", closes_buy),
-            "MSFT": create_ma_data("MSFT", closes_sell),
+            "AAPL": close_only("AAPL", closes_buy),
+            "MSFT": close_only("MSFT", closes_sell),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -191,14 +186,14 @@ class TestMovingAverageCrossover:
         """Test generate_signals skips when the last close is NaN."""
         strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
         closes = [100.0] * 11 + [float("nan")]
-        data = {"AAPL": create_ma_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_indicator(self) -> None:
         """Test generate_signals skips when an interior close is NaN (NaN MA prev)."""
         strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
         closes = [100.0] * 10 + [float("nan"), 100.0]
-        data = {"AAPL": create_ma_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_incremental_update_path(self) -> None:
@@ -206,18 +201,18 @@ class TestMovingAverageCrossover:
         strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
         prices = [10.0, 10.0, 10.0, 10.0, 10.0, 15.0]
 
-        first = strategy.generate_signals({"AAPL": create_ma_data("AAPL", prices[:5])})
+        first = strategy.generate_signals({"AAPL": close_only("AAPL", prices[:5])})
         assert first == []
         assert strategy._ma_state["AAPL"]["n"] == 5
 
-        second = strategy.generate_signals({"AAPL": create_ma_data("AAPL", prices[:6])})
+        second = strategy.generate_signals({"AAPL": close_only("AAPL", prices[:6])})
         assert strategy._ma_state["AAPL"]["n"] == 6
         assert len(second) == 1
         assert second[0].action == "buy"
         assert second[0].strength == pytest.approx(0.6060606060606055)
 
         fresh = MovingAverageCrossover(fast_period=3, slow_period=5)
-        expected = fresh.generate_signals({"AAPL": create_ma_data("AAPL", prices[:6])})
+        expected = fresh.generate_signals({"AAPL": close_only("AAPL", prices[:6])})
         assert [(sig.action, pytest.approx(sig.strength)) for sig in second] == [
             (sig.action, pytest.approx(sig.strength)) for sig in expected
         ]
@@ -239,7 +234,7 @@ class TestMovingAverageCrossover:
             90.0,
             105.0,
         ]
-        data = {"AAPL": create_ma_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -249,7 +244,7 @@ class TestMovingAverageCrossover:
         strategy = MovingAverageCrossover()
         # 40 bars is above min_required = 30; steady trend -> no signal.
         closes = [100.0 + i * 0.5 for i in range(40)]
-        data = {"AAPL": create_ma_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
