@@ -4,12 +4,8 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import MomentumStrategy
+from tests.test_helpers import close_only
 
-
-def create_mom_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close data for Momentum tests."""
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
 
 
 class TestMomentumStrategy:
@@ -64,14 +60,14 @@ class TestMomentumStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than period + 1."""
         strategy = MomentumStrategy(period=5, threshold=0.01)
-        data = {"AAPL": create_mom_data("AAPL", [100.0] * 5)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 5)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
         """Test generate_signals detects positive momentum (buy)."""
         strategy = MomentumStrategy(period=5, threshold=0.01)
         closes = [100.0] * 6 + [110.0]
-        data = {"AAPL": create_mom_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -88,7 +84,7 @@ class TestMomentumStrategy:
         """Test generate_signals detects negative momentum (sell)."""
         strategy = MomentumStrategy(period=5, threshold=0.01)
         closes = [100.0] * 6 + [80.0]
-        data = {"AAPL": create_mom_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -105,21 +101,21 @@ class TestMomentumStrategy:
         """Test generate_signals emits nothing when momentum within threshold."""
         strategy = MomentumStrategy(period=5, threshold=0.01)
         closes = [100.0 + i * 0.001 for i in range(12)]
-        data = {"AAPL": create_mom_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data (zero momentum)."""
         strategy = MomentumStrategy(period=5, threshold=0.01)
-        data = {"AAPL": create_mom_data("AAPL", [100.0] * 12)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 12)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
         """Test generate_signals evaluates each symbol independently."""
         strategy = MomentumStrategy(period=5, threshold=0.01)
         data = {
-            "AAPL": create_mom_data("AAPL", [100.0] * 6 + [110.0]),
-            "MSFT": create_mom_data("MSFT", [100.0] * 6 + [80.0]),
+            "AAPL": close_only("AAPL", [100.0] * 6 + [110.0]),
+            "MSFT": close_only("MSFT", [100.0] * 6 + [80.0]),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -131,7 +127,7 @@ class TestMomentumStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = MomentumStrategy(period=5, threshold=0.01)
         closes = [100.0] * 6 + [float("nan")]
-        data = {"AAPL": create_mom_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_indicator(self) -> None:
@@ -139,7 +135,7 @@ class TestMomentumStrategy:
         strategy = MomentumStrategy(period=5, threshold=0.01)
         # NaN at the lookback position (index -6 for period=5)
         closes = [100.0, float("nan"), 100.0, 100.0, 100.0, 100.0, 110.0]
-        data = {"AAPL": create_mom_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_strength_calculation(self) -> None:
@@ -147,7 +143,7 @@ class TestMomentumStrategy:
         # With threshold > 0, strength is always 1.0 when signal fires
         strategy = MomentumStrategy(period=5, threshold=0.01)
         closes = [100.0] * 6 + [110.0]
-        data = {"AAPL": create_mom_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -161,7 +157,7 @@ class TestMomentumStrategy:
             warnings.simplefilter("ignore")
             strategy_zero = MomentumStrategy(period=5, threshold=0.0)
             closes = [100.0] * 6 + [100.01]
-            data = {"AAPL": create_mom_data("AAPL", closes)}
+            data = {"AAPL": close_only("AAPL", closes)}
             signals = strategy_zero.generate_signals(data)
             assert len(signals) == 1
             assert 0.0 <= signals[0].strength <= 1.0
@@ -172,7 +168,7 @@ class TestMomentumStrategy:
         strategy = MomentumStrategy()
         # 11 bars is above period+1=11; steady trend -> momentum within threshold.
         closes = [100.0 + i * 0.001 for i in range(11)]
-        data = {"AAPL": create_mom_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -185,7 +181,7 @@ class TestMomentumStrategy:
             strategy = MomentumStrategy(period=5, threshold=0.0)
             # Any non-zero momentum generates a signal with strength=1.0
             closes = [100.0] * 6 + [100.01]  # momentum = 0.0001
-            data = {"AAPL": create_mom_data("AAPL", closes)}
+            data = {"AAPL": close_only("AAPL", closes)}
             signals = strategy.generate_signals(data)
             assert len(signals) == 1
             signal = signals[0]
@@ -195,7 +191,7 @@ class TestMomentumStrategy:
 
             # Negative momentum with threshold=0
             closes = [100.0] * 6 + [99.99]  # momentum = -0.0001
-            data = {"AAPL": create_mom_data("AAPL", closes)}
+            data = {"AAPL": close_only("AAPL", closes)}
             signals = strategy.generate_signals(data)
             assert len(signals) == 1
             signal = signals[0]

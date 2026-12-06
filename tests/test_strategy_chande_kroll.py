@@ -4,24 +4,8 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import ChandeKrollStopStrategy
+from tests.test_helpers import ohlcv_from_closes_absolute
 
-
-def create_cks_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic OHLC data for Chande Kroll Stop tests.
-
-    ``high`` and ``low`` are derived from ``close`` (``close + 1.0`` /
-    ``close - 1.0``) so the true range is a clean constant ``2.0`` and ATR is
-    deterministic.
-    """
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "close": closes,
-            "high": [c + 1.0 for c in closes],
-            "low": [c - 1.0 for c in closes],
-        },
-        index=dates,
-    )
 
 
 class TestChandeKrollStopStrategy:
@@ -101,7 +85,7 @@ class TestChandeKrollStopStrategy:
         """Test generate_signals returns nothing below ``min_required`` bars."""
         # min_required = max(period, atr_period) + smooth_period + 1 = 5 + 3 + 1 = 9.
         strategy = ChandeKrollStopStrategy(period=5, smooth_period=3, atr_period=5)
-        data = {"A": create_cks_data("A", [100.0] * 8)}
+        data = {"A": ohlcv_from_closes_absolute("A", [100.0] * 8)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -109,7 +93,7 @@ class TestChandeKrollStopStrategy:
         # Downtrend then a jump up -> price crosses above short_stop on the last bar.
         strategy = ChandeKrollStopStrategy(period=5, smooth_period=3, atr_period=5, multiplier=1.0)
         closes = [200.0 - 10.0 * i for i in range(20)] + [160.0]
-        data = {"A": create_cks_data("A", closes)}
+        data = {"A": ohlcv_from_closes_absolute("A", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -132,7 +116,7 @@ class TestChandeKrollStopStrategy:
         # Uptrend then a drop -> price crosses below long_stop on the last bar.
         strategy = ChandeKrollStopStrategy(period=5, smooth_period=3, atr_period=5, multiplier=1.0)
         closes = [100.0 + 10.0 * i for i in range(20)] + [150.0]
-        data = {"A": create_cks_data("A", closes)}
+        data = {"A": ohlcv_from_closes_absolute("A", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -150,13 +134,13 @@ class TestChandeKrollStopStrategy:
         """Test generate_signals emits nothing when no stop is crossed."""
         strategy = ChandeKrollStopStrategy(period=5, smooth_period=3, atr_period=5, multiplier=1.0)
         closes = [100.0 + i * 0.5 for i in range(20)]
-        data = {"A": create_cks_data("A", closes)}
+        data = {"A": ohlcv_from_closes_absolute("A", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = ChandeKrollStopStrategy(period=5, smooth_period=3, atr_period=5, multiplier=1.0)
-        data = {"A": create_cks_data("A", [100.0] * 20)}
+        data = {"A": ohlcv_from_closes_absolute("A", [100.0] * 20)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -165,8 +149,8 @@ class TestChandeKrollStopStrategy:
         closes_buy = [200.0 - 10.0 * i for i in range(20)] + [160.0]
         closes_sell = [100.0 + 10.0 * i for i in range(20)] + [150.0]
         data = {
-            "A": create_cks_data("A", closes_buy),
-            "B": create_cks_data("B", closes_sell),
+            "A": ohlcv_from_closes_absolute("A", closes_buy),
+            "B": ohlcv_from_closes_absolute("B", closes_sell),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -178,7 +162,7 @@ class TestChandeKrollStopStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = ChandeKrollStopStrategy(period=5, smooth_period=3, atr_period=5, multiplier=1.0)
         closes = [100.0] * 19 + [float("nan")]
-        data = {"A": create_cks_data("A", closes)}
+        data = {"A": ohlcv_from_closes_absolute("A", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_indicator(self) -> None:
@@ -186,7 +170,7 @@ class TestChandeKrollStopStrategy:
         # A NaN inside the lookback window makes ATR/stops NaN at the last bar.
         strategy = ChandeKrollStopStrategy(period=5, smooth_period=3, atr_period=5, multiplier=1.0)
         closes = [200.0, 190.0, float("nan"), 170.0, 160.0, 150.0, 140.0, 130.0, 120.0, 160.0]
-        data = {"A": create_cks_data("A", closes)}
+        data = {"A": ohlcv_from_closes_absolute("A", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_missing_column_skips(self) -> None:
@@ -203,7 +187,7 @@ class TestChandeKrollStopStrategy:
         """Test the stop series are finite and ordered on buy data."""
         strategy = ChandeKrollStopStrategy(period=5, smooth_period=3, atr_period=5, multiplier=1.0)
         closes = [200.0 - 10.0 * i for i in range(20)] + [160.0]
-        df = create_cks_data("A", closes)
+        df = ohlcv_from_closes_absolute("A", closes)
         long_stop, short_stop, atr = strategy._calculate_stops(df)
         assert float(long_stop.iloc[-1]) == pytest.approx(122.0)
         assert float(short_stop.iloc[-1]) == pytest.approx(20.0)
@@ -214,7 +198,7 @@ class TestChandeKrollStopStrategy:
         """Test that signal strength is bounded in [0, 1]."""
         strategy = ChandeKrollStopStrategy(period=5, smooth_period=3, atr_period=5, multiplier=1.0)
         closes = [200.0 - 10.0 * i for i in range(20)] + [160.0]
-        data = {"A": create_cks_data("A", closes)}
+        data = {"A": ohlcv_from_closes_absolute("A", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -224,7 +208,7 @@ class TestChandeKrollStopStrategy:
         # 25 bars is above min_required = max(10, 9) + 9 + 1 = 20; steady trend -> no signal.
         strategy = ChandeKrollStopStrategy()
         closes = [100.0 + i * 0.5 for i in range(25)]
-        data = {"A": create_cks_data("A", closes)}
+        data = {"A": ohlcv_from_closes_absolute("A", closes)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
