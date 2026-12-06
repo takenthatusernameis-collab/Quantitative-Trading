@@ -11198,6 +11198,17 @@ class ChandeKrollStopStrategy(Strategy):
         Returns:
             A ``(long_stop, short_stop, atr)`` tuple of series aligned to ``df``.
 
+        Examples:
+            >>> import pandas as pd
+            >>> df = pd.DataFrame(
+            ...     {"high": [12.0, 11.0, 10.0], "low": [8.0, 7.0, 6.0], "close": [10.0, 9.0, 8.0]},
+            ...     index=pd.date_range("2023-01-01", periods=3, freq="D"),
+            ... )
+            >>> s = ChandeKrollStopStrategy(period=2, smooth_period=2, atr_period=2, multiplier=1.0)
+            >>> long_stop, short_stop, atr = s._calculate_stops(df)
+            >>> bool(long_stop.notna().iloc[-1])
+            True
+
         """
         high = df["high"]
         low = df["low"]

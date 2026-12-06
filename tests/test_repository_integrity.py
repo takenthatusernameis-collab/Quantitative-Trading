@@ -1224,6 +1224,7 @@ _STRATEGIES_WITHOUT_DEDICATED_CLI_FLAGS: frozenset[str] = frozenset(
         "bbpct",
         "bbw",
         "cci",
+        "chande_kroll",
         "cho",
         "cmf",
         "cmo",
