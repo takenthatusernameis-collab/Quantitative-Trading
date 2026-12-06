@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tests.test_helpers import close_only, ohlcv_from_closes_absolute
+from tests.test_helpers import close_only, ohlcv_from_closes, ohlcv_from_closes_absolute
 
 from quant_trading.strategies.examples import (
     KAMA,
@@ -148,28 +148,6 @@ def create_supertrend_data(symbol: str, days: int = 100, trend: float = 0.0) -> 
     return df  # type: ignore[no-any-return]
 
 
-def create_donchian_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic OHLC data from explicit close prices.
-
-    High/low carry a small 0.1% wick so high >= close >= low holds.
-    Explicit closes make Donchian breakout/breakdown scenarios
-    reproducible, unlike randomized data whose bands rarely align
-    with the final bar.
-    """
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close * 1.001,
-            "low": close * 0.999,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000),
-        },
-        index=dates,
-    )
-
-
 def create_keltner_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     """Create deterministic OHLC data from explicit close prices.
 
@@ -232,26 +210,6 @@ def create_keltner_data(symbol: str, closes: list[float]) -> pd.DataFrame:
             "open": open_prices,
             "high": high_prices,
             "low": low_prices,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000),
-        },
-        index=dates,
-    )
-
-
-def create_lrc_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic OHLC data from explicit close prices for LRC testing.
-
-    High/low carry a small 0.1% wick so high >= close >= low holds.
-    The closes are designed to produce a known linear regression slope.
-    """
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close * 1.001,
-            "low": close * 0.999,
             "close": close,
             "volume": np.full(len(close), 1_000_000),
         },
@@ -323,7 +281,7 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with insufficient data."""
         strategy = DonchianChannelStrategy(period=20)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 15)}  # Less than period
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 15, high_factor=1.001, low_factor=0.999)}  # Less than period
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -331,7 +289,7 @@ class TestDonchianChannelStrategy:
         """Test generate_signals detects bullish breakout (buy signal)."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
         # Flat range, then a final close well above the prior 20-bar high
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 40 + [110.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [110.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -351,7 +309,7 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_bearish_breakdown(self) -> None:
         """Test generate_signals detects bearish breakdown (sell signal)."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 40 + [90.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [90.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -375,8 +333,8 @@ class TestDonchianChannelStrategy:
         """Test generate_signals with multiple symbols."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
         data = {
-            "AAPL": create_donchian_data("AAPL", [100.0] * 40 + [110.0]),
-            "MSFT": create_donchian_data("MSFT", [100.0] * 40 + [90.0]),
+            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [110.0], high_factor=1.001, low_factor=0.999),
+            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 40 + [90.0], high_factor=1.001, low_factor=0.999),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -387,7 +345,7 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_in_range_no_signals(self) -> None:
         """Test generate_signals returns no signals while price stays in channel."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 41)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 41, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -396,7 +354,7 @@ class TestDonchianChannelStrategy:
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
         # Prior close above the middle band, final close below it but above
         # the exit channel lower band
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 39 + [101.0, 100.2])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 39 + [101.0, 100.2], high_factor=1.001, low_factor=0.999)}
         from quant_trading.strategies.base import Position
 
         strategy.update_positions({"AAPL": Position(symbol="AAPL", quantity=100, avg_price=100.0)})
@@ -415,9 +373,9 @@ class TestDonchianChannelStrategy:
         # A dip inside the 20-bar window but outside the 10-bar exit window,
         # then a close below the exit channel lower band
         data = {
-            "AAPL": create_donchian_data(
+            "AAPL": ohlcv_from_closes(
                 "AAPL", [100.0] * 20 + [98.0] * 10 + [100.0] * 9 + [99.0, 98.5]
-            )
+            , high_factor=1.001, low_factor=0.999)
         }
         from quant_trading.strategies.base import Position
 
@@ -434,7 +392,7 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_exit_short_middle_band(self) -> None:
         """Test generate_signals exits short when price crosses above middle band."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 39 + [99.0, 100.05])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 39 + [99.0, 100.05], high_factor=1.001, low_factor=0.999)}
         from quant_trading.strategies.base import Position
 
         strategy.update_positions({"AAPL": Position(symbol="AAPL", quantity=-100, avg_price=100.0)})
@@ -451,9 +409,9 @@ class TestDonchianChannelStrategy:
         """Test generate_signals exits short when price breaks exit channel."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
         data = {
-            "AAPL": create_donchian_data(
+            "AAPL": ohlcv_from_closes(
                 "AAPL", [100.0] * 20 + [102.0] * 10 + [100.0] * 9 + [101.5, 102.0]
-            )
+            , high_factor=1.001, low_factor=0.999)
         }
         from quant_trading.strategies.base import Position
 
@@ -470,7 +428,7 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_no_exit_without_position(self) -> None:
         """Test that no exit signals are generated without a position."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 40 + [110.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [110.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         # Entry signal fires, but no exit signals without a position
@@ -484,7 +442,7 @@ class TestDonchianChannelStrategy:
         produced (the `elif` exit-channel arm is not taken)."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
         # Price stays well inside both channels; no exit conditions hold.
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 40 + [100.5, 101.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [100.5, 101.0], high_factor=1.001, low_factor=0.999)}
         from quant_trading.strategies.base import Position
 
         strategy.update_positions({"AAPL": Position(symbol="AAPL", quantity=100, avg_price=100.0)})
@@ -497,7 +455,7 @@ class TestDonchianChannelStrategy:
         produced (the `elif` exit-channel arm is not taken)."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
         # Price stays well inside both channels; no exit conditions hold.
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 40 + [99.5, 99.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [99.5, 99.0], high_factor=1.001, low_factor=0.999)}
         from quant_trading.strategies.base import Position
 
         strategy.update_positions({"AAPL": Position(symbol="AAPL", quantity=-100, avg_price=100.0)})
@@ -507,7 +465,7 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_skips_nan_values(self) -> None:
         """NaN channel values on the last bar are skipped."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 40 + [101.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [101.0], high_factor=1.001, low_factor=0.999)}
         df = data["AAPL"]
         col_idx = df.columns.get_loc("close")
         assert isinstance(col_idx, int)
@@ -518,7 +476,7 @@ class TestDonchianChannelStrategy:
         """A zero upper band is skipped to avoid division by zero."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
         # All-zero highs/lows produce zero bands; last bar must not divide by zero.
-        data = {"AAPL": create_donchian_data("AAPL", [0.0] * 40 + [0.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [0.0] * 40 + [0.0], high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
 
@@ -569,7 +527,7 @@ class TestMovingAverageCrossover:
         only -- yielding exactly one golden-cross buy signal.
         """
         strategy = MovingAverageCrossover(fast_period=5, slow_period=15)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 15 + [50.0] * 5 + [300.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 15 + [50.0] * 5 + [300.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -592,7 +550,7 @@ class TestMovingAverageCrossover:
         last bar only -- exactly one death-cross sell signal.
         """
         strategy = MovingAverageCrossover(fast_period=5, slow_period=15)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 15 + [200.0] * 20 + [50.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 15 + [200.0] * 20 + [50.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -627,7 +585,7 @@ class TestMovingAverageCrossover:
         """
         strategy = MovingAverageCrossover(fast_period=2, slow_period=3)
         closes = [100.0, 101.0, 102.0, float("nan")]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -640,7 +598,7 @@ class TestMovingAverageCrossover:
         """
         strategy = MovingAverageCrossover(fast_period=2, slow_period=3)
         closes = [100.0, float("nan"), 102.0, 103.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -655,7 +613,7 @@ class TestMovingAverageCrossover:
         strategy = MovingAverageCrossover(fast_period=2, slow_period=3)
         strategy.fast_period = 1
         strategy.slow_period = 1
-        data = {"AAPL": create_donchian_data("AAPL", [100.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -667,7 +625,7 @@ class TestMovingAverageCrossover:
         """
         strategy = MovingAverageCrossover(fast_period=1, slow_period=2)
         closes = [0.0, 0.0, -10.0, 10.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -681,7 +639,7 @@ class TestMovingAverageCrossover:
         """A death cross on a zero slow MA falls back to a 0.5 strength."""
         strategy = MovingAverageCrossover(fast_period=1, slow_period=2)
         closes = [0.0, 0.0, 10.0, -10.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -706,7 +664,7 @@ class TestMovingAverageCrossover:
         """Incremental path when slow window is still growing (covers line 128)."""
         strategy = MovingAverageCrossover(fast_period=2, slow_period=10)
         closes = [100.0 + i * 0.1 for i in range(20)]
-        df = create_donchian_data("AAPL", closes)
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)
         strategy._ma_state["AAPL"] = {
             "n": 5,
             "fast_sum": sum(closes[:5]),
@@ -718,12 +676,12 @@ class TestMovingAverageCrossover:
     def test_generate_signals_incremental_matches_full_compute(self) -> None:
         """Bar by bar incremental should match full computation."""
         closes = [100.0] * 15 + [50.0] * 5 + [300.0]
-        full_data = {"AAPL": create_donchian_data("AAPL", closes)}
+        full_data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         strategy_full = MovingAverageCrossover(fast_period=5, slow_period=15)
         signals_full = strategy_full.generate_signals(full_data)
 
         strategy_inc = MovingAverageCrossover(fast_period=5, slow_period=15)
-        df = create_donchian_data("AAPL", closes)
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)
         for i in range(len(df)):
             strategy_inc.generate_signals({"AAPL": df.iloc[: i + 1]})
         signals_inc = strategy_inc.generate_signals({"AAPL": df})
@@ -734,7 +692,7 @@ class TestMovingAverageCrossover:
         """Skip when fast_ma is NaN."""
         strategy = MovingAverageCrossover(fast_period=2, slow_period=3)
         closes = [100.0, float("nan"), 101.0, 102.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -742,7 +700,7 @@ class TestMovingAverageCrossover:
         """Skip when slow_ma is NaN."""
         strategy = MovingAverageCrossover(fast_period=2, slow_period=3)
         closes = [float("nan"), 100.0, 101.0, 102.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -779,35 +737,35 @@ class TestMovingAverageCrossover:
     def test_generate_signals_incremental_growing_window_branches(self) -> None:
         """Force incremental path with growing windows (lines ~124, 128)."""
         strategy = MovingAverageCrossover(fast_period=5, slow_period=10)
-        df = create_donchian_data("AAPL", [10.0, 11.0, 12.0, 13.0, 14.0, 15.0])
+        df = ohlcv_from_closes("AAPL", [10.0, 11.0, 12.0, 13.0, 14.0, 15.0], high_factor=1.001, low_factor=0.999)
         # First call builds state via full path
         strategy.generate_signals({"AAPL": df})
         # Now manually set state so that next call takes incremental path
         # but simulate growing window case
         # Add one more bar
-        create_donchian_data("AAPL", [10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0])
+        ohlcv_from_closes("AAPL", [10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0], high_factor=1.001, low_factor=0.999)
         # State.n should equal len(df2)-1? After first call with df (len 6), state.n was set to 6
         # So if we call with df2 of len 7, and state.n == 6 == 7-1, incremental triggers
         # At n=7 (len), fast_period=5, so (n-1)=6 >= fast_period (5) is true and fast_old might exist
         # To hit growing branch: need (n-1) < fast_period OR fast_old is None
         strategy2 = MovingAverageCrossover(fast_period=10, slow_period=20)
-        df_small = create_donchian_data("AAPL", [1.0, 2.0, 3.0, 4.0])  # len 4
+        df_small = ohlcv_from_closes("AAPL", [1.0, 2.0, 3.0, 4.0], high_factor=1.001, low_factor=0.999)  # len 4
         strategy2.generate_signals({"AAPL": df_small})
         # Now state.n = 4. Call with len 5, fast_period 10, so (n-1)=4 < 10 means growing
-        df_small2 = create_donchian_data("AAPL", [1.0, 2.0, 3.0, 4.0, 5.0])
+        df_small2 = ohlcv_from_closes("AAPL", [1.0, 2.0, 3.0, 4.0, 5.0], high_factor=1.001, low_factor=0.999)
         signals = strategy2.generate_signals({"AAPL": df_small2})
         assert isinstance(signals, list)
 
     def test_generate_signals_incremental_slow_growing_fast_full(self) -> None:
         """Hit slow growing window while fast window is full in incremental path."""
         strategy = MovingAverageCrossover(fast_period=3, slow_period=10)
-        df = create_donchian_data("AAPL", [1.0, 2.0, 3.0, 4.0, 5.0])  # len 5
+        df = ohlcv_from_closes("AAPL", [1.0, 2.0, 3.0, 4.0, 5.0], high_factor=1.001, low_factor=0.999)  # len 5
         strategy.generate_signals({"AAPL": df})
         # state.n == 5, (n-1)=4. fast_period=3 so 4 >= 3 and fast_old exists (n-1-fast_period = 1 >=0).
         # slow_period=10, 4 >= 10 is false -> slow_old will be None branch going to else? Let us check:
         # slow_old is set if n-1 - slow_period >=0? n=5, n-1-slow_period = 4-10 = -6 < 0, so slow_old becomes None.
         # Also the if is (slow_old is not None and (n-1) >= self.slow_period) -> both false, goes to else adding curr_close. That's line 128.
-        df2 = create_donchian_data("AAPL", [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+        df2 = ohlcv_from_closes("AAPL", [1.0, 2.0, 3.0, 4.0, 5.0, 6.0], high_factor=1.001, low_factor=0.999)
         signals = strategy.generate_signals({"AAPL": df2})
         assert isinstance(signals, list)
 
@@ -886,7 +844,7 @@ class TestRSIStrategy:
         """
         strategy = RSIStrategy(period=14, oversold=30, overbought=70)
         closes = [100.0 + i for i in range(14)] + [103.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -902,9 +860,9 @@ class TestRSIStrategy:
         """Test generate_signals detects oversold crossover (buy signal)."""
         strategy = RSIStrategy(period=2, oversold=30, overbought=70)
         closes = [100.0, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90, 91]
-        data = {"AAPL": create_donchian_data("AAPL", closes[:-1])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes[:-1], high_factor=1.001, low_factor=0.999)}
         strategy.generate_signals(data)
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -919,7 +877,7 @@ class TestRSIStrategy:
         """Test generate_signals detects oversold crossover (buy signal) via full compute path."""
         strategy = RSIStrategy(period=2, oversold=30, overbought=70)
         closes = [100.0, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90, 91]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -940,7 +898,7 @@ class TestRSIStrategy:
     def test_generate_signals_rsi_insufficient_data_boundary(self) -> None:
         """Test RSI with exactly period+1 bars."""
         strategy = RSIStrategy(period=14)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 15)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 15, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert isinstance(signals, list)
 
@@ -948,11 +906,11 @@ class TestRSIStrategy:
         """RSI incremental path matches full computation."""
         strategy_full = RSIStrategy(period=14, oversold=30, overbought=70)
         closes = [100.0] * 20 + [110.0, 120.0, 115.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals_full = strategy_full.generate_signals(data)
 
         strategy_inc = RSIStrategy(period=14, oversold=30, overbought=70)
-        df = create_donchian_data("AAPL", closes)
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)
         for i in range(len(df)):
             strategy_inc.generate_signals({"AAPL": df.iloc[: i + 1]})
         signals_inc = strategy_inc.generate_signals({"AAPL": df})
@@ -962,7 +920,7 @@ class TestRSIStrategy:
     def test_generate_signals_rsi_incremental_edge_cases(self) -> None:
         """Test RSI incremental edge cases."""
         strategy = RSIStrategy(period=2, oversold=30, overbought=70)
-        df = create_donchian_data("AAPL", [100.0, 101.0, 102.0, 101.0])
+        df = ohlcv_from_closes("AAPL", [100.0, 101.0, 102.0, 101.0], high_factor=1.001, low_factor=0.999)
         for i in range(len(df)):
             strategy.generate_signals({"AAPL": df.iloc[: i + 1]})
         signals = strategy.generate_signals({"AAPL": df})
@@ -991,23 +949,23 @@ class TestRSIStrategy:
         """
         strategy = RSIStrategy(period=14, oversold=30, overbought=70)
         closes = [100.0] * 15
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
     def test_generate_signals_flat_incremental_no_signal(self) -> None:
         strategy = RSIStrategy(period=14, oversold=30, overbought=70)
         closes = [100.0] * 15
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
         closes2 = [100.0] * 16
-        data2 = {"AAPL": create_donchian_data("AAPL", closes2)}
+        data2 = {"AAPL": ohlcv_from_closes("AAPL", closes2, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data2) == []
 
     def test_rsi_incremental_skips_when_prev_rsi_none(self) -> None:
         """Force incremental path where prev_rsi becomes None and is skipped."""
         strategy = RSIStrategy(period=3, oversold=30, overbought=70)
-        df = create_donchian_data("AAPL", [100.0, 101.0, 102.0, 103.0, 104.0])
+        df = ohlcv_from_closes("AAPL", [100.0, 101.0, 102.0, 103.0, 104.0], high_factor=1.001, low_factor=0.999)
         # Build state
         for i in range(2, len(df)):
             strategy.generate_signals({"AAPL": df.iloc[: i + 1]})
@@ -1022,7 +980,7 @@ class TestRSIStrategy:
         strategy = RSIStrategy(period=2, oversold=30, overbought=70)
         # Sequence that can lead to flat/undefined in some incremental cases
         closes = [50.0, 50.0, 50.0, 50.0]
-        df = create_donchian_data("AAPL", closes)
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)
         for i in range(1, len(df)):
             strategy.generate_signals({"AAPL": df.iloc[: i + 1]})
         signals = strategy.generate_signals({"AAPL": df})
@@ -1061,7 +1019,7 @@ class TestBollingerBandsStrategy:
         pierces it (95 <= 97.4 * 1.005).
         """
         strategy = BollingerBandsStrategy(period=20, std_dev=2.0)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0, 102.0] * 10 + [95.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 102.0] * 10 + [95.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -1082,7 +1040,7 @@ class TestBollingerBandsStrategy:
         pierces it (110 >= 106.0 * 0.995).
         """
         strategy = BollingerBandsStrategy(period=20, std_dev=2.0)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0, 102.0] * 10 + [110.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 102.0] * 10 + [110.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -1112,9 +1070,9 @@ class TestBollingerBandsStrategy:
         """
         strategy = BollingerBandsStrategy(period=1, std_dev=2.0)
         # Seed the incremental state with a single bar.
-        strategy.generate_signals({"AAPL": create_donchian_data("AAPL", [100.0])})
+        strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", [100.0], high_factor=1.001, low_factor=0.999)})
         # Append a bar to enter the incremental path with a one-bar window.
-        signals = strategy.generate_signals({"AAPL": create_donchian_data("AAPL", [100.0, 101.0])})
+        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", [100.0, 101.0], high_factor=1.001, low_factor=0.999)})
         assert signals == []
 
     def test_generate_signals_band_touch(self) -> None:
@@ -1135,13 +1093,13 @@ class TestBollingerBandsStrategy:
     def test_generate_signals_percent_b_zero_price_skipped(self) -> None:
         """PercentBStrategy skips when current price is 0."""
         strategy = BollingerPercentBStrategy(period=20, oversold=0.2, overbought=0.8)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0, 102.0] * 10 + [0.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 102.0] * 10 + [0.0], high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_values(self) -> None:
         """NaN indicator values on the last bar are skipped."""
         strategy = BollingerBandsStrategy(period=20, std_dev=2.0)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0, 102.0] * 10 + [95.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 102.0] * 10 + [95.0], high_factor=1.001, low_factor=0.999)}
         df = data["AAPL"]
         col_idx = df.columns.get_loc("close")
         assert isinstance(col_idx, int)
@@ -1151,13 +1109,13 @@ class TestBollingerBandsStrategy:
     def test_generate_signals_skips_zero_price(self) -> None:
         """A zero close on the last bar is skipped to avoid division by zero."""
         strategy = BollingerBandsStrategy(period=20, std_dev=2.0)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0, 102.0] * 10 + [0.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 102.0] * 10 + [0.0], high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_period_one(self) -> None:
         """A one-bar window yields NaN bands: no crash, no signals."""
         strategy = BollingerBandsStrategy(period=1, std_dev=2.0)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0, 102.0] * 10 + [95.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 102.0] * 10 + [95.0], high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
         # Incremental bar-by-bar calls (as the engine does) must not crash.
         incremental = BollingerBandsStrategy(period=1, std_dev=2.0)
@@ -1204,7 +1162,7 @@ class TestBollingerBandsStrategy:
     def test_bollinger_incremental_variance_floor_and_period_one(self) -> None:
         """Ensure incremental/edge cases for BB."""
         strategy = BollingerBandsStrategy(period=3, std_dev=1.5)
-        df = create_donchian_data("AAPL", [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+        df = ohlcv_from_closes("AAPL", [1.0, 2.0, 3.0, 4.0, 5.0, 6.0], high_factor=1.001, low_factor=0.999)
         for i in range(3, len(df)):
             strategy.generate_signals({"AAPL": df.iloc[: i + 1]})
         signals = strategy.generate_signals({"AAPL": df})
@@ -1732,7 +1690,7 @@ class TestMACDStrategy:
             fast_period=12, slow_period=26, signal_period=9, use_zero_line=False
         )
         # Steady rising prices keep MACD and signal in parallel with no crossover.
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 30 + list(range(100, 170)))}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 30 + list(range(100, 170)), high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -2191,7 +2149,7 @@ class TestSuperTrendStrategy:
         upper band flips the trend to bullish on the last bar.
         """
         strategy = SuperTrendStrategy(period=5, multiplier=1.0)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 6 + [110.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 6 + [110.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -2211,7 +2169,7 @@ class TestSuperTrendStrategy:
         drop below the lower band flips the trend back to bearish.
         """
         strategy = SuperTrendStrategy(period=5, multiplier=1.0)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 6 + [110.0] * 4 + [100.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 6 + [110.0] * 4 + [100.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -2232,7 +2190,7 @@ class TestSuperTrendStrategy:
         and an all-bearish trend series.
         """
         strategy = SuperTrendStrategy(period=10, multiplier=3.0)
-        df = create_donchian_data("AAPL", [100.0, 101.0, 102.0])
+        df = ohlcv_from_closes("AAPL", [100.0, 101.0, 102.0], high_factor=1.001, low_factor=0.999)
         supertrend, trend = strategy._calculate_supertrend(df)
 
         assert len(supertrend) == len(df)
@@ -2721,7 +2679,7 @@ class TestKeltnerChannelStrategy:
         )
         # Steady rise above the EMA on the final two bars: no middle cross.
         closes = [100.0] * 15 + [102.0, 104.0, 106.0, 108.0, 110.0, 112.0, 114.0, 116.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         middle_cross_signals = [
@@ -3233,14 +3191,14 @@ class TestIchimokuCloudStrategy:
         """Test generate_signals with insufficient data (continue at line 1434)."""
         strategy = IchimokuCloudStrategy(tenkan_period=3, kijun_period=5, senkou_b_period=7)
         # min_required = max(7, 5) + 5 = 12; supply only 10 rows.
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 10)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 10, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
     def test_generate_signals_nan_values_skipped(self) -> None:
         """Test generate_signals skips rows with NaN indicator values."""
         strategy = IchimokuCloudStrategy(tenkan_period=3, kijun_period=5, senkou_b_period=7)
-        df = create_donchian_data("AAPL", [100.0] * 20)
+        df = ohlcv_from_closes("AAPL", [100.0] * 20, high_factor=1.001, low_factor=0.999)
         df.iloc[-2:, [1, 2, 3]] = float("nan")
         signals = strategy.generate_signals({"AAPL": df})
         assert signals == []
@@ -3249,7 +3207,7 @@ class TestIchimokuCloudStrategy:
         """Test generate_signals detects a bullish Tenkan/Kijun crossover."""
         strategy = IchimokuCloudStrategy(tenkan_period=3, kijun_period=5, senkou_b_period=7)
         closes = [100.0] * 20 + [110.0, 120.0, 130.0]
-        signals = strategy.generate_signals({"AAPL": create_donchian_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -3261,7 +3219,7 @@ class TestIchimokuCloudStrategy:
         """Test generate_signals detects a bearish Tenkan/Kijun crossover."""
         strategy = IchimokuCloudStrategy(tenkan_period=3, kijun_period=5, senkou_b_period=7)
         closes = [100.0] * 20 + [90.0, 80.0, 70.0]
-        signals = strategy.generate_signals({"AAPL": create_donchian_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -3275,14 +3233,14 @@ class TestIchimokuCloudStrategy:
         # Steady rise: Tenkan is already above Kijun on the final two bars, so
         # neither the bullish nor the bearish branch at lines 1484/1505 fires.
         closes = [100.0] * 20 + [110.0, 120.0, 130.0, 140.0, 150.0, 160.0]
-        signals = strategy.generate_signals({"AAPL": create_donchian_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)})
         assert signals == []
 
     def test_generate_signals_skips_nan_values(self) -> None:
         """NaN Tenkan/Kijun values on the last bar are skipped."""
         strategy = IchimokuCloudStrategy(tenkan_period=3, kijun_period=5, senkou_b_period=7)
         closes = [100.0] * 20 + [110.0, 120.0, 130.0, 140.0, 150.0, 160.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         df = data["AAPL"]
         col_idx = df.columns.get_loc("close")
         assert isinstance(col_idx, int)
@@ -3293,7 +3251,7 @@ class TestIchimokuCloudStrategy:
         """A zero Kijun-sen on the last bar is skipped to avoid division by zero."""
         strategy = IchimokuCloudStrategy(tenkan_period=3, kijun_period=5, senkou_b_period=7)
         # All-zero highs/lows produce zero Kijun-sen; last bar must not divide by zero.
-        data = {"AAPL": create_donchian_data("AAPL", [0.0] * 30 + [0.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [0.0] * 30 + [0.0], high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
 
@@ -3992,14 +3950,14 @@ class TestEMACrossoverStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with insufficient data."""
         strategy = EMACrossover(fast_period=5, slow_period=15)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 10)}  # Less than slow_period
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 10, high_factor=1.001, low_factor=0.999)}  # Less than slow_period
         signals = strategy.generate_signals(data)
         assert signals == []
 
     def test_generate_signals_bullish_crossover(self) -> None:
         """Test generate_signals detects bullish EMA crossover (buy signal)."""
         strategy = EMACrossover(fast_period=5, slow_period=15)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 15 + [50.0] * 5 + [300.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 15 + [50.0] * 5 + [300.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -4015,7 +3973,7 @@ class TestEMACrossoverStrategy:
     def test_generate_signals_bearish_crossover(self) -> None:
         """Test generate_signals detects bearish EMA crossover (sell signal)."""
         strategy = EMACrossover(fast_period=5, slow_period=15)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 15 + [200.0] * 20 + [50.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 15 + [200.0] * 20 + [50.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -4032,8 +3990,8 @@ class TestEMACrossoverStrategy:
         """Test generate_signals with multiple symbols."""
         strategy = EMACrossover(fast_period=5, slow_period=15)
         data = {
-            "AAPL": create_donchian_data("AAPL", [100.0] * 15 + [50.0] * 5 + [300.0]),
-            "MSFT": create_donchian_data("MSFT", [100.0] * 15 + [200.0] * 20 + [50.0]),
+            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 15 + [50.0] * 5 + [300.0], high_factor=1.001, low_factor=0.999),
+            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 15 + [200.0] * 20 + [50.0], high_factor=1.001, low_factor=0.999),
         }
         signals = strategy.generate_signals(data)
         symbols = {s.symbol for s in signals}
@@ -4042,7 +4000,7 @@ class TestEMACrossoverStrategy:
     def test_generate_signals_no_crossover(self) -> None:
         """Test generate_signals with no crossover."""
         strategy = EMACrossover(fast_period=5, slow_period=15)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 50)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 50, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -7029,7 +6987,7 @@ class TestCCIStrategy:
     def test_generate_signals_overbought(self) -> None:
         strategy = CCIStrategy(period=5, threshold=10)
         closes = [100.0] * 10 + [150.0] * 5  # strong move up at end
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert isinstance(signals, list)
         for s in signals:
@@ -7067,7 +7025,7 @@ class TestCCIStrategy:
         """A strong upward move pushes CCI above +threshold -> buy."""
         strategy = CCIStrategy(period=5, threshold=10.0)
         closes = [100.0 + 2.0 * i for i in range(10)] + [200.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -7083,7 +7041,7 @@ class TestCCIStrategy:
         """A strong downward move pushes CCI below -threshold -> sell."""
         strategy = CCIStrategy(period=5, threshold=10.0)
         closes = [200.0 - 2.0 * i for i in range(10)] + [100.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -7151,7 +7109,7 @@ class TestAroonStrategy:
         """
         strategy = AroonStrategy(period=14)
         closes = [100.0 - i * 0.5 for i in range(14)] + [200.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -7172,7 +7130,7 @@ class TestAroonStrategy:
         """
         strategy = AroonStrategy(period=14)
         closes = [100.0 + i * 0.5 for i in range(14)] + [50.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -8698,12 +8656,12 @@ class TestMovingAverageCrossoverIncremental:
         strategy = MovingAverageCrossover(fast_period=5, slow_period=15)
         # First call initializes state
         closes1 = [100.0] * 15 + [50.0] * 5  # ends below, no cross yet
-        data1 = {"AAPL": create_donchian_data("AAPL", closes1)}
+        data1 = {"AAPL": ohlcv_from_closes("AAPL", closes1, high_factor=1.001, low_factor=0.999)}
         signals1 = strategy.generate_signals(data1)
         assert isinstance(signals1, list)
         # Second call with one more bar added triggers crossover
         closes2 = closes1 + [300.0]
-        data2 = {"AAPL": create_donchian_data("AAPL", closes2)}
+        data2 = {"AAPL": ohlcv_from_closes("AAPL", closes2, high_factor=1.001, low_factor=0.999)}
         signals2 = strategy.generate_signals(data2)
         assert len(signals2) == 1
         assert signals2[0].action == "buy"
@@ -8712,10 +8670,10 @@ class TestMovingAverageCrossoverIncremental:
     def test_incremental_path_death_cross(self) -> None:
         strategy = MovingAverageCrossover(fast_period=5, slow_period=15)
         closes1 = [100.0] * 15 + [200.0] * 20
-        data1 = {"AAPL": create_donchian_data("AAPL", closes1)}
+        data1 = {"AAPL": ohlcv_from_closes("AAPL", closes1, high_factor=1.001, low_factor=0.999)}
         strategy.generate_signals(data1)
         closes2 = closes1 + [50.0]
-        data2 = {"AAPL": create_donchian_data("AAPL", closes2)}
+        data2 = {"AAPL": ohlcv_from_closes("AAPL", closes2, high_factor=1.001, low_factor=0.999)}
         signals2 = strategy.generate_signals(data2)
         assert len(signals2) == 1
         assert signals2[0].action == "sell"
@@ -8725,20 +8683,20 @@ class TestMovingAverageCrossoverIncremental:
         strategy = MovingAverageCrossover(fast_period=10, slow_period=20)
         # Build up gradually
         closes1 = [100.0] * 5
-        data1 = {"AAPL": create_donchian_data("AAPL", closes1)}
+        data1 = {"AAPL": ohlcv_from_closes("AAPL", closes1, high_factor=1.001, low_factor=0.999)}
         strategy.generate_signals(data1)
         closes2 = [100.0] * 6
-        data2 = {"AAPL": create_donchian_data("AAPL", closes2)}
+        data2 = {"AAPL": ohlcv_from_closes("AAPL", closes2, high_factor=1.001, low_factor=0.999)}
         signals2 = strategy.generate_signals(data2)
         assert isinstance(signals2, list)
 
     def test_incremental_path_nan_current_price_skipped(self) -> None:
         strategy = MovingAverageCrossover(fast_period=5, slow_period=15)
         closes1 = [100.0] * 15 + [50.0] * 5
-        data1 = {"AAPL": create_donchian_data("AAPL", closes1)}
+        data1 = {"AAPL": ohlcv_from_closes("AAPL", closes1, high_factor=1.001, low_factor=0.999)}
         strategy.generate_signals(data1)
         closes2 = (closes1 + [300.0])[:-1] + [float("nan")]
-        data2 = {"AAPL": create_donchian_data("AAPL", closes2)}
+        data2 = {"AAPL": ohlcv_from_closes("AAPL", closes2, high_factor=1.001, low_factor=0.999)}
         signals2 = strategy.generate_signals(data2)
         assert signals2 == []
 
@@ -8746,11 +8704,11 @@ class TestMovingAverageCrossoverIncremental:
         strategy = MovingAverageCrossover(fast_period=3, slow_period=10)
         # Initialize via rolling path
         closes1 = [100.0] * 10
-        data1 = {"AAPL": create_donchian_data("AAPL", closes1)}
+        data1 = {"AAPL": ohlcv_from_closes("AAPL", closes1, high_factor=1.001, low_factor=0.999)}
         strategy.generate_signals(data1)
         # Add one more bar; slow window still growing relative to incremental logic
         closes2 = closes1 + [100.0]
-        data2 = {"AAPL": create_donchian_data("AAPL", closes2)}
+        data2 = {"AAPL": ohlcv_from_closes("AAPL", closes2, high_factor=1.001, low_factor=0.999)}
         signals2 = strategy.generate_signals(data2)
         assert isinstance(signals2, list)
 
@@ -8764,7 +8722,7 @@ class TestMovingAverageCrossoverIncremental:
             "slow_current": 100.0,
         }
         closes = [100.0] * 6
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert isinstance(signals, list)
 
@@ -8797,14 +8755,14 @@ class TestMovingAverageEnvelopeStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than the period."""
         strategy = MovingAverageEnvelopeStrategy(period=20, percentage=2.5)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 20)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
     def test_generate_signals_lower_envelope_buy(self) -> None:
         """Test generate_signals detects a cross below the lower envelope (buy)."""
         strategy = MovingAverageEnvelopeStrategy(period=20, percentage=2.5)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 20 + [90.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20 + [90.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -8822,7 +8780,7 @@ class TestMovingAverageEnvelopeStrategy:
     def test_generate_signals_upper_envelope_sell(self) -> None:
         """Test generate_signals detects a cross above the upper envelope (sell)."""
         strategy = MovingAverageEnvelopeStrategy(period=20, percentage=2.5)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 20 + [110.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20 + [110.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -8839,13 +8797,13 @@ class TestMovingAverageEnvelopeStrategy:
         """Price already below the lower envelope emits no signal on the next bar."""
         strategy = MovingAverageEnvelopeStrategy(period=20, percentage=2.5)
         first = strategy.generate_signals(
-            {"AAPL": create_donchian_data("AAPL", [100.0] * 20 + [90.0])}
+            {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20 + [90.0], high_factor=1.001, low_factor=0.999)}
         )
         assert len(first) == 1
         assert first[0].action == "buy"
         # The price stays below the lower envelope: no fresh crossover, no signal.
         follow_up = strategy.generate_signals(
-            {"AAPL": create_donchian_data("AAPL", [100.0] * 20 + [90.0, 85.0])}
+            {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20 + [90.0, 85.0], high_factor=1.001, low_factor=0.999)}
         )
         assert follow_up == []
 
@@ -8853,8 +8811,8 @@ class TestMovingAverageEnvelopeStrategy:
         """Test generate_signals with multiple symbols."""
         strategy = MovingAverageEnvelopeStrategy(period=20, percentage=2.5)
         data = {
-            "AAPL": create_donchian_data("AAPL", [100.0] * 20 + [90.0]),
-            "MSFT": create_donchian_data("MSFT", [100.0] * 20 + [110.0]),
+            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 20 + [90.0], high_factor=1.001, low_factor=0.999),
+            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 20 + [110.0], high_factor=1.001, low_factor=0.999),
         }
         signals = strategy.generate_signals(data)
         actions = {signal.action for signal in signals}
@@ -9008,7 +8966,7 @@ class TestKSTStrategy:
         # A sharp final-bar jump after a flat period pushes KST above its
         # signal line, producing a bullish crossover.
         closes = [100.0] * 59 + [105.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -9022,7 +8980,7 @@ class TestKSTStrategy:
         # A sustained percentage downtrend pushes KST below its signal line,
         # producing a bearish crossover.
         closes = [200.0 * (0.995**i) for i in range(60)]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -9033,14 +8991,14 @@ class TestKSTStrategy:
     def test_generate_no_signal_without_cross(self) -> None:
         strategy = KSTStrategy(signal_period=9)
         # Flat prices produce no KST crossover.
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 60)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 60, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multi_symbol(self) -> None:
         strategy = KSTStrategy(signal_period=9)
         data = {
-            "AAPL": create_donchian_data("AAPL", [100.0] * 59 + [105.0]),
-            "MSFT": create_donchian_data("MSFT", [200.0 * (0.995**i) for i in range(60)]),
+            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 59 + [105.0], high_factor=1.001, low_factor=0.999),
+            "MSFT": ohlcv_from_closes("MSFT", [200.0 * (0.995**i) for i in range(60)], high_factor=1.001, low_factor=0.999),
         }
         signals = strategy.generate_signals(data)
         assert {signal.symbol for signal in signals} == {"AAPL", "MSFT"}
@@ -9049,13 +9007,13 @@ class TestKSTStrategy:
 
     def test_generate_signals_skips_missing_columns(self) -> None:
         strategy = KSTStrategy(signal_period=9)
-        df = create_donchian_data("AAPL", [100.0 + i * 0.5 for i in range(60)])
+        df = ohlcv_from_closes("AAPL", [100.0 + i * 0.5 for i in range(60)], high_factor=1.001, low_factor=0.999)
         data = {"AAPL": df.drop(columns=["close"])}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_last_close(self) -> None:
         strategy = KSTStrategy(signal_period=9)
-        df = create_donchian_data("AAPL", [100.0 + i * 0.5 for i in range(60)]).copy()
+        df = ohlcv_from_closes("AAPL", [100.0 + i * 0.5 for i in range(60)], high_factor=1.001, low_factor=0.999).copy()
         df.iloc[-1, df.columns.get_loc("close")] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
@@ -9065,7 +9023,7 @@ class TestKSTStrategy:
         # the final bar even though the last close is valid.
         closes = [100.0 + i * 0.5 for i in range(60)]
         closes[15] = float("nan")
-        df = create_donchian_data("AAPL", closes)
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)
         assert pd.isna(df["close"].iloc[-1]) is False
         assert strategy.generate_signals({"AAPL": df}) == []
 
@@ -9100,7 +9058,7 @@ class TestLinearRegressionChannelStrategy:
 
     def test_generate_signals_insufficient_data(self) -> None:
         strategy = LinearRegressionChannelStrategy(period=20)
-        data = {"AAPL": create_lrc_data("AAPL", [100.0] * 15)}  # Less than period
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 15, high_factor=1.001, low_factor=0.999)}  # Less than period
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -9160,7 +9118,7 @@ class TestLinearRegressionChannelStrategy:
         # Flat prices with small noise - slope should be near zero
         np.random.seed(42)
         closes = np.array([100.0] * 20) + np.random.normal(0, 0.1, 20)
-        data = {"AAPL": create_lrc_data("AAPL", closes.tolist())}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes.tolist(), high_factor=1.001, low_factor=0.999)}
         strategy.generate_signals(data)
         # May or may not generate signal depending on exact slope calculation
         # The key is it doesn't crash
@@ -9191,13 +9149,13 @@ class TestLinearRegressionChannelStrategy:
 
     def test_generate_signals_skips_missing_columns(self) -> None:
         strategy = LinearRegressionChannelStrategy(period=10)
-        df = create_lrc_data("AAPL", [100.0 + i * 0.5 for i in range(20)])
+        df = ohlcv_from_closes("AAPL", [100.0 + i * 0.5 for i in range(20)], high_factor=1.001, low_factor=0.999)
         data = {"AAPL": df.drop(columns=["close"])}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_last_close(self) -> None:
         strategy = LinearRegressionChannelStrategy(period=10)
-        df = create_lrc_data("AAPL", [100.0 + i * 0.5 for i in range(20)]).copy()
+        df = ohlcv_from_closes("AAPL", [100.0 + i * 0.5 for i in range(20)], high_factor=1.001, low_factor=0.999).copy()
         df.iloc[-1, df.columns.get_loc("close")] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
@@ -9207,14 +9165,14 @@ class TestLinearRegressionChannelStrategy:
         # the final bar even though the last close is valid.
         closes = [100.0 + i * 0.5 for i in range(20)]
         closes[5] = float("nan")
-        df = create_lrc_data("AAPL", closes)
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)
         assert pd.isna(df["close"].iloc[-1]) is False
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_calculate_channel_insufficient_data_returns_nan(self) -> None:
         """``_calculate_channel`` returns all-NaN channels when ``n < period``."""
         strategy = LinearRegressionChannelStrategy(period=10, num_std=2.0)
-        df = create_lrc_data("AAPL", [100.0 + i * 0.5 for i in range(5)])
+        df = ohlcv_from_closes("AAPL", [100.0 + i * 0.5 for i in range(5)], high_factor=1.001, low_factor=0.999)
         middle, upper, lower = strategy._calculate_channel(df)
         assert len(middle) == len(df)
         assert middle.isna().all()
@@ -9230,7 +9188,7 @@ class TestLinearRegressionChannelStrategy:
         strategy = LinearRegressionChannelStrategy(period=10, num_std=2.0)
         closes = [100.0 + i * 0.5 for i in range(20)]
         closes[-2] = float("nan")  # inside the final window; last close stays valid
-        df = create_lrc_data("AAPL", closes)
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)
         assert pd.isna(df["close"].iloc[-1]) is False
         assert strategy.generate_signals({"AAPL": df}) == []
 
@@ -9244,7 +9202,7 @@ class TestLinearRegressionChannelStrategy:
         strategy = LinearRegressionChannelStrategy(period=10, num_std=2.0)
         closes = [100.0 + i * 0.5 for i in range(20)]
         closes[9] = float("nan")  # only the previous window; final window is clean
-        df = create_lrc_data("AAPL", closes)
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)
         middle, _, _ = strategy._calculate_channel(df)
         assert pd.isna(middle.iloc[-1]) is False
         assert pd.isna(middle.iloc[-2]) is True
@@ -9827,7 +9785,7 @@ class TestExamplesRemainingCoverage:
     # --- Additional coverage for uncovered branches in examples.py ---
     def test_rsi_incremental_nan_current_rsi(self) -> None:
         strategy = RSIStrategy(period=3, oversold=30, overbought=70)
-        df = create_donchian_data("AAPL", [100.0, 101.0, 102.0, 103.0])
+        df = ohlcv_from_closes("AAPL", [100.0, 101.0, 102.0, 103.0], high_factor=1.001, low_factor=0.999)
         for i in range(2, len(df)):
             strategy.generate_signals({"AAPL": df.iloc[: i + 1]})
         if "AAPL" in strategy._rsi_state:
@@ -9842,7 +9800,7 @@ class TestExamplesRemainingCoverage:
 
     def test_bollinger_incremental_var_negative_floor(self) -> None:
         strategy = BollingerBandsStrategy(period=3, std_dev=2.0)
-        df = create_donchian_data("AAPL", [1.0, 2.0, 3.0, 4.0])
+        df = ohlcv_from_closes("AAPL", [1.0, 2.0, 3.0, 4.0], high_factor=1.001, low_factor=0.999)
         for i in range(3, len(df)):
             strategy.generate_signals({"AAPL": df.iloc[: i + 1]})
         if "AAPL" in strategy._bb_state:
@@ -9854,14 +9812,14 @@ class TestExamplesRemainingCoverage:
 
     def test_bollinger_incremental_period_one_branch(self) -> None:
         strategy = BollingerBandsStrategy(period=1, std_dev=2.0)
-        df = create_donchian_data("AAPL", [5.0, 6.0, 7.0])
+        df = ohlcv_from_closes("AAPL", [5.0, 6.0, 7.0], high_factor=1.001, low_factor=0.999)
         for i in range(len(df)):
             signals = strategy.generate_signals({"AAPL": df.iloc[: i + 1]})
         assert isinstance(signals, list)
 
     def test_bollinger_incremental_full_nan_skips(self) -> None:
         strategy = BollingerBandsStrategy(period=3, std_dev=2.0)
-        df = create_donchian_data("AAPL", [1.0, 2.0, 3.0, 4.0])
+        df = ohlcv_from_closes("AAPL", [1.0, 2.0, 3.0, 4.0], high_factor=1.001, low_factor=0.999)
         for i in range(3, len(df)):
             strategy.generate_signals({"AAPL": df.iloc[: i + 1]})
         # Force var negative and also test NaN paths
@@ -9936,7 +9894,7 @@ class TestExamplesRemainingCoverage:
 
     def test_rsi_incremental_hist_overflow_and_none_cases(self) -> None:
         strategy = RSIStrategy(period=2, oversold=30, overbought=70)
-        df = create_donchian_data("AAPL", [10.0, 11.0, 12.0, 13.0])
+        df = ohlcv_from_closes("AAPL", [10.0, 11.0, 12.0, 13.0], high_factor=1.001, low_factor=0.999)
         for i in range(2, len(df)):
             strategy.generate_signals({"AAPL": df.iloc[: i + 1]})
         # Force overflow: add more elements so hist length > period
@@ -9954,7 +9912,7 @@ class TestExamplesRemainingCoverage:
         assert isinstance(signals, list)
         # Also cover None cases
         st2 = RSIStrategy(period=2)
-        df2 = create_donchian_data("AAPL", [10.0, 11.0])
+        df2 = ohlcv_from_closes("AAPL", [10.0, 11.0], high_factor=1.001, low_factor=0.999)
         # Call with state that has None prev_rsi
         if "AAPL" not in st2._rsi_state:
             st2._rsi_state["AAPL"] = {
@@ -9980,7 +9938,7 @@ class TestExamplesRemainingCoverage:
 
     def test_rsi_none_prev_rsi_skip(self) -> None:
         strategy = RSIStrategy(period=2)
-        df2 = create_donchian_data("AAPL", [10.0, 11.0])
+        df2 = ohlcv_from_closes("AAPL", [10.0, 11.0], high_factor=1.001, low_factor=0.999)
         strategy._rsi_state["AAPL"] = {
             "n": len(df2) - 1,
             "gain_hist": [1.0],
@@ -10697,7 +10655,7 @@ class TestMovingAverageCrossoverStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than slow_period."""
         strategy = MovingAverageCrossover(fast_period=2, slow_period=4)
-        data = {"AAPL": create_donchian_data("AAPL", [1.0, 2.0, 3.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [1.0, 2.0, 3.0], high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -10718,7 +10676,7 @@ class TestMovingAverageCrossoverStrategy:
             90.0,
             105.0,
         ]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -10735,7 +10693,7 @@ class TestMovingAverageCrossoverStrategy:
         """Test generate_signals detects a death cross (sell)."""
         strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
         closes = [90.0, 91.0, 92.0, 93.0, 94.0, 95.0, 96.0, 97.0, 98.0, 99.0, 100.0, 85.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -10752,13 +10710,13 @@ class TestMovingAverageCrossoverStrategy:
         """Test generate_signals emits nothing when no crossover occurs."""
         strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
         closes = [100.0 + i for i in range(12)]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 12)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 12, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -10781,8 +10739,8 @@ class TestMovingAverageCrossoverStrategy:
         ]
         closes_sell = [90.0, 91.0, 92.0, 93.0, 94.0, 95.0, 96.0, 97.0, 98.0, 99.0, 100.0, 85.0]
         data = {
-            "AAPL": create_donchian_data("AAPL", closes_buy),
-            "MSFT": create_donchian_data("MSFT", closes_sell),
+            "AAPL": ohlcv_from_closes("AAPL", closes_buy, high_factor=1.001, low_factor=0.999),
+            "MSFT": ohlcv_from_closes("MSFT", closes_sell, high_factor=1.001, low_factor=0.999),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -10794,14 +10752,14 @@ class TestMovingAverageCrossoverStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
         closes = [100.0] * 11 + [float("nan")]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is bounded 0-1."""
         strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
         closes = [100.0 + i * 0.5 for i in range(20)]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         for signal in signals:
             assert 0.0 <= signal.strength <= 1.0
@@ -10810,7 +10768,7 @@ class TestMovingAverageCrossoverStrategy:
         """Test generate_signals with the default (10, 30) periods."""
         strategy = MovingAverageCrossover()
         closes = [100.0 + i * 0.5 for i in range(40)]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -10870,7 +10828,7 @@ class TestKAMAStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than period + 2."""
         strategy = KAMA(period=5, fast_period=2, slow_period=30)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 6)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 6, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -10890,7 +10848,7 @@ class TestKAMAStrategy:
             90.0,
             95.0,
         ]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -10919,7 +10877,7 @@ class TestKAMAStrategy:
             100.0,
             95.0,
         ]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -10935,13 +10893,13 @@ class TestKAMAStrategy:
         """Test generate_signals emits nothing when no cross occurs."""
         strategy = KAMA(period=5, fast_period=2, slow_period=30)
         closes = [100.0 + i for i in range(12)]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data (KAMA is NaN)."""
         strategy = KAMA(period=5, fast_period=2, slow_period=30)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 20)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -10976,8 +10934,8 @@ class TestKAMAStrategy:
             95.0,
         ]
         data = {
-            "AAPL": create_donchian_data("AAPL", closes_buy),
-            "MSFT": create_donchian_data("MSFT", closes_sell),
+            "AAPL": ohlcv_from_closes("AAPL", closes_buy, high_factor=1.001, low_factor=0.999),
+            "MSFT": ohlcv_from_closes("MSFT", closes_sell, high_factor=1.001, low_factor=0.999),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -10989,14 +10947,14 @@ class TestKAMAStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = KAMA(period=5, fast_period=2, slow_period=30)
         closes = [100.0, 99.0, 98.0, 97.0, 96.0, 95.0, 94.0, 93.0, 92.0, 91.0, 90.0, 95.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes + [float("nan")])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes + [float("nan")], high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is bounded within [0, 1]."""
         strategy = KAMA(period=5, fast_period=2, slow_period=30)
         closes = [100.0, 99.0, 98.0, 97.0, 96.0, 95.0, 94.0, 93.0, 92.0, 91.0, 90.0, 95.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -11005,7 +10963,7 @@ class TestKAMAStrategy:
         """Test generate_signals with the default (10, 2, 30) parameters."""
         strategy = KAMA()
         closes = [100.0 + i * 0.5 for i in range(50)]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -11069,14 +11027,14 @@ class TestVolumeWeightedMovingAverageCrossoverStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than slow_period + 1."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=10)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 10)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 10, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_golden_cross(self) -> None:
         """Test generate_signals detects a fast VWMA crossing above the slow VWMA (buy)."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
         closes = [100.0] * 15 + [50.0] * 5 + [300.0]
-        signals = strategy.generate_signals({"AAPL": create_donchian_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -11092,7 +11050,7 @@ class TestVolumeWeightedMovingAverageCrossoverStrategy:
         """Test generate_signals detects a fast VWMA crossing below the slow VWMA (sell)."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
         closes = [100.0] * 15 + [200.0] * 20 + [1.0]
-        signals = strategy.generate_signals({"AAPL": create_donchian_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -11108,13 +11066,13 @@ class TestVolumeWeightedMovingAverageCrossoverStrategy:
         """Test generate_signals emits nothing when VWMAs don't cross."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
         closes = [100.0] * 15 + [110.0, 120.0, 130.0, 140.0, 150.0, 160.0]
-        signals = strategy.generate_signals({"AAPL": create_donchian_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)})
         assert signals == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 50)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 50, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -11123,8 +11081,8 @@ class TestVolumeWeightedMovingAverageCrossoverStrategy:
         bullish = [100.0] * 15 + [50.0] * 5 + [300.0]
         bearish = [100.0] * 15 + [200.0] * 20 + [1.0]
         data = {
-            "AAPL": create_donchian_data("AAPL", bullish),
-            "MSFT": create_donchian_data("MSFT", bearish),
+            "AAPL": ohlcv_from_closes("AAPL", bullish, high_factor=1.001, low_factor=0.999),
+            "MSFT": ohlcv_from_closes("MSFT", bearish, high_factor=1.001, low_factor=0.999),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -11179,7 +11137,7 @@ class TestVolumeWeightedMovingAverageCrossoverStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
         closes = [100.0] * 19 + [float("nan")]
-        assert strategy.generate_signals({"AAPL": create_donchian_data("AAPL", closes)}) == []
+        assert strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}) == []
 
     def test_missing_columns_are_skipped(self) -> None:
         """Test that a frame without close or volume columns cannot produce signals."""
@@ -11234,14 +11192,14 @@ class TestChandeKrollStopStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals returns no signals with too few rows."""
         strategy = ChandeKrollStopStrategy()
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 15)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 15, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_on_short_stop_breakout(self) -> None:
         """A downtrend followed by an up-jump crosses above the short stop (buy)."""
         strategy = ChandeKrollStopStrategy()
         closes = [200.0 - 10.0 * i for i in range(20)] + [160.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -11260,7 +11218,7 @@ class TestChandeKrollStopStrategy:
         """An uptrend followed by a down-jump crosses below the long stop (sell)."""
         strategy = ChandeKrollStopStrategy()
         closes = [100.0 + 10.0 * i for i in range(20)] + [150.0]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -11274,7 +11232,7 @@ class TestChandeKrollStopStrategy:
     def test_generate_signals_no_cross_no_signal(self) -> None:
         """A steady series with no stop cross emits no signal."""
         strategy = ChandeKrollStopStrategy()
-        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 30)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 30, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -11283,8 +11241,8 @@ class TestChandeKrollStopStrategy:
         down_then_up = [200.0 - 10.0 * i for i in range(20)] + [160.0]
         up_then_down = [100.0 + 10.0 * i for i in range(20)] + [150.0]
         data = {
-            "AAPL": create_donchian_data("AAPL", down_then_up),
-            "MSFT": create_donchian_data("MSFT", up_then_down),
+            "AAPL": ohlcv_from_closes("AAPL", down_then_up, high_factor=1.001, low_factor=0.999),
+            "MSFT": ohlcv_from_closes("MSFT", up_then_down, high_factor=1.001, low_factor=0.999),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -11302,5 +11260,5 @@ class TestChandeKrollStopStrategy:
         """A NaN final close is skipped rather than emitting a corrupt signal."""
         strategy = ChandeKrollStopStrategy()
         closes = [100.0] * 19 + [float("nan")]
-        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
