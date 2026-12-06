@@ -5,36 +5,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import ForceIndexStrategy
-from tests.test_helpers import flat_data
-
-
-def create_force_index_data(
-    symbol: str,
-    closes: list[float],
-    volumes: list[float] | None = None,
-) -> pd.DataFrame:
-    """Create deterministic close/volume data for Force Index tests.
-
-    If volumes are not provided, defaults to 1,000,000 constant.
-    """
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range("2023-01-01", periods=len(close), freq="D")
-
-    if volumes is None:
-        volume = np.full(len(close), 1_000_000.0)
-    else:
-        volume = np.asarray(volumes, dtype=float)
-
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": volume,
-        },
-        index=dates,
-    )
+from tests.test_helpers import flat_data, ohlcv_with_volume
 
 
 class TestForceIndexStrategy:
@@ -78,7 +49,7 @@ class TestForceIndexStrategy:
         """Test generate_signals with fewer bars than period + 2."""
         # period=13 -> needs at least 15 bars; 14 is insufficient.
         strategy = ForceIndexStrategy(period=13)
-        data = {"AAPL": create_force_index_data("AAPL", [100.0] * 14)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 14, [1_000_000.0] * 14)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -88,7 +59,7 @@ class TestForceIndexStrategy:
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 110.0]
         volumes = [1000.0] * 6
         signals = strategy.generate_signals(
-            {"AAPL": create_force_index_data("AAPL", closes, volumes)}
+            {"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}
         )
         assert len(signals) == 1
         signal = signals[0]
@@ -111,7 +82,7 @@ class TestForceIndexStrategy:
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 90.0]
         volumes = [1000.0] * 6
         signals = strategy.generate_signals(
-            {"AAPL": create_force_index_data("AAPL", closes, volumes)}
+            {"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}
         )
         assert len(signals) == 1
         signal = signals[0]
@@ -134,7 +105,7 @@ class TestForceIndexStrategy:
         closes = [100.0, 101.0, 102.0, 103.0, 104.0, 105.0]
         volumes = [1000.0] * 6
         signals = strategy.generate_signals(
-            {"AAPL": create_force_index_data("AAPL", closes, volumes)}
+            {"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}
         )
         assert signals == []
 
@@ -152,8 +123,8 @@ class TestForceIndexStrategy:
         bearish_closes = [100.0, 100.0, 100.0, 100.0, 100.0, 90.0]
         bearish_volumes = [1000.0] * 6
         data = {
-            "AAPL": create_force_index_data("AAPL", bullish_closes, bullish_volumes),
-            "MSFT": create_force_index_data("MSFT", bearish_closes, bearish_volumes),
+            "AAPL": ohlcv_with_volume("AAPL", bullish_closes, bullish_volumes),
+            "MSFT": ohlcv_with_volume("MSFT", bearish_closes, bearish_volumes),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -164,14 +135,14 @@ class TestForceIndexStrategy:
     def test_generate_signals_missing_close_column_raises(self) -> None:
         """Test generate_signals raises KeyError when close column is missing."""
         strategy = ForceIndexStrategy(period=13)
-        df = create_force_index_data("AAPL", [100.0] * 15).drop(columns=["close"])
+        df = ohlcv_with_volume("AAPL", [100.0] * 15, [1_000_000.0] * 15).drop(columns=["close"])
         with pytest.raises(KeyError, match="close"):
             strategy.generate_signals({"AAPL": df})
 
     def test_generate_signals_missing_volume_column_raises(self) -> None:
         """Test generate_signals raises KeyError when volume column is missing."""
         strategy = ForceIndexStrategy(period=13)
-        df = create_force_index_data("AAPL", [100.0] * 15).drop(columns=["volume"])
+        df = ohlcv_with_volume("AAPL", [100.0] * 15, [1_000_000.0] * 15).drop(columns=["volume"])
         with pytest.raises(KeyError, match="volume"):
             strategy.generate_signals({"AAPL": df})
 
@@ -181,7 +152,7 @@ class TestForceIndexStrategy:
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, float("nan")]
         volumes = [1000.0] * 6
         assert (
-            strategy.generate_signals({"AAPL": create_force_index_data("AAPL", closes, volumes)})
+            strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
             == []
         )
 
@@ -191,7 +162,7 @@ class TestForceIndexStrategy:
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 0.0]
         volumes = [1000.0] * 6
         assert (
-            strategy.generate_signals({"AAPL": create_force_index_data("AAPL", closes, volumes)})
+            strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
             == []
         )
 
@@ -202,7 +173,7 @@ class TestForceIndexStrategy:
         volumes = [1000.0, float("nan"), 1000.0, 1000.0, 1000.0, 1000.0]
         # NaN in volume propagates to FI calculation
         assert (
-            strategy.generate_signals({"AAPL": create_force_index_data("AAPL", closes, volumes)})
+            strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
             == []
         )
 
@@ -270,7 +241,7 @@ class TestForceIndexStrategy:
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 200.0]
         volumes = [1000000.0] * 6  # Large volume for large FI
         signals = strategy.generate_signals(
-            {"AAPL": create_force_index_data("AAPL", closes, volumes)}
+            {"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}
         )
         if signals:
             assert 0.0 <= signals[0].strength <= 1.0
@@ -282,7 +253,7 @@ class TestForceIndexStrategy:
         closes = [100.0] * 21 + [110.0]
         volumes = [1000.0] * 22
         signals = strategy.generate_signals(
-            {"AAPL": create_force_index_data("AAPL", closes, volumes)}
+            {"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}
         )
         assert isinstance(signals, list)
 

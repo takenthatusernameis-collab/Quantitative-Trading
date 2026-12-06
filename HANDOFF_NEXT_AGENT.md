@@ -1,23 +1,30 @@
-## Session 2026-12-06 (create_flat_data dedup) — COMPLETE
+## Session 2026-12-06 (create_*_data dedup batch 2) — COMPLETE
 
 ### What changed
-- Removed local `create_flat_data` duplicates and replaced with `flat_data` from `tests/test_helpers.py`:
-  - `tests/test_strategy_klinger.py`: 3 call sites (`create_flat_data("AAPL", days=30)` → `flat_data("AAPL", days=30)`); removed local def; added `from tests.test_helpers import flat_data`.
-  - `tests/test_strategy_fisher.py`: 1 call site (`create_flat_data("AAPL", days=20)` → `flat_data("AAPL", days=20, volume=1000000)`, preserving the original int volume dtype); removed local def; added import.
-  - `tests/test_strategy_williamsr.py`: removed dead (never-called) local `create_flat_data`.
-- Net: -51 lines across 3 files.
+Replaced the remaining per-strategy local frame builders from the handoff list with the shared generators in `tests/test_helpers.py` (`ohlcv_from_closes` for constant-volume `open=high=low=close` frames; `ohlcv_with_volume` for varying-volume frames; `flat_data` for flat frames). Worked one file at a time, preserving exact behavior (volume dtype, date range `2023-01-01`, column values) at each call site:
+
+- `tests/test_strategy_klinger.py`: removed `create_klinger_data` (was `datetime.now()`-based → now fixed start), 3 call sites → `ohlcv_from_closes(..., high_factor=1.0, low_factor=1.0, volume=1_000_000.0)`.
+- `tests/test_strategy_pvo.py`: removed `create_pvo_data` → `ohlcv_with_volume(symbol, [100.0]*len(volumes), volumes)`; kept `create_pvo_zero_line_data`.
+- `tests/test_strategy_force_index.py`: removed `create_force_index_data` → `ohlcv_with_volume(symbol, closes, volumes_or_default)`.
+- `tests/test_strategy_vwma.py`: removed `create_vwma_data` + `create_flat_vwma_data` (dup of `flat_data`) → `ohlcv_with_volume` / `flat_data`.
+- `tests/test_strategy_nvi.py`: removed `create_nvi_data` → `ohlcv_with_volume(symbol, closes, volumes)`.
+- `tests/test_strategy_cmo.py`: removed `create_cmo_data` + `create_flat_cmo_data` (dup of `flat_data`) → `ohlcv_from_closes` / `flat_data`.
+- `tests/test_strategy_ultimate_oscillator.py`: removed `create_uo_data` → `ohlcv_from_closes(..., volume=1000.0)`.
+- `tests/test_strategy_vpt.py`: removed `create_vpt_data` → `ohlcv_from_closes(symbol, closes, ..., volume=volume)`.
+- `tests/test_strategy_pvi.py`: removed `create_pvi_data` + `create_flat_pvi_data` (dup of `flat_data`) → `ohlcv_with_volume` / `flat_data`.
+- `tests/test_strategy_ma_envelope.py`: removed `create_ma_env_data` → `ohlcv_from_closes(..., volume=1000.0)`.
+- `tests/test_strategy_ppo.py`: removed `create_ppo_data` + `create_flat_ppo_data` (dup of `flat_data`) → `ohlcv_from_closes` / `flat_data`; kept `create_ppo_zero_line_data`.
+- `tests/test_strategy_vroc.py`: removed `create_vroc_data` + `create_flat_vroc_data` (dup of `flat_data`) → `ohlcv_with_volume` / `flat_data`.
+
+Net: -362 lines across 12 files. Removed now-unused `numpy`/`pandas` imports where the builders were the only users (kept them where `test` methods or `create_*_zero_line_data` still use them).
 
 ### Verified (all green, evidence)
-- `tests/test_strategy_klinger.py` + `tests/test_strategy_fisher.py` + `tests/test_strategy_williamsr.py`: 47 passed
-- Full suite: `python -m pytest -q --ignore=tests/test_strategy_properties.py` → 9011 passed, 220 skipped, 186 deselected
-- The single full-suite failure (`walk_forward.py::_create_optimizer`) and the `test_strategy_properties.py` collection error are pre-existing environment issues (scikit-optimize / hypothesis not installed), unrelated to these changes.
+- Each refactored file's tests pass: klinger 17, pvo 15, force_index 21, vwma 17, nvi 21, cmo 18, ultimate_oscillator 21, vpt 21, pvi 21, ma_envelope 16, ppo 14, vroc 21.
+- Full suite: `python -m pytest -q --ignore=tests/test_strategy_properties.py` → 9011 passed, 220 skipped, 186 deselected. Single failure is the pre-existing `walk_forward.py::_create_optimizer` doctest (missing `scikit-optimize`/`skopt`), unrelated to these changes — same as prior session.
 
 ### Not run
-- `ruff check .` and `mypy .`: ruff/mypy are not installed in this environment (previous session reported both green). Should be run in an environment with dev deps installed.
+- `ruff check .` and `mypy .`: ruff/mypy are not installed in this environment (same as prior session). Should be run in an environment with dev deps installed (`pip install -e ".[dev]"`).
 
 ### One precise next task
-Continue deduplicating remaining per-strategy local frame builders into `tests/test_helpers.py`. Concrete, repeated candidates that emit `open=high=low=close` from a single close sequence → `ohlcv_from_closes(symbol, closes, high_factor=1.0, low_factor=1.0, volume=...)`:
-- `tests/test_strategy_klinger.py` `create_klinger_data`
-- `tests/test_strategy_pvo.py` `create_pvo_data`
-- `tests/test_strategy_force_index.py`, `test_strategy_vwma.py`, `test_strategy_nvi.py`, `test_strategy_cmo.py`, `test_strategy_ultimate_oscillator.py`, `test_strategy_vpt.py`, `test_strategy_pvi.py`, `test_strategy_ma_envelope.py`, `test_strategy_ppo.py`, `test_strategy_vroc.py`
-Constraint: preserve exact existing behavior (volume dtype, date range, column values) at each call site; work one file at a time; re-run full suite + ruff + mypy after each file.
+Continue deduplicating the remaining simple `create_*_data(symbol, closes)` builders that emit `open=high=low=close` with constant volume into `ohlcv_from_closes(symbol, closes, high_factor=1.0, low_factor=1.0, volume=...)`, one file at a time, re-running the full suite after each file. Concrete candidates still present (from `grep "^def create_.*_data(" tests/test_strategy_*.py`): `test_strategy_macd_hist.py` `create_macd_hist_data`, `test_strategy_bbpct.py`/`test_strategy_bollinger_percentb.py` `create_pb_data`, `test_strategy_donchian.py` `create_donchian_data`, `test_strategy_kama.py` `create_kama_data`, `test_strategy_cmf.py` `create_cmf_data`, `test_strategy_ma.py` `create_ma_data`, `test_strategy_roc.py` `create_roc_data`, `test_strategy_hma.py` `create_hma_data`, `test_strategy_tsi.py` `create_tsi_data`, `test_strategy_keltner.py`/`test_strategy_keltner_channel.py` `create_kc_data`, `test_strategy_stochrsi.py` `create_stochrsi_data`, `test_strategy_williamsr.py` `create_williams_r_data`, `test_strategy_dpo.py` `create_dpo_data`, `test_strategy_cho.py` `create_cho_data`, `test_strategy_cci.py` `create_cci_data`, `test_strategy_atr.py`/`test_strategy_average_true_range.py` `create_atr_data`, `test_strategy_vol.py` `create_vol_data`, `test_strategy_bb.py`/`test_strategy_bollinger_bands.py` `create_bb_data`, `test_strategy_eom.py` `create_eom_data`, `test_strategy_mfi.py` `create_mfi_data`, `test_strategy_obv.py` `create_obv_data`, `test_strategy_adx.py` `create_trending_data`, `test_strategy_cvi.py` `create_cvi_data`, `test_strategy_trix.py`/`test_strategy_coppock.py` `create_*_data`, `test_strategy_aroon.py` `create_*_data`, `test_strategy_adl.py` `create_adl_*_data`, `test_strategy_sar.py`/`test_strategy_parabolic_sar.py` `create_sar_data`, `test_strategy_supertrend.py` `create_st_data`, `test_strategy_ichimoku.py` `create_ichimoku_data`, `test_strategy_lrc.py` `create_lrc_data`, `test_strategy_choppiness.py`/`test_strategy_chop.py` `create_chop_data`, `test_strategy_smi.py` `create_smi_data`, `test_strategy_rvi.py` `create_rvi_data`, `test_strategy_vortex.py` `create_vortex_data`, `test_strategy_vwap.py` `create_vwap_data`, `test_strategy_vwap_bands.py` `create_vwap_bands_data`, `test_strategy_stoch.py` `create_stoch_data`, `test_strategy_fisher.py` `create_trending_data`, `test_strategy_connors_rsi.py` `create_crsi_data`, `test_strategy_momentum.py` `create_mom_data`, `test_strategy_elder_ray.py` `create_elder_ray_data`, `test_strategy_bbw.py` `create_bbw_data`, `test_strategy_chande_kroll.py` `create_cks_data`, `test_strategy_vwma_envelope.py` `create_vwma_env_data`, `test_strategy_ao.py` `create_ao_data`.
+Constraint: preserve exact existing behavior (volume dtype, date range, column values) at each call site; work one file at a time; re-run full suite after each file. Note several remaining builders are NOT simple `open=high=low=close`-from-closes (e.g. `create_vortex_data` takes OHLC tuples, `create_ichimoku_data`/`create_kc_data` may vary high/low, `create_vol_data`/`create_cvi_data` vary volume) — inspect each before replacing; `create_*_zero_line_data` builders (ppo/pvo) are intentionally left as specialized helpers.

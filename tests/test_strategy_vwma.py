@@ -1,54 +1,10 @@
 """Tests for VolumeWeightedMovingAverageCrossover."""
 
-import numpy as np
 import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import VolumeWeightedMovingAverageCrossover
-
-
-def create_vwma_data(
-    symbol: str, closes: list[float], volumes: list[float] | None = None
-) -> pd.DataFrame:
-    """Create deterministic close/volume data for VWMA crossover tests.
-
-    Volume defaults to a constant 1,000,000 so the VWMA reduces to a simple
-    moving average unless a test supplies explicit per-bar volumes.
-    """
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range("2023-01-01", periods=len(close), freq="D")
-    if volumes is None:
-        volumes_list = np.full(len(close), 1_000_000.0)
-    else:
-        volumes_list = np.asarray(volumes, dtype=float)
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": volumes_list,
-        },
-        index=dates,
-    )
-
-
-def create_flat_vwma_data(
-    symbol: str, days: int = 50, price: float = 100.0, volume: float = 1_000_000.0
-) -> pd.DataFrame:
-    """Create flat price/volume data (no variation)."""
-    dates = pd.date_range("2023-01-01", periods=days, freq="D")
-    df = pd.DataFrame(
-        {
-            "open": np.full(days, price),
-            "high": np.full(days, price),
-            "low": np.full(days, price),
-            "close": np.full(days, price),
-            "volume": np.full(days, volume),
-        },
-        index=dates,
-    )
-    return df  # type: ignore[no-any-return]
+from tests.test_helpers import flat_data, ohlcv_with_volume
 
 
 class TestVolumeWeightedMovingAverageCrossover:
@@ -99,7 +55,7 @@ class TestVolumeWeightedMovingAverageCrossover:
         """Test generate_signals with fewer bars than slow_period + 1."""
         # slow_period=10 -> needs at least 11 bars; 10 is insufficient.
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=10)
-        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 10)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 10, [1_000_000.0] * 10)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_golden_cross(self) -> None:
@@ -108,7 +64,7 @@ class TestVolumeWeightedMovingAverageCrossover:
         # 15 bars at 100, then 5 bars at 50, then a final bar at 300.
         # The fast VWMA (5) responds quickly to the 300, crossing above the slow VWMA (10).
         closes = [100.0] * 15 + [50.0] * 5 + [300.0]
-        signals = strategy.generate_signals({"AAPL": create_vwma_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, [1_000_000.0] * len(closes))})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -143,7 +99,7 @@ class TestVolumeWeightedMovingAverageCrossover:
         # 15 bars at 100, then 20 bars at 200, then a final bar at 1.
         # The fast VWMA (5) drops quickly on the 1, crossing below the slow VWMA (10).
         closes = [100.0] * 15 + [200.0] * 20 + [1.0]
-        signals = strategy.generate_signals({"AAPL": create_vwma_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, [1_000_000.0] * len(closes))})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -169,13 +125,13 @@ class TestVolumeWeightedMovingAverageCrossover:
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
         # A steady rise keeps the fast VWMA above the slow VWMA with no fresh cross.
         closes = [100.0] * 15 + [110.0, 120.0, 130.0, 140.0, 150.0, 160.0]
-        signals = strategy.generate_signals({"AAPL": create_vwma_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, [1_000_000.0] * len(closes))})
         assert signals == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
-        data = {"AAPL": create_flat_vwma_data("AAPL", days=50)}
+        data = {"AAPL": flat_data("AAPL", days=50)}
         assert strategy.generate_signals(data) == []
 
     def test_vwma_uses_volume_weights(self) -> None:
@@ -186,7 +142,7 @@ class TestVolumeWeightedMovingAverageCrossover:
         # Slow VWMA (3): last 3 bars: (100*1 + 50*1 + 300*10) / (1 + 1 + 10) = 3150/12
         closes = [100.0, 100.0, 50.0, 300.0]
         volumes = [1.0, 1.0, 1.0, 10.0]
-        signals = strategy.generate_signals({"AAPL": create_vwma_data("AAPL", closes, volumes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.action == "buy"
@@ -196,28 +152,28 @@ class TestVolumeWeightedMovingAverageCrossover:
     def test_zero_volume_is_skipped(self) -> None:
         """Test that a zero-volume window cannot produce a VWMA and yields no signal."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
-        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 20, [0.0] * 20)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 20, [0.0] * 20)}
         assert strategy.generate_signals(data) == []
 
     def test_nan_last_close_is_skipped(self) -> None:
         """Test generate_signals skips when the last close is NaN."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
         closes = [100.0] * 19 + [float("nan")]
-        assert strategy.generate_signals({"AAPL": create_vwma_data("AAPL", closes)}) == []
+        assert strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, [1_000_000.0] * len(closes))}) == []
 
     def test_nan_last_volume_is_skipped(self) -> None:
         """Test generate_signals skips when the last volume is NaN."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
         closes = [100.0] * 20
         volumes = [1_000_000.0] * 19 + [float("nan")]
-        assert strategy.generate_signals({"AAPL": create_vwma_data("AAPL", closes, volumes)}) == []
+        assert strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}) == []
 
     def test_nan_intermediate_close_is_skipped(self) -> None:
         """Test generate_signals skips when an intermediate close produces NaN VWMA."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
         closes = [100.0] * 21
         closes[-2] = float("nan")
-        assert strategy.generate_signals({"AAPL": create_vwma_data("AAPL", closes)}) == []
+        assert strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, [1_000_000.0] * len(closes))}) == []
 
     def test_nan_intermediate_volume_is_skipped(self) -> None:
         """Test generate_signals skips when an intermediate volume produces NaN VWMA."""
@@ -225,14 +181,14 @@ class TestVolumeWeightedMovingAverageCrossover:
         closes = [100.0] * 21
         volumes = [1_000_000.0] * 21
         volumes[-2] = float("nan")
-        assert strategy.generate_signals({"AAPL": create_vwma_data("AAPL", closes, volumes)}) == []
+        assert strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}) == []
 
     def test_zero_close_produces_signal(self) -> None:
         """Test generate_signals produces a signal when the last close is zero (death cross)."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
         # With constant volume, VWMA = SMA. A drop to zero creates a death cross.
         closes = [100.0] * 20 + [0.0]
-        signals = strategy.generate_signals({"AAPL": create_vwma_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, [1_000_000.0] * len(closes))})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -256,8 +212,8 @@ class TestVolumeWeightedMovingAverageCrossover:
         bullish = [100.0] * 15 + [50.0] * 5 + [300.0]
         bearish = [100.0] * 15 + [200.0] * 20 + [1.0]
         data = {
-            "AAPL": create_vwma_data("AAPL", bullish),
-            "MSFT": create_vwma_data("MSFT", bearish),
+            "AAPL": ohlcv_with_volume("AAPL", bullish, [1_000_000.0] * len(bullish)),
+            "MSFT": ohlcv_with_volume("MSFT", bearish, [1_000_000.0] * len(bearish)),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}

@@ -1,38 +1,11 @@
 """Tests for PercentageVolumeOscillatorStrategy."""
 
-import numpy as np
 import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import PercentageVolumeOscillatorStrategy
-from tests.test_helpers import flat_data
+from tests.test_helpers import flat_data, ohlcv_with_volume
 from tests.test_strategies_examples import create_ppo_pvo_zero_line_data
-
-
-def create_pvo_data(
-    symbol: str, volumes: list[float], closes: list[float] | None = None
-) -> pd.DataFrame:
-    """Create deterministic volume/close data for PVO crossover tests.
-
-    Volume is the varying column; close is held constant at 100 by default.
-    Explicit volumes make PVO crossover scenarios reproducible.
-    """
-    volume = np.asarray(volumes, dtype=float)
-    dates = pd.date_range("2023-01-01", periods=len(volume), freq="D")
-    if closes is None:
-        close = np.full(len(volume), 100.0)
-    else:
-        close = np.asarray(closes, dtype=float)
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": volume,
-        },
-        index=dates,
-    )
 
 
 def create_pvo_zero_line_data(symbol: str, direction: str) -> pd.DataFrame:
@@ -119,7 +92,9 @@ class TestPercentageVolumeOscillatorStrategy:
         )
         # 59 flat bars at volume 1000, then a jump to 1100 on the final bar.
         volumes = [1000.0] * 59 + [1100.0]
-        signals = strategy.generate_signals({"AAPL": create_pvo_data("AAPL", volumes)})
+        signals = strategy.generate_signals(
+            {"AAPL": ohlcv_with_volume("AAPL", [100.0] * len(volumes), volumes)}
+        )
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -147,7 +122,9 @@ class TestPercentageVolumeOscillatorStrategy:
             fast_period=5, slow_period=13, signal_period=5
         )
         volumes = [1000.0] * 59 + [900.0]
-        signals = strategy.generate_signals({"AAPL": create_pvo_data("AAPL", volumes)})
+        signals = strategy.generate_signals(
+            {"AAPL": ohlcv_with_volume("AAPL", [100.0] * len(volumes), volumes)}
+        )
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -163,7 +140,9 @@ class TestPercentageVolumeOscillatorStrategy:
             fast_period=5, slow_period=13, signal_period=5
         )
         volumes = [1000.0] * 59 + [1010.0, 1020.0, 1030.0]
-        signals = strategy.generate_signals({"AAPL": create_pvo_data("AAPL", volumes)})
+        signals = strategy.generate_signals(
+            {"AAPL": ohlcv_with_volume("AAPL", [100.0] * len(volumes), volumes)}
+        )
         assert signals == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
@@ -178,8 +157,8 @@ class TestPercentageVolumeOscillatorStrategy:
             fast_period=5, slow_period=13, signal_period=5
         )
         data = {
-            "AAPL": create_pvo_data("AAPL", [1000.0] * 59 + [1100.0]),
-            "MSFT": create_pvo_data("MSFT", [1000.0] * 59 + [900.0]),
+            "AAPL": ohlcv_with_volume("AAPL", [100.0] * 60, [1000.0] * 59 + [1100.0]),
+            "MSFT": ohlcv_with_volume("MSFT", [100.0] * 60, [1000.0] * 59 + [900.0]),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -238,7 +217,10 @@ class TestPercentageVolumeOscillatorStrategy:
         )
         volumes = [1000.0] * 59 + [1100.0]
         closes = [100.0] * 59 + [float("nan")]
-        assert strategy.generate_signals({"AAPL": create_pvo_data("AAPL", volumes, closes)}) == []
+        assert (
+            strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
+            == []
+        )
 
     def test_generate_signals_skips_zero_close(self) -> None:
         """Test generate_signals skips when the last close is zero."""
@@ -247,7 +229,10 @@ class TestPercentageVolumeOscillatorStrategy:
         )
         volumes = [1000.0] * 59 + [1100.0]
         closes = [100.0] * 59 + [0.0]
-        assert strategy.generate_signals({"AAPL": create_pvo_data("AAPL", volumes, closes)}) == []
+        assert (
+            strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
+            == []
+        )
 
     def test_generate_signals_skips_missing_volume_column(self) -> None:
         """Test generate_signals skips when the volume column is missing."""

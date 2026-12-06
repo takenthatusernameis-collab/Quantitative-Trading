@@ -1,35 +1,9 @@
 """Tests for NegativeVolumeIndexStrategy."""
 
-import numpy as np
-import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import NegativeVolumeIndexStrategy
-from tests.test_helpers import flat_data
-
-
-def create_nvi_data(
-    symbol: str,
-    closes: list[float],
-    volumes: list[float],
-) -> pd.DataFrame:
-    """Create deterministic OHLCV data for NVI tests.
-
-    NVI only updates on bars where volume strictly decreases, so tests drive
-    the indicator purely through the ``closes``/``volumes`` sequences. ``open``,
-    ``high`` and ``low`` mirror ``close`` because NVI ignores them.
-    """
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": closes,
-            "high": closes,
-            "low": closes,
-            "close": closes,
-            "volume": volumes,
-        },
-        index=dates,
-    )
+from tests.test_helpers import flat_data, ohlcv_with_volume
 
 
 class TestNegativeVolumeIndexStrategy:
@@ -75,7 +49,7 @@ class TestNegativeVolumeIndexStrategy:
         strategy = NegativeVolumeIndexStrategy(period=5)
         closes = [100.0] * 6
         volumes = [1000.0] * 6
-        data = {"AAPL": create_nvi_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -85,7 +59,7 @@ class TestNegativeVolumeIndexStrategy:
         # pushes NVI (1100) above the EMA (1033.33) -> buy.
         closes = [100.0] * 6 + [110.0]
         volumes = [1000.0] * 6 + [500.0]
-        signals = strategy.generate_signals({"AAPL": create_nvi_data("AAPL", closes, volumes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -103,7 +77,7 @@ class TestNegativeVolumeIndexStrategy:
         # down-volume bar that pulls NVI (1000) below the EMA (1022.22) -> sell.
         closes = [100.0] * 6 + [110.0, 100.0]
         volumes = [1000.0] * 6 + [900.0, 800.0]
-        signals = strategy.generate_signals({"AAPL": create_nvi_data("AAPL", closes, volumes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -120,7 +94,7 @@ class TestNegativeVolumeIndexStrategy:
         # Non-decreasing volume keeps NVI flat at 1000 == EMA -> no fresh cross.
         closes = [100.0] * 10
         volumes = [float(1000 + i) for i in range(10)]
-        signals = strategy.generate_signals({"AAPL": create_nvi_data("AAPL", closes, volumes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
         assert signals == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
@@ -137,8 +111,8 @@ class TestNegativeVolumeIndexStrategy:
         sell_closes = [100.0] * 6 + [110.0, 100.0]
         sell_volumes = [1000.0] * 6 + [900.0, 800.0]
         data = {
-            "AAPL": create_nvi_data("AAPL", buy_closes, buy_volumes),
-            "MSFT": create_nvi_data("MSFT", sell_closes, sell_volumes),
+            "AAPL": ohlcv_with_volume("AAPL", buy_closes, buy_volumes),
+            "MSFT": ohlcv_with_volume("MSFT", sell_closes, sell_volumes),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -151,7 +125,7 @@ class TestNegativeVolumeIndexStrategy:
         strategy = NegativeVolumeIndexStrategy(period=5)
         closes = [100.0] * 8
         volumes = [1000.0] * 8
-        df = create_nvi_data("AAPL", closes, volumes).drop(columns=["close"])
+        df = ohlcv_with_volume("AAPL", closes, volumes).drop(columns=["close"])
         with pytest.raises(KeyError, match="close"):
             strategy.generate_signals({"AAPL": df})
 
@@ -160,7 +134,7 @@ class TestNegativeVolumeIndexStrategy:
         strategy = NegativeVolumeIndexStrategy(period=5)
         closes = [100.0] * 8
         volumes = [1000.0] * 8
-        df = create_nvi_data("AAPL", closes, volumes).drop(columns=["volume"])
+        df = ohlcv_with_volume("AAPL", closes, volumes).drop(columns=["volume"])
         with pytest.raises(KeyError, match="volume"):
             strategy.generate_signals({"AAPL": df})
 
@@ -169,14 +143,14 @@ class TestNegativeVolumeIndexStrategy:
         strategy = NegativeVolumeIndexStrategy(period=5)
         closes = [100.0] * 6 + [110.0, float("nan")]
         volumes = [1000.0] * 6 + [900.0, 800.0]
-        assert strategy.generate_signals({"AAPL": create_nvi_data("AAPL", closes, volumes)}) == []
+        assert strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}) == []
 
     def test_generate_signals_skips_zero_last_close(self) -> None:
         """Test generate_signals skips when the last close is zero."""
         strategy = NegativeVolumeIndexStrategy(period=5)
         closes = [100.0] * 6 + [110.0, 0.0]
         volumes = [1000.0] * 6 + [900.0, 800.0]
-        assert strategy.generate_signals({"AAPL": create_nvi_data("AAPL", closes, volumes)}) == []
+        assert strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}) == []
 
     def test_generate_signals_skips_nan_nvi(self) -> None:
         """Test generate_signals skips when NVI calculation produces NaN."""
@@ -185,13 +159,13 @@ class TestNegativeVolumeIndexStrategy:
         # last close itself stays valid, exercising the NaN-NVI skip branch.
         closes = [100.0] * 6 + [float("nan"), 100.0]
         volumes = [1000.0] * 6 + [900.0, 800.0]
-        df = create_nvi_data("AAPL", closes, volumes)
+        df = ohlcv_with_volume("AAPL", closes, volumes)
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_calculate_nvi_up(self) -> None:
         """Test NVI rises on a down-volume up bar."""
         strategy = NegativeVolumeIndexStrategy(period=5)
-        df = create_nvi_data("AAPL", [100.0, 110.0], [1000.0, 500.0])
+        df = ohlcv_with_volume("AAPL", [100.0, 110.0], [1000.0, 500.0])
         nvi = strategy._calculate_nvi(df)
         assert len(nvi) == 2
         assert nvi.iloc[0] == pytest.approx(1000.0)
@@ -200,14 +174,14 @@ class TestNegativeVolumeIndexStrategy:
     def test_calculate_nvi_volume_increase_unchanged(self) -> None:
         """Test NVI is unchanged when volume increases."""
         strategy = NegativeVolumeIndexStrategy(period=5)
-        df = create_nvi_data("AAPL", [100.0, 110.0], [500.0, 1000.0])
+        df = ohlcv_with_volume("AAPL", [100.0, 110.0], [500.0, 1000.0])
         nvi = strategy._calculate_nvi(df)
         assert nvi.iloc[-1] == pytest.approx(1000.0)
 
     def test_calculate_nvi_down(self) -> None:
         """Test NVI falls on a down-volume down bar."""
         strategy = NegativeVolumeIndexStrategy(period=5)
-        df = create_nvi_data("AAPL", [100.0, 90.0], [1000.0, 500.0])
+        df = ohlcv_with_volume("AAPL", [100.0, 90.0], [1000.0, 500.0])
         nvi = strategy._calculate_nvi(df)
         assert nvi.iloc[-1] == pytest.approx(900.0)
 
@@ -216,7 +190,7 @@ class TestNegativeVolumeIndexStrategy:
         strategy = NegativeVolumeIndexStrategy(period=5)
         closes = [100.0] * 6 + [110.0]
         volumes = [1000.0] * 6 + [500.0]
-        signals = strategy.generate_signals({"AAPL": create_nvi_data("AAPL", closes, volumes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
         if signals:
             assert 0.0 <= signals[0].strength <= 1.0
 
@@ -226,7 +200,7 @@ class TestNegativeVolumeIndexStrategy:
         # Need at least 22 bars for period=20.
         closes = [100.0] * 22
         volumes = [1000.0] * 22
-        signals = strategy.generate_signals({"AAPL": create_nvi_data("AAPL", closes, volumes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
         assert isinstance(signals, list)
 
 

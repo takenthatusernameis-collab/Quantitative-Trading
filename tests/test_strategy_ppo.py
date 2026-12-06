@@ -5,43 +5,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import PercentagePriceOscillatorStrategy
-
-
-def create_ppo_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close/volume data from explicit close prices.
-
-    The close is the only varying column; high/low equal the close and volume
-    is held constant. Explicit closes make PPO crossover scenarios
-    reproducible.
-    """
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range("2023-01-01", periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000.0),
-        },
-        index=dates,
-    )
-
-
-def create_flat_ppo_data(symbol: str, days: int = 60, price: float = 100.0) -> pd.DataFrame:
-    """Create flat price data (no variation)."""
-    dates = pd.date_range("2023-01-01", periods=days, freq="D")
-    df = pd.DataFrame(
-        {
-            "open": np.full(days, price),
-            "high": np.full(days, price),
-            "low": np.full(days, price),
-            "close": np.full(days, price),
-            "volume": np.full(days, 1_000_000.0),
-        },
-        index=dates,
-    )
-    return df  # type: ignore[no-any-return]
+from tests.test_helpers import flat_data, ohlcv_from_closes
 
 
 def create_ppo_zero_line_data(symbol: str, direction: str) -> pd.DataFrame:
@@ -134,7 +98,7 @@ class TestPercentagePriceOscillatorStrategy:
         """Test generate_signals with fewer bars than slow_period + signal_period + 1."""
         # default: slow=26, signal=9 -> needs at least 36 bars; 35 is insufficient.
         strategy = PercentagePriceOscillatorStrategy()
-        data = {"AAPL": create_ppo_data("AAPL", [100.0] * 35)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 35, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_signal_line_cross_above(self) -> None:
@@ -142,7 +106,7 @@ class TestPercentagePriceOscillatorStrategy:
         strategy = PercentagePriceOscillatorStrategy(fast_period=5, slow_period=13, signal_period=5)
         # 59 flat bars then a jump to 110 on the final bar.
         closes = [100.0] * 59 + [110.0]
-        signals = strategy.generate_signals({"AAPL": create_ppo_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -168,7 +132,7 @@ class TestPercentagePriceOscillatorStrategy:
         """Test generate_signals detects PPO crossing below its signal line (sell)."""
         strategy = PercentagePriceOscillatorStrategy(fast_period=5, slow_period=13, signal_period=5)
         closes = [100.0] * 59 + [90.0]
-        signals = strategy.generate_signals({"AAPL": create_ppo_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -182,21 +146,21 @@ class TestPercentagePriceOscillatorStrategy:
         """Test generate_signals emits nothing on a steady rise with no fresh cross."""
         strategy = PercentagePriceOscillatorStrategy(fast_period=5, slow_period=13, signal_period=5)
         closes = [100.0] * 59 + [101.0, 102.0, 103.0]
-        signals = strategy.generate_signals({"AAPL": create_ppo_data("AAPL", closes)})
+        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)})
         assert signals == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = PercentagePriceOscillatorStrategy()
-        data = {"AAPL": create_flat_ppo_data("AAPL", days=60)}
+        data = {"AAPL": flat_data("AAPL", days=60)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
         """Test generate_signals evaluates each symbol independently."""
         strategy = PercentagePriceOscillatorStrategy(fast_period=5, slow_period=13, signal_period=5)
         data = {
-            "AAPL": create_ppo_data("AAPL", [100.0] * 59 + [110.0]),
-            "MSFT": create_ppo_data("MSFT", [100.0] * 59 + [90.0]),
+            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 59 + [110.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0),
+            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 59 + [90.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -250,13 +214,13 @@ class TestPercentagePriceOscillatorStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = PercentagePriceOscillatorStrategy(fast_period=5, slow_period=13, signal_period=5)
         closes = [100.0] * 59 + [float("nan")]
-        assert strategy.generate_signals({"AAPL": create_ppo_data("AAPL", closes)}) == []
+        assert strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}) == []
 
     def test_generate_signals_skips_zero_close(self) -> None:
         """Test generate_signals skips when the last close is zero."""
         strategy = PercentagePriceOscillatorStrategy(fast_period=5, slow_period=13, signal_period=5)
         closes = [100.0] * 59 + [0.0]
-        assert strategy.generate_signals({"AAPL": create_ppo_data("AAPL", closes)}) == []
+        assert strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}) == []
 
 
 if __name__ == "__main__":
