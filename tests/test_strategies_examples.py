@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tests.test_helpers import close_only, ohlcv_from_closes, ohlcv_from_closes_absolute
+from tests.test_helpers import close_only, ohlcv_from_closes, ohlcv_from_closes_absolute, ohlcv_with_volume
 
 from quant_trading.strategies.examples import (
     KAMA,
@@ -4600,24 +4600,7 @@ def create_cmf_data(symbol: str, bars: list[tuple[float, float, float]]) -> pd.D
     )
 
 
-def create_mfi_data(symbol: str, bars: list[tuple[float, float, float]]) -> pd.DataFrame:
-    """Create deterministic OHLCV data for MFI tests.
-
-    Each bar is a ``(close, high, low)`` tuple; volume is constant so MFI is
-    driven purely by the close's position within the high/low range and the
-    direction of the close relative to the prior close.
-    """
-    dates = pd.date_range(end=datetime.now(), periods=len(bars), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": [bar[0] for bar in bars],
-            "high": [bar[1] for bar in bars],
-            "low": [bar[2] for bar in bars],
-            "close": [bar[0] for bar in bars],
-            "volume": np.full(len(bars), 1_000_000),
-        },
-        index=dates,
-    )
+create_mfi_data = create_cmf_data
 
 
 class TestChaikinMoneyFlowStrategy:
