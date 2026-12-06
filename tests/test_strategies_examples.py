@@ -7,6 +7,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tests.test_helpers import close_only
+
 from quant_trading.strategies.examples import (
     KAMA,
     AccumulationDistributionStrategy,
@@ -1873,10 +1875,6 @@ class TestMACDHistogramStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_bbw_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close data for Bollinger Band Width tests."""
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
 
 
 def _bbw_buy_cross_closes() -> list[float]:
@@ -1937,7 +1935,7 @@ class TestBollingerBandWidthStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """No signals when there are fewer bars than period + 2."""
         strategy = BollingerBandWidthStrategy(period=4)
-        data = {"AAPL": create_bbw_data("AAPL", [10.0] * 5)}
+        data = {"AAPL": close_only("AAPL", [10.0] * 5)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -1945,7 +1943,7 @@ class TestBollingerBandWidthStrategy:
         strategy = BollingerBandWidthStrategy(
             period=4, std_dev=2.0, low_threshold=0.05, high_threshold=0.5
         )
-        data = {"AAPL": create_bbw_data("AAPL", _bbw_buy_cross_closes())}
+        data = {"AAPL": close_only("AAPL", _bbw_buy_cross_closes())}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -1961,7 +1959,7 @@ class TestBollingerBandWidthStrategy:
         strategy = BollingerBandWidthStrategy(
             period=4, std_dev=2.0, low_threshold=0.05, high_threshold=0.5
         )
-        data = {"AAPL": create_bbw_data("AAPL", _bbw_sell_cross_closes())}
+        data = {"AAPL": close_only("AAPL", _bbw_sell_cross_closes())}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -1975,7 +1973,7 @@ class TestBollingerBandWidthStrategy:
     def test_generate_signals_no_crossover(self) -> None:
         """Flat data keeps BBW at zero, emitting no signal."""
         strategy = BollingerBandWidthStrategy()
-        data = {"AAPL": create_bbw_data("AAPL", [100.0] * 60)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 60)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -1984,8 +1982,8 @@ class TestBollingerBandWidthStrategy:
             period=4, std_dev=2.0, low_threshold=0.05, high_threshold=0.5
         )
         data = {
-            "AAPL": create_bbw_data("AAPL", _bbw_buy_cross_closes()),
-            "MSFT": create_bbw_data("MSFT", _bbw_sell_cross_closes()),
+            "AAPL": close_only("AAPL", _bbw_buy_cross_closes()),
+            "MSFT": close_only("MSFT", _bbw_sell_cross_closes()),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -1999,7 +1997,7 @@ class TestBollingerBandWidthStrategy:
             period=4, std_dev=2.0, low_threshold=0.05, high_threshold=0.5
         )
         closes = _bbw_buy_cross_closes()[:-1] + [float("nan")]
-        data = {"AAPL": create_bbw_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_missing_close_column_is_skipped(self) -> None:
