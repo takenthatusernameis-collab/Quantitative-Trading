@@ -15,7 +15,7 @@ def create_crsi_data(closes: list[float], volumes: list[float] | None = None) ->
     dates = pd.date_range("2023-01-01", periods=len(close), freq="D")
     high = close + 1.0
     low = close - 1.0
-    return pd.DataFrame(
+    return pd.DataFrame(  # type: ignore[no-any-return]
         {
             "high": high,
             "low": low,

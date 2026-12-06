@@ -18,10 +18,10 @@ def create_anchored_vwap_data(
     """
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
     typical = closes
-    return pd.DataFrame(
+    return pd.DataFrame(  # type: ignore[no-any-return]
         {"high": typical, "low": typical, "close": closes, "volume": volumes},
         index=dates,
-    )  # type: ignore[no-any-return]
+    )
 
 
 class TestAnchoredVWAPStrategy:
@@ -54,8 +54,12 @@ class TestAnchoredVWAPStrategy:
             AnchoredVWAPStrategy(anchor_date="")  # type: ignore[arg-type]
 
     def test_validate_parameters_rejects_non_string_anchor_date(self) -> None:
-        """Test that non-string anchor dates are rejected."""
-        for bad in (123, None, True, float("nan"), ["2023-01-01"]):
+        """Test that non-string anchor dates are rejected.
+
+        ``None`` is the documented default (full-history VWAP) and is therefore
+        valid, so it is intentionally excluded from the rejected values here.
+        """
+        for bad in (123, True, float("nan"), ["2023-01-01"]):
             with pytest.raises((ValueError, TypeError)):
                 AnchoredVWAPStrategy(anchor_date=bad)  # type: ignore[arg-type]
 
@@ -165,7 +169,9 @@ class TestAnchoredVWAPStrategy:
     def test_generate_signals_skips_missing_columns(self) -> None:
         """Test generate_signals skips symbols missing required columns."""
         strategy = AnchoredVWAPStrategy()
-        df = pd.DataFrame({"close": [100.0] * 30}, index=pd.date_range("2023-01-01", periods=30, freq="D"))
+        df = pd.DataFrame(
+            {"close": [100.0] * 30}, index=pd.date_range("2023-01-01", periods=30, freq="D")
+        )
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_zero_volume_window(self) -> None:

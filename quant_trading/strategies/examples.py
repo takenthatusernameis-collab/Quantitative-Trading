@@ -14,6 +14,7 @@ __all__ = [
     "PVO",
     "ADXStrategy",
     "AccumulationDistributionStrategy",
+    "AnchoredVWAPStrategy",
     "AroonStrategy",
     "AverageTrueRangeStrategy",
     "AwesomeOscillatorStrategy",
@@ -67,7 +68,6 @@ __all__ = [
     "UltimateOscillatorStrategy",
     "VWAPBandsStrategy",
     "VWAPStrategy",
-    "AnchoredVWAPStrategy",
     "VWMAEnvelopeStrategy",
     "VolumeOscillatorStrategy",
     "VolumePriceTrendStrategy",
@@ -3319,13 +3319,21 @@ class AnchoredVWAPStrategy(Strategy):
             The parsed anchor timestamp.
 
         Raises:
-            ValueError: If ``anchor_date`` cannot be parsed as a date.
+            ValueError: If ``anchor_date`` is not a non-empty string or cannot be
+                parsed as a calendar date.
 
         """
+        if not isinstance(anchor_date, str) or not anchor_date.strip():
+            raise ValueError(f"invalid anchor_date: could not parse {anchor_date!r} as a date")
         try:
-            return pd.Timestamp(anchor_date)
+            parsed: pd.Timestamp = pd.Timestamp(anchor_date)
         except (ValueError, TypeError) as exc:
-            raise ValueError(f"invalid anchor_date: could not parse {anchor_date!r} as a date") from exc
+            raise ValueError(
+                f"invalid anchor_date: could not parse {anchor_date!r} as a date"
+            ) from exc
+        if pd.isna(parsed):
+            raise ValueError(f"invalid anchor_date: could not parse {anchor_date!r} as a date")
+        return parsed
 
     def validate_parameters(self) -> None:
         """Validate strategy parameters.
@@ -10938,7 +10946,7 @@ class ConnorsRSIStrategy(Strategy):
 
         """
         delta = close.diff()
-        streak = pd.Series(0, index=close.index, dtype=float)
+        streak: pd.Series = pd.Series(0, index=close.index, dtype=float)
         current_streak = 0
         for i in range(1, len(delta)):
             if pd.isna(delta.iloc[i]):

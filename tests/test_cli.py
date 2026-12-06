@@ -2610,6 +2610,7 @@ class TestRunCombined:
             ("KAMA_10_2_30", 11.5),
             ("Parabolic_SAR_0.02_0.2", 7.5),
             ("VWAP", 5.0),
+            ("Anchored_VWAP", 5.2),
             ("VWAP_Bands_20_2.0", 5.5),
             ("VWMA_Crossover_10_30", 6.0),
             ("VWMA_Envelope_20_2.5", 6.5),

@@ -11,6 +11,7 @@ from quant_trading.strategies.examples import (
     KAMA,
     AccumulationDistributionStrategy,
     ADXStrategy,
+    AnchoredVWAPStrategy,
     AroonStrategy,
     AverageTrueRangeStrategy,
     AwesomeOscillatorStrategy,
@@ -3853,6 +3854,81 @@ class TestVWAPBandsStrategy:
         strategy = VWAPBandsStrategy()
         closes = _vwap_bands_buy_cross_closes()[:-1] + [float("nan")]
         data = {"AAPL": create_vwap_bands_data("AAPL", closes)}
+        assert strategy.generate_signals(data) == []
+
+
+def create_anchored_vwap_data(symbol: str, closes: list[float]) -> pd.DataFrame:
+    """Create deterministic OHLCV data for Anchored VWAP tests.
+
+    High, low and close all mirror the close so the typical price equals the
+    close, keeping the VWAP math easy to reason about.
+    """
+    close = np.asarray(closes, dtype=float)
+    dates = pd.date_range("2023-01-01", periods=len(close), freq="D")
+    return pd.DataFrame(  # type: ignore[no-any-return]
+        {
+            "high": close,
+            "low": close,
+            "close": close,
+            "volume": np.full(len(close), 1_000_000.0),
+        },
+        index=dates,
+    )
+
+
+class TestAnchoredVWAPStrategy:
+    """Tests for AnchoredVWAPStrategy."""
+
+    def test_initialization(self) -> None:
+        """Test initialization with a custom anchor date and name."""
+        strategy = AnchoredVWAPStrategy(anchor_date="2024-06-01", name="Test_Anchored_VWAP")
+        assert strategy.name == "Test_Anchored_VWAP"
+        assert strategy.anchor_date == "2024-06-01"
+
+    def test_defaults(self) -> None:
+        """Test default (full-history) parameters."""
+        strategy = AnchoredVWAPStrategy()
+        assert strategy.name == "Anchored_VWAP"
+        assert strategy.anchor_date is None
+        assert strategy.parameters == {}
+
+    def test_invalid_anchor_date(self) -> None:
+        """An unparseable anchor date is rejected."""
+        with pytest.raises(ValueError, match="invalid anchor_date"):
+            AnchoredVWAPStrategy(anchor_date="not-a-date")
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        """A single-row frame is skipped."""
+        strategy = AnchoredVWAPStrategy()
+        data = {"AAPL": create_anchored_vwap_data("AAPL", [100.0])}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_buy_cross(self) -> None:
+        """Price crossing above the anchored VWAP emits a buy."""
+        strategy = AnchoredVWAPStrategy()
+        closes = [100.0] * 50 + [103.0]
+        data = {"AAPL": create_anchored_vwap_data("AAPL", closes)}
+        signals = strategy.generate_signals(data)
+        assert len(signals) == 1
+        assert signals[0].action == "buy"
+        assert signals[0].price == pytest.approx(103.0)
+        assert 0.0 <= signals[0].strength <= 1.0
+
+    def test_generate_signals_sell_cross(self) -> None:
+        """Price crossing below the anchored VWAP emits a sell."""
+        strategy = AnchoredVWAPStrategy()
+        closes = [100.0] * 50 + [97.0]
+        data = {"AAPL": create_anchored_vwap_data("AAPL", closes)}
+        signals = strategy.generate_signals(data)
+        assert len(signals) == 1
+        assert signals[0].action == "sell"
+        assert signals[0].price == pytest.approx(97.0)
+
+    def test_generate_signals_no_crossover(self) -> None:
+        """A slow trend that never crosses the VWAP emits nothing."""
+        strategy = AnchoredVWAPStrategy()
+        closes = [100.0 + i * 0.05 for i in range(30)]
+        data = {"AAPL": create_anchored_vwap_data("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
 
@@ -10564,7 +10640,7 @@ def create_connors_rsi_data(
     dates = pd.date_range("2023-01-01", periods=len(close_arr), freq="D")
     high = close_arr + 1.0
     low = close_arr - 1.0
-    return pd.DataFrame(
+    return pd.DataFrame(  # type: ignore[no-any-return]
         {
             "high": high,
             "low": low,
@@ -10572,7 +10648,7 @@ def create_connors_rsi_data(
             "volume": volume_arr,
         },
         index=dates,
-    )  # type: ignore[no-any-return]
+    )
 
 
 def _crsi_buy_cross_closes() -> list[float]:

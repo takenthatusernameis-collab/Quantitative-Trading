@@ -86,6 +86,7 @@ def _fmt(val: float | None, fmt: str) -> str:
 
 # Built-in strategy keys for argparse choices (preserves existing behavior)
 BUILTIN_STRATEGY_KEYS = [
+    "anchored_vwap",
     "ma",
     "ma_envelope",
     "rsi",
@@ -126,6 +127,7 @@ BUILTIN_STRATEGY_KEYS = [
     "cho",
     "cvi",
     "cmo",
+    "connors_rsi",
     "ema",
     "dpo",
     "smi",
@@ -2321,6 +2323,18 @@ def create_param_grid(args: argparse.Namespace) -> "ParameterGrid":
         grid.add(
             ParameterSpace(
                 "std_dev", min_val=std_min, max_val=std_max, step=std_step, param_type=float
+            )
+        )
+
+    elif args.strategy == "anchored_vwap":
+        # The anchor date is a string, so the search space enumerates a few
+        # candidate anchors (the default full-history behaviour is anchor_date
+        # = None, which is always evaluated as the baseline combination).
+        grid.add(
+            ParameterSpace(
+                "anchor_date",
+                values=["2024-01-01", "2024-06-01", "2024-10-01"],
+                param_type=str,
             )
         )
 

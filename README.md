@@ -5,7 +5,7 @@ A modular Python framework for algorithmic trading strategies, backtesting, and 
 ## Features
 
 - **Strategy Framework**: Abstract base class for creating custom trading strategies
-- **Built-in Strategies**: 61 registered strategies (see Strategy Registry below), including MA/EMA crossover, RSI, Stochastic RSI, Bollinger Bands/%B, Bollinger Band Width, MACD, MACD Histogram, SuperTrend, Donchian/Keltner channels, ATR channel breakout, Ichimoku, HMA, Parabolic SAR, VWAP, VWAP Bands, VWMA crossover, VWMA envelope, Vortex, ADX, CCI, Williams %R, OBV/CMF/MFI/Force Index, Elder Ray, momentum/ROC/TRIX/DPO, Coppock Curve, volume oscillators (VROC, PVO, VPT, NVI/PVI), Aroon, PPO, Chande/Chaikin oscillators, Chaikin Volatility, Ultimate Oscillator, SMI, Fisher Transform, KST, True Strength Index, Relative Vigor Index, Accumulation/Distribution, Linear Regression Channel, KAMA, Connors RSI, and more
+- **Built-in Strategies**: 62 registered strategies (see Strategy Registry below), including MA/EMA crossover, RSI, Stochastic RSI, Bollinger Bands/%B, Bollinger Band Width, MACD, MACD Histogram, SuperTrend, Donchian/Keltner channels, ATR channel breakout, Ichimoku, HMA, Parabolic SAR, VWAP, Anchored VWAP, VWAP Bands, VWMA crossover, VWMA envelope, Vortex, ADX, CCI, Williams %R, OBV/CMF/MFI/Force Index, Elder Ray, momentum/ROC/TRIX/DPO, Coppock Curve, volume oscillators (VROC, PVO, VPT, NVI/PVI), Aroon, PPO, Chande/Chaikin oscillators, Chaikin Volatility, Ultimate Oscillator, SMI, Fisher Transform, KST, True Strength Index, Relative Vigor Index, Accumulation/Distribution, Linear Regression Channel, KAMA, Connors RSI, and more
 - **Backtesting Engine**: Event-driven backtest with realistic costs (commission, slippage), long and short positions
 - **Data Providers**: Yahoo Finance and Alpha Vantage integrations with caching support, plus an offline synthetic data provider (`SyntheticDataProvider`, `create_synthetic_data`, `create_synthetic_provider`)
 - **Portfolio Management**: Position tracking, rebalancing, and allocation
@@ -129,6 +129,7 @@ key, with optional aliases. The built-in strategies are pre-registered:
 - `hma` (alias: `hull_moving_average`) → `HullMovingAverageStrategy`
 - `sar` (aliases: `parabolic_sar`, `psar`) → `ParabolicSARStrategy`
 - `vwap` → `VWAPStrategy`
+- `anchored_vwap` → `AnchoredVWAPStrategy`
 - `vwap_bands` (aliases: `vwap_bands_strategy`, `vwap_std_bands`) → `VWAPBandsStrategy`
 - `vwma` (aliases: `volume_weighted_ma`, `vwma_crossover`) → `VolumeWeightedMovingAverageCrossover`
 - `vwma_envelope` (aliases: `volume_weighted_ma_envelope`, `vwma_env`) → `VWMAEnvelopeStrategy`
@@ -974,6 +975,15 @@ when price crosses above the upper VWAP band (overbought):
 
 ```bash
 python examples/run_vwap_bands.py
+```
+
+For an Anchored VWAP demonstration, see `examples/run_anchored_vwap.py`.
+It runs the `AnchoredVWAPStrategy` against seeded synthetic data, computing the
+cumulative VWAP from a fixed anchor date and generating buy signals when price
+crosses above the anchored VWAP and sell signals when it crosses below:
+
+```bash
+python examples/run_anchored_vwap.py
 ```
 
 For a volume-weighted moving average crossover demonstration, see

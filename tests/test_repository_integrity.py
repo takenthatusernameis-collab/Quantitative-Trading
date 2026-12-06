@@ -1219,6 +1219,7 @@ def _tunable_init_params(strategy_cls: type) -> list[str]:
 _STRATEGIES_WITHOUT_DEDICATED_CLI_FLAGS: frozenset[str] = frozenset(
     {
         "adl",
+        "anchored_vwap",
         "ao",
         "bbpct",
         "bbw",
@@ -1226,6 +1227,7 @@ _STRATEGIES_WITHOUT_DEDICATED_CLI_FLAGS: frozenset[str] = frozenset(
         "cho",
         "cmf",
         "cmo",
+        "connors_rsi",
         "coppock",
         "cvi",
         "dpo",
@@ -2059,6 +2061,11 @@ _EXAMPLES_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
         ("quant_trading/strategies/examples.py", "_calculate_vortex"),
         ("quant_trading/strategies/examples.py", "_calculate_vpt"),
         ("quant_trading/strategies/examples.py", "_calculate_vroc"),
+        ("quant_trading/strategies/examples.py", "_calculate_streak"),
+        ("quant_trading/strategies/examples.py", "_calculate_percent_rank"),
+        ("quant_trading/strategies/examples.py", "_calculate_crsi"),
+        ("quant_trading/strategies/examples.py", "_parse_anchor_date"),
+        ("quant_trading/strategies/examples.py", "_anchored_vwap"),
         ("quant_trading/strategies/examples.py", "_ema"),
         ("quant_trading/strategies/examples.py", "_ema"),
         ("quant_trading/strategies/examples.py", "_ema"),
