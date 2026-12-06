@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tests.test_helpers import close_only
+from tests.test_helpers import close_only, ohlcv_from_closes_absolute
 
 from quant_trading.strategies.examples import (
     KAMA,
@@ -4367,24 +4367,6 @@ class TestADXStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_williams_r_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic OHLC data for Williams %R tests.
-
-    High and low carry a fixed two-point range around the close.
-    """
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "high": close + 2.0,
-            "low": close - 2.0,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000),
-        },
-        index=dates,
-    )
-
-
 class TestWilliamsRStrategy:
     """Tests for WilliamsRStrategy."""
 
@@ -4469,7 +4451,7 @@ class TestWilliamsRStrategy:
         """An oversold reading emits a buy signal."""
         strategy = WilliamsRStrategy(period=14, overbought=-20.0, oversold=-80.0)
         closes = [100.0] * 12 + [108.0, 92.0]
-        data = {"AAPL": create_williams_r_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes, high_offset=2.0, low_offset=2.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -4485,7 +4467,7 @@ class TestWilliamsRStrategy:
         """An overbought reading emits a sell signal."""
         strategy = WilliamsRStrategy(period=14, overbought=-20.0, oversold=-80.0)
         closes = [100.0] * 12 + [92.0, 108.0]
-        data = {"AAPL": create_williams_r_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes, high_offset=2.0, low_offset=2.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -4501,14 +4483,14 @@ class TestWilliamsRStrategy:
         """A reading between the bounds emits no signal."""
         strategy = WilliamsRStrategy(period=14, overbought=-20.0, oversold=-80.0)
         closes = [100.0] * 14
-        data = {"AAPL": create_williams_r_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes, high_offset=2.0, low_offset=2.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with insufficient data."""
         strategy = WilliamsRStrategy(period=14)
-        data = {"AAPL": create_williams_r_data("AAPL", [100.0] * 13)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", [100.0] * 13, high_offset=2.0, low_offset=2.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -4516,8 +4498,8 @@ class TestWilliamsRStrategy:
         """Test generate_signals evaluates each symbol independently."""
         strategy = WilliamsRStrategy(period=14, overbought=-20.0, oversold=-80.0)
         data = {
-            "AAPL": create_williams_r_data("AAPL", [100.0] * 12 + [108.0, 92.0]),
-            "MSFT": create_williams_r_data("MSFT", [100.0] * 12 + [92.0, 108.0]),
+            "AAPL": ohlcv_from_closes_absolute("AAPL", [100.0] * 12 + [108.0, 92.0], high_offset=2.0, low_offset=2.0),
+            "MSFT": ohlcv_from_closes_absolute("MSFT", [100.0] * 12 + [92.0, 108.0], high_offset=2.0, low_offset=2.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -4529,7 +4511,7 @@ class TestWilliamsRStrategy:
         """A NaN last close is skipped before any signal is derived."""
         strategy = WilliamsRStrategy(period=14, overbought=-20.0, oversold=-80.0)
         closes = [100.0] * 13 + [float("nan")]
-        data = {"AAPL": create_williams_r_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes, high_offset=2.0, low_offset=2.0)}
         assert strategy.generate_signals(data) == []
 
 
