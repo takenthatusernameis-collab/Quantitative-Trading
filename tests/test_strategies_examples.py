@@ -7,8 +7,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tests.test_helpers import close_only, ohlcv_from_closes, ohlcv_from_closes_absolute, ohlcv_with_volume
-
 from quant_trading.strategies.examples import (
     KAMA,
     AccumulationDistributionStrategy,
@@ -73,6 +71,12 @@ from quant_trading.strategies.examples import (
     VWAPStrategy,
     VWMAEnvelopeStrategy,
     WilliamsRStrategy,
+)
+from tests.test_helpers import (
+    close_only,
+    ohlcv_from_closes,
+    ohlcv_from_closes_absolute,
+    ohlcv_with_volume,
 )
 
 
@@ -1478,28 +1482,6 @@ def create_stochrsi_midline_data(symbol: str, direction: str) -> pd.DataFrame:
             "low": close * 0.999,
             "close": close,
             "volume": np.full(len(close), 1_000_000),
-        },
-        index=dates,
-    )
-
-
-def create_stochrsi_flat_data(symbol: str, days: int = 40) -> pd.DataFrame:
-    """Create deterministic flat-price data that makes StochRSI %K/%D NaN.
-
-    A constant close series yields a flat RSI (avg_gain == avg_loss == 0, so
-    rs = 0/0 = NaN), which propagates NaN through %K and %D. With enough bars
-    to satisfy ``min_required`` the generate_signals NaN guard at
-    ``examples.py:7312`` fires and skips the symbol instead of emitting a signal.
-    """
-    close = np.full(days, 100.0, dtype=float)
-    dates = pd.date_range(end=datetime.now(), periods=days, freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close * 1.001,
-            "low": close * 0.999,
-            "close": close,
-            "volume": np.full(days, 1_000_000),
         },
         index=dates,
     )
@@ -3580,28 +3562,6 @@ class TestEMACrossover:
 
 
 
-def create_vwap_bands_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic OHLCV data for VWAP Bands tests.
-
-    Uses a small fixed spread around close for high/low and constant volume
-    so that VWAP and its rolling std are well-defined and reproducible.
-    """
-    close = np.asarray(closes, dtype=float)
-    high = close + 1.0
-    low = close - 1.0
-    dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": high,
-            "low": low,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000),
-        },
-        index=dates,
-    )
-
-
 def _vwap_bands_buy_cross_closes() -> list[float]:
     """Close series whose price crosses below the lower VWAP band on the last bar.
 
@@ -3729,13 +3689,13 @@ class TestVWAPBandsStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """No signals when there are fewer bars than period + 1."""
         strategy = VWAPBandsStrategy()
-        data = {"AAPL": create_vwap_bands_data("AAPL", [100.0] * 20)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", [100.0] * 20)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
         """Price crossing below lower band produces a buy signal."""
         strategy = VWAPBandsStrategy()
-        data = {"AAPL": create_vwap_bands_data("AAPL", _vwap_bands_buy_cross_closes())}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", _vwap_bands_buy_cross_closes())}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -3749,7 +3709,7 @@ class TestVWAPBandsStrategy:
     def test_generate_signals_sell_cross(self) -> None:
         """Price crossing above upper band produces a sell signal."""
         strategy = VWAPBandsStrategy()
-        data = {"AAPL": create_vwap_bands_data("AAPL", _vwap_bands_sell_cross_closes())}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", _vwap_bands_sell_cross_closes())}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -3763,15 +3723,15 @@ class TestVWAPBandsStrategy:
     def test_generate_signals_no_crossover(self) -> None:
         """Flat data keeps the price within bands, emitting no signal."""
         strategy = VWAPBandsStrategy()
-        data = {"AAPL": create_vwap_bands_data("AAPL", [100.0] * 60)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", [100.0] * 60)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
         """Each symbol is evaluated independently."""
         strategy = VWAPBandsStrategy()
         data = {
-            "AAPL": create_vwap_bands_data("AAPL", _vwap_bands_buy_cross_closes()),
-            "MSFT": create_vwap_bands_data("MSFT", _vwap_bands_sell_cross_closes()),
+            "AAPL": ohlcv_from_closes_absolute("AAPL", _vwap_bands_buy_cross_closes()),
+            "MSFT": ohlcv_from_closes_absolute("MSFT", _vwap_bands_sell_cross_closes()),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -3783,7 +3743,7 @@ class TestVWAPBandsStrategy:
         """A NaN last close is rejected before any signal is derived."""
         strategy = VWAPBandsStrategy()
         closes = _vwap_bands_buy_cross_closes()[:-1] + [float("nan")]
-        data = {"AAPL": create_vwap_bands_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
 
@@ -5230,26 +5190,6 @@ class TestVolumeOscillatorStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_volume_price_trend_data(
-    symbol: str, closes: list[float], volume: float = 1_000_000.0
-) -> pd.DataFrame:
-    """Create deterministic close/volume data for Volume Price Trend tests.
-
-    The close is the only varying column; volume is held constant so the VPT
-    series is driven purely by the price moves.
-    """
-    dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-    close = np.asarray(closes, dtype=float)
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": np.full(len(close), volume),
-        },
-        index=dates,
-    )
 
 
 class TestVolumePriceTrendStrategy:
@@ -5278,7 +5218,7 @@ class TestVolumePriceTrendStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than slow_period + 2."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": create_volume_price_trend_data("AAPL", [100.0] * 15)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 15, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -5287,7 +5227,7 @@ class TestVolumePriceTrendStrategy:
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
         # 25 flat bars keep both EMAs at zero; the final bar jumps to 300,
         # pushing the fast VPT EMA above the slow VPT EMA on the last bar only.
-        data = {"AAPL": create_volume_price_trend_data("AAPL", [100.0] * 25 + [300.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5307,7 +5247,7 @@ class TestVolumePriceTrendStrategy:
     def test_generate_signals_vpt_bearish_crossover(self) -> None:
         """A final price drop flips the fast VPT EMA below the slow EMA (sell)."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": create_volume_price_trend_data("AAPL", [100.0] * 25 + [1.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [1.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5327,7 +5267,7 @@ class TestVolumePriceTrendStrategy:
     def test_generate_signals_flat_price_no_signals(self) -> None:
         """Constant price keeps the VPT series at zero, so no crossover fires."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": create_volume_price_trend_data("AAPL", [100.0] * 30)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 30, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -5335,8 +5275,8 @@ class TestVolumePriceTrendStrategy:
         """Test generate_signals evaluates each symbol independently."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
         data = {
-            "AAPL": create_volume_price_trend_data("AAPL", [100.0] * 25 + [300.0]),
-            "MSFT": create_volume_price_trend_data("MSFT", [100.0] * 25 + [1.0]),
+            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0),
+            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 25 + [1.0], high_factor=1.0, low_factor=1.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -5348,7 +5288,7 @@ class TestVolumePriceTrendStrategy:
         """A NaN last close is rejected before any signal is derived."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
         closes = [100.0] * 25 + [float("nan")]
-        data = {"AAPL": create_volume_price_trend_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
 
@@ -5750,27 +5690,6 @@ class TestBollingerPercentBStrategy:
         assert by_symbol["MSFT"].action == "sell"
 
 
-def create_klinger_oscillator_data(
-    symbol: str, closes: list[float], volume: float = 1_000_000.0
-) -> pd.DataFrame:
-    """Create deterministic high/low/close/volume data for Klinger tests.
-
-    The close is the only varying column; high/low/close are held equal and
-    volume is held constant so the Klinger series is driven purely by the
-    price moves.
-    """
-    dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-    close = np.asarray(closes, dtype=float)
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": np.full(len(close), volume),
-        },
-        index=dates,
-    )
 
 
 class TestKlingerOscillatorStrategy:
@@ -5799,7 +5718,7 @@ class TestKlingerOscillatorStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than slow_period + 2."""
         strategy = KlingerOscillatorStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": create_klinger_oscillator_data("AAPL", [100.0] * 14)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 14, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -5808,7 +5727,7 @@ class TestKlingerOscillatorStrategy:
         strategy = KlingerOscillatorStrategy(fast_period=5, slow_period=13)
         # 25 flat bars keep KO at zero; the final bar jumps to 300,
         # pushing KO above zero on the last bar only.
-        data = {"AAPL": create_klinger_oscillator_data("AAPL", [100.0] * 25 + [300.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5833,7 +5752,7 @@ class TestKlingerOscillatorStrategy:
     def test_generate_signals_klinger_bearish_crossover(self) -> None:
         """A final price drop pushes KO below zero (sell)."""
         strategy = KlingerOscillatorStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": create_klinger_oscillator_data("AAPL", [100.0] * 25 + [1.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [1.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5855,7 +5774,7 @@ class TestKlingerOscillatorStrategy:
     def test_generate_signals_flat_price_no_signals(self) -> None:
         """Constant price keeps the Klinger series at zero, so no crossover fires."""
         strategy = KlingerOscillatorStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": create_klinger_oscillator_data("AAPL", [100.0] * 30)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 30, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -5863,8 +5782,8 @@ class TestKlingerOscillatorStrategy:
         """Test generate_signals evaluates each symbol independently."""
         strategy = KlingerOscillatorStrategy(fast_period=5, slow_period=13)
         data = {
-            "AAPL": create_klinger_oscillator_data("AAPL", [100.0] * 25 + [300.0]),
-            "MSFT": create_klinger_oscillator_data("MSFT", [100.0] * 25 + [1.0]),
+            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0),
+            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 25 + [1.0], high_factor=1.0, low_factor=1.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -5876,7 +5795,7 @@ class TestKlingerOscillatorStrategy:
         """A NaN last close is rejected before any signal is derived."""
         strategy = KlingerOscillatorStrategy(fast_period=5, slow_period=13)
         closes = [100.0] * 25 + [float("nan")]
-        data = {"AAPL": create_klinger_oscillator_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
 
@@ -6682,31 +6601,6 @@ class TestPositiveVolumeIndexStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_average_true_range_data(
-    symbol: str,
-    closes: list[float],
-    highs: list[float] | None = None,
-    lows: list[float] | None = None,
-) -> pd.DataFrame:
-    """Create deterministic high/low/close data for Average True Range tests.
-
-    When ``highs``/``lows`` are omitted they mirror the close.
-    """
-    dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-    close = np.asarray(closes, dtype=float)
-    high = np.asarray(highs if highs is not None else closes, dtype=float)
-    low = np.asarray(lows if lows is not None else closes, dtype=float)
-    frame: pd.DataFrame = pd.DataFrame(
-        {
-            "open": close,
-            "high": high,
-            "low": low,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000.0),
-        },
-        index=dates,
-    )
-    return frame
 
 
 class TestAverageTrueRangeStrategy:
@@ -6735,14 +6629,14 @@ class TestAverageTrueRangeStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than period + 2."""
         strategy = AverageTrueRangeStrategy(period=2, atr_multiplier=1.0)
-        data = {"AAPL": create_average_true_range_data("AAPL", [100.0] * 3)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 3, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
     def test_generate_signals_atr_bullish_breakout(self) -> None:
         """A sharp close above the prior close + ATR band fires a buy."""
         strategy = AverageTrueRangeStrategy(period=2, atr_multiplier=1.0)
-        data = {"AAPL": create_average_true_range_data("AAPL", [100.0, 100.0, 100.0, 110.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 100.0, 100.0, 110.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -6759,7 +6653,7 @@ class TestAverageTrueRangeStrategy:
     def test_generate_signals_atr_bearish_breakout(self) -> None:
         """A sharp close below the prior close - ATR band fires a sell."""
         strategy = AverageTrueRangeStrategy(period=2, atr_multiplier=1.0)
-        data = {"AAPL": create_average_true_range_data("AAPL", [100.0, 100.0, 100.0, 90.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 100.0, 100.0, 90.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -6775,20 +6669,20 @@ class TestAverageTrueRangeStrategy:
     def test_generate_signals_flat_price_no_signals(self) -> None:
         """Constant price keeps the close inside the ATR band, so no breakout."""
         strategy = AverageTrueRangeStrategy(period=2, atr_multiplier=1.0)
-        data = {"AAPL": create_average_true_range_data("AAPL", [100.0] * 10)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 10, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
     def test_atr_breakout_skips_zero_price(self) -> None:
         """Skip when current price is zero."""
         strategy = AverageTrueRangeStrategy(period=2, atr_multiplier=1.0)
-        data = {"AAPL": create_average_true_range_data("AAPL", [10.0, 11.0, 12.0, 0.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [10.0, 11.0, 12.0, 0.0], high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_atr_breakout_skips_nan_bands(self) -> None:
         """Skip when any band/values are NaN."""
         strategy = AverageTrueRangeStrategy(period=2, atr_multiplier=1.0)
-        data = {"AAPL": create_average_true_range_data("AAPL", [1.0, float("nan"), 2.0, 3.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [1.0, float("nan"), 2.0, 3.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert isinstance(signals, list)
 
@@ -6796,8 +6690,8 @@ class TestAverageTrueRangeStrategy:
         """Test generate_signals evaluates each symbol independently."""
         strategy = AverageTrueRangeStrategy(period=2, atr_multiplier=1.0)
         data = {
-            "AAPL": create_average_true_range_data("AAPL", [100.0, 100.0, 100.0, 110.0]),
-            "MSFT": create_average_true_range_data("MSFT", [100.0, 100.0, 100.0, 90.0]),
+            "AAPL": ohlcv_from_closes("AAPL", [100.0, 100.0, 100.0, 110.0], high_factor=1.0, low_factor=1.0),
+            "MSFT": ohlcv_from_closes("MSFT", [100.0, 100.0, 100.0, 90.0], high_factor=1.0, low_factor=1.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -6809,7 +6703,7 @@ class TestAverageTrueRangeStrategy:
         """A NaN last close is rejected before any signal is derived."""
         strategy = AverageTrueRangeStrategy(period=2, atr_multiplier=1.0)
         closes = [100.0, 100.0, 100.0, float("nan")]
-        data = {"AAPL": create_average_true_range_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
 
@@ -7129,7 +7023,7 @@ class TestStochRSIStrategy:
         ``examples.py:7312`` and skips the symbol instead of emitting a signal.
         """
         strategy = StochRSIStrategy(name="Test_StochRSI")
-        data = {"AAPL": create_stochrsi_flat_data("AAPL", days=40)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
