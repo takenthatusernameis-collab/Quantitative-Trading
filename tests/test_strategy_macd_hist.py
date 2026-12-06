@@ -3,13 +3,9 @@
 import pandas as pd
 import pytest
 
+from tests.test_helpers import close_only
+
 from quant_trading.strategies.examples import MACDHistogramStrategy
-
-
-def create_macd_hist_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close data for MACD Histogram tests."""
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
 
 
 def _buy_cross_closes() -> list[float]:
@@ -91,13 +87,13 @@ class TestMACDHistogramStrategy:
         """Test generate_signals with fewer bars than slow + signal + 2."""
         strategy = MACDHistogramStrategy()
         # min_required = 26 + 9 + 2 = 37; 36 bars is insufficient.
-        data = {"AAPL": create_macd_hist_data("AAPL", [100.0] * 36)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 36)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
         """Test generate_signals detects the histogram crossing above zero (buy)."""
         strategy = MACDHistogramStrategy()
-        data = {"AAPL": create_macd_hist_data("AAPL", _buy_cross_closes())}
+        data = {"AAPL": close_only("AAPL", _buy_cross_closes())}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -111,7 +107,7 @@ class TestMACDHistogramStrategy:
     def test_generate_signals_sell_cross(self) -> None:
         """Test generate_signals detects the histogram crossing below zero (sell)."""
         strategy = MACDHistogramStrategy()
-        data = {"AAPL": create_macd_hist_data("AAPL", _sell_cross_closes())}
+        data = {"AAPL": close_only("AAPL", _sell_cross_closes())}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -125,15 +121,15 @@ class TestMACDHistogramStrategy:
     def test_generate_signals_no_crossover(self) -> None:
         """Test generate_signals emits nothing on flat data (histogram stays at zero)."""
         strategy = MACDHistogramStrategy()
-        data = {"AAPL": create_macd_hist_data("AAPL", [100.0] * 60)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 60)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
         """Test generate_signals evaluates each symbol independently."""
         strategy = MACDHistogramStrategy()
         data = {
-            "AAPL": create_macd_hist_data("AAPL", _buy_cross_closes()),
-            "MSFT": create_macd_hist_data("MSFT", _sell_cross_closes()),
+            "AAPL": close_only("AAPL", _buy_cross_closes()),
+            "MSFT": close_only("MSFT", _sell_cross_closes()),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -145,14 +141,14 @@ class TestMACDHistogramStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = MACDHistogramStrategy()
         closes = _buy_cross_closes()[:-1] + [float("nan")]
-        data = {"AAPL": create_macd_hist_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_zero_price(self) -> None:
         """Test generate_signals skips when the last close is zero."""
         strategy = MACDHistogramStrategy()
         closes = _buy_cross_closes()[:-1] + [0.0]
-        data = {"AAPL": create_macd_hist_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_missing_close_column_skips(self) -> None:
@@ -167,7 +163,7 @@ class TestMACDHistogramStrategy:
     def test_generate_signals_strength_bounded(self) -> None:
         """Test that signal strength is bounded within [0, 1]."""
         strategy = MACDHistogramStrategy()
-        data = {"AAPL": create_macd_hist_data("AAPL", _buy_cross_closes())}
+        data = {"AAPL": close_only("AAPL", _buy_cross_closes())}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -176,7 +172,7 @@ class TestMACDHistogramStrategy:
         """Test generate_signals runs with the default (12, 26, 9) parameters."""
         strategy = MACDHistogramStrategy()
         # 40 bars is above min_required = 37; a steady series emits no cross.
-        data = {"AAPL": create_macd_hist_data("AAPL", [100.0 + i * 0.05 for i in range(40)])}
+        data = {"AAPL": close_only("AAPL", [100.0 + i * 0.05 for i in range(40)])}
         assert strategy.generate_signals(data) == []
 
 
