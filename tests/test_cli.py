@@ -2655,6 +2655,7 @@ class TestRunCombined:
             ("Relative_Vigor_Index", 12.0),
             ("Linear_Regression_Channel", 12.0),
             ("Connors_RSI", 12.5),
+            ("Chande_Kroll_Stop", 12.0),
         ]:
             m = MagicMock(
                 spec=[

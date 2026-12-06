@@ -148,6 +148,7 @@ BUILTIN_STRATEGY_KEYS = [
     "fisher",
     "tsi",
     "rvi",
+    "chande_kroll",
 ]
 
 PROVIDERS = {
