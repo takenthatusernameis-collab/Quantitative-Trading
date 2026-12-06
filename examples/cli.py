@@ -109,6 +109,7 @@ BUILTIN_STRATEGY_KEYS = [
     "hma",
     "sar",
     "vwap",
+    "vwap_bands",
     "vwma",
     "vwma_envelope",
     "vortex",
@@ -313,6 +314,8 @@ CLI_ARG_DEFAULTS = {
     "kama_period": 10,
     "kama_fast_period": 2,
     "kama_slow_period": 30,
+    "vwap_bands_period": 20,
+    "vwap_bands_std_dev": 2.0,
     "vwma_env_period": 20,
     "vwma_env_percentage": 2.5,
 }
@@ -706,6 +709,18 @@ def _create_parser() -> argparse.ArgumentParser:
         help="KAMA slowest smoothing constant range for optimization as 'min,max,step' (default: 20,50,5)",
     )
     parser.add_argument(
+        "--vwap-bands-period-range",
+        type=str,
+        default="10,40,5",
+        help="VWAP Bands period range for optimization as 'min,max,step' (default: 10,40,5)",
+    )
+    parser.add_argument(
+        "--vwap-bands-std-dev-range",
+        type=str,
+        default="1.0,3.0,0.5",
+        help="VWAP Bands std-dev multiplier range for optimization as 'min,max,step' (default: 1.0,3.0,0.5)",
+    )
+    parser.add_argument(
         "--vwma-env-period-range",
         type=str,
         default="10,40,5",
@@ -1075,6 +1090,18 @@ def _create_parser() -> argparse.ArgumentParser:
         type=int,
         default=CLI_ARG_DEFAULTS["kama_slow_period"],
         help="KAMA slowest smoothing constant (EMA span)",
+    )
+    parser.add_argument(
+        "--vwap-bands-period",
+        type=int,
+        default=CLI_ARG_DEFAULTS["vwap_bands_period"],
+        help="VWAP Bands lookback period for standard deviation",
+    )
+    parser.add_argument(
+        "--vwap-bands-std-dev",
+        type=float,
+        default=CLI_ARG_DEFAULTS["vwap_bands_std_dev"],
+        help="VWAP Bands standard deviation multiplier",
     )
     parser.add_argument(
         "--vwma-env-period",
@@ -1461,6 +1488,10 @@ def create_strategy(args: argparse.Namespace):
             ("kama_fast_period", "fast_period"),
             ("kama_slow_period", "slow_period"),
         ],
+        "vwap_bands": [
+            ("vwap_bands_period", "period"),
+            ("vwap_bands_std_dev", "std_dev"),
+        ],
         "vwma_envelope": [
             ("vwma_env_period", "period"),
             ("vwma_env_percentage", "percentage"),
@@ -1525,6 +1556,10 @@ def create_strategy(args: argparse.Namespace):
         elif args.strategy == "kama":
             kwargs["name"] = (
                 f"KAMA_{args.kama_period}_{args.kama_fast_period}_{args.kama_slow_period}"
+            )
+        elif args.strategy == "vwap_bands":
+            kwargs["name"] = (
+                f"VWAP_Bands_{args.vwap_bands_period}_{args.vwap_bands_std_dev}"
             )
         elif args.strategy == "vwma_envelope":
             kwargs["name"] = f"VWMA_Envelope_{args.vwma_env_period}_{args.vwma_env_percentage}"
@@ -2276,6 +2311,20 @@ def create_param_grid(args: argparse.Namespace) -> "ParameterGrid":
             )
         )
         grid.set_validator(lambda p: p["fast_period"] <= p["slow_period"])
+
+    elif args.strategy == "vwap_bands":
+        period_min, period_max, period_step = parse_range(args.vwap_bands_period_range)
+        std_min, std_max, std_step = parse_range(args.vwap_bands_std_dev_range)
+        grid.add(
+            ParameterSpace(
+                "period", min_val=period_min, max_val=period_max, step=period_step, param_type=int
+            )
+        )
+        grid.add(
+            ParameterSpace(
+                "std_dev", min_val=std_min, max_val=std_max, step=std_step, param_type=float
+            )
+        )
 
     elif args.strategy == "vwap":
         # VWAP has no configurable parameters
@@ -3226,6 +3275,9 @@ def run_combined(
             strategy_args.kama_period = getattr(args, "kama_period", 10)
             strategy_args.kama_fast_period = getattr(args, "kama_fast_period", 2)
             strategy_args.kama_slow_period = getattr(args, "kama_slow_period", 30)
+        elif strategy_key == "vwap_bands":
+            strategy_args.vwap_bands_period = getattr(args, "vwap_bands_period", 20)
+            strategy_args.vwap_bands_std_dev = getattr(args, "vwap_bands_std_dev", 2.0)
         elif strategy_key == "atr":
             strategy_args.atr_period = getattr(args, "atr_period", 14)
             strategy_args.atr_multiplier = getattr(args, "atr_multiplier", 2.0)

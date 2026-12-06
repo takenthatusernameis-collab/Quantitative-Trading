@@ -42,29 +42,30 @@ from .examples import (
     MovingAverageEnvelopeStrategy,
     NegativeVolumeIndexStrategy,
     OBVStrategy,
+    PPOStrategy,
+    PVOStrategy,
     ParabolicSARStrategy,
     PercentagePriceOscillatorStrategy,
     PercentageVolumeOscillatorStrategy,
     PositiveVolumeIndexStrategy,
-    PPOStrategy,
-    PVOStrategy,
+    RSIStrategy,
     RateOfChangeStrategy,
     RelativeVigorIndexStrategy,
-    RSIStrategy,
+    StochRSIStrategy,
     StochasticMomentumIndexStrategy,
     StochasticOscillatorStrategy,
-    StochRSIStrategy,
     SuperTrendStrategy,
     TrixStrategy,
     TrueStrengthIndexStrategy,
     UltimateOscillatorStrategy,
+    VWAPBandsStrategy,
+    VWAPStrategy,
+    VWMAEnvelopeStrategy,
     VolumeOscillatorStrategy,
     VolumePriceTrendStrategy,
     VolumeRateOfChangeStrategy,
     VolumeWeightedMovingAverageCrossover,
     VortexStrategy,
-    VWAPStrategy,
-    VWMAEnvelopeStrategy,
     WilliamsRStrategy,
 )
 from .factory import (
@@ -112,6 +113,11 @@ register_strategy("kama", KAMA, aliases=["kaufman_adaptive_ma", "kaufman"])
 register_strategy("hma", HullMovingAverageStrategy, aliases=["hull_moving_average"])
 register_strategy("sar", ParabolicSARStrategy, aliases=["parabolic_sar", "psar"])
 register_strategy("vwap", VWAPStrategy)
+register_strategy(
+    "vwap_bands",
+    VWAPBandsStrategy,
+    aliases=["vwap_bands_strategy", "vwap_std_bands"],
+)
 register_strategy("vroc", VolumeRateOfChangeStrategy, aliases=["volume_rate_of_change"])
 register_strategy(
     "vwma",
@@ -239,6 +245,7 @@ __all__ = [
     "TrixStrategy",
     "TrueStrengthIndexStrategy",
     "UltimateOscillatorStrategy",
+    "VWAPBandsStrategy",
     "VWAPStrategy",
     "VWMAEnvelopeStrategy",
     "VolumeOscillatorStrategy",

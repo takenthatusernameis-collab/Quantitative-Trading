@@ -65,6 +65,7 @@ __all__ = [
     "TrixStrategy",
     "TrueStrengthIndexStrategy",
     "UltimateOscillatorStrategy",
+    "VWAPBandsStrategy",
     "VWAPStrategy",
     "VWMAEnvelopeStrategy",
     "VolumeOscillatorStrategy",
@@ -3253,6 +3254,175 @@ class VWAPStrategy(Strategy):
                         metadata={
                             "vwap": current_vwap,
                             "signal_type": "price_below_vwap",
+                        },
+                    )
+                )
+
+        return signals
+
+
+class VWAPBandsStrategy(Strategy):
+    """VWAP Bands Strategy.
+
+    VWAP Bands are standard deviation bands around the Volume Weighted Average
+    Price (VWAP), similar to Bollinger Bands but anchored to the VWAP line.
+    The bands are calculated as:
+
+        VWAP = cumulative(typical_price * volume) / cumulative(volume)
+        typical_price = (high + low + close) / 3
+        upper_band = VWAP + (std_dev * std)
+        lower_band = VWAP - (std_dev * std)
+
+    where std is the rolling standard deviation of the typical price.
+
+    The strategy is mean-reverting: it buys when the price crosses below the
+    lower band (oversold) and sells when the price crosses above the upper band
+    (overbought). Only the crossover between the last two bars emits a signal,
+    so a price that lingers outside a band does not repeat.
+
+    Requires ``"high"``, ``"low"``, ``"close"``, and ``"volume"`` columns.
+
+    Examples:
+        >>> from quant_trading.strategies.examples import VWAPBandsStrategy
+        >>> s = VWAPBandsStrategy(period=20, std_dev=2.0)
+        >>> s.period, s.std_dev
+        (20, 2.0)
+    """
+
+    def __init__(
+        self,
+        period: int = 20,
+        std_dev: float = 2.0,
+        name: str = "VWAP_Bands",
+    ) -> None:
+        """Initialize the VWAP Bands strategy.
+
+        Args:
+            period: Lookback window for the standard deviation calculation.
+            std_dev: Number of standard deviations for the bands.
+            name: Human-readable name of the strategy.
+
+        Raises:
+            ValueError: If any parameter is invalid.
+
+        """
+        super().__init__(
+            name,
+            {
+                "period": period,
+                "std_dev": std_dev,
+            },
+        )
+        self.period = period
+        self.std_dev = std_dev
+        self.validate_parameters()
+
+    def validate_parameters(self) -> None:
+        """Validate strategy parameters.
+
+        Raises:
+            ValueError: If ``period`` or ``std_dev`` is non-positive.
+
+        """
+        _validate_init_param(
+            self.period,
+            "period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.std_dev,
+            "std_dev",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        """Generate buy/sell signals from VWAP Band crossovers.
+
+        Args:
+            data: Mapping of symbol to a DataFrame containing at least
+                ``"high"``, ``"low"``, ``"close"``, and ``"volume"`` columns
+                indexed by timestamp.
+
+        Returns:
+            List of :class:`Signal` objects for symbols whose close crosses
+            the lower band (buy) or upper band (sell) between the last two bars.
+
+        """
+        signals: list[Signal] = []
+
+        for symbol, df in data.items():
+            if len(df) < self.period + 1:
+                continue
+            required_cols = {"high", "low", "close", "volume"}
+            if not required_cols.issubset(df.columns):
+                continue
+
+            typical_price = (df["high"] + df["low"] + df["close"]) / 3
+            vwap = (typical_price * df["volume"]).cumsum() / df["volume"].cumsum()
+
+            # Rolling std of typical price over the lookback period
+            std = typical_price.rolling(window=self.period).std()
+            upper_band = vwap + (std * self.std_dev)
+            lower_band = vwap - (std * self.std_dev)
+
+            current_price = float(df["close"].iloc[-1])
+            prev_price = float(df["close"].iloc[-2])
+            current_upper = float(upper_band.iloc[-1])
+            prev_upper = float(upper_band.iloc[-2])
+            current_lower = float(lower_band.iloc[-1])
+            prev_lower = float(lower_band.iloc[-2])
+            current_vwap = float(vwap.iloc[-1])
+
+            if any(
+                not np.isfinite(v) for v in (current_price, prev_price, current_upper, prev_upper, current_lower, prev_lower, current_vwap)
+            ):
+                continue
+
+            timestamp = df.index[-1]
+
+            # Buy: price crosses below the lower band (oversold).
+            if prev_price >= prev_lower and current_price < current_lower:
+                strength = (
+                    min(1.0, (prev_lower - current_price) / prev_lower + 0.5) if prev_lower else 0.5
+                )
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "vwap": current_vwap,
+                            "upper_band": current_upper,
+                            "lower_band": current_lower,
+                            "period": self.period,
+                            "std_dev": self.std_dev,
+                            "signal_type": "lower_band_cross",
+                        },
+                    )
+                )
+            # Sell: price crosses above the upper band (overbought).
+            elif prev_price <= prev_upper and current_price > current_upper:
+                strength = (
+                    min(1.0, (current_price - prev_upper) / prev_upper + 0.5) if prev_upper else 0.5
+                )
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "vwap": current_vwap,
+                            "upper_band": current_upper,
+                            "lower_band": current_lower,
+                            "period": self.period,
+                            "std_dev": self.std_dev,
+                            "signal_type": "upper_band_cross",
                         },
                     )
                 )

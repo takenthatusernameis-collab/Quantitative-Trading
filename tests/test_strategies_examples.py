@@ -3647,6 +3647,48 @@ def create_vwap_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     )
 
 
+def create_vwap_bands_data(symbol: str, closes: list[float]) -> pd.DataFrame:
+    """Create deterministic OHLCV data for VWAP Bands tests.
+
+    Uses a small fixed spread around close for high/low and constant volume
+    so that VWAP and its rolling std are well-defined and reproducible.
+    """
+    close = np.asarray(closes, dtype=float)
+    high = close + 1.0
+    low = close - 1.0
+    dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
+    return pd.DataFrame(  # type: ignore[no-any-return]
+        {
+            "open": close,
+            "high": high,
+            "low": low,
+            "close": close,
+            "volume": np.full(len(close), 1_000_000),
+        },
+        index=dates,
+    )
+
+
+def _vwap_bands_buy_cross_closes() -> list[float]:
+    """Close series whose price crosses below the lower VWAP band on the last bar.
+
+    Uses 50 bars of constant price (zero variance, bands = VWAP) followed by
+    a sharp drop. This creates a clean crossover: prev_price >= prev_lower (=VWAP)
+    and current_price < current_lower (band widens after the drop).
+    """
+    return [100.0] * 50 + [90.0]
+
+
+def _vwap_bands_sell_cross_closes() -> list[float]:
+    """Close series whose price crosses above the upper VWAP band on the last bar.
+
+    Uses 50 bars of constant price (zero variance, bands = VWAP) followed by
+    a sharp rise. This creates a clean crossover: prev_price <= prev_upper (=VWAP)
+    and current_price > current_upper (band widens after the rise).
+    """
+    return [100.0] * 50 + [110.0]
+
+
 class TestVWAPStrategy:
     """Tests for VWAPStrategy (examples.py lines 1539-1614)."""
 
@@ -3718,6 +3760,99 @@ class TestVWAPStrategy:
         strategy = VWAPStrategy()
         # All-zero closes produce a zero VWAP; the guard must skip the bar.
         data = {"AAPL": create_vwap_data("AAPL", [0.0, 0.0, 0.0, 0.0, 0.0])}
+        assert strategy.generate_signals(data) == []
+
+
+class TestVWAPBandsStrategy:
+    """Tests for the VWAP Bands strategy."""
+
+    def test_initialization(self) -> None:
+        """Test strategy initialization and exposed parameters."""
+        strategy = VWAPBandsStrategy(
+            period=30, std_dev=2.5, name="Test_VWAP_Bands"
+        )
+        assert strategy.name == "Test_VWAP_Bands"
+        assert strategy.period == 30
+        assert strategy.std_dev == 2.5
+        assert strategy.parameters["period"] == 30
+        assert strategy.parameters["std_dev"] == 2.5
+
+    def test_defaults(self) -> None:
+        """The default parameters are period=20, std_dev=2.0."""
+        strategy = VWAPBandsStrategy()
+        assert strategy.period == 20
+        assert strategy.std_dev == 2.0
+        assert strategy.name == "VWAP_Bands"
+
+    def test_validate_parameters(self) -> None:
+        """Test parameter validation raises for invalid values."""
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            VWAPBandsStrategy(period=0)
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            VWAPBandsStrategy(period=-5)
+        with pytest.raises(ValueError, match="invalid std_dev: the value must be positive"):
+            VWAPBandsStrategy(std_dev=0)
+        with pytest.raises(ValueError, match="invalid std_dev: the value must be positive"):
+            VWAPBandsStrategy(std_dev=-1.0)
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        """No signals when there are fewer bars than period + 1."""
+        strategy = VWAPBandsStrategy()
+        data = {"AAPL": create_vwap_bands_data("AAPL", [100.0] * 20)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_buy_cross(self) -> None:
+        """Price crossing below lower band produces a buy signal."""
+        strategy = VWAPBandsStrategy()
+        data = {"AAPL": create_vwap_bands_data("AAPL", _vwap_bands_buy_cross_closes())}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "buy"
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.timestamp is not None
+        assert signal.metadata["signal_type"] == "lower_band_cross"
+
+    def test_generate_signals_sell_cross(self) -> None:
+        """Price crossing above upper band produces a sell signal."""
+        strategy = VWAPBandsStrategy()
+        data = {"AAPL": create_vwap_bands_data("AAPL", _vwap_bands_sell_cross_closes())}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "sell"
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.timestamp is not None
+        assert signal.metadata["signal_type"] == "upper_band_cross"
+
+    def test_generate_signals_no_crossover(self) -> None:
+        """Flat data keeps the price within bands, emitting no signal."""
+        strategy = VWAPBandsStrategy()
+        data = {"AAPL": create_vwap_bands_data("AAPL", [100.0] * 60)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_multiple_symbols(self) -> None:
+        """Each symbol is evaluated independently."""
+        strategy = VWAPBandsStrategy()
+        data = {
+            "AAPL": create_vwap_bands_data("AAPL", _vwap_bands_buy_cross_closes()),
+            "MSFT": create_vwap_bands_data("MSFT", _vwap_bands_sell_cross_closes()),
+        }
+        signals = strategy.generate_signals(data)
+        by_symbol = {s.symbol: s for s in signals}
+        assert set(by_symbol) == {"AAPL", "MSFT"}
+        assert by_symbol["AAPL"].action == "buy"
+        assert by_symbol["MSFT"].action == "sell"
+
+    def test_nan_last_close_is_skipped(self) -> None:
+        """A NaN last close is rejected before any signal is derived."""
+        strategy = VWAPBandsStrategy()
+        closes = _vwap_bands_buy_cross_closes()[:-1] + [float("nan")]
+        data = {"AAPL": create_vwap_bands_data("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
 
