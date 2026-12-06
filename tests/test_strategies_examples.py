@@ -5905,25 +5905,6 @@ class TestKlingerOscillatorStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_hull_moving_average_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close/volume data for Hull Moving Average tests.
-
-    The close is the only varying column; volume is held constant.
-    """
-    dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-    close = np.asarray(closes, dtype=float)
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000.0),
-        },
-        index=dates,
-    )
-
-
 class TestHullMovingAverageStrategy:
     """Tests for the Hull Moving Average strategy."""
 
@@ -5944,7 +5925,7 @@ class TestHullMovingAverageStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than period + 2."""
         strategy = HullMovingAverageStrategy(period=16)
-        data = {"AAPL": create_hull_moving_average_data("AAPL", [100.0] * 17)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 17, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -5953,7 +5934,7 @@ class TestHullMovingAverageStrategy:
         strategy = HullMovingAverageStrategy(period=16)
         # 20 flat bars keep the HMA at 100; the final bar jumps to 160,
         # pushing the close above the HMA on the last bar only.
-        data = {"AAPL": create_hull_moving_average_data("AAPL", [100.0] * 20 + [160.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20 + [160.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5972,7 +5953,7 @@ class TestHullMovingAverageStrategy:
     def test_generate_signals_hma_bearish_crossover(self) -> None:
         """A final price drop flips the close below the HMA (sell)."""
         strategy = HullMovingAverageStrategy(period=16)
-        data = {"AAPL": create_hull_moving_average_data("AAPL", [100.0] * 20 + [40.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20 + [40.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5991,7 +5972,7 @@ class TestHullMovingAverageStrategy:
     def test_generate_signals_flat_price_no_signals(self) -> None:
         """Constant price keeps the close on the HMA, so no crossover fires."""
         strategy = HullMovingAverageStrategy(period=16)
-        data = {"AAPL": create_hull_moving_average_data("AAPL", [100.0] * 22)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 22, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -5999,8 +5980,8 @@ class TestHullMovingAverageStrategy:
         """Test generate_signals evaluates each symbol independently."""
         strategy = HullMovingAverageStrategy(period=16)
         data = {
-            "AAPL": create_hull_moving_average_data("AAPL", [100.0] * 20 + [160.0]),
-            "MSFT": create_hull_moving_average_data("MSFT", [100.0] * 20 + [40.0]),
+            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 20 + [160.0], high_factor=1.0, low_factor=1.0),
+            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 20 + [40.0], high_factor=1.0, low_factor=1.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -6012,7 +5993,7 @@ class TestHullMovingAverageStrategy:
         """A NaN last close is rejected before any signal is derived."""
         strategy = HullMovingAverageStrategy(period=16)
         closes = [100.0] * 21 + [float("nan")]
-        data = {"AAPL": create_hull_moving_average_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_hma(self) -> None:
@@ -6020,7 +6001,7 @@ class TestHullMovingAverageStrategy:
         strategy = HullMovingAverageStrategy(period=16)
         closes = [100.0] * 22
         closes[-2] = float("nan")
-        data = {"AAPL": create_hull_moving_average_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
 
