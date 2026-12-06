@@ -220,3 +220,22 @@ No critical tasks remain; the registry is at **61** strategies, the baseline is 
 - **Option C**: Re-run production-scale benchmarks via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json` to re-establish the performance baseline after any changes.
 
 Constraints: preserve the green baseline (~4018 tests) and follow existing conventions; README strategy-count/example-script and registry-coverage counts are enforced by `test_readme.py` and `test_strategy_registry_coverage.py`.
+
+## Session 2026-12-06 (baseline verification) — THIRTY-THIRD SESSION
+
+### What changed
+- No code changes. Re-verified the full baseline after the prior sessions.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategy_properties.py -q` → **10 passed**
+- `python -m ruff check .` → All checks passed
+- `python -m mypy quant_trading/ examples/` → Success: no issues found in 113 source files
+- `python -m black --check examples/cli.py` → clean (pre-existing note about vwma_envelope name branch is stale; file already black-compliant)
+
+### One precise next task
+No critical tasks remain. Optional future work:
+- **Option A**: Add another strategy following the established per-strategy expansion pattern.
+- **Option B**: Extend property-based tests with further invariants (e.g., signal value continuity under parameter drift, performance metric monotonicity).
+- **Option C**: Re-run production-scale benchmarks via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json`.
+
+Constraints: preserve the green baseline (~4018 tests) and follow existing conventions.
