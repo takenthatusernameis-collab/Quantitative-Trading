@@ -1715,10 +1715,6 @@ class TestMACDStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_macd_histogram_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close data for MACD Histogram tests."""
-    dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
 
 
 def _macd_hist_buy_cross_closes() -> list[float]:
@@ -1769,13 +1765,13 @@ class TestMACDHistogramStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """No signals when there are fewer bars than slow + signal + 2."""
         strategy = MACDHistogramStrategy()
-        data = {"AAPL": create_macd_histogram_data("AAPL", [100.0] * 36)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 36)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
         """Histogram crossing above zero produces a buy signal."""
         strategy = MACDHistogramStrategy()
-        data = {"AAPL": create_macd_histogram_data("AAPL", _macd_hist_buy_cross_closes())}
+        data = {"AAPL": close_only("AAPL", _macd_hist_buy_cross_closes())}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -1789,7 +1785,7 @@ class TestMACDHistogramStrategy:
     def test_generate_signals_sell_cross(self) -> None:
         """Histogram crossing below zero produces a sell signal."""
         strategy = MACDHistogramStrategy()
-        data = {"AAPL": create_macd_histogram_data("AAPL", _macd_hist_sell_cross_closes())}
+        data = {"AAPL": close_only("AAPL", _macd_hist_sell_cross_closes())}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -1803,15 +1799,15 @@ class TestMACDHistogramStrategy:
     def test_generate_signals_no_crossover(self) -> None:
         """Flat data keeps the histogram at zero, emitting no signal."""
         strategy = MACDHistogramStrategy()
-        data = {"AAPL": create_macd_histogram_data("AAPL", [100.0] * 60)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 60)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
         """Each symbol is evaluated independently."""
         strategy = MACDHistogramStrategy()
         data = {
-            "AAPL": create_macd_histogram_data("AAPL", _macd_hist_buy_cross_closes()),
-            "MSFT": create_macd_histogram_data("MSFT", _macd_hist_sell_cross_closes()),
+            "AAPL": close_only("AAPL", _macd_hist_buy_cross_closes()),
+            "MSFT": close_only("MSFT", _macd_hist_sell_cross_closes()),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -1823,7 +1819,7 @@ class TestMACDHistogramStrategy:
         """A NaN last close is rejected before any signal is derived."""
         strategy = MACDHistogramStrategy()
         closes = _macd_hist_buy_cross_closes()[:-1] + [float("nan")]
-        data = {"AAPL": create_macd_histogram_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_missing_close_column_is_skipped(self) -> None:
@@ -2281,10 +2277,6 @@ class TestStrategyParameters:
         assert strategy.positions == positions
 
 
-def create_kama_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close data for KAMA tests."""
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
 
 
 class TestKAMA:
@@ -2333,7 +2325,7 @@ class TestKAMA:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than period + 2."""
         strategy = KAMA(period=5, fast_period=2, slow_period=30)
-        data = {"AAPL": create_kama_data("AAPL", [100.0] * 6)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 6)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -2353,7 +2345,7 @@ class TestKAMA:
             90.0,
             95.0,
         ]
-        data = {"AAPL": create_kama_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -2382,7 +2374,7 @@ class TestKAMA:
             100.0,
             95.0,
         ]
-        data = {"AAPL": create_kama_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -2398,13 +2390,13 @@ class TestKAMA:
         """Test generate_signals emits nothing when no cross occurs."""
         strategy = KAMA(period=5, fast_period=2, slow_period=30)
         closes = [100.0 + i for i in range(12)]
-        data = {"AAPL": create_kama_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data (KAMA is NaN)."""
         strategy = KAMA(period=5, fast_period=2, slow_period=30)
-        data = {"AAPL": create_kama_data("AAPL", [100.0] * 20)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 20)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -2439,8 +2431,8 @@ class TestKAMA:
             95.0,
         ]
         data = {
-            "AAPL": create_kama_data("AAPL", closes_buy),
-            "MSFT": create_kama_data("MSFT", closes_sell),
+            "AAPL": close_only("AAPL", closes_buy),
+            "MSFT": close_only("MSFT", closes_sell),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -2465,14 +2457,14 @@ class TestKAMA:
             90.0,
             95.0,
         ]
-        data = {"AAPL": create_kama_data("AAPL", closes + [float("nan")])}
+        data = {"AAPL": close_only("AAPL", closes + [float("nan")])}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_indicator(self) -> None:
         """Test generate_signals skips when an interior NaN poisons KAMA at the last bar."""
         strategy = KAMA(period=5, fast_period=2, slow_period=30)
         closes = [100.0] * 10 + [float("nan"), 100.0]
-        data = {"AAPL": create_kama_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_strength_calculation(self) -> None:
@@ -2492,7 +2484,7 @@ class TestKAMA:
             90.0,
             95.0,
         ]
-        data = {"AAPL": create_kama_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -2501,7 +2493,7 @@ class TestKAMA:
         """Test generate_signals with the default (10, 2, 30) parameters."""
         strategy = KAMA()
         closes = [100.0 + i * 0.5 for i in range(50)]
-        data = {"AAPL": create_kama_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_missing_close_column_raises(self) -> None:
@@ -3586,25 +3578,6 @@ class TestEMACrossover:
         assert strategy.generate_signals(data) == []
 
 
-def create_vwap_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic OHLC data from explicit close prices.
-
-    High/low/close are all set to the close so the typical price equals
-    the close; with constant volume the VWAP reduces to the running mean
-    of the closes, making crossovers reproducible.
-    """
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000),
-        },
-        index=dates,
-    )
 
 
 def create_vwap_bands_data(symbol: str, closes: list[float]) -> pd.DataFrame:
@@ -3666,13 +3639,13 @@ class TestVWAPStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """A single-row frame is skipped before VWAP calculation (line 1582-1583)."""
         strategy = VWAPStrategy()
-        data = {"AAPL": create_vwap_data("AAPL", [100.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0], high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_vwap(self) -> None:
         """A NaN close on the last bar yields a NaN VWAP which is skipped (line 1597-1598)."""
         strategy = VWAPStrategy()
-        df = create_vwap_data("AAPL", [100.0, 100.0])
+        df = ohlcv_from_closes("AAPL", [100.0, 100.0], high_factor=1.0, low_factor=1.0)
         col_idx = df.columns.get_loc("close")
         assert isinstance(col_idx, int)
         df.iat[-1, col_idx] = float("nan")
@@ -3683,7 +3656,7 @@ class TestVWAPStrategy:
         strategy = VWAPStrategy()
         # Bar 3: VWAP = mean(100,100,100,100) = 100, price = 100 (<= VWAP).
         # Bar 4: VWAP = mean(...,110) = 102, price = 110 (> VWAP) -> buy.
-        data = {"AAPL": create_vwap_data("AAPL", [100.0, 100.0, 100.0, 100.0, 110.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 100.0, 100.0, 100.0, 110.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -3698,7 +3671,7 @@ class TestVWAPStrategy:
         strategy = VWAPStrategy()
         # Bar 3: VWAP = mean(110 x4) = 110, price = 110 (>= VWAP).
         # Bar 4: VWAP = mean(...,100) = 108, price = 100 (< VWAP) -> sell.
-        data = {"AAPL": create_vwap_data("AAPL", [110.0, 110.0, 110.0, 110.0, 100.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [110.0, 110.0, 110.0, 110.0, 100.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -3712,14 +3685,14 @@ class TestVWAPStrategy:
         """No signal when price stays on the same side of the VWAP."""
         strategy = VWAPStrategy()
         # Rising price that stays above the VWAP on the final two bars.
-        data = {"AAPL": create_vwap_data("AAPL", [100.0, 105.0, 110.0, 115.0, 120.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 105.0, 110.0, 115.0, 120.0], high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_zero_vwap(self) -> None:
         """A zero VWAP on the last bar is skipped to avoid division by zero."""
         strategy = VWAPStrategy()
         # All-zero closes produce a zero VWAP; the guard must skip the bar.
-        data = {"AAPL": create_vwap_data("AAPL", [0.0, 0.0, 0.0, 0.0, 0.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [0.0, 0.0, 0.0, 0.0, 0.0], high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
 
@@ -4473,25 +4446,6 @@ class TestWilliamsRStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_obv_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic OHLCV data for OBV tests.
-
-    Volume is constant at 1,000,000 per bar so OBV moves are driven purely by
-    the direction of the close. High and low carry a small 0.1% wick around
-    the close.
-    """
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close * 1.001,
-            "low": close * 0.999,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000),
-        },
-        index=dates,
-    )
 
 
 class TestOBVStrategy:
@@ -4528,7 +4482,7 @@ class TestOBVStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than signal_period + 1."""
         strategy = OBVStrategy(signal_period=20)
-        data = {"AAPL": create_obv_data("AAPL", [100.0] * 20)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -4537,7 +4491,7 @@ class TestOBVStrategy:
         strategy = OBVStrategy(signal_period=20)
         # 25 flat bars keep OBV at zero; the final up-bar lifts OBV above
         # its 20-bar signal line on the last bar only -- exactly one buy.
-        data = {"AAPL": create_obv_data("AAPL", [100.0] * 25 + [105.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [105.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -4554,7 +4508,7 @@ class TestOBVStrategy:
     def test_generate_signals_obv_crosses_below_signal_line(self) -> None:
         """A down-day on flat data pushes OBV below its signal line (sell)."""
         strategy = OBVStrategy(signal_period=20)
-        data = {"AAPL": create_obv_data("AAPL", [100.0] * 25 + [95.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [95.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -4571,7 +4525,7 @@ class TestOBVStrategy:
     def test_generate_signals_flat_data_no_signals(self) -> None:
         """Flat closes keep OBV flat, so it never crosses its signal line."""
         strategy = OBVStrategy(signal_period=20)
-        data = {"AAPL": create_obv_data("AAPL", [100.0] * 30)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 30, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -4579,8 +4533,8 @@ class TestOBVStrategy:
         """Test generate_signals evaluates each symbol independently."""
         strategy = OBVStrategy(signal_period=20)
         data = {
-            "AAPL": create_obv_data("AAPL", [100.0] * 25 + [105.0]),
-            "MSFT": create_obv_data("MSFT", [100.0] * 25 + [95.0]),
+            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [105.0], high_factor=1.001, low_factor=0.999),
+            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 25 + [95.0], high_factor=1.001, low_factor=0.999),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -4592,7 +4546,7 @@ class TestOBVStrategy:
         """A NaN last close is skipped before any signal is derived."""
         strategy = OBVStrategy(signal_period=20)
         closes = [100.0] * 25 + [float("nan")]
-        data = {"AAPL": create_obv_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_obv_buy_cross_zero_signal_line_strength(self) -> None:
