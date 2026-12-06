@@ -2,19 +2,10 @@
 
 from collections.abc import Sequence
 
-import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import ChoppinessIndexStrategy
-
-
-def create_chop_data(symbol: str, closes: Sequence[float], band: float = 1.0) -> pd.DataFrame:
-    """Create deterministic high/low/close data for Choppiness tests."""
-    closes = list(closes)
-    high = [c + band for c in closes]
-    low = [c - band for c in closes]
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"high": high, "low": low, "close": closes}, index=dates)  # type: ignore[no-any-return]
+from tests.test_helpers import ohlcv_from_closes_absolute
 
 
 class TestChoppinessIndexStrategy:
@@ -92,7 +83,7 @@ class TestChoppinessIndexStrategy:
         """Test generate_signals with fewer bars than period + 2."""
         # period=5 -> min_required = 5 + 2 = 7; 6 bars is insufficient.
         strategy = ChoppinessIndexStrategy(period=5)
-        data = {"AAPL": create_chop_data("AAPL", [100, 104, 100, 104, 100, 104])}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", [100, 104, 100, 104, 100, 104], high_offset=1.0, low_offset=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -100,7 +91,7 @@ class TestChoppinessIndexStrategy:
         strategy = ChoppinessIndexStrategy(period=5, low_threshold=38.2, high_threshold=61.8)
         # Choppy oscillation then a trend -> CHOP crosses below 38.2 on the last bar.
         closes = [100, 104, 100, 104, 100, 104, 100, 104, 105, 106, 107]
-        data = {"AAPL": create_chop_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes, high_offset=1.0, low_offset=1.0)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -118,7 +109,7 @@ class TestChoppinessIndexStrategy:
         strategy = ChoppinessIndexStrategy(period=5, low_threshold=38.2, high_threshold=61.8)
         # Trend then choppy oscillation -> CHOP crosses above 61.8 on the last bar.
         closes = [100, 101, 102, 103, 104, 105, 106, 107, 108, 104, 108, 104]
-        data = {"AAPL": create_chop_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes, high_offset=1.0, low_offset=1.0)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -136,14 +127,14 @@ class TestChoppinessIndexStrategy:
         strategy = ChoppinessIndexStrategy(period=5)
         # Steady uptrend keeps CHOP in the trending range with no low-threshold cross.
         closes = [100.0 + i for i in range(12)]
-        data = {"AAPL": create_chop_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes, high_offset=1.0, low_offset=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal when bands collapse (flat data)."""
         strategy = ChoppinessIndexStrategy(period=5)
         # Zero band -> high == low -> range_hl == 0 -> CHOP is NaN -> skipped.
-        data = {"AAPL": create_chop_data("AAPL", [100.0] * 12, band=0.0)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", [100.0] * 12, high_offset=0.0, low_offset=0.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -152,8 +143,8 @@ class TestChoppinessIndexStrategy:
         closes_buy = [100, 104, 100, 104, 100, 104, 100, 104, 105, 106, 107]
         closes_sell = [100, 101, 102, 103, 104, 105, 106, 107, 108, 104, 108, 104]
         data = {
-            "AAPL": create_chop_data("AAPL", closes_buy),
-            "MSFT": create_chop_data("MSFT", closes_sell),
+            "AAPL": ohlcv_from_closes_absolute("AAPL", closes_buy, high_offset=1.0, low_offset=1.0),
+            "MSFT": ohlcv_from_closes_absolute("MSFT", closes_sell, high_offset=1.0, low_offset=1.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -165,7 +156,7 @@ class TestChoppinessIndexStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = ChoppinessIndexStrategy(period=5)
         closes = [100, 104, 100, 104, 100, 104, 100, 104, 105, 106, float("nan")]
-        data = {"AAPL": create_chop_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes, high_offset=1.0, low_offset=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_indicator(self) -> None:

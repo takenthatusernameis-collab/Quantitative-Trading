@@ -1,15 +1,9 @@
 """Tests for KeltnerChannelStrategy."""
 
-import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import KeltnerChannelStrategy
-
-
-def create_kc_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic OHLC data for Keltner Channel tests."""
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes, "high": closes, "low": closes}, index=dates)  # type: ignore[no-any-return]
+from tests.test_helpers import close_only
 
 
 class TestKeltnerChannelStrategy:
@@ -69,12 +63,12 @@ class TestKeltnerChannelStrategy:
 
     def test_generate_signals_insufficient_data(self) -> None:
         strategy = KeltnerChannelStrategy(ema_period=5, atr_period=5)
-        data = {"A": create_kc_data("A", [100.0] * 5)}
+        data = {"A": close_only("A", [100.0] * 5)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
         prices = [100.0] * 15 + [130.0]
-        data = {"A": create_kc_data("A", prices)}
+        data = {"A": close_only("A", prices)}
         strategy = KeltnerChannelStrategy(ema_period=5, atr_period=5, multiplier=2.0)
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
@@ -89,7 +83,7 @@ class TestKeltnerChannelStrategy:
 
     def test_generate_signals_sell_cross(self) -> None:
         prices = [100.0] * 15 + [70.0]
-        data = {"A": create_kc_data("A", prices)}
+        data = {"A": close_only("A", prices)}
         strategy = KeltnerChannelStrategy(ema_period=5, atr_period=5, multiplier=2.0)
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
@@ -103,14 +97,14 @@ class TestKeltnerChannelStrategy:
 
     def test_generate_signals_no_crossover(self) -> None:
         prices = [100.0] * 20
-        data = {"A": create_kc_data("A", prices)}
+        data = {"A": close_only("A", prices)}
         strategy = KeltnerChannelStrategy(ema_period=5, atr_period=5, multiplier=2.0)
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
         data = {
-            "A": create_kc_data("A", [100.0] * 15 + [130.0]),
-            "B": create_kc_data("B", [100.0] * 20),
+            "A": close_only("A", [100.0] * 15 + [130.0]),
+            "B": close_only("B", [100.0] * 20),
         }
         strategy = KeltnerChannelStrategy(ema_period=5, atr_period=5, multiplier=2.0)
         signals = strategy.generate_signals(data)
@@ -119,13 +113,13 @@ class TestKeltnerChannelStrategy:
 
     def test_generate_signals_skips_nan_last_close(self) -> None:
         prices = [100.0] * 15 + [float("nan")]
-        data = {"A": create_kc_data("A", prices)}
+        data = {"A": close_only("A", prices)}
         strategy = KeltnerChannelStrategy(ema_period=5, atr_period=5, multiplier=2.0)
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_strength_bounded(self) -> None:
         prices = [100.0] * 15 + [130.0]
-        data = {"A": create_kc_data("A", prices)}
+        data = {"A": close_only("A", prices)}
         strategy = KeltnerChannelStrategy(ema_period=5, atr_period=5, multiplier=2.0)
         for s in strategy.generate_signals(data):
             assert 0.0 <= s.strength <= 1.0
@@ -133,7 +127,7 @@ class TestKeltnerChannelStrategy:
     def test_generate_signals_with_larger_period(self) -> None:
         strategy = KeltnerChannelStrategy(ema_period=20, atr_period=10, multiplier=2.0)
         prices = [100.0] * 30 + [150.0]
-        data = {"A": create_kc_data("A", prices)}
+        data = {"A": close_only("A", prices)}
         signals = strategy.generate_signals(data)
         assert isinstance(signals, list)
 

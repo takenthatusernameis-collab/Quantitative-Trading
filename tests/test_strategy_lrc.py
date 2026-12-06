@@ -1,18 +1,9 @@
 """Tests for LinearRegressionChannelStrategy."""
 
-from collections.abc import Sequence
-
-import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import LinearRegressionChannelStrategy
-
-
-def create_lrc_data(symbol: str, closes: Sequence[float]) -> pd.DataFrame:
-    """Create deterministic close data for Linear Regression Channel tests."""
-    closes = list(closes)
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
+from tests.test_helpers import close_only
 
 
 class TestLinearRegressionChannelStrategy:
@@ -68,11 +59,11 @@ class TestLinearRegressionChannelStrategy:
         """Test generate_signals with fewer bars than period + 1."""
         # period=5 -> min_required = 5 + 1 = 6; 5 bars is insufficient.
         strategy = LinearRegressionChannelStrategy(period=5, num_std=2.0)
-        data = {"AAPL": create_lrc_data("AAPL", [100.0] * 5)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 5)}
         assert strategy.generate_signals(data) == []
 
         # Exactly period + 1 bars should work but may not produce signals
-        data = {"AAPL": create_lrc_data("AAPL", [100.0] * 6)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 6)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -101,7 +92,7 @@ class TestLinearRegressionChannelStrategy:
             116.36812600894173,
             113.36812600894173,
         ]
-        data = {"AAPL": create_lrc_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -144,7 +135,7 @@ class TestLinearRegressionChannelStrategy:
             90.83526248361706,
             93.83526248361706,
         ]
-        data = {"AAPL": create_lrc_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -166,14 +157,14 @@ class TestLinearRegressionChannelStrategy:
         strategy = LinearRegressionChannelStrategy(period=5, num_std=2.0)
         # Steady uptrend keeps price within channel.
         closes = [100.0 + i for i in range(20)]
-        data = {"AAPL": create_lrc_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data (channels collapse)."""
         strategy = LinearRegressionChannelStrategy(period=5, num_std=2.0)
         # Zero std -> upper == lower == middle -> no crossover possible.
-        data = {"AAPL": create_lrc_data("AAPL", [100.0] * 20)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 20)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -224,8 +215,8 @@ class TestLinearRegressionChannelStrategy:
             93.83526248361706,
         ]
         data = {
-            "AAPL": create_lrc_data("AAPL", closes_buy),
-            "MSFT": create_lrc_data("MSFT", closes_sell),
+            "AAPL": close_only("AAPL", closes_buy),
+            "MSFT": close_only("MSFT", closes_sell),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -237,7 +228,7 @@ class TestLinearRegressionChannelStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = LinearRegressionChannelStrategy(period=5, num_std=2.0)
         closes = [100.0] * 19 + [float("nan")]
-        data = {"AAPL": create_lrc_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_indicator(self) -> None:
@@ -245,14 +236,14 @@ class TestLinearRegressionChannelStrategy:
         strategy = LinearRegressionChannelStrategy(period=5, num_std=2.0)
         # A NaN in the penultimate close makes the previous channel values NaN.
         closes = [100.0] * 18 + [float("nan"), 100.0]
-        data = {"AAPL": create_lrc_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_calculate_channel(self) -> None:
         """Test the _calculate_channel method directly."""
         strategy = LinearRegressionChannelStrategy(period=5, num_std=2.0)
         closes = list(range(20))
-        df = create_lrc_data("AAPL", [float(c) + 100.0 for c in closes])
+        df = close_only("AAPL", [float(c) + 100.0 for c in closes])
         middle, upper, lower = strategy._calculate_channel(df)
         # First period - 1 values are NaN (insufficient lookback).
         assert middle.iloc[:4].isna().all()
@@ -316,8 +307,8 @@ class TestLinearRegressionChannelStrategy:
             90.83526248361706,
             93.83526248361706,
         ]
-        buy_signals = strategy.generate_signals({"AAPL": create_lrc_data("AAPL", closes_buy)})
-        sell_signals = strategy.generate_signals({"AAPL": create_lrc_data("AAPL", closes_sell)})
+        buy_signals = strategy.generate_signals({"AAPL": close_only("AAPL", closes_buy)})
+        sell_signals = strategy.generate_signals({"AAPL": close_only("AAPL", closes_sell)})
         assert len(buy_signals) == 1
         assert len(sell_signals) == 1
         assert 0.0 <= buy_signals[0].strength <= 1.0
@@ -328,7 +319,7 @@ class TestLinearRegressionChannelStrategy:
         strategy = LinearRegressionChannelStrategy()
         # 40 bars is above min_required = 20 + 1 = 21; steady trend -> no signal.
         closes = [100.0 + i * 0.5 for i in range(40)]
-        data = {"AAPL": create_lrc_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert signals == []
 

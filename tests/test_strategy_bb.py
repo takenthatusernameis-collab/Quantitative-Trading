@@ -1,18 +1,9 @@
 """Tests for BollingerBandsStrategy."""
 
-import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import BollingerBandsStrategy
-
-
-def create_bb_data(
-    symbol: str,
-    closes: list[float],
-) -> pd.DataFrame:
-    """Create deterministic close data for Bollinger Bands tests."""
-    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
+from tests.test_helpers import close_only
 
 
 class TestBollingerBandsStrategy:
@@ -64,7 +55,7 @@ class TestBollingerBandsStrategy:
         """Test generate_signals with fewer bars than period."""
         # period=5 requires at least 5 bars; 4 is insufficient.
         strategy = BollingerBandsStrategy(period=5)
-        data = {"AAPL": create_bb_data("AAPL", [100.0] * 4)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 4)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_touch(self) -> None:
@@ -72,7 +63,7 @@ class TestBollingerBandsStrategy:
         # Five flat bars at 100 then a drop to 96 -> price touches lower band.
         strategy = BollingerBandsStrategy(period=5, std_dev=2.0)
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 96.0]
-        data = {"AAPL": create_bb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -92,7 +83,7 @@ class TestBollingerBandsStrategy:
         # Five flat bars at 100 then a rise to 102 -> price touches upper band.
         strategy = BollingerBandsStrategy(period=5, std_dev=2.0)
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 102.0]
-        data = {"AAPL": create_bb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -112,13 +103,13 @@ class TestBollingerBandsStrategy:
         # Steady uptrend keeps price between the bands with no touch.
         strategy = BollingerBandsStrategy(period=5, std_dev=2.0)
         closes = [100.0 + i * 0.5 for i in range(10)]
-        data = {"AAPL": create_bb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_touches_lower_band(self) -> None:
         """Test flat data produces a single buy (price equals lower band when std=0)."""
         strategy = BollingerBandsStrategy(period=5, std_dev=2.0)
-        data = {"AAPL": create_bb_data("AAPL", [100.0] * 12)}
+        data = {"AAPL": close_only("AAPL", [100.0] * 12)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -132,8 +123,8 @@ class TestBollingerBandsStrategy:
         closes_buy = [100.0, 100.0, 100.0, 100.0, 100.0, 96.0]
         closes_sell = [100.0, 100.0, 100.0, 100.0, 100.0, 102.0]
         data = {
-            "AAPL": create_bb_data("AAPL", closes_buy),
-            "MSFT": create_bb_data("MSFT", closes_sell),
+            "AAPL": close_only("AAPL", closes_buy),
+            "MSFT": close_only("MSFT", closes_sell),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -145,7 +136,7 @@ class TestBollingerBandsStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = BollingerBandsStrategy(period=5, std_dev=2.0)
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, float("nan")]
-        data = {"AAPL": create_bb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_indicator(self) -> None:
@@ -153,14 +144,14 @@ class TestBollingerBandsStrategy:
         strategy = BollingerBandsStrategy(period=5, std_dev=2.0)
         # A NaN inside the lookback window makes the band NaN at the last bar.
         closes = [100.0, 100.0, float("nan"), 100.0, 100.0, 100.0]
-        data = {"AAPL": create_bb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is bounded 0-1."""
         strategy = BollingerBandsStrategy(period=5, std_dev=2.0)
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 96.0]
-        data = {"AAPL": create_bb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -170,7 +161,7 @@ class TestBollingerBandsStrategy:
         strategy = BollingerBandsStrategy()
         # 21 bars is above period=20; steady trend -> no band touch.
         closes = [100.0 + i * 0.5 for i in range(21)]
-        data = {"AAPL": create_bb_data("AAPL", closes)}
+        data = {"AAPL": close_only("AAPL", closes)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
