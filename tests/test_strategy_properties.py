@@ -201,6 +201,24 @@ class TestStrategyProperties:
         seed=st.integers(min_value=0, max_value=300),
         days=st.integers(min_value=50, max_value=90),
     )
+    def test_all_strategies_emit_valid_signal_timestamps(self, seed: int, days: int) -> None:
+        """Every emitted signal's timestamp is None or belongs to the input index."""
+        registry = get_registry()
+        data = create_synthetic_data(["AAPL", "MSFT"], days=days, seed=seed)
+        valid_timestamps: set = set()
+        for df in data.values():
+            valid_timestamps.update(df.index)
+        for key in registry.primary_keys():
+            strategy = create_strategy(key)
+            signals = strategy.generate_signals(data)
+            for signal in signals:
+                assert signal.timestamp is None or signal.timestamp in valid_timestamps
+
+    @settings(max_examples=8, deadline=None)
+    @given(
+        seed=st.integers(min_value=0, max_value=300),
+        days=st.integers(min_value=50, max_value=90),
+    )
     def test_all_strategies_signal_rate_is_bounded(self, seed: int, days: int) -> None:
         """Signal frequency per bar per symbol stays bounded on random-walk data.
 
