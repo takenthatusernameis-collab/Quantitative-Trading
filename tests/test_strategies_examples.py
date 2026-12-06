@@ -4911,24 +4911,6 @@ class TestMoneyFlowIndexStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_vroc_data(symbol: str, volumes: list[float], close: float = 100.0) -> pd.DataFrame:
-    """Create deterministic close/volume data for VROC tests.
-
-    The close is constant so VROC is driven purely by the volume change.
-    """
-    dates = pd.date_range(end=datetime.now(), periods=len(volumes), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": [close] * len(volumes),
-            "high": [close] * len(volumes),
-            "low": [close] * len(volumes),
-            "close": [close] * len(volumes),
-            "volume": np.asarray(volumes, dtype=float),
-        },
-        index=dates,
-    )
-
-
 class TestVolumeRateOfChangeStrategy:
     """Tests for the Volume Rate of Change (VROC) strategy."""
 
@@ -4954,7 +4936,7 @@ class TestVolumeRateOfChangeStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than period + 2."""
         strategy = VolumeRateOfChangeStrategy(period=5)
-        data = {"AAPL": create_vroc_data("AAPL", [1_000_000] * 6)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 6, [1_000_000] * 6, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -4963,7 +4945,8 @@ class TestVolumeRateOfChangeStrategy:
         strategy = VolumeRateOfChangeStrategy(period=5)
         # 25 flat bars keep VROC at zero; the final bar doubles volume,
         # pushing VROC from 0 to +100 on the last bar only.
-        data = {"AAPL": create_vroc_data("AAPL", [1_000_000.0] * 25 + [2_000_000.0])}
+        vols = [1_000_000.0] * 25 + [2_000_000.0]
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * len(vols), vols, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -4980,7 +4963,8 @@ class TestVolumeRateOfChangeStrategy:
     def test_generate_signals_vroc_crosses_below_zero(self) -> None:
         """A final volume drop halves volume, flipping VROC to -50 (sell)."""
         strategy = VolumeRateOfChangeStrategy(period=5)
-        data = {"AAPL": create_vroc_data("AAPL", [1_000_000.0] * 25 + [500_000.0])}
+        vols = [1_000_000.0] * 25 + [500_000.0]
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * len(vols), vols, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -4997,16 +4981,19 @@ class TestVolumeRateOfChangeStrategy:
     def test_generate_signals_flat_volume_no_signals(self) -> None:
         """Constant volume keeps VROC at zero, so no crossover fires."""
         strategy = VolumeRateOfChangeStrategy(period=5)
-        data = {"AAPL": create_vroc_data("AAPL", [1_000_000] * 30)}
+        vols = [1_000_000] * 30
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * len(vols), vols, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
         """Test generate_signals evaluates each symbol independently."""
         strategy = VolumeRateOfChangeStrategy(period=5)
+        vols_a = [1_000_000.0] * 25 + [2_000_000.0]
+        vols_b = [1_000_000.0] * 25 + [500_000.0]
         data = {
-            "AAPL": create_vroc_data("AAPL", [1_000_000.0] * 25 + [2_000_000.0]),
-            "MSFT": create_vroc_data("MSFT", [1_000_000.0] * 25 + [500_000.0]),
+            "AAPL": ohlcv_with_volume("AAPL", [100.0] * len(vols_a), vols_a, high_factor=1.0, low_factor=1.0),
+            "MSFT": ohlcv_with_volume("MSFT", [100.0] * len(vols_b), vols_b, high_factor=1.0, low_factor=1.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -5017,13 +5004,15 @@ class TestVolumeRateOfChangeStrategy:
     def test_generate_signals_skips_nan_volume(self) -> None:
         """A NaN last volume is rejected before any signal is derived."""
         strategy = VolumeRateOfChangeStrategy(period=5)
-        data = {"AAPL": create_vroc_data("AAPL", [1_000_000] * 25 + [float("nan")])}
+        vols = [1_000_000] * 25 + [float("nan")]
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * len(vols), vols, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_vroc_current_price(self) -> None:
         """A NaN current close price is rejected before signal generation."""
         strategy = VolumeRateOfChangeStrategy(period=5)
-        data = {"AAPL": create_vroc_data("AAPL", [1_000_000] * 30)}
+        vols = [1_000_000] * 30
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * len(vols), vols, high_factor=1.0, low_factor=1.0)}
         data["AAPL"].loc[data["AAPL"].index[-1], "close"] = float("nan")
         assert strategy.generate_signals(data) == []
 
