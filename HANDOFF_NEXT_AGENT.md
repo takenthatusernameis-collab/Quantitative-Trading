@@ -196,3 +196,27 @@ No critical tasks remain; the property test suite now has **10 cross-strategy in
 - **Option C**: Re-run production-scale benchmarks via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json`.
 
 Constraints: preserve the green baseline (3896 passed) and follow existing conventions; README strategy-count/example-script and registry-coverage counts are enforced by `test_readme.py` and `test_strategy_registry_coverage.py`.
+
+## Session 2026-12-06 (benchmark baseline refresh) — THIRTY-SECOND SESSION
+
+### What changed
+- Regenerated `baseline.json` via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json`. Production-scale run completed successfully: all 61 primary strategies benchmarked, 0 errors.
+- `baseline.json` grew from 55 → 61 entries, now covering every registry primary key (previously missing: `bbw`, `macd_hist`, `vwap_bands`, `vwma_envelope`, `cvi`). No non-primary keys present.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategy_benchmarks.py -q` → **19 passed**
+- `baseline.json` coverage: all 61 registry primary keys covered, no extra keys, valid JSON
+- `git status` → only `baseline.json` modified (working tree otherwise clean)
+
+### Notes / pre-existing (non-regression) issues
+- `keltner_scratch.py` lint warnings (scratch file, outside package).
+- ~20 mypy `no-any-return` on `pd.DataFrame(...)` across test files (pandas stubs limitation) and 2 mypy index errors in `test_strategy_vol.py`.
+- `connors_rsi` is already fully wired: registered with aliases `corsi`/`crsi`, test file `test_strategy_connorsrsi.py`, example script `examples/run_connors_rsi.py`, and present in the `test_cli.py` combined-mode mock results (`Connors_RSI`). `--strategy connors_rsi` runs offline successfully (argparse `--strategy` has no `choices`; validation is registry-based).
+
+### One precise next task
+No critical tasks remain; the registry is at **61** strategies, the baseline is green and fresh, and `baseline.json` covers every strategy. Optional future work (established pattern):
+- **Option A**: Add a new strategy (e.g., Anchored VWAP, Chande Momentum Oscillator variant) following the per-strategy expansion pattern: class in `quant_trading/strategies/examples.py`, registration + export in `quant_trading/strategies/__init__.py`, `tests/test_strategy_<key>.py` (≥14 tests, `Test<ClassName>` pattern), `Test<ClassName>` in `tests/test_strategies_examples.py`, `examples/run_<key>.py`, README count/registry/example-script updates (61→62), CLI `BUILTIN_STRATEGY_KEYS`/param-map/name wiring, and `test_cli.py` combined-list entry.
+- **Option B**: Extend property-based tests with further invariants (e.g., signal value continuity under parameter drift, performance metric monotonicity).
+- **Option C**: Re-run production-scale benchmarks via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json` to re-establish the performance baseline after any changes.
+
+Constraints: preserve the green baseline (~4018 tests) and follow existing conventions; README strategy-count/example-script and registry-coverage counts are enforced by `test_readme.py` and `test_strategy_registry_coverage.py`.
