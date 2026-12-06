@@ -15,6 +15,7 @@ from quant_trading.strategies.examples import (
     AverageTrueRangeStrategy,
     AwesomeOscillatorStrategy,
     BollingerBandsStrategy,
+    BollingerBandWidthStrategy,
     BollingerPercentBStrategy,
     CCIStrategy,
     ChaikinMoneyFlowStrategy,
@@ -1863,6 +1864,142 @@ class TestMACDHistogramStrategy:
     def test_missing_close_column_is_skipped(self) -> None:
         """A frame without a close column cannot produce signals."""
         strategy = MACDHistogramStrategy()
+        data = {"AAPL": pd.DataFrame({"volume": [1.0, 2.0, 3.0, 4.0, 5.0]})}
+        assert strategy.generate_signals(data) == []
+
+
+def create_bbw_data(symbol: str, closes: list[float]) -> pd.DataFrame:
+    """Create deterministic close data for Bollinger Band Width tests."""
+    dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
+    return pd.DataFrame({"close": closes}, index=dates)  # type: ignore[no-any-return]
+
+
+def _bbw_buy_cross_closes() -> list[float]:
+    """Close series whose BBW crosses below the low threshold on the last bar."""
+    return [10.0, 20.0, 10.0, 20.0, 10.0, 10.0, 10.0, 10.0]
+
+
+def _bbw_sell_cross_closes() -> list[float]:
+    """Close series whose BBW crosses above the high threshold on the last bar."""
+    return [10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 100.0]
+
+
+class TestBollingerBandWidthStrategy:
+    """Tests for the Bollinger Band Width strategy."""
+
+    def test_initialization(self) -> None:
+        """Test strategy initialization and exposed parameters."""
+        strategy = BollingerBandWidthStrategy(
+            period=10,
+            std_dev=1.5,
+            low_threshold=0.02,
+            high_threshold=0.25,
+            name="Test_BBW",
+        )
+        assert strategy.name == "Test_BBW"
+        assert strategy.period == 10
+        assert strategy.std_dev == 1.5
+        assert strategy.low_threshold == 0.02
+        assert strategy.high_threshold == 0.25
+
+    def test_defaults(self) -> None:
+        """The default parameters are period=20, std_dev=2.0, thresholds 0.05/0.15."""
+        strategy = BollingerBandWidthStrategy()
+        assert strategy.period == 20
+        assert strategy.std_dev == 2.0
+        assert strategy.low_threshold == 0.05
+        assert strategy.high_threshold == 0.15
+        assert strategy.name == "BBW"
+
+    def test_validate_parameters(self) -> None:
+        """Test parameter validation raises for invalid values."""
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            BollingerBandWidthStrategy(period=0)
+        with pytest.raises(ValueError, match="invalid std_dev: the value must be positive"):
+            BollingerBandWidthStrategy(std_dev=-1.0)
+        with pytest.raises(
+            ValueError, match="invalid low_threshold: the value must be non-negative"
+        ):
+            BollingerBandWidthStrategy(low_threshold=-0.1)
+        with pytest.raises(ValueError, match="invalid high_threshold: the value must be positive"):
+            BollingerBandWidthStrategy(high_threshold=0.0)
+        with pytest.raises(
+            ValueError,
+            match="invalid low_threshold: the value must be less than high_threshold",
+        ):
+            BollingerBandWidthStrategy(low_threshold=0.2, high_threshold=0.1)
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        """No signals when there are fewer bars than period + 2."""
+        strategy = BollingerBandWidthStrategy(period=4)
+        data = {"AAPL": create_bbw_data("AAPL", [10.0] * 5)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_buy_cross(self) -> None:
+        """BBW crossing below the low threshold produces a buy signal."""
+        strategy = BollingerBandWidthStrategy(
+            period=4, std_dev=2.0, low_threshold=0.05, high_threshold=0.5
+        )
+        data = {"AAPL": create_bbw_data("AAPL", _bbw_buy_cross_closes())}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "buy"
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.timestamp is not None
+        assert signal.metadata["signal_type"] == "bbw_below_low_threshold"
+
+    def test_generate_signals_sell_cross(self) -> None:
+        """BBW crossing above the high threshold produces a sell signal."""
+        strategy = BollingerBandWidthStrategy(
+            period=4, std_dev=2.0, low_threshold=0.05, high_threshold=0.5
+        )
+        data = {"AAPL": create_bbw_data("AAPL", _bbw_sell_cross_closes())}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "sell"
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.timestamp is not None
+        assert signal.metadata["signal_type"] == "bbw_above_high_threshold"
+
+    def test_generate_signals_no_crossover(self) -> None:
+        """Flat data keeps BBW at zero, emitting no signal."""
+        strategy = BollingerBandWidthStrategy()
+        data = {"AAPL": create_bbw_data("AAPL", [100.0] * 60)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_multiple_symbols(self) -> None:
+        """Each symbol is evaluated independently."""
+        strategy = BollingerBandWidthStrategy(
+            period=4, std_dev=2.0, low_threshold=0.05, high_threshold=0.5
+        )
+        data = {
+            "AAPL": create_bbw_data("AAPL", _bbw_buy_cross_closes()),
+            "MSFT": create_bbw_data("MSFT", _bbw_sell_cross_closes()),
+        }
+        signals = strategy.generate_signals(data)
+        by_symbol = {s.symbol: s for s in signals}
+        assert set(by_symbol) == {"AAPL", "MSFT"}
+        assert by_symbol["AAPL"].action == "buy"
+        assert by_symbol["MSFT"].action == "sell"
+
+    def test_nan_last_close_is_skipped(self) -> None:
+        """A NaN last close is rejected before any signal is derived."""
+        strategy = BollingerBandWidthStrategy(
+            period=4, std_dev=2.0, low_threshold=0.05, high_threshold=0.5
+        )
+        closes = _bbw_buy_cross_closes()[:-1] + [float("nan")]
+        data = {"AAPL": create_bbw_data("AAPL", closes)}
+        assert strategy.generate_signals(data) == []
+
+    def test_missing_close_column_is_skipped(self) -> None:
+        """A frame without a close column cannot produce signals."""
+        strategy = BollingerBandWidthStrategy()
         data = {"AAPL": pd.DataFrame({"volume": [1.0, 2.0, 3.0, 4.0, 5.0]})}
         assert strategy.generate_signals(data) == []
 

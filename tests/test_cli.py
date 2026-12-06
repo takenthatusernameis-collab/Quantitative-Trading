@@ -2595,6 +2595,7 @@ class TestRunCombined:
             ("RSI_14", 12.3),
             ("BB_20_2.0", 18.7),
             ("Bollinger_Percent_B", 17.0),
+            ("BBW", 14.0),
             ("MACD_12_26_9", 10.0),
             ("MACD_Histogram_12_26_9", 10.0),
             ("SuperTrend_10_3.0", 8.5),

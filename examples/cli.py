@@ -91,6 +91,7 @@ BUILTIN_STRATEGY_KEYS = [
     "rsi",
     "bb",
     "bbpct",
+    "bbw",
     "macd",
     "macd_hist",
     "supertrend",

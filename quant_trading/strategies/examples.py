@@ -10066,6 +10066,208 @@ class KAMA(Strategy):
                             "kama": current_kama,
                             "signal_type": "cross_below_kama",
                         },
+                    ),
+                )
+        return signals
+
+
+class BollingerBandWidthStrategy(Strategy):
+    """Bollinger Band Width Strategy.
+
+    Bollinger Band Width (BBW) measures the width of the Bollinger Bands
+    relative to the middle band::
+
+        middle = SMA(close, period)
+        upper = middle + std_dev * rolling_std(close, period)
+        lower = middle - std_dev * rolling_std(close, period)
+        bbw = (upper - lower) / middle
+
+    BBW is a volatility indicator: low values signal a volatility squeeze
+    (contraction), high values signal an expanded (volatile) regime. The
+    strategy buys when BBW crosses below the low threshold (entering a squeeze)
+    and sells when BBW crosses above the high threshold (entering expansion).
+    Only the crossover between the last two bars emits a signal, so a regime
+    that lingers on one side of a threshold does not repeat.
+
+    Requires a ``"close"`` column.
+
+    Examples:
+        >>> from quant_trading.strategies.examples import BollingerBandWidthStrategy
+        >>> s = BollingerBandWidthStrategy(period=20, std_dev=2.0)
+        >>> s.period, s.std_dev
+        (20, 2.0)
+    """
+
+    def __init__(
+        self,
+        period: int = 20,
+        std_dev: float = 2.0,
+        low_threshold: float = 0.05,
+        high_threshold: float = 0.15,
+        name: str = "BBW",
+    ) -> None:
+        """Initialize the Bollinger Band Width strategy.
+
+        Args:
+            period: Lookback window for the middle SMA and rolling standard
+                deviation.
+            std_dev: Number of standard deviations for the upper and lower
+                bands.
+            low_threshold: BBW below this level signals a volatility squeeze
+                (buy zone).
+            high_threshold: BBW above this level signals an expanded regime
+                (sell zone).
+            name: Human-readable name of the strategy.
+
+        Raises:
+            ValueError: If any parameter is invalid.
+
+        """
+        super().__init__(
+            name,
+            {
+                "period": period,
+                "std_dev": std_dev,
+                "low_threshold": low_threshold,
+                "high_threshold": high_threshold,
+            },
+        )
+        self.period = period
+        self.std_dev = std_dev
+        self.low_threshold = low_threshold
+        self.high_threshold = high_threshold
+        self.validate_parameters()
+
+    def validate_parameters(self) -> None:
+        """Validate strategy parameters.
+
+        Raises:
+            ValueError: If ``period`` or ``std_dev`` is non-positive, if
+                ``low_threshold`` is negative, if ``high_threshold`` is
+                non-positive, or if ``low_threshold`` is not below
+                ``high_threshold``.
+
+        """
+        _validate_init_param(
+            self.period,
+            "period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.std_dev,
+            "std_dev",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.low_threshold,
+            "low_threshold",
+            lambda v: v >= 0,
+            "the value must be non-negative",
+        )
+        _validate_init_param(
+            self.high_threshold,
+            "high_threshold",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        if self.low_threshold >= self.high_threshold:
+            raise ValueError("invalid low_threshold: the value must be less than high_threshold")
+
+    def _bbw(self, close: pd.Series) -> pd.Series:
+        """Calculate the Bollinger Band Width.
+
+        Args:
+            close: Series of close prices.
+
+        Returns:
+            Series of BBW values aligned with ``close``.
+
+        """
+        middle = close.rolling(window=self.period).mean()
+        rolling_std = close.rolling(window=self.period).std()
+        upper = middle + self.std_dev * rolling_std
+        lower = middle - self.std_dev * rolling_std
+        return (upper - lower) / middle
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        """Generate buy/sell signals from Bollinger Band Width threshold crossovers.
+
+        Args:
+            data: Mapping of symbol to a DataFrame containing at least a
+                ``"close"`` column indexed by timestamp.
+
+        Returns:
+            List of :class:`Signal` objects for symbols whose BBW crosses below
+            the low threshold (buy) or above the high threshold (sell) between
+            the last two bars.
+
+        """
+        signals: list[Signal] = []
+
+        for symbol, df in data.items():
+            # Need enough data for the bands plus the previous BBW value.
+            min_required = self.period + 2
+            if len(df) < min_required:
+                continue
+            if "close" not in df.columns:
+                continue
+
+            close = pd.to_numeric(df["close"], errors="coerce")
+            bbw = self._bbw(close)
+
+            bbw_current = float(bbw.iloc[-1])
+            bbw_prev = float(bbw.iloc[-2])
+            current_price = float(close.iloc[-1])
+            if pd.isna(bbw_current) or pd.isna(bbw_prev) or pd.isna(current_price):
+                continue
+            if current_price == 0:
+                continue
+
+            timestamp = df.index[-1]
+
+            # Buy: BBW crosses below the low threshold (volatility squeeze).
+            if bbw_prev >= self.low_threshold and bbw_current < self.low_threshold:
+                denom = abs(bbw_prev) + abs(bbw_current)
+                strength = min(1.0, abs(bbw_current) / denom + 0.5) if denom > 0 else 0.5
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "bbw": bbw_current,
+                            "period": self.period,
+                            "std_dev": self.std_dev,
+                            "low_threshold": self.low_threshold,
+                            "high_threshold": self.high_threshold,
+                            "signal_type": "bbw_below_low_threshold",
+                        },
                     )
                 )
+            # Sell: BBW crosses above the high threshold (volatility expansion).
+            elif bbw_prev <= self.high_threshold and bbw_current > self.high_threshold:
+                denom = abs(bbw_prev) + abs(bbw_current)
+                strength = min(1.0, abs(bbw_current) / denom + 0.5) if denom > 0 else 0.5
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "bbw": bbw_current,
+                            "period": self.period,
+                            "std_dev": self.std_dev,
+                            "low_threshold": self.low_threshold,
+                            "high_threshold": self.high_threshold,
+                            "signal_type": "bbw_above_high_threshold",
+                        },
+                    )
+                )
+
         return signals

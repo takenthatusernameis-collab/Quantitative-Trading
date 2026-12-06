@@ -5,7 +5,7 @@ A modular Python framework for algorithmic trading strategies, backtesting, and 
 ## Features
 
 - **Strategy Framework**: Abstract base class for creating custom trading strategies
-- **Built-in Strategies**: 57 registered strategies (see Strategy Registry below), including MA/EMA crossover, RSI, Stochastic RSI, Bollinger Bands/%B, MACD, MACD Histogram, SuperTrend, Donchian/Keltner channels, ATR channel breakout, Ichimoku, HMA, Parabolic SAR, VWAP, VWMA crossover, VWMA envelope, Vortex, ADX, CCI, Williams %R, OBV/CMF/MFI/Force Index, Elder Ray, momentum/ROC/TRIX/DPO, Coppock Curve, volume oscillators (VROC, PVO, VPT, NVI/PVI), Aroon, PPO, Chande/Chaikin oscillators, Ultimate Oscillator, SMI, Fisher Transform, KST, True Strength Index, Relative Vigor Index, Accumulation/Distribution, Linear Regression Channel, KAMA, and more
+- **Built-in Strategies**: 58 registered strategies (see Strategy Registry below), including MA/EMA crossover, RSI, Stochastic RSI, Bollinger Bands/%B, Bollinger Band Width, MACD, MACD Histogram, SuperTrend, Donchian/Keltner channels, ATR channel breakout, Ichimoku, HMA, Parabolic SAR, VWAP, VWMA crossover, VWMA envelope, Vortex, ADX, CCI, Williams %R, OBV/CMF/MFI/Force Index, Elder Ray, momentum/ROC/TRIX/DPO, Coppock Curve, volume oscillators (VROC, PVO, VPT, NVI/PVI), Aroon, PPO, Chande/Chaikin oscillators, Ultimate Oscillator, SMI, Fisher Transform, KST, True Strength Index, Relative Vigor Index, Accumulation/Distribution, Linear Regression Channel, KAMA, and more
 - **Backtesting Engine**: Event-driven backtest with realistic costs (commission, slippage), long and short positions
 - **Data Providers**: Yahoo Finance and Alpha Vantage integrations with caching support, plus an offline synthetic data provider (`SyntheticDataProvider`, `create_synthetic_data`, `create_synthetic_provider`)
 - **Portfolio Management**: Position tracking, rebalancing, and allocation
@@ -112,6 +112,7 @@ key, with optional aliases. The built-in strategies are pre-registered:
 - `rsi` (alias: `rsi_mean_reversion`) → `RSIStrategy`
 - `bb` (aliases: `bollinger_bands`, `bollinger`) → `BollingerBandsStrategy`
 - `bbpct` (aliases: `bollinger_bands_pct`, `percent_b`) → `BollingerPercentBStrategy`
+- `bbw` (aliases: `bollinger_band_width`, `bb_width`) → `BollingerBandWidthStrategy`
 - `macd` (alias: `macd_crossover`) → `MACDStrategy`
 - `macd_hist` (alias: `macd_histogram`) → `MACDHistogramStrategy`
 - `ema` (aliases: `ema_crossover`, `exponential_ma_crossover`) → `EMACrossover`
@@ -1010,6 +1011,16 @@ and sell signals when price touches the upper band:
 
 ```bash
 python examples/run_bollinger_bands.py
+```
+
+For a Bollinger Band Width volatility demonstration, see
+`examples/run_bbw.py`. It runs the `BollingerBandWidthStrategy` against
+seeded synthetic data, generating buy signals when BBW crosses below the low
+threshold (a volatility squeeze) and sell signals when BBW crosses above the
+high threshold (an expanded regime):
+
+```bash
+python examples/run_bbw.py
 ```
 
 For a momentum oscillator demonstration using the RSI indicator, see

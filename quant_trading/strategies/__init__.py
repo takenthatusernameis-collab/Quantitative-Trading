@@ -11,6 +11,7 @@ from .examples import (
     AverageTrueRangeStrategy,
     AwesomeOscillatorStrategy,
     BollingerBandsStrategy,
+    BollingerBandWidthStrategy,
     BollingerPercentBStrategy,
     CCIStrategy,
     ChaikinMoneyFlowStrategy,
@@ -85,6 +86,7 @@ register_strategy(
 register_strategy("rsi", RSIStrategy, aliases=["rsi_mean_reversion"])
 register_strategy("bb", BollingerBandsStrategy, aliases=["bollinger_bands", "bollinger"])
 register_strategy("bbpct", BollingerPercentBStrategy, aliases=["bollinger_bands_pct", "percent_b"])
+register_strategy("bbw", BollingerBandWidthStrategy, aliases=["bollinger_band_width", "bb_width"])
 register_strategy("macd", MACDStrategy, aliases=["macd_crossover"])
 register_strategy(
     "macd_hist",
@@ -180,6 +182,7 @@ __all__ = [
     "AverageTrueRangeStrategy",
     "AwesomeOscillatorStrategy",
     "BaseStrategy",
+    "BollingerBandWidthStrategy",
     "BollingerBandsStrategy",
     "BollingerPercentBStrategy",
     "CCIStrategy",
