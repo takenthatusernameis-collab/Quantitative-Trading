@@ -5,7 +5,7 @@ A modular Python framework for algorithmic trading strategies, backtesting, and 
 ## Features
 
 - **Strategy Framework**: Abstract base class for creating custom trading strategies
-- **Built-in Strategies**: 62 registered strategies (see Strategy Registry below), including MA/EMA crossover, RSI, Stochastic RSI, Bollinger Bands/%B, Bollinger Band Width, MACD, MACD Histogram, SuperTrend, Donchian/Keltner channels, ATR channel breakout, Ichimoku, HMA, Parabolic SAR, VWAP, Anchored VWAP, VWAP Bands, VWMA crossover, VWMA envelope, Vortex, ADX, CCI, Williams %R, OBV/CMF/MFI/Force Index, Elder Ray, momentum/ROC/TRIX/DPO, Coppock Curve, volume oscillators (VROC, PVO, VPT, NVI/PVI), Aroon, PPO, Chande/Chaikin oscillators, Chaikin Volatility, Ultimate Oscillator, SMI, Fisher Transform, KST, True Strength Index, Relative Vigor Index, Accumulation/Distribution, Linear Regression Channel, KAMA, Connors RSI, and more
+- **Built-in Strategies**: 63 registered strategies (see Strategy Registry below), including MA/EMA crossover, RSI, Stochastic RSI, Bollinger Bands/%B, Bollinger Band Width, MACD, MACD Histogram, SuperTrend, Donchian/Keltner channels, ATR channel breakout, Ichimoku, HMA, Parabolic SAR, VWAP, Anchored VWAP, VWAP Bands, VWMA crossover, VWMA envelope, Vortex, ADX, CCI, Williams %R, OBV/CMF/MFI/Force Index, Elder Ray, momentum/ROC/TRIX/DPO, Coppock Curve, volume oscillators (VROC, PVO, VPT, NVI/PVI), Aroon, PPO, Chande/Chaikin oscillators, Chaikin Volatility, Ultimate Oscillator, SMI, Fisher Transform, KST, True Strength Index, Relative Vigor Index, Accumulation/Distribution, Linear Regression Channel, KAMA, Connors RSI, and more
 - **Backtesting Engine**: Event-driven backtest with realistic costs (commission, slippage), long and short positions
 - **Data Providers**: Yahoo Finance and Alpha Vantage integrations with caching support, plus an offline synthetic data provider (`SyntheticDataProvider`, `create_synthetic_data`, `create_synthetic_provider`)
 - **Portfolio Management**: Position tracking, rebalancing, and allocation
@@ -147,6 +147,7 @@ key, with optional aliases. The built-in strategies are pre-registered:
 - `cho` (alias: `chaikin_oscillator`) → `ChaikinOscillatorStrategy`
 - `cvi` (alias: `chaikin_volatility`) → `ChaikinVolatilityStrategy`
 - `cmo` (alias: `chande_momentum_oscillator`) → `ChandeMomentumOscillatorStrategy`
+- `chande_kroll` (aliases: `chande_kroll_stop`, `cks`) → `ChandeKrollStopStrategy`
 - `momentum` (alias: `mom`) → `MomentumStrategy`
 - `adx` (alias: `average_directional_index`) → `ADXStrategy`
 - `atr` (aliases: `average_true_range`, `atr_channel`) → `AverageTrueRangeStrategy`
@@ -1216,6 +1217,16 @@ signals when CMO crosses below zero (negative momentum):
 
 ```bash
 python examples/run_chande_momentum_oscillator.py
+```
+
+
+For a Chande Kroll Stop demonstration, see `examples/run_chande_kroll.py`. It runs
+the `ChandeKrollStopStrategy` against seeded synthetic data, generating buy signals
+when price crosses above the ATR-scaled short stop and sell signals when price
+crosses below the ATR-scaled long stop:
+
+```bash
+python examples/run_chande_kroll.py
 ```
 
 

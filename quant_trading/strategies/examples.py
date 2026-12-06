@@ -25,6 +25,7 @@ __all__ = [
     "ChaikinMoneyFlowStrategy",
     "ChaikinOscillatorStrategy",
     "ChaikinVolatilityStrategy",
+    "ChandeKrollStopStrategy",
     "ChandeMomentumOscillatorStrategy",
     "ChoppinessIndexStrategy",
     "ConnorsRSIStrategy",
@@ -11084,6 +11085,221 @@ class ConnorsRSIStrategy(Strategy):
                             "rank_period": self.rank_period,
                             "signal_type": "crsi_overbought_rejection",
                         },
+                    )
+                )
+
+        return signals
+
+
+class ChandeKrollStopStrategy(Strategy):
+    """Chande Kroll Stop Strategy.
+
+    A volatility-based trailing-stop trend strategy. Two ATR-scaled stop levels
+    are built and then smoothed a second time:
+
+    1. First stage (lookback ``period``)::
+
+           first_high_stop = highest(high, period) - multiplier * ATR(atr_period)
+           first_low_stop  = lowest(low, period)  + multiplier * ATR(atr_period)
+
+    2. Second stage (smoothing ``smooth_period``)::
+
+           long_stop  = highest(first_high_stop, smooth_period)
+           short_stop = lowest(first_low_stop, smooth_period)
+
+    ``long_stop`` trails a long position (exit / go short when price breaks
+    below it); ``short_stop`` trails a short position (exit / go long when
+    price breaks above it). A buy signal fires when price crosses above
+    ``short_stop`` and a sell signal fires when price crosses below
+    ``long_stop``.
+
+    Examples:
+        >>> from quant_trading.strategies.examples import ChandeKrollStopStrategy
+        >>> s = ChandeKrollStopStrategy(period=10, smooth_period=9, atr_period=9, multiplier=1.0)
+        >>> s.period, s.smooth_period, s.atr_period, s.multiplier
+        (10, 9, 9, 1.0)
+    """
+
+    def __init__(
+        self,
+        period: int = 10,
+        smooth_period: int = 9,
+        atr_period: int = 9,
+        multiplier: float = 1.0,
+        name: str = "Chande_Kroll_Stop",
+    ) -> None:
+        """Initialize the Chande Kroll Stop strategy.
+
+        Args:
+            period: Lookback window for the highest-high / lowest-low stage.
+            smooth_period: Lookback window for the second smoothing stage.
+            atr_period: Lookback window for the Average True Range.
+            multiplier: ATR multiplier applied to the stop distance.
+            name: Human-readable name of the strategy.
+
+        Raises:
+            ValueError: If any parameter is invalid.
+
+        """
+        super().__init__(
+            name,
+            {
+                "period": period,
+                "smooth_period": smooth_period,
+                "atr_period": atr_period,
+                "multiplier": multiplier,
+            },
+        )
+        self.period = period
+        self.smooth_period = smooth_period
+        self.atr_period = atr_period
+        self.multiplier = multiplier
+        self.validate_parameters()
+
+    def validate_parameters(self) -> None:
+        """Validate strategy parameters.
+
+        Raises:
+            ValueError: If a period is non-positive or the multiplier is not
+                strictly positive.
+
+        """
+        _validate_init_param(
+            self.period,
+            "period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.smooth_period,
+            "smooth_period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.atr_period,
+            "atr_period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.multiplier,
+            "multiplier",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+
+    def _calculate_stops(self, df: pd.DataFrame) -> tuple[pd.Series, pd.Series, pd.Series]:
+        """Compute the long/short trailing stops and ATR series.
+
+        Args:
+            df: DataFrame with ``"high"``, ``"low"``, and ``"close"`` columns.
+
+        Returns:
+            A ``(long_stop, short_stop, atr)`` tuple of series aligned to ``df``.
+
+        """
+        high = df["high"]
+        low = df["low"]
+        close = df["close"]
+        prev_close = close.shift(1)
+
+        true_range = pd.concat(
+            [(high - low), (high - prev_close).abs(), (low - prev_close).abs()],
+            axis=1,
+        ).max(axis=1)
+        atr = true_range.rolling(window=self.atr_period).mean()
+
+        first_high_stop = high.rolling(window=self.period).max() - self.multiplier * atr
+        first_low_stop = low.rolling(window=self.period).min() + self.multiplier * atr
+
+        long_stop = first_high_stop.rolling(window=self.smooth_period).max()
+        short_stop = first_low_stop.rolling(window=self.smooth_period).min()
+        return long_stop, short_stop, atr
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        """Generate buy/sell signals from Chande Kroll Stop crossovers.
+
+        Args:
+            data: Mapping of symbol to a DataFrame containing at least
+                ``"high"``, ``"low"``, and ``"close"`` columns indexed by
+                timestamp.
+
+        Returns:
+            List of :class:`Signal` objects for symbols whose price crosses
+            above ``short_stop`` (buy) or below ``long_stop`` (sell) between
+            the last two bars.
+
+        """
+        signals: list[Signal] = []
+        min_required = max(self.period, self.atr_period) + self.smooth_period + 1
+
+        for symbol, df in data.items():
+            if len(df) < min_required:
+                continue
+            if not {"high", "low", "close"}.issubset(df.columns):
+                continue
+
+            close = pd.to_numeric(df["close"], errors="coerce")
+            current_price = float(close.iloc[-1]) if len(close) else float("nan")
+            prev_price = float(close.iloc[-2]) if len(close) > 1 else float("nan")
+            if not np.isfinite(current_price) or not np.isfinite(prev_price):
+                continue
+
+            long_stop, short_stop, atr = self._calculate_stops(df)
+            long_current = float(long_stop.iloc[-1])
+            long_prev = float(long_stop.iloc[-2])
+            short_current = float(short_stop.iloc[-1])
+            short_prev = float(short_stop.iloc[-2])
+            atr_current = float(atr.iloc[-1])
+
+            if not all(
+                np.isfinite(v)
+                for v in (
+                    long_current,
+                    long_prev,
+                    short_current,
+                    short_prev,
+                    atr_current,
+                )
+            ):
+                continue
+            if short_current == 0 or long_current == 0:
+                continue
+
+            timestamp = df.index[-1]
+            base_metadata = {
+                "atr": atr_current,
+                "long_stop": long_current,
+                "short_stop": short_current,
+                "period": self.period,
+                "smooth_period": self.smooth_period,
+                "atr_period": self.atr_period,
+                "multiplier": self.multiplier,
+            }
+
+            if prev_price <= short_prev and current_price > short_current:
+                strength = min(1.0, abs(current_price - short_current) / short_current)
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={**base_metadata, "signal_type": "short_stop_breakout"},
+                    )
+                )
+            elif prev_price >= long_prev and current_price < long_current:
+                strength = min(1.0, abs(current_price - long_current) / long_current)
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={**base_metadata, "signal_type": "long_stop_breakdown"},
                     )
                 )
 

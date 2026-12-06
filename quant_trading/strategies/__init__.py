@@ -18,6 +18,7 @@ from .examples import (
     ChaikinMoneyFlowStrategy,
     ChaikinOscillatorStrategy,
     ChaikinVolatilityStrategy,
+    ChandeKrollStopStrategy,
     ChandeMomentumOscillatorStrategy,
     ChoppinessIndexStrategy,
     ConnorsRSIStrategy,
@@ -158,6 +159,11 @@ register_strategy("cmf", ChaikinMoneyFlowStrategy, aliases=["chaikin_money_flow"
 register_strategy("cho", ChaikinOscillatorStrategy, aliases=["chaikin_oscillator"])
 register_strategy("cvi", ChaikinVolatilityStrategy, aliases=["chaikin_volatility"])
 register_strategy("cmo", ChandeMomentumOscillatorStrategy, aliases=["chande_momentum_oscillator"])
+register_strategy(
+    "chande_kroll",
+    ChandeKrollStopStrategy,
+    aliases=["chande_kroll_stop", "cks"],
+)
 register_strategy("elder_ray", ElderRayStrategy, aliases=["elder_ray_index", "erp"])
 register_strategy("roc", RateOfChangeStrategy, aliases=["rate_of_change"])
 register_strategy("force_index", ForceIndexStrategy, aliases=["forceindex", "fi"])
@@ -202,6 +208,7 @@ __all__ = [
     "ChaikinMoneyFlowStrategy",
     "ChaikinOscillatorStrategy",
     "ChaikinVolatilityStrategy",
+    "ChandeKrollStopStrategy",
     "ChandeMomentumOscillatorStrategy",
     "ChoppinessIndexStrategy",
     "ConnorsRSIStrategy",

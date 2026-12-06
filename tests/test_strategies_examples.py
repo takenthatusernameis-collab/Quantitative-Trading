@@ -22,6 +22,7 @@ from quant_trading.strategies.examples import (
     ChaikinMoneyFlowStrategy,
     ChaikinOscillatorStrategy,
     ChaikinVolatilityStrategy,
+    ChandeKrollStopStrategy,
     ChandeMomentumOscillatorStrategy,
     ChoppinessIndexStrategy,
     ConnorsRSIStrategy,
@@ -11210,4 +11211,116 @@ class TestVolumeWeightedMovingAverageCrossoverStrategy:
         data = {"AAPL": pd.DataFrame({"volume": [1.0, 2.0, 3.0, 4.0]})}
         assert strategy.generate_signals(data) == []
         data = {"AAPL": pd.DataFrame({"open": [1.0, 2.0, 3.0, 4.0]})}
+        assert strategy.generate_signals(data) == []
+
+
+class TestChandeKrollStopStrategy:
+    """Tests for ChandeKrollStopStrategy."""
+
+    def test_initialization(self) -> None:
+        """Test strategy initialization with explicit parameters."""
+        strategy = ChandeKrollStopStrategy(
+            period=10, smooth_period=9, atr_period=9, multiplier=1.5, name="Test_CKS"
+        )
+        assert strategy.name == "Test_CKS"
+        assert strategy.period == 10
+        assert strategy.smooth_period == 9
+        assert strategy.atr_period == 9
+        assert strategy.multiplier == 1.5
+        assert strategy.parameters["period"] == 10
+        assert strategy.parameters["smooth_period"] == 9
+        assert strategy.parameters["atr_period"] == 9
+        assert strategy.parameters["multiplier"] == 1.5
+
+    def test_initialization_defaults(self) -> None:
+        """Test default parameter values."""
+        strategy = ChandeKrollStopStrategy()
+        assert strategy.period == 10
+        assert strategy.smooth_period == 9
+        assert strategy.atr_period == 9
+        assert strategy.multiplier == 1.0
+
+    def test_validate_parameters(self) -> None:
+        """Test parameter validation rejects non-positive values."""
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            ChandeKrollStopStrategy(period=0)
+        with pytest.raises(ValueError, match="invalid smooth_period: the value must be positive"):
+            ChandeKrollStopStrategy(smooth_period=0)
+        with pytest.raises(ValueError, match="invalid atr_period: the value must be positive"):
+            ChandeKrollStopStrategy(atr_period=-1)
+        with pytest.raises(ValueError, match="invalid multiplier: the value must be positive"):
+            ChandeKrollStopStrategy(multiplier=0.0)
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        """Test generate_signals returns no signals with too few rows."""
+        strategy = ChandeKrollStopStrategy()
+        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 15)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_buy_on_short_stop_breakout(self) -> None:
+        """A downtrend followed by an up-jump crosses above the short stop (buy)."""
+        strategy = ChandeKrollStopStrategy()
+        closes = [200.0 - 10.0 * i for i in range(20)] + [160.0]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "buy"
+        assert signal.price == pytest.approx(160.0)
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.timestamp is not None
+        assert signal.metadata["signal_type"] == "short_stop_breakout"
+        assert np.isfinite(signal.metadata["atr"])
+        assert np.isfinite(signal.metadata["long_stop"])
+        assert np.isfinite(signal.metadata["short_stop"])
+
+    def test_generate_signals_sell_on_long_stop_breakdown(self) -> None:
+        """An uptrend followed by a down-jump crosses below the long stop (sell)."""
+        strategy = ChandeKrollStopStrategy()
+        closes = [100.0 + 10.0 * i for i in range(20)] + [150.0]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "sell"
+        assert signal.price == pytest.approx(150.0)
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.metadata["signal_type"] == "long_stop_breakdown"
+
+    def test_generate_signals_no_cross_no_signal(self) -> None:
+        """A steady series with no stop cross emits no signal."""
+        strategy = ChandeKrollStopStrategy()
+        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 30)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_multiple_symbols(self) -> None:
+        """Buy and sell signals are produced independently per symbol."""
+        strategy = ChandeKrollStopStrategy()
+        down_then_up = [200.0 - 10.0 * i for i in range(20)] + [160.0]
+        up_then_down = [100.0 + 10.0 * i for i in range(20)] + [150.0]
+        data = {
+            "AAPL": create_donchian_data("AAPL", down_then_up),
+            "MSFT": create_donchian_data("MSFT", up_then_down),
+        }
+        signals = strategy.generate_signals(data)
+        by_symbol = {s.symbol: s for s in signals}
+        assert set(by_symbol) == {"AAPL", "MSFT"}
+        assert by_symbol["AAPL"].action == "buy"
+        assert by_symbol["MSFT"].action == "sell"
+
+    def test_missing_columns_are_skipped(self) -> None:
+        """A frame missing high/low/close columns cannot produce signals."""
+        strategy = ChandeKrollStopStrategy()
+        data = {"AAPL": pd.DataFrame({"close": [1.0, 2.0, 3.0, 4.0]})}
+        assert strategy.generate_signals(data) == []
+
+    def test_nan_last_close_is_skipped(self) -> None:
+        """A NaN final close is skipped rather than emitting a corrupt signal."""
+        strategy = ChandeKrollStopStrategy()
+        closes = [100.0] * 19 + [float("nan")]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
         assert strategy.generate_signals(data) == []
