@@ -239,3 +239,39 @@ No critical tasks remain. Optional future work:
 - **Option C**: Re-run production-scale benchmarks via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json`.
 
 Constraints: preserve the green baseline (~4018 tests) and follow existing conventions.
+
+## Session 2026-12-06 (complete examples test coverage) — THIRTY-FOURTH SESSION
+
+### What changed
+- **Closed the last registry coverage gap in `tests/test_strategies_examples.py`**: added three missing `Test<Strategy>Strategy` classes for strategies that were registered and had per-strategy test files but no examples-layer test class:
+  1. `TestMovingAverageCrossoverStrategy` (registry key `ma`) — 15 tests
+  2. `TestKAMAStrategy` (registry key `kama`) — 15 tests
+  3. `TestVolumeWeightedMovingAverageCrossoverStrategy` (registry key `vwma`) — 15 tests
+
+  Each follows the established pattern (`test_initialization`, `test_initialization_defaults`, `test_validate_parameters`, `test_generate_signals_*` for buy/sell/no-crossover/insufficient-data/multiple-symbols/NaN/strength-bounded/larger-period, plus `missing_close_column_raises`). All three strategies were already imported in the test module, so no import changes were needed.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategies_examples.py -q` → **838 passed** (was 797; +41 from the 3 new classes)
+- `python -m pytest tests/test_strategy_ma.py tests/test_strategy_kama.py tests/test_strategy_vwma.py tests/test_strategy_registry_coverage.py tests/test_readme.py tests/test_packaging.py -q` → **91 passed, 1 deselected**
+- `python -m pytest tests/test_strategy_*.py tests/test_strategies_examples.py tests/test_strategy_properties.py tests/test_strategy_benchmarks.py -q` → **3692 passed**
+- `python -m ruff check tests/test_strategies_examples.py` → **clean**
+- `python -m black --check tests/test_strategies_examples.py` → **clean**
+- `python -m mypy tests/test_strategies_examples.py` → **Success: no issues found in 1 source file**
+
+### Strategy ecosystem status
+- Unchanged at **62 registered strategies**; the examples test layer now has a `Test<Strategy>Strategy` class for every registered strategy (62/62, up from 59/62). Per-strategy test files, example scripts, CLI wiring, README docs, and registry registration were already complete.
+
+### No failed approaches
+- Additive change only; no existing code modified, so no regressions possible in touched areas.
+
+### Notes / pre-existing (non-regression) issues
+- `keltner_scratch.py` lint warnings (scratch file, outside package).
+- ~20 mypy `no-any-return` on `pd.DataFrame(...)` across test files (pandas stubs limitation) and 2 mypy index errors in `test_strategy_vol.py`.
+
+### One precise next task
+No critical tasks remain; the registry is at 62 strategies and the examples test layer is now complete (62/62). Optional future work:
+- **Option A**: Add another strategy (e.g., plain WMA crossover) following the established per-strategy expansion pattern.
+- **Option B**: Extend property-based tests with further invariants (e.g., signal value continuity under parameter drift, performance metric monotonicity).
+- **Option C**: Re-run production-scale benchmarks via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json`.
+
+Constraints: preserve the green baseline (~4018 tests) and follow existing conventions; README strategy-count/example-script and registry-coverage counts are enforced by `test_readme.py` and `test_strategy_registry_coverage.py`.

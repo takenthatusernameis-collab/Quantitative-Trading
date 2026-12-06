@@ -10665,3 +10665,549 @@ def _crsi_sell_cross_closes() -> list[float]:
     Uses 5 bars of constant price followed by a sharp rise to trigger overbought.
     """
     return [100.0] * 5 + [110.0, 115.0, 120.0, 125.0, 130.0, 135.0, 140.0, 145.0]
+
+
+class TestMovingAverageCrossoverStrategy:
+    """Tests for MovingAverageCrossover strategy."""
+
+    def test_initialization(self) -> None:
+        """Test strategy initialization."""
+        strategy = MovingAverageCrossover(fast_period=5, slow_period=20, name="Test_MA")
+        assert strategy.name == "Test_MA"
+        assert strategy.fast_period == 5
+        assert strategy.slow_period == 20
+        assert strategy.parameters["fast_period"] == 5
+        assert strategy.parameters["slow_period"] == 20
+
+    def test_initialization_defaults(self) -> None:
+        """Test strategy initialization with default parameters."""
+        strategy = MovingAverageCrossover()
+        assert strategy.fast_period == 10
+        assert strategy.slow_period == 30
+        assert strategy.name == "MA_Crossover"
+
+    def test_validate_parameters(self) -> None:
+        """Test parameter validation raises for invalid periods."""
+        with pytest.raises(ValueError, match="invalid fast_period: the value must be positive"):
+            MovingAverageCrossover(fast_period=0)
+        with pytest.raises(ValueError, match="invalid fast_period: the value must be positive"):
+            MovingAverageCrossover(fast_period=-3)
+        with pytest.raises(ValueError, match="invalid slow_period: the value must be positive"):
+            MovingAverageCrossover(slow_period=0)
+        with pytest.raises(ValueError, match="invalid slow_period: the value must be positive"):
+            MovingAverageCrossover(slow_period=-1)
+        with pytest.raises(
+            ValueError, match="invalid fast_period: the value must be less than slow_period"
+        ):
+            MovingAverageCrossover(fast_period=30, slow_period=26)
+        with pytest.raises(
+            ValueError, match="invalid fast_period: the value must be less than slow_period"
+        ):
+            MovingAverageCrossover(fast_period=26, slow_period=26)
+
+    def test_validate_parameters_rejects_bool_non_numeric_non_finite(self) -> None:
+        """Test that booleans, non-numeric and non-finite values are rejected."""
+        for bad in (True, False, "5", None, float("nan"), float("inf")):
+            with pytest.raises(ValueError):
+                MovingAverageCrossover(fast_period=bad)  # type: ignore[arg-type]
+            with pytest.raises(ValueError):
+                MovingAverageCrossover(slow_period=bad)  # type: ignore[arg-type]
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        """Test generate_signals with fewer bars than slow_period."""
+        strategy = MovingAverageCrossover(fast_period=2, slow_period=4)
+        data = {"AAPL": create_donchian_data("AAPL", [1.0, 2.0, 3.0])}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_buy_cross(self) -> None:
+        """Test generate_signals detects a golden cross (buy)."""
+        strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
+        closes = [
+            100.0,
+            99.0,
+            98.0,
+            97.0,
+            96.0,
+            95.0,
+            94.0,
+            93.0,
+            92.0,
+            91.0,
+            90.0,
+            90.0,
+            105.0,
+        ]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        signals = strategy.generate_signals(data)
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "buy"
+        assert signal.price == pytest.approx(105.0)
+        assert signal.timestamp is not None
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.metadata["crossover_type"] == "golden_cross"
+        assert "fast_ma" in signal.metadata
+        assert "slow_ma" in signal.metadata
+
+    def test_generate_signals_sell_cross(self) -> None:
+        """Test generate_signals detects a death cross (sell)."""
+        strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
+        closes = [90.0, 91.0, 92.0, 93.0, 94.0, 95.0, 96.0, 97.0, 98.0, 99.0, 100.0, 85.0]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        signals = strategy.generate_signals(data)
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "sell"
+        assert signal.price == pytest.approx(85.0)
+        assert signal.timestamp is not None
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.metadata["crossover_type"] == "death_cross"
+        assert "fast_ma" in signal.metadata
+        assert "slow_ma" in signal.metadata
+
+    def test_generate_signals_no_crossover(self) -> None:
+        """Test generate_signals emits nothing when no crossover occurs."""
+        strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
+        closes = [100.0 + i for i in range(12)]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_flat_no_signal(self) -> None:
+        """Test generate_signals produces no signal on flat data."""
+        strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
+        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 12)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_multiple_symbols(self) -> None:
+        """Test generate_signals evaluates each symbol independently."""
+        strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
+        closes_buy = [
+            100.0,
+            99.0,
+            98.0,
+            97.0,
+            96.0,
+            95.0,
+            94.0,
+            93.0,
+            92.0,
+            91.0,
+            90.0,
+            90.0,
+            105.0,
+        ]
+        closes_sell = [90.0, 91.0, 92.0, 93.0, 94.0, 95.0, 96.0, 97.0, 98.0, 99.0, 100.0, 85.0]
+        data = {
+            "AAPL": create_donchian_data("AAPL", closes_buy),
+            "MSFT": create_donchian_data("MSFT", closes_sell),
+        }
+        signals = strategy.generate_signals(data)
+        by_symbol = {s.symbol: s for s in signals}
+        assert set(by_symbol) == {"AAPL", "MSFT"}
+        assert by_symbol["AAPL"].action == "buy"
+        assert by_symbol["MSFT"].action == "sell"
+
+    def test_generate_signals_skips_nan_last_close(self) -> None:
+        """Test generate_signals skips when the last close is NaN."""
+        strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
+        closes = [100.0] * 11 + [float("nan")]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_strength_calculation(self) -> None:
+        """Test that signal strength is bounded 0-1."""
+        strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
+        closes = [100.0 + i * 0.5 for i in range(20)]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        signals = strategy.generate_signals(data)
+        for signal in signals:
+            assert 0.0 <= signal.strength <= 1.0
+
+    def test_generate_signals_with_larger_period(self) -> None:
+        """Test generate_signals with the default (10, 30) periods."""
+        strategy = MovingAverageCrossover()
+        closes = [100.0 + i * 0.5 for i in range(40)]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        signals = strategy.generate_signals(data)
+        assert signals == []
+
+    def test_generate_signals_missing_close_column_raises(self) -> None:
+        """Test generate_signals raises KeyError when the close column is missing."""
+        strategy = MovingAverageCrossover(fast_period=3, slow_period=5)
+        import pandas as pd
+
+        df = pd.DataFrame(
+            {"volume": [1_000_000.0] * 20},
+            index=pd.date_range("2023-01-01", periods=20, freq="D"),
+        )
+        with pytest.raises(KeyError):
+            strategy.generate_signals({"AAPL": df})
+
+
+class TestKAMAStrategy:
+    """Tests for KAMA (Kaufman's Adaptive Moving Average) strategy."""
+
+    def test_initialization(self) -> None:
+        """Test strategy initialization with custom parameters."""
+        strategy = KAMA(period=8, fast_period=3, slow_period=25, name="Test_KAMA")
+        assert strategy.name == "Test_KAMA"
+        assert strategy.period == 8
+        assert strategy.fast_period == 3
+        assert strategy.slow_period == 25
+
+    def test_initialization_defaults(self) -> None:
+        """Test default parameter values."""
+        strategy = KAMA()
+        assert strategy.period == 10
+        assert strategy.fast_period == 2
+        assert strategy.slow_period == 30
+        assert strategy.name == "KAMA"
+
+    def test_validate_parameters(self) -> None:
+        """Test parameter validation rejects non-positive values."""
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            KAMA(period=0)
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            KAMA(period=-5)
+        with pytest.raises(ValueError, match="invalid fast_period: the value must be positive"):
+            KAMA(fast_period=0)
+        with pytest.raises(ValueError, match="invalid slow_period: the value must be positive"):
+            KAMA(slow_period=0)
+
+    def test_validate_parameters_rejects_bool_non_numeric_non_finite(self) -> None:
+        """Test that booleans, non-numeric and non-finite values are rejected."""
+        for bad in (True, False, "5", None, float("nan"), float("inf")):
+            with pytest.raises(ValueError):
+                KAMA(period=bad)  # type: ignore[arg-type]
+            with pytest.raises(ValueError):
+                KAMA(fast_period=bad)  # type: ignore[arg-type]
+            with pytest.raises(ValueError):
+                KAMA(slow_period=bad)  # type: ignore[arg-type]
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        """Test generate_signals with fewer bars than period + 2."""
+        strategy = KAMA(period=5, fast_period=2, slow_period=30)
+        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 6)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_buy_cross(self) -> None:
+        """Test generate_signals detects price crossing above KAMA (buy)."""
+        strategy = KAMA(period=5, fast_period=2, slow_period=30)
+        closes = [
+            100.0,
+            99.0,
+            98.0,
+            97.0,
+            96.0,
+            95.0,
+            94.0,
+            93.0,
+            92.0,
+            91.0,
+            90.0,
+            95.0,
+        ]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        signals = strategy.generate_signals(data)
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "buy"
+        assert signal.price == pytest.approx(95.0)
+        assert signal.timestamp is not None
+        assert signal.strength == pytest.approx(0.8947622461208695)
+        assert signal.metadata["signal_type"] == "cross_above_kama"
+        assert signal.metadata["kama"] == pytest.approx(91.24975866175174)
+
+    def test_generate_signals_sell_cross(self) -> None:
+        """Test generate_signals detects price crossing below KAMA (sell)."""
+        strategy = KAMA(period=5, fast_period=2, slow_period=30)
+        closes = [
+            90.0,
+            91.0,
+            92.0,
+            93.0,
+            94.0,
+            95.0,
+            96.0,
+            97.0,
+            98.0,
+            99.0,
+            100.0,
+            95.0,
+        ]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        signals = strategy.generate_signals(data)
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "sell"
+        assert signal.price == pytest.approx(95.0)
+        assert signal.timestamp is not None
+        assert signal.strength == pytest.approx(0.8947622461208695)
+        assert signal.metadata["signal_type"] == "cross_below_kama"
+        assert signal.metadata["kama"] == pytest.approx(98.75024133824826)
+
+    def test_generate_signals_no_crossover(self) -> None:
+        """Test generate_signals emits nothing when no cross occurs."""
+        strategy = KAMA(period=5, fast_period=2, slow_period=30)
+        closes = [100.0 + i for i in range(12)]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_flat_no_signal(self) -> None:
+        """Test generate_signals produces no signal on flat data (KAMA is NaN)."""
+        strategy = KAMA(period=5, fast_period=2, slow_period=30)
+        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 20)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_multiple_symbols(self) -> None:
+        """Test generate_signals evaluates each symbol independently."""
+        strategy = KAMA(period=5, fast_period=2, slow_period=30)
+        closes_buy = [
+            100.0,
+            99.0,
+            98.0,
+            97.0,
+            96.0,
+            95.0,
+            94.0,
+            93.0,
+            92.0,
+            91.0,
+            90.0,
+            95.0,
+        ]
+        closes_sell = [
+            90.0,
+            91.0,
+            92.0,
+            93.0,
+            94.0,
+            95.0,
+            96.0,
+            97.0,
+            98.0,
+            99.0,
+            100.0,
+            95.0,
+        ]
+        data = {
+            "AAPL": create_donchian_data("AAPL", closes_buy),
+            "MSFT": create_donchian_data("MSFT", closes_sell),
+        }
+        signals = strategy.generate_signals(data)
+        by_symbol = {s.symbol: s for s in signals}
+        assert set(by_symbol) == {"AAPL", "MSFT"}
+        assert by_symbol["AAPL"].action == "buy"
+        assert by_symbol["MSFT"].action == "sell"
+
+    def test_generate_signals_skips_nan_last_close(self) -> None:
+        """Test generate_signals skips when the last close is NaN."""
+        strategy = KAMA(period=5, fast_period=2, slow_period=30)
+        closes = [100.0, 99.0, 98.0, 97.0, 96.0, 95.0, 94.0, 93.0, 92.0, 91.0, 90.0, 95.0]
+        data = {"AAPL": create_donchian_data("AAPL", closes + [float("nan")])}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_strength_calculation(self) -> None:
+        """Test that signal strength is bounded within [0, 1]."""
+        strategy = KAMA(period=5, fast_period=2, slow_period=30)
+        closes = [100.0, 99.0, 98.0, 97.0, 96.0, 95.0, 94.0, 93.0, 92.0, 91.0, 90.0, 95.0]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        signals = strategy.generate_signals(data)
+        assert len(signals) == 1
+        assert 0.0 <= signals[0].strength <= 1.0
+
+    def test_generate_signals_with_larger_period(self) -> None:
+        """Test generate_signals with the default (10, 2, 30) parameters."""
+        strategy = KAMA()
+        closes = [100.0 + i * 0.5 for i in range(50)]
+        data = {"AAPL": create_donchian_data("AAPL", closes)}
+        signals = strategy.generate_signals(data)
+        assert signals == []
+
+    def test_generate_signals_missing_close_column_raises(self) -> None:
+        """Test generate_signals raises KeyError when the close column is missing."""
+        strategy = KAMA(period=5, fast_period=2, slow_period=30)
+        import pandas as pd
+
+        df = pd.DataFrame(
+            {"volume": [1_000_000.0] * 20},
+            index=pd.date_range("2023-01-01", periods=20, freq="D"),
+        )
+        with pytest.raises(KeyError):
+            strategy.generate_signals({"AAPL": df})
+
+
+class TestVolumeWeightedMovingAverageCrossoverStrategy:
+    """Tests for VolumeWeightedMovingAverageCrossover strategy."""
+
+    def test_initialization(self) -> None:
+        """Test strategy initialization with custom parameters."""
+        strategy = VolumeWeightedMovingAverageCrossover(
+            fast_period=5, slow_period=20, name="Test_VWMA"
+        )
+        assert strategy.name == "Test_VWMA"
+        assert strategy.fast_period == 5
+        assert strategy.slow_period == 20
+        assert strategy.parameters["fast_period"] == 5
+        assert strategy.parameters["slow_period"] == 20
+
+    def test_initialization_defaults(self) -> None:
+        """Test default parameter values."""
+        strategy = VolumeWeightedMovingAverageCrossover()
+        assert strategy.fast_period == 10
+        assert strategy.slow_period == 30
+        assert strategy.name == "VWMA_Crossover"
+
+    def test_validate_parameters(self) -> None:
+        """Test parameter validation raises on invalid periods."""
+        with pytest.raises(ValueError, match="invalid fast_period: the value must be positive"):
+            VolumeWeightedMovingAverageCrossover(fast_period=0, slow_period=10)
+        with pytest.raises(ValueError, match="invalid slow_period: the value must be positive"):
+            VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=0)
+        with pytest.raises(ValueError, match="invalid fast_period: the value must be positive"):
+            VolumeWeightedMovingAverageCrossover(fast_period=-3, slow_period=10)
+        with pytest.raises(ValueError, match="invalid slow_period: the value must be positive"):
+            VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=-2)
+        with pytest.raises(ValueError, match="the value must be positive"):
+            VolumeWeightedMovingAverageCrossover(fast_period=float("nan"), slow_period=10)  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="the value must be positive"):
+            VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=float("nan"))  # type: ignore[arg-type]
+        with pytest.raises(
+            ValueError, match="invalid fast_period: the value must be less than slow_period"
+        ):
+            VolumeWeightedMovingAverageCrossover(fast_period=10, slow_period=10)
+        with pytest.raises(
+            ValueError, match="invalid fast_period: the value must be less than slow_period"
+        ):
+            VolumeWeightedMovingAverageCrossover(fast_period=15, slow_period=10)
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        """Test generate_signals with fewer bars than slow_period + 1."""
+        strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=10)
+        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 10)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_golden_cross(self) -> None:
+        """Test generate_signals detects a fast VWMA crossing above the slow VWMA (buy)."""
+        strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
+        closes = [100.0] * 15 + [50.0] * 5 + [300.0]
+        signals = strategy.generate_signals({"AAPL": create_donchian_data("AAPL", closes)})
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "buy"
+        assert signal.price == pytest.approx(300.0)
+        assert signal.timestamp is not None
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.metadata.get("crossover_type") == "golden_cross"
+        assert "fast_vwma" in signal.metadata
+        assert "slow_vwma" in signal.metadata
+
+    def test_generate_signals_death_cross(self) -> None:
+        """Test generate_signals detects a fast VWMA crossing below the slow VWMA (sell)."""
+        strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
+        closes = [100.0] * 15 + [200.0] * 20 + [1.0]
+        signals = strategy.generate_signals({"AAPL": create_donchian_data("AAPL", closes)})
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "sell"
+        assert signal.price == pytest.approx(1.0)
+        assert signal.timestamp is not None
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.metadata.get("crossover_type") == "death_cross"
+        assert "fast_vwma" in signal.metadata
+        assert "slow_vwma" in signal.metadata
+
+    def test_generate_signals_no_crossover(self) -> None:
+        """Test generate_signals emits nothing when VWMAs don't cross."""
+        strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
+        closes = [100.0] * 15 + [110.0, 120.0, 130.0, 140.0, 150.0, 160.0]
+        signals = strategy.generate_signals({"AAPL": create_donchian_data("AAPL", closes)})
+        assert signals == []
+
+    def test_generate_signals_flat_no_signal(self) -> None:
+        """Test generate_signals produces no signal on flat data."""
+        strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
+        data = {"AAPL": create_donchian_data("AAPL", [100.0] * 50)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_multiple_symbols(self) -> None:
+        """Test generate_signals evaluates each symbol independently."""
+        strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
+        bullish = [100.0] * 15 + [50.0] * 5 + [300.0]
+        bearish = [100.0] * 15 + [200.0] * 20 + [1.0]
+        data = {
+            "AAPL": create_donchian_data("AAPL", bullish),
+            "MSFT": create_donchian_data("MSFT", bearish),
+        }
+        signals = strategy.generate_signals(data)
+        by_symbol = {s.symbol: s for s in signals}
+        assert set(by_symbol) == {"AAPL", "MSFT"}
+        assert by_symbol["AAPL"].action == "buy"
+        assert by_symbol["MSFT"].action == "sell"
+
+    def test_vwma_uses_volume_weights(self) -> None:
+        """Test that VWMA values reflect volume weighting, not a simple average."""
+        import pandas as pd
+
+        strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
+        closes = [100.0, 100.0, 50.0, 300.0]
+        volumes = [1.0, 1.0, 1.0, 10.0]
+        dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
+        df = pd.DataFrame(
+            {
+                "open": closes,
+                "high": closes,
+                "low": closes,
+                "close": closes,
+                "volume": volumes,
+            },
+            index=dates,
+        )
+        signals = strategy.generate_signals({"AAPL": df})
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.action == "buy"
+        assert signal.metadata["fast_vwma"] == pytest.approx(3050.0 / 11.0)
+        assert signal.metadata["slow_vwma"] == pytest.approx(3150.0 / 12.0)
+
+    def test_zero_volume_is_skipped(self) -> None:
+        """Test that a zero-volume window cannot produce a VWMA and yields no signal."""
+        import pandas as pd
+
+        strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
+        dates = pd.date_range("2023-01-01", periods=20, freq="D")
+        df = pd.DataFrame(
+            {
+                "open": [100.0] * 20,
+                "high": [100.0] * 20,
+                "low": [100.0] * 20,
+                "close": [100.0] * 20,
+                "volume": [0.0] * 20,
+            },
+            index=dates,
+        )
+        assert strategy.generate_signals({"AAPL": df}) == []
+
+    def test_nan_last_close_is_skipped(self) -> None:
+        """Test generate_signals skips when the last close is NaN."""
+        strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
+        closes = [100.0] * 19 + [float("nan")]
+        assert strategy.generate_signals({"AAPL": create_donchian_data("AAPL", closes)}) == []
+
+    def test_missing_columns_are_skipped(self) -> None:
+        """Test that a frame without close or volume columns cannot produce signals."""
+        import pandas as pd
+
+        strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
+        data = {"AAPL": pd.DataFrame({"close": [1.0, 2.0, 3.0, 4.0]})}
+        assert strategy.generate_signals(data) == []
+        data = {"AAPL": pd.DataFrame({"volume": [1.0, 2.0, 3.0, 4.0]})}
+        assert strategy.generate_signals(data) == []
+        data = {"AAPL": pd.DataFrame({"open": [1.0, 2.0, 3.0, 4.0]})}
+        assert strategy.generate_signals(data) == []
