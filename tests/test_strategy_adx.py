@@ -1,45 +1,22 @@
 """Tests for ADXStrategy."""
 
-from datetime import datetime
-
 import numpy as np
 import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import ADXStrategy
+from tests.test_helpers import flat_data, ohlcv_from_closes_absolute
 
 
 def create_trending_data(symbol: str, days: int = 60) -> pd.DataFrame:
     """Create data with a strong uptrend (highs/lows rising)."""
-    dates = pd.date_range(end=datetime.now(), periods=days, freq="D")
     close = 100.0 + np.arange(days) * 1.5
-    high = close + 1.0
-    low = close - 1.0
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": high,
-            "low": low,
-            "close": close,
-            "volume": np.full(days, 1_000_000),
-        },
-        index=dates,
-    )
-
-
-def create_flat_data(symbol: str, days: int = 40) -> pd.DataFrame:
-    """Create flat price data."""
-    dates = pd.date_range("2023-01-01", periods=days, freq="D")
-    price = 100.0
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": np.full(days, price),
-            "high": np.full(days, price),
-            "low": np.full(days, price),
-            "close": np.full(days, price),
-            "volume": np.full(days, 1_000_000),
-        },
-        index=dates,
+    return ohlcv_from_closes_absolute(
+        symbol,
+        close,
+        volume=1_000_000.0,
+        high_offset=1.0,
+        low_offset=1.0,
     )
 
 

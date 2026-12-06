@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import HullMovingAverageStrategy
+from tests.test_helpers import flat_data, ohlcv_from_closes
 
 
 def create_hma_data(symbol: str, closes: list[float]) -> pd.DataFrame:
@@ -14,34 +15,13 @@ def create_hma_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     is held constant. Explicit closes make HMA crossover scenarios
     reproducible.
     """
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range("2023-01-01", periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000.0),
-        },
-        index=dates,
+    return ohlcv_from_closes(
+        symbol,
+        closes,
+        volume=1_000_000.0,
+        high_factor=1.0,
+        low_factor=1.0,
     )
-
-
-def create_flat_hma_data(symbol: str, days: int = 50, price: float = 100.0) -> pd.DataFrame:
-    """Create flat price data (no variation)."""
-    dates = pd.date_range("2023-01-01", periods=days, freq="D")
-    df = pd.DataFrame(
-        {
-            "open": np.full(days, price),
-            "high": np.full(days, price),
-            "low": np.full(days, price),
-            "close": np.full(days, price),
-            "volume": np.full(days, 1_000_000.0),
-        },
-        index=dates,
-    )
-    return df  # type: ignore[no-any-return]
 
 
 class TestHullMovingAverageStrategy:
@@ -128,7 +108,7 @@ class TestHullMovingAverageStrategy:
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = HullMovingAverageStrategy(period=16)
-        data = {"AAPL": create_flat_hma_data("AAPL", days=50)}
+        data = {"AAPL": flat_data("AAPL", days=50, volume=1_000_000.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
