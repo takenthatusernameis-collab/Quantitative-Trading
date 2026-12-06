@@ -67,6 +67,7 @@ __all__ = [
     "UltimateOscillatorStrategy",
     "VWAPBandsStrategy",
     "VWAPStrategy",
+    "AnchoredVWAPStrategy",
     "VWMAEnvelopeStrategy",
     "VolumeOscillatorStrategy",
     "VolumePriceTrendStrategy",
@@ -3254,6 +3255,184 @@ class VWAPStrategy(Strategy):
                         metadata={
                             "vwap": current_vwap,
                             "signal_type": "price_below_vwap",
+                        },
+                    )
+                )
+
+        return signals
+
+
+class AnchoredVWAPStrategy(Strategy):
+    """Anchored Volume Weighted Average Price (VWAP) Strategy.
+
+    Anchored VWAP is the cumulative VWAP calculated from a fixed anchor date
+    rather than from the beginning of the chart::
+
+        typical_price = (high + low + close) / 3
+        anchored_vwap = cumulative(typical_price * volume) / cumulative(volume)
+
+    The cumulative sums restart at ``anchor_date`` (the first bar on or after
+    the anchor), so the anchored VWAP reflects the average price paid since
+    that anchor rather than since the start of the history. When no anchor date
+    is given it behaves like the standard cumulative VWAP over the full history.
+
+    Trading signals:
+    - Buy when price crosses above the anchored VWAP
+    - Sell when price crosses below the anchored VWAP
+
+    Requires ``"high"``, ``"low"``, ``"close"`` and ``"volume"`` columns.
+
+    Examples:
+        >>> from quant_trading.strategies.examples import AnchoredVWAPStrategy
+        >>> s = AnchoredVWAPStrategy()
+        >>> s.name
+        'Anchored_VWAP'
+    """
+
+    def __init__(self, anchor_date: str | None = None, name: str = "Anchored_VWAP") -> None:
+        """Initialize the Anchored VWAP strategy.
+
+        Args:
+            anchor_date: Optional anchor date (ISO 8601, e.g. ``"2024-01-01"``).
+                The VWAP is computed cumulatively from the first bar on or after
+                this date. When ``None`` the VWAP covers the full history.
+            name: Human-readable name of the strategy. Defaults to "Anchored_VWAP".
+
+        Raises:
+            ValueError: If ``anchor_date`` is provided but cannot be parsed as a date.
+
+        """
+        super().__init__(name, {"anchor_date": anchor_date} if anchor_date is not None else {})
+        self.anchor_date = anchor_date
+        self._anchor_ts: pd.Timestamp | None = None
+        if anchor_date is not None:
+            self._anchor_ts = self._parse_anchor_date(anchor_date)
+        self.validate_parameters()
+
+    def _parse_anchor_date(self, anchor_date: str) -> pd.Timestamp:
+        """Parse and validate the anchor date string.
+
+        Args:
+            anchor_date: ISO 8601 date string.
+
+        Returns:
+            The parsed anchor timestamp.
+
+        Raises:
+            ValueError: If ``anchor_date`` cannot be parsed as a date.
+
+        """
+        try:
+            return pd.Timestamp(anchor_date)
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"invalid anchor_date: could not parse {anchor_date!r} as a date") from exc
+
+    def validate_parameters(self) -> None:
+        """Validate strategy parameters.
+
+        Raises:
+            ValueError: If ``anchor_date`` is set but is not a parseable date.
+
+        """
+        if self.anchor_date is not None:
+            self._parse_anchor_date(self.anchor_date)
+
+    def _anchored_vwap(self, df: pd.DataFrame) -> pd.Series | None:
+        """Calculate the anchored VWAP for a frame.
+
+        Rows before the anchor date are excluded so the cumulative sums restart
+        at the anchor. Returns ``None`` when there is insufficient data to
+        compute a VWAP.
+
+        Args:
+            df: OHLCV DataFrame for a single symbol.
+
+        Returns:
+            Series of anchored VWAP values aligned with ``df``, or ``None`` when
+            there are fewer than two bars on or after the anchor.
+
+        """
+        data = df
+        if self._anchor_ts is not None:
+            data = df[df.index >= self._anchor_ts]
+            if len(data) < 2:
+                return None
+
+        typical_price = (data["high"] + data["low"] + data["close"]) / 3
+        volume = data["volume"]
+        total_volume = volume.cumsum().iloc[-1]
+        if not np.isfinite(total_volume) or total_volume == 0:
+            return None
+        vwap = (typical_price * volume).cumsum() / volume.cumsum()
+        return vwap
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        """Generate buy/sell signals from anchored VWAP crossovers.
+
+        Args:
+            data: Dictionary mapping symbols to OHLCV DataFrames.
+
+        Returns:
+            List of trading signals for symbols whose price crosses the anchored
+            VWAP between the last two bars.
+
+        """
+        signals: list[Signal] = []
+
+        for symbol, df in data.items():
+            required = {"high", "low", "close", "volume"}
+            if not required.issubset(df.columns):
+                continue
+            if len(df) < 2:
+                continue
+
+            vwap = self._anchored_vwap(df)
+            if vwap is None:
+                continue
+
+            current_price = df["close"].iloc[-1]
+            current_vwap = vwap.iloc[-1]
+            prev_price = df["close"].iloc[-2]
+            prev_vwap = vwap.iloc[-2]
+            timestamp = df.index[-1]
+
+            if (
+                not np.isfinite(current_vwap)
+                or not np.isfinite(prev_vwap)
+                or not np.isfinite(current_price)
+                or not np.isfinite(prev_price)
+                or current_vwap == 0
+                or current_price == 0
+                or prev_vwap == 0
+                or prev_price == 0
+            ):
+                continue
+
+            if prev_price <= prev_vwap and current_price > current_vwap:
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=min(1.0, (current_price - current_vwap) / current_vwap * 10),
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "anchored_vwap": current_vwap,
+                            "signal_type": "price_above_anchored_vwap",
+                        },
+                    )
+                )
+            elif prev_price >= prev_vwap and current_price < current_vwap:
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=min(1.0, (current_vwap - current_price) / current_vwap * 10),
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "anchored_vwap": current_vwap,
+                            "signal_type": "price_below_anchored_vwap",
                         },
                     )
                 )

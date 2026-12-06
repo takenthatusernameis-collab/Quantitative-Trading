@@ -6,6 +6,7 @@ from .examples import (
     PPO,
     PVO,
     AccumulationDistributionStrategy,
+    AnchoredVWAPStrategy,
     ADXStrategy,
     AroonStrategy,
     AverageTrueRangeStrategy,
@@ -113,6 +114,7 @@ register_strategy("kama", KAMA, aliases=["kaufman_adaptive_ma", "kaufman"])
 register_strategy("hma", HullMovingAverageStrategy, aliases=["hull_moving_average"])
 register_strategy("sar", ParabolicSARStrategy, aliases=["parabolic_sar", "psar"])
 register_strategy("vwap", VWAPStrategy)
+register_strategy("anchored_vwap", AnchoredVWAPStrategy)
 register_strategy(
     "vwap_bands",
     VWAPBandsStrategy,
@@ -247,6 +249,7 @@ __all__ = [
     "UltimateOscillatorStrategy",
     "VWAPBandsStrategy",
     "VWAPStrategy",
+    "AnchoredVWAPStrategy",
     "VWMAEnvelopeStrategy",
     "VolumeOscillatorStrategy",
     "VolumePriceTrendStrategy",
