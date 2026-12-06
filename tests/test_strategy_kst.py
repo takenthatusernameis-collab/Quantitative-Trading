@@ -1,29 +1,10 @@
 """Tests for KSTStrategy."""
 
-from datetime import datetime
-
-import numpy as np
 import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import KSTStrategy
-
-
-def create_ohlc_from_closes(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Build an OHLCV frame from a close-price series."""
-    days = len(closes)
-    dates = pd.date_range(end=datetime.now(), periods=days, freq="D")
-    prices = np.asarray(closes, dtype=float)
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": prices,
-            "high": prices * 1.01,
-            "low": prices * 0.99,
-            "close": prices,
-            "volume": np.full(days, 1_000_000),
-        },
-        index=dates,
-    )
+from tests.test_helpers import ohlcv_from_closes
 
 
 class TestKSTStrategy:
@@ -50,7 +31,7 @@ class TestKSTStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Returns empty list when data is insufficient."""
         closes = [100.0 + i * 0.5 for i in range(30)]
-        df = create_ohlc_from_closes("A", closes)
+        df = ohlcv_from_closes("A", closes)
         strategy = KSTStrategy()
         assert strategy.generate_signals({"A": df}) == []
 
@@ -58,7 +39,7 @@ class TestKSTStrategy:
         """Skips symbol when last close is NaN."""
         closes = [100.0 + i * 0.5 for i in range(60)]
         closes[-1] = float("nan")
-        df = create_ohlc_from_closes("A", closes)
+        df = ohlcv_from_closes("A", closes)
         strategy = KSTStrategy()
         assert strategy.generate_signals({"A": df}) == []
 
@@ -73,7 +54,7 @@ class TestKSTStrategy:
     def test_calculate_kst_returns_series(self) -> None:
         """Internal calculation returns two series."""
         closes = [100.0 + i * 0.5 for i in range(60)]
-        df = create_ohlc_from_closes("A", closes)
+        df = ohlcv_from_closes("A", closes)
         kst, signal = KSTStrategy(signal_period=9)._calculate_kst(df)
         assert len(kst) == len(df)
         assert len(signal) == len(df)
@@ -83,8 +64,8 @@ class TestKSTStrategy:
         """Independent evaluation per symbol."""
         closes = [100.0 + i * 0.5 for i in range(60)]
         data = {
-            "A": create_ohlc_from_closes("A", closes),
-            "B": create_ohlc_from_closes("B", closes),
+            "A": ohlcv_from_closes("A", closes),
+            "B": ohlcv_from_closes("B", closes),
         }
         strategy = KSTStrategy()
         # Should not raise

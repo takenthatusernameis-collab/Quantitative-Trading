@@ -1,47 +1,29 @@
 """Tests for TrixStrategy."""
 
-from datetime import datetime
-
 import numpy as np
 import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import TrixStrategy
-
-
-def create_ohlc_from_closes(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Build an OHLCV frame from a close-price series."""
-    days = len(closes)
-    dates = pd.date_range(end=datetime.now(), periods=days, freq="D")
-    prices = np.asarray(closes, dtype=float)
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": prices,
-            "high": prices * 1.01,
-            "low": prices * 0.99,
-            "close": prices,
-            "volume": np.full(days, 1_000_000),
-        },
-        index=dates,
-    )
+from tests.test_helpers import ohlcv_from_closes
 
 
 def create_flat_then_jump_data(symbol: str, days: int = 5, jump_to: float = 101.0) -> pd.DataFrame:
     """Flat prices then a jump on the last bar (TRIX crosses above zero)."""
     closes = [100.0] * (days - 1) + [jump_to]
-    return create_ohlc_from_closes(symbol, closes)
+    return ohlcv_from_closes(symbol, closes)
 
 
 def create_flat_then_drop_data(symbol: str, days: int = 5, drop_to: float = 100.0) -> pd.DataFrame:
     """Flat prices then a drop on the last bar (TRIX crosses below zero)."""
     closes = [100.0] * (days - 2) + [101.0, drop_to]
-    return create_ohlc_from_closes(symbol, closes)
+    return ohlcv_from_closes(symbol, closes)
 
 
 def create_steady_rise_data(symbol: str, days: int = 80, step: float = 0.5) -> pd.DataFrame:
     """Steadily rising prices (TRIX stays positive, no cross at the end)."""
     closes = [100.0 + i * step for i in range(days)]
-    return create_ohlc_from_closes(symbol, closes)
+    return ohlcv_from_closes(symbol, closes)
 
 
 class TestTrixStrategy:
@@ -135,7 +117,7 @@ class TestTrixStrategy:
         """Test generate_signals skips when the last close is zero."""
         strategy = TrixStrategy(period=14)
         closes = [100.0] * 49 + [0.0]
-        data = {"AAPL": create_ohlc_from_closes("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
     def test_calculate_trix_period_one(self) -> None:

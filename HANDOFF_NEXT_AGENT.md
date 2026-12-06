@@ -1,24 +1,22 @@
-## Session 2026-12-06 (validation and health check) — COMPLETE
+## Session 2026-12-06 (shared test helpers) — COMPLETE
 
 ### What changed
-- No code changes made. The project was already in a healthy, well-tested state.
-- Verified all test suites pass:
-  - Strategy property-based tests (13 tests, hypothesis-driven): PASSED
-  - Strategy registry coverage (13 tests): PASSED
-  - Per-strategy test suites (848 tests in `test_strategies_examples.py`): PASSED
-  - README sync tests (17 tests): PASSED
-  - Example script execution tests (73 scripts): ALL PASSED
-  - Backtest engine (155 tests): PASSED
-  - Optimization (455 tests): PASSED
-  - CLI parsing (89 tests): PASSED
-- Linting: `ruff check .` → All checks passed
-- Type checking: `mypy .` → Success: no issues found in 245 source files
+- Added `tests/test_helpers.py` with shared deterministic test-data generators:
+  - `close_only(symbol, closes, *, start, freq)` — close-only frame
+  - `ohlcv_from_closes(symbol, closes, *, start, freq, volume, high_factor, low_factor)` — OHLCV frame from closes
+  - `flat_data(symbol, days=50, price=100.0, *, start, freq, volume)` — flat OHLCV frame
+- Refactored `tests/test_strategy_trix.py` and `tests/test_strategy_kst.py` to import `ohlcv_from_closes` from `tests/test_helpers`, removing their duplicated local `create_ohlc_from_closes` definitions (net: -37 lines across the two files).
+- Generators default to a fixed start date (`2023-01-01`) for deterministic data; neither refactored file asserts on index values, so behavior is unchanged.
 
 ### Verified (all green, evidence)
-- 63 registered strategies all constructible, runnable, documented, and tested
-- All 73 example scripts execute without error
-- README strategy count, aliases, class names, imports, and code-block outputs all in sync with code
-- Property-based tests cover: finite signals, determinism, degenerate data robustness, input non-mutation, timestamp validity, signal rate bounds, parameter sensitivity (rate stability + value continuity), scale invariance, parameter validation rollback
+- `tests/test_strategy_trix.py` + `tests/test_strategy_kst.py`: 21 passed
+- Full suite: `python -m pytest -q` → 9242 passed, 3 skipped, 186 deselected (slow/network)
+- `python -m ruff check .` → All checks passed
+- `python -m mypy .` → Success: no issues found in 246 source files
 
 ### One precise next task
-No critical tasks remain. The codebase is stable, well-tested, and all quality gates pass. Optional future work (not required): refactor duplicated test fixtures into shared helpers if desired.
+Continue deduplicating the remaining per-strategy test fixtures into `tests/test_helpers.py`. High-value, repeated candidates:
+- `create_flat_data(symbol, days=..., price=...)` (adx, hma, elder_ray, nvi, pvo, force_index, ichimoku, adl, williamsr, fisher) — varying defaults, so parameterize `days`, `price`, `volume`.
+- Close-only builders (`create_rsi_data`, `create_ema_data`, `create_macd_data`, etc.) → reuse `close_only`.
+
+Constraint: preserve exact existing behavior (volume dtype, date range, column values) at each call site; re-run the full suite + ruff + mypy after each file.
