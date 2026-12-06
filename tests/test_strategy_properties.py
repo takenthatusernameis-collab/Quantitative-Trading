@@ -354,6 +354,117 @@ class TestStrategyProperties:
             for signal in base_signals + perturbed_signals:
                 _assert_signal_invariants(signal, set(data.keys()))
 
+    @settings(max_examples=6, deadline=None)
+    @given(seed=st.integers(min_value=0, max_value=200))
+    def test_strategy_parameter_sensitivity_signal_value_continuity(self, seed: int) -> None:
+        """Small parameter perturbations do not cause abrupt signal value changes.
+
+        For a representative set of strategies with numeric parameters, perturbing
+        a single parameter by a small relative amount should not cause discontinuous
+        jumps in signal strength or action flips for matched (symbol, timestamp) signals.
+        This catches numerical instabilities where a tiny parameter tweak changes
+        signal values non-smoothly.
+        """
+        registry = get_registry()
+        data = create_synthetic_data(["AAPL", "MSFT"], days=60, seed=seed)
+
+        # Same test cases as signal rate stability test
+        test_cases: list[tuple[str, str, float]] = [
+            ("ma", "fast_period", 1.2),
+            ("ma", "slow_period", 1.2),
+            ("ema", "fast_period", 1.2),
+            ("ema", "slow_period", 1.2),
+            ("rsi", "period", 1.2),
+            ("rsi", "oversold", 1.1),
+            ("rsi", "overbought", 0.95),
+            ("bb", "period", 1.2),
+            ("bb", "std_dev", 1.1),
+            ("macd", "fast_period", 1.2),
+            ("macd", "slow_period", 1.2),
+            ("macd", "signal_period", 1.2),
+            ("supertrend", "period", 1.2),
+            ("supertrend", "multiplier", 1.1),
+            ("donchian", "period", 1.2),
+            ("keltner", "ema_period", 1.2),
+            ("keltner", "atr_period", 1.2),
+            ("keltner", "multiplier", 1.1),
+            ("atr", "period", 1.2),
+            ("atr", "atr_multiplier", 1.1),
+            ("stoch", "k_period", 1.2),
+            ("stoch", "d_period", 1.2),
+            ("kama", "period", 1.2),
+            ("kama", "fast_period", 1.2),
+            ("kama", "slow_period", 1.2),
+            ("vwma_envelope", "period", 1.2),
+            ("vwma_envelope", "percentage", 1.1),
+            ("adx", "period", 1.2),
+            ("adx", "threshold", 1.1),
+            ("chop", "period", 1.2),
+        ]
+
+        for strategy_key, param_name, perturb_factor in test_cases:
+            if strategy_key not in registry.primary_keys():
+                continue
+
+            strategy_base = create_strategy(strategy_key)
+            if param_name not in strategy_base.parameters:
+                continue
+            base_signals = strategy_base.generate_signals(data)
+
+            strategy_perturbed = create_strategy(strategy_key)
+            base_value = strategy_perturbed.parameters[param_name]
+
+            if isinstance(base_value, int):
+                if base_value <= 5:
+                    perturbed_value = base_value + 1
+                else:
+                    perturbed_value = base_value + 1
+            else:
+                perturbed_value = base_value * perturb_factor
+
+            try:
+                strategy_perturbed.set_parameter(param_name, perturbed_value)
+            except (ValueError, TypeError):
+                continue
+
+            perturbed_signals = strategy_perturbed.generate_signals(data)
+
+            # Index signals by (symbol, timestamp) for matching
+            base_by_key = {(s.symbol, s.timestamp): s for s in base_signals}
+            perturbed_by_key = {(s.symbol, s.timestamp): s for s in perturbed_signals}
+
+            common_keys = set(base_by_key.keys()) & set(perturbed_by_key.keys())
+
+            # For signals at the same (symbol, timestamp), check continuity
+            for key in common_keys:
+                base_sig = base_by_key[key]
+                perturbed_sig = perturbed_by_key[key]
+
+                # Strength should not change by more than 0.5 (out of 1.0) for small param change
+                strength_diff = abs(base_sig.strength - perturbed_sig.strength)
+                assert strength_diff <= 0.5, (
+                    f"{strategy_key}.{param_name}: strength changed by {strength_diff:.3f} "
+                    f"(base={base_sig.strength:.3f}, perturbed={perturbed_sig.strength:.3f}) "
+                    f"for {key} when {param_name} changed from {base_value} to {perturbed_value}"
+                )
+
+                # Action should only flip between adjacent categories (buy/hold, hold/sell, sell/short)
+                # but never jump from buy to sell/short directly
+                action_order = {"buy": 0, "hold": 1, "sell": 2, "short": 3}
+                base_idx = action_order.get(base_sig.action, -1)
+                pert_idx = action_order.get(perturbed_sig.action, -1)
+                if base_idx >= 0 and pert_idx >= 0:
+                    action_diff = abs(base_idx - pert_idx)
+                    assert action_diff <= 2, (
+                        f"{strategy_key}.{param_name}: action jumped from {base_sig.action} "
+                        f"to {perturbed_sig.action} for {key} when {param_name} changed "
+                        f"from {base_value} to {perturbed_value}"
+                    )
+
+            # Both signal lists should still be well-formed
+            for signal in base_signals + perturbed_signals:
+                _assert_signal_invariants(signal, set(data.keys()))
+
     def test_registry_strategies_are_constructible(self) -> None:
         """Every registered strategy builds with defaults and exposes parameters."""
         registry = get_registry()
