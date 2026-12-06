@@ -20,6 +20,7 @@ from quant_trading.strategies.examples import (
     CCIStrategy,
     ChaikinMoneyFlowStrategy,
     ChaikinOscillatorStrategy,
+    ChaikinVolatilityStrategy,
     ChandeMomentumOscillatorStrategy,
     ChoppinessIndexStrategy,
     CoppockCurveStrategy,
@@ -2000,6 +2001,113 @@ class TestBollingerBandWidthStrategy:
     def test_missing_close_column_is_skipped(self) -> None:
         """A frame without a close column cannot produce signals."""
         strategy = BollingerBandWidthStrategy()
+        data = {"AAPL": pd.DataFrame({"volume": [1.0, 2.0, 3.0, 4.0, 5.0]})}
+        assert strategy.generate_signals(data) == []
+
+
+def create_cvi_data(symbol: str, ranges: list[float], close: float = 100.0) -> pd.DataFrame:
+    """Create deterministic OHLCV data from a high-low range series."""
+    n = len(ranges)
+    dates = pd.date_range("2023-01-01", periods=n, freq="D")
+    frame = pd.DataFrame(
+        {
+            "high": [close + r / 2.0 for r in ranges],
+            "low": [close - r / 2.0 for r in ranges],
+            "close": [close] * n,
+        },
+        index=dates,
+    )
+    return frame  # type: ignore[no-any-return]
+
+
+def _cvi_buy_cross_ranges() -> list[float]:
+    """Range series whose CVI crosses above zero on the last bar."""
+    return [1.0] * 7 + [3.0]
+
+
+def _cvi_sell_cross_ranges() -> list[float]:
+    """Range series whose CVI crosses below zero on the last bar."""
+    return [3.0] * 7 + [1.0]
+
+
+class TestChaikinVolatilityStrategy:
+    """Tests for the Chaikin Volatility strategy."""
+
+    def test_initialization(self) -> None:
+        """Test strategy initialization and exposed parameters."""
+        strategy = ChaikinVolatilityStrategy(period=5, change_period=7, name="Test_CVI")
+        assert strategy.name == "Test_CVI"
+        assert strategy.period == 5
+        assert strategy.change_period == 7
+
+    def test_defaults(self) -> None:
+        """The default parameters are period=10 and change_period=10."""
+        strategy = ChaikinVolatilityStrategy()
+        assert strategy.period == 10
+        assert strategy.change_period == 10
+        assert strategy.name == "Chaikin_Volatility"
+
+    def test_validate_parameters(self) -> None:
+        """Test parameter validation raises for non-positive values."""
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            ChaikinVolatilityStrategy(period=0)
+        with pytest.raises(ValueError, match="invalid change_period: the value must be positive"):
+            ChaikinVolatilityStrategy(change_period=0)
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        """No signals when there are fewer bars than period + change_period + 2."""
+        strategy = ChaikinVolatilityStrategy(period=4, change_period=4)
+        data = {"AAPL": create_cvi_data("AAPL", [1.0] * 5)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_buy_cross(self) -> None:
+        """CVI crossing above zero produces a buy signal."""
+        strategy = ChaikinVolatilityStrategy(period=2, change_period=2)
+        data = {"AAPL": create_cvi_data("AAPL", _cvi_buy_cross_ranges())}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "buy"
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.metadata["signal_type"] == "cvi_cross_above_zero"
+
+    def test_generate_signals_sell_cross(self) -> None:
+        """CVI crossing below zero produces a sell signal."""
+        strategy = ChaikinVolatilityStrategy(period=2, change_period=2)
+        data = {"AAPL": create_cvi_data("AAPL", _cvi_sell_cross_ranges())}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.symbol == "AAPL"
+        assert signal.action == "sell"
+        assert 0.0 <= signal.strength <= 1.0
+        assert signal.metadata["signal_type"] == "cvi_cross_below_zero"
+
+    def test_generate_signals_no_crossover(self) -> None:
+        """A constant range keeps CVI at zero, emitting no signal."""
+        strategy = ChaikinVolatilityStrategy(period=2, change_period=2)
+        data = {"AAPL": create_cvi_data("AAPL", [1.0] * 20)}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_multiple_symbols(self) -> None:
+        """Each symbol is evaluated independently."""
+        strategy = ChaikinVolatilityStrategy(period=2, change_period=2)
+        data = {
+            "AAPL": create_cvi_data("AAPL", _cvi_buy_cross_ranges()),
+            "MSFT": create_cvi_data("MSFT", _cvi_sell_cross_ranges()),
+        }
+        signals = strategy.generate_signals(data)
+        by_symbol = {s.symbol: s for s in signals}
+        assert set(by_symbol) == {"AAPL", "MSFT"}
+        assert by_symbol["AAPL"].action == "buy"
+        assert by_symbol["MSFT"].action == "sell"
+
+    def test_missing_columns_are_skipped(self) -> None:
+        """A frame without high/low/close columns cannot produce signals."""
+        strategy = ChaikinVolatilityStrategy()
         data = {"AAPL": pd.DataFrame({"volume": [1.0, 2.0, 3.0, 4.0, 5.0]})}
         assert strategy.generate_signals(data) == []
 

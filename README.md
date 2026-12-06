@@ -5,7 +5,7 @@ A modular Python framework for algorithmic trading strategies, backtesting, and 
 ## Features
 
 - **Strategy Framework**: Abstract base class for creating custom trading strategies
-- **Built-in Strategies**: 58 registered strategies (see Strategy Registry below), including MA/EMA crossover, RSI, Stochastic RSI, Bollinger Bands/%B, Bollinger Band Width, MACD, MACD Histogram, SuperTrend, Donchian/Keltner channels, ATR channel breakout, Ichimoku, HMA, Parabolic SAR, VWAP, VWMA crossover, VWMA envelope, Vortex, ADX, CCI, Williams %R, OBV/CMF/MFI/Force Index, Elder Ray, momentum/ROC/TRIX/DPO, Coppock Curve, volume oscillators (VROC, PVO, VPT, NVI/PVI), Aroon, PPO, Chande/Chaikin oscillators, Ultimate Oscillator, SMI, Fisher Transform, KST, True Strength Index, Relative Vigor Index, Accumulation/Distribution, Linear Regression Channel, KAMA, and more
+- **Built-in Strategies**: 59 registered strategies (see Strategy Registry below), including MA/EMA crossover, RSI, Stochastic RSI, Bollinger Bands/%B, Bollinger Band Width, MACD, MACD Histogram, SuperTrend, Donchian/Keltner channels, ATR channel breakout, Ichimoku, HMA, Parabolic SAR, VWAP, VWMA crossover, VWMA envelope, Vortex, ADX, CCI, Williams %R, OBV/CMF/MFI/Force Index, Elder Ray, momentum/ROC/TRIX/DPO, Coppock Curve, volume oscillators (VROC, PVO, VPT, NVI/PVI), Aroon, PPO, Chande/Chaikin oscillators, Chaikin Volatility, Ultimate Oscillator, SMI, Fisher Transform, KST, True Strength Index, Relative Vigor Index, Accumulation/Distribution, Linear Regression Channel, KAMA, and more
 - **Backtesting Engine**: Event-driven backtest with realistic costs (commission, slippage), long and short positions
 - **Data Providers**: Yahoo Finance and Alpha Vantage integrations with caching support, plus an offline synthetic data provider (`SyntheticDataProvider`, `create_synthetic_data`, `create_synthetic_provider`)
 - **Portfolio Management**: Position tracking, rebalancing, and allocation
@@ -143,6 +143,7 @@ key, with optional aliases. The built-in strategies are pre-registered:
 - `ppo` (aliases: `percentage_price_oscillator`, `ppo_strategy`) → `PercentagePriceOscillatorStrategy`
 - `pvo` (aliases: `percentage_volume_oscillator`, `pvo_strategy`) → `PercentageVolumeOscillatorStrategy`
 - `cho` (alias: `chaikin_oscillator`) → `ChaikinOscillatorStrategy`
+- `cvi` (alias: `chaikin_volatility`) → `ChaikinVolatilityStrategy`
 - `cmo` (alias: `chande_momentum_oscillator`) → `ChandeMomentumOscillatorStrategy`
 - `momentum` (alias: `mom`) → `MomentumStrategy`
 - `adx` (alias: `average_directional_index`) → `ADXStrategy`
@@ -1167,6 +1168,15 @@ when CHO crosses below zero (distribution momentum):
 
 ```bash
 python examples/run_chaikin_oscillator.py
+```
+
+For a Chaikin Volatility demonstration, see `examples/run_cvi.py`.
+It runs the `ChaikinVolatilityStrategy` against seeded synthetic data, generating
+buy signals when CVI crosses above zero (volatility expanding) and sell signals
+when CVI crosses below zero (volatility contracting):
+
+```bash
+python examples/run_cvi.py
 ```
 
 For a Chande Momentum Oscillator demonstration, see `examples/run_chande_momentum_oscillator.py`.

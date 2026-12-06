@@ -17,11 +17,13 @@ __all__ = [
     "AroonStrategy",
     "AverageTrueRangeStrategy",
     "AwesomeOscillatorStrategy",
+    "BollingerBandWidthStrategy",
     "BollingerBandsStrategy",
     "BollingerPercentBStrategy",
     "CCIStrategy",
     "ChaikinMoneyFlowStrategy",
     "ChaikinOscillatorStrategy",
+    "ChaikinVolatilityStrategy",
     "ChandeMomentumOscillatorStrategy",
     "ChoppinessIndexStrategy",
     "CoppockCurveStrategy",
@@ -38,6 +40,7 @@ __all__ = [
     "KeltnerChannelStrategy",
     "KlingerOscillatorStrategy",
     "LinearRegressionChannelStrategy",
+    "MACDHistogramStrategy",
     "MACDStrategy",
     "MomentumStrategy",
     "MoneyFlowIndexStrategy",
@@ -10266,6 +10269,174 @@ class BollingerBandWidthStrategy(Strategy):
                             "low_threshold": self.low_threshold,
                             "high_threshold": self.high_threshold,
                             "signal_type": "bbw_above_high_threshold",
+                        },
+                    )
+                )
+
+        return signals
+
+
+class ChaikinVolatilityStrategy(Strategy):
+    """Chaikin Volatility Strategy.
+
+    Chaikin Volatility (CVI) measures the volatility of a security by
+    comparing the smoothed high-low trading range across a lookback window:
+
+    - ``range = high - low``
+    - ``smooth = EMA(range, period)``
+    - ``cvi = (smooth - smooth.shift(change_period)) / smooth.shift(change_period) * 100``
+
+    CVI quantifies how much the trading range is expanding (positive) or
+    contracting (negative) relative to ``change_period`` bars ago. Trading
+    signals use zero-line crossings, consistent with the other range/oscillator
+    strategies:
+
+    - Buy when CVI crosses above zero (volatility expanding).
+    - Sell when CVI crosses below zero (volatility contracting).
+
+    Only the crossover between the last two bars emits a signal, so a regime
+    that lingers on one side of zero does not repeat. Requires ``"high"``,
+    ``"low"`` and ``"close"`` columns.
+
+    Examples:
+        >>> from quant_trading.strategies.examples import ChaikinVolatilityStrategy
+        >>> s = ChaikinVolatilityStrategy(period=10, change_period=10)
+        >>> s.period, s.change_period
+        (10, 10)
+    """
+
+    def __init__(
+        self,
+        period: int = 10,
+        change_period: int = 10,
+        name: str = "Chaikin_Volatility",
+    ) -> None:
+        """Initialize the Chaikin Volatility strategy.
+
+        Args:
+            period: Lookback window for the EMA smoothing of the high-low range.
+            change_period: Number of bars back used to compute the percentage
+                change of the smoothed range.
+            name: Human-readable name of the strategy.
+
+        Raises:
+            ValueError: If any parameter is invalid.
+
+        """
+        super().__init__(
+            name,
+            {"period": period, "change_period": change_period},
+        )
+        self.period = period
+        self.change_period = change_period
+        self.validate_parameters()
+
+    def validate_parameters(self) -> None:
+        """Validate strategy parameters.
+
+        Raises:
+            ValueError: If ``period`` or ``change_period`` is non-positive.
+
+        """
+        _validate_init_param(
+            self.period,
+            "period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.change_period,
+            "change_period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+
+    def _calculate_cvi(self, df: pd.DataFrame) -> pd.Series:
+        """Calculate the Chaikin Volatility series.
+
+        Args:
+            df: Frame with ``"high"`` and ``"low"`` columns.
+
+        Returns:
+            Series of CVI values aligned with ``df``.
+
+        """
+        high = pd.to_numeric(df["high"], errors="coerce")
+        low = pd.to_numeric(df["low"], errors="coerce")
+        hl_range = high - low
+        smooth = hl_range.ewm(span=self.period, adjust=False).mean()
+        prev = smooth.shift(self.change_period)
+        return (smooth - prev) / prev * 100.0
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        """Generate buy/sell signals from Chaikin Volatility zero-line crossings.
+
+        Args:
+            data: Mapping of symbol to a DataFrame containing at least ``"high"``,
+                ``"low"`` and ``"close"`` columns indexed by timestamp.
+
+        Returns:
+            List of :class:`Signal` objects for symbols whose CVI crosses above
+            zero (buy) or below zero (sell) between the last two bars.
+
+        """
+        signals: list[Signal] = []
+
+        for symbol, df in data.items():
+            # Need enough bars for the EMA lookback, the change lookback and the
+            # previous CVI value.
+            min_required = self.period + self.change_period + 2
+            if len(df) < min_required:
+                continue
+            if "high" not in df.columns or "low" not in df.columns:
+                continue
+            if "close" not in df.columns:
+                continue
+
+            close = pd.to_numeric(df["close"], errors="coerce")
+            current_price = float(close.iloc[-1]) if len(close) else float("nan")
+            if not np.isfinite(current_price) or current_price == 0:
+                continue
+
+            cvi = self._calculate_cvi(df)
+            cvi_current = float(cvi.iloc[-1])
+            cvi_prev = float(cvi.iloc[-2])
+            # Guard against NaN/inf from a zero (or missing) smoothed range.
+            if not np.isfinite(cvi_current) or not np.isfinite(cvi_prev):
+                continue
+
+            timestamp = df.index[-1]
+            strength = min(1.0, abs(cvi_current) / (abs(cvi_current) + 1.0))
+
+            if cvi_prev <= 0 and cvi_current > 0:
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "cvi": cvi_current,
+                            "period": self.period,
+                            "change_period": self.change_period,
+                            "signal_type": "cvi_cross_above_zero",
+                        },
+                    )
+                )
+            elif cvi_prev >= 0 and cvi_current < 0:
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "cvi": cvi_current,
+                            "period": self.period,
+                            "change_period": self.change_period,
+                            "signal_type": "cvi_cross_below_zero",
                         },
                     )
                 )

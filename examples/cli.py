@@ -123,6 +123,7 @@ BUILTIN_STRATEGY_KEYS = [
     "ppo",
     "pvo",
     "cho",
+    "cvi",
     "cmo",
     "ema",
     "dpo",

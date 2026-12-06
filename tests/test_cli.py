@@ -2633,6 +2633,7 @@ class TestRunCombined:
             ("Percentage_Price_Oscillator", 15.9),
             ("Ease_Of_Movement", 17.5),
             ("Chaikin_Oscillator", 16.5),
+            ("Chaikin_Volatility", 16.5),
             ("Choppiness_14_38.2_61.8", 16.0),
             ("Coppock_Curve", 12.0),
             ("Awesome_Oscillator", 12.8),
