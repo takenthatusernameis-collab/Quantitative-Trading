@@ -76,8 +76,24 @@ No critical tasks remain. Optional future work (follows the established 25-times
 
 Constraints: Any new work must preserve the green baseline (~3677+ tests) and follow existing conventions; README strategy-count and example-script checks are enforced by `test_readme.py`.
 
-(End of file)
-## Session 2026-12-05 (mutate-input property test) — TWENTY-SEVENTH SESSION
+## Session 2026-12-06 (baseline verification) — THIRTY-FIRST SESSION
+
+### What changed
+- No code changes. Verified the current baseline is green after the prior session's work.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategy_*.py tests/test_strategies_examples.py tests/test_strategy_benchmarks.py tests/test_strategy_properties.py tests/test_readme.py tests/test_packaging.py tests/test_cli.py -q` → **4018 passed, 9 skipped, 4 deselected**
+- `python -m ruff check .` → All checks passed
+- `python -m mypy quant_trading/ examples/` → Success: no issues found in 112 source files
+- `python -m black --check examples/cli.py` → clean (prior black non-compliance already resolved)
+
+### One precise next task
+No critical tasks remain. The registry is at **61** strategies and the baseline is green (4018 tests). Optional future work (established pattern):
+- **Option A**: Add another strategy (e.g., VWAP Bands already done; consider Anchored VWAP or Connors RSI already done) following the established per-strategy expansion pattern.
+- **Option B**: Extend property-based tests with further invariants (e.g., signal value continuity under parameter drift, performance metric monotonicity).
+- **Option C**: Re-run production-scale benchmarks via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json`.
+
+Constraints: preserve the green baseline (4018 tests) and follow existing conventions; README strategy-count/example-script and registry-coverage counts are enforced by `test_readme.py` and `test_strategy_registry_coverage.py`.## Session 2026-12-05 (mutate-input property test) — TWENTY-SEVENTH SESSION
 
 ### What changed
 - Added `test_generate_signals_does_not_mutate_input` property test in `tests/test_strategy_properties.py`.
