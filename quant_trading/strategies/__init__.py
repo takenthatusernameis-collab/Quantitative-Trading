@@ -19,6 +19,7 @@ from .examples import (
     ChaikinVolatilityStrategy,
     ChandeMomentumOscillatorStrategy,
     ChoppinessIndexStrategy,
+    ConnorsRSIStrategy,
     CoppockCurveStrategy,
     DetrendedPriceOscillatorStrategy,
     DonchianChannelStrategy,
@@ -29,9 +30,9 @@ from .examples import (
     ForceIndexStrategy,
     HullMovingAverageStrategy,
     IchimokuCloudStrategy,
+    KSTStrategy,
     KeltnerChannelStrategy,
     KlingerOscillatorStrategy,
-    KSTStrategy,
     LinearRegressionChannelStrategy,
     MACDHistogramStrategy,
     MACDStrategy,
@@ -162,6 +163,7 @@ register_strategy("smi", StochasticMomentumIndexStrategy, aliases=["stochastic_m
 register_strategy("chop", ChoppinessIndexStrategy, aliases=["choppiness", "choppiness_index"])
 register_strategy("coppock", CoppockCurveStrategy)
 register_strategy("fisher", FisherTransformStrategy, aliases=["fisher_transform"])
+register_strategy("connors_rsi", ConnorsRSIStrategy, aliases=["corsi", "crsi"])
 register_strategy(
     "tsi",
     TrueStrengthIndexStrategy,
@@ -193,6 +195,7 @@ __all__ = [
     "ChaikinVolatilityStrategy",
     "ChandeMomentumOscillatorStrategy",
     "ChoppinessIndexStrategy",
+    "ConnorsRSIStrategy",
     "CoppockCurveStrategy",
     "DetrendedPriceOscillatorStrategy",
     "DonchianChannelStrategy",

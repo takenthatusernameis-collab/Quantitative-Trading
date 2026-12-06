@@ -27,6 +27,7 @@ __all__ = [
     "ChandeMomentumOscillatorStrategy",
     "ChoppinessIndexStrategy",
     "CoppockCurveStrategy",
+    "ConnorsRSIStrategy",
     "DetrendedPriceOscillatorStrategy",
     "DonchianChannelStrategy",
     "EMACrossover",
@@ -10437,6 +10438,282 @@ class ChaikinVolatilityStrategy(Strategy):
                             "period": self.period,
                             "change_period": self.change_period,
                             "signal_type": "cvi_cross_below_zero",
+                        },
+                    )
+                )
+        return signals
+
+
+class ConnorsRSIStrategy(Strategy):
+    """Connors RSI (CRSI) Strategy.
+
+    Combines three components:
+    1. RSI of price (default 3-period)
+    2. RSI of streak duration (default 2-period)
+    3. Percent rank of current return (default 100-period)
+
+    CRSI = (RSI(close, rsi_period) + RSI(streak, streak_period) + PercentRank(close, rank_period)) / 3
+
+    Buys when CRSI is oversold (< oversold threshold, default 20),
+    sells when CRSI is overbought (> overbought threshold, default 80).
+
+    Examples:
+        >>> from quant_trading.strategies.examples import ConnorsRSIStrategy
+        >>> s = ConnorsRSIStrategy(rsi_period=3, streak_period=2, rank_period=100, oversold=20, overbought=80)
+        >>> s.rsi_period, s.streak_period, s.rank_period
+        (3, 2, 100)
+    """
+
+    def __init__(
+        self,
+        rsi_period: int = 3,
+        streak_period: int = 2,
+        rank_period: int = 100,
+        oversold: float = 20,
+        overbought: float = 80,
+        name: str = "Connors_RSI",
+    ) -> None:
+        """Initialize the Connors RSI strategy.
+
+        Args:
+            rsi_period: Lookback window for the RSI of price.
+            streak_period: Lookback window for the RSI of streak duration.
+            rank_period: Lookback window for the percent rank of returns.
+            oversold: CRSI level below which an asset is considered oversold.
+            overbought: CRSI level above which an asset is considered overbought.
+            name: Human-readable name of the strategy.
+
+        Raises:
+            ValueError: If any parameter is invalid.
+
+        """
+        super().__init__(
+            name,
+            {
+                "rsi_period": rsi_period,
+                "streak_period": streak_period,
+                "rank_period": rank_period,
+                "oversold": oversold,
+                "overbought": overbought,
+            },
+        )
+        self.rsi_period = rsi_period
+        self.streak_period = streak_period
+        self.rank_period = rank_period
+        self.oversold = oversold
+        self.overbought = overbought
+        self.validate_parameters()
+
+    def validate_parameters(self) -> None:
+        """Validate strategy parameters.
+
+        Raises:
+            ValueError: If any period is non-positive, thresholds are outside
+                ``(0, 100)``, or ``oversold`` is not less than ``overbought``.
+
+        """
+        _validate_init_param(
+            self.rsi_period,
+            "rsi_period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.streak_period,
+            "streak_period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.rank_period,
+            "rank_period",
+            lambda v: v > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.oversold,
+            "oversold",
+            lambda v: 0 < v < 100,
+            "the value must be between 0 and 100",
+        )
+        _validate_init_param(
+            self.overbought,
+            "overbought",
+            lambda v: 0 < v < 100,
+            "the value must be between 0 and 100",
+        )
+        if self.oversold >= self.overbought:
+            raise ValueError("invalid oversold: the value must be less than overbought")
+
+    def _calculate_rsi(self, series: pd.Series, period: int) -> pd.Series:
+        """Calculate the Relative Strength Index for a series.
+
+        Args:
+            series: Input series.
+            period: Lookback window for the RSI calculation.
+
+        Returns:
+            Series of RSI values aligned with ``series``.
+
+        """
+        delta = series.diff()
+        gain = (delta.where(delta > 0, 0)).rolling(window=period).mean()
+        loss = (-delta.where(delta < 0, 0)).rolling(window=period).mean()
+        rs = gain / loss
+        rsi: pd.Series = 100 - (100 / (1 + rs))
+        return rsi
+
+    def _calculate_streak(self, close: pd.Series) -> pd.Series:
+        """Calculate the streak duration series.
+
+        A streak is the number of consecutive up or down days. Positive for
+        up streaks, negative for down streaks.
+
+        Args:
+            close: Series of close prices.
+
+        Returns:
+            Series of streak values aligned with ``close``.
+
+        """
+        delta = close.diff()
+        streak = pd.Series(0, index=close.index, dtype=float)
+        current_streak = 0
+        for i in range(1, len(delta)):
+            if pd.isna(delta.iloc[i]):
+                streak.iloc[i] = 0
+                current_streak = 0
+            elif delta.iloc[i] > 0:
+                if current_streak > 0:
+                    current_streak += 1
+                else:
+                    current_streak = 1
+                streak.iloc[i] = current_streak
+            elif delta.iloc[i] < 0:
+                if current_streak < 0:
+                    current_streak -= 1
+                else:
+                    current_streak = -1
+                streak.iloc[i] = current_streak
+            else:
+                current_streak = 0
+                streak.iloc[i] = 0
+        return streak
+
+    def _calculate_percent_rank(self, close: pd.Series, period: int) -> pd.Series:
+        """Calculate the percent rank of the current return.
+
+        Args:
+            close: Series of close prices.
+            period: Lookback window for the percent rank calculation.
+
+        Returns:
+            Series of percent rank values (0-100) aligned with ``close``.
+
+        """
+        returns = close.pct_change()
+        percent_rank = pd.Series(index=close.index, dtype=float)
+        for i in range(period, len(returns)):
+            window = returns.iloc[i - period : i]
+            current_return = returns.iloc[i]
+            if pd.isna(current_return) or window.isna().all():
+                percent_rank.iloc[i] = 50.0
+            else:
+                valid_window = window.dropna()
+                if len(valid_window) == 0:
+                    percent_rank.iloc[i] = 50.0
+                else:
+                    rank = (valid_window <= current_return).sum()
+                    percent_rank.iloc[i] = (rank / len(valid_window)) * 100.0
+        return percent_rank
+
+    def _calculate_crsi(self, df: pd.DataFrame) -> pd.Series:
+        """Calculate the Connors RSI series.
+
+        Args:
+            df: DataFrame with ``"close"`` column.
+
+        Returns:
+            Series of CRSI values aligned with ``df``.
+
+        """
+        close = pd.to_numeric(df["close"], errors="coerce")
+        rsi_price = self._calculate_rsi(close, self.rsi_period)
+        streak = self._calculate_streak(close)
+        rsi_streak = self._calculate_rsi(streak, self.streak_period)
+        percent_rank = self._calculate_percent_rank(close, self.rank_period)
+        crsi = (rsi_price + rsi_streak + percent_rank) / 3.0
+        return crsi
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        """Generate buy/sell signals from CRSI crossovers of thresholds.
+
+        Args:
+            data: Mapping of symbol to a DataFrame containing at least a
+                ``"close"`` column indexed by timestamp.
+
+        Returns:
+            List of :class:`Signal` objects for symbols whose CRSI crosses the
+            oversold or overbought thresholds between the last two bars.
+
+        """
+        signals: list[Signal] = []
+
+        min_required = max(self.rsi_period, self.streak_period, self.rank_period) + 2
+
+        for symbol, df in data.items():
+            if len(df) < min_required:
+                continue
+
+            if "close" not in df.columns:
+                continue
+
+            close = pd.to_numeric(df["close"], errors="coerce")
+            current_price = float(close.iloc[-1]) if len(close) else float("nan")
+            if not np.isfinite(current_price) or current_price == 0:
+                continue
+
+            crsi = self._calculate_crsi(df)
+            crsi_current = float(crsi.iloc[-1])
+            crsi_prev = float(crsi.iloc[-2])
+
+            if not np.isfinite(crsi_current) or not np.isfinite(crsi_prev):
+                continue
+
+            timestamp = df.index[-1]
+            strength = min(1.0, abs(crsi_current - 50.0) / 50.0)
+
+            if crsi_prev >= self.oversold and crsi_current < self.oversold:
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "crsi": crsi_current,
+                            "rsi_period": self.rsi_period,
+                            "streak_period": self.streak_period,
+                            "rank_period": self.rank_period,
+                            "signal_type": "crsi_oversold_bounce",
+                        },
+                    )
+                )
+            elif crsi_prev <= self.overbought and crsi_current > self.overbought:
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "crsi": crsi_current,
+                            "rsi_period": self.rsi_period,
+                            "streak_period": self.streak_period,
+                            "rank_period": self.rank_period,
+                            "signal_type": "crsi_overbought_rejection",
                         },
                     )
                 )
