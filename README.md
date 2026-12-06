@@ -5,7 +5,7 @@ A modular Python framework for algorithmic trading strategies, backtesting, and 
 ## Features
 
 - **Strategy Framework**: Abstract base class for creating custom trading strategies
-- **Built-in Strategies**: 60 registered strategies (see Strategy Registry below), including MA/EMA crossover, RSI, Stochastic RSI, Bollinger Bands/%B, Bollinger Band Width, MACD, MACD Histogram, SuperTrend, Donchian/Keltner channels, ATR channel breakout, Ichimoku, HMA, Parabolic SAR, VWAP, VWAP Bands, VWMA crossover, VWMA envelope, Vortex, ADX, CCI, Williams %R, OBV/CMF/MFI/Force Index, Elder Ray, momentum/ROC/TRIX/DPO, Coppock Curve, volume oscillators (VROC, PVO, VPT, NVI/PVI), Aroon, PPO, Chande/Chaikin oscillators, Chaikin Volatility, Ultimate Oscillator, SMI, Fisher Transform, KST, True Strength Index, Relative Vigor Index, Accumulation/Distribution, Linear Regression Channel, KAMA, and more
+- **Built-in Strategies**: 61 registered strategies (see Strategy Registry below), including MA/EMA crossover, RSI, Stochastic RSI, Bollinger Bands/%B, Bollinger Band Width, MACD, MACD Histogram, SuperTrend, Donchian/Keltner channels, ATR channel breakout, Ichimoku, HMA, Parabolic SAR, VWAP, VWAP Bands, VWMA crossover, VWMA envelope, Vortex, ADX, CCI, Williams %R, OBV/CMF/MFI/Force Index, Elder Ray, momentum/ROC/TRIX/DPO, Coppock Curve, volume oscillators (VROC, PVO, VPT, NVI/PVI), Aroon, PPO, Chande/Chaikin oscillators, Chaikin Volatility, Ultimate Oscillator, SMI, Fisher Transform, KST, True Strength Index, Relative Vigor Index, Accumulation/Distribution, Linear Regression Channel, KAMA, Connors RSI, and more
 - **Backtesting Engine**: Event-driven backtest with realistic costs (commission, slippage), long and short positions
 - **Data Providers**: Yahoo Finance and Alpha Vantage integrations with caching support, plus an offline synthetic data provider (`SyntheticDataProvider`, `create_synthetic_data`, `create_synthetic_provider`)
 - **Portfolio Management**: Position tracking, rebalancing, and allocation
@@ -167,6 +167,7 @@ key, with optional aliases. The built-in strategies are pre-registered:
 - `adl` (aliases: `accumulation_distribution`, `ad_line`) → `AccumulationDistributionStrategy`
 - `tsi` (aliases: `true_strength_index`, `tsi_indicator`) → `TrueStrengthIndexStrategy`
 - `rvi` (aliases: `relative_vigor_index`, `rvi_indicator`) → `RelativeVigorIndexStrategy`
+- `connors_rsi` (aliases: `corsi`, `crsi`) → `ConnorsRSIStrategy`
 
 ```python
 from quant_trading.strategies import (
@@ -1041,6 +1042,15 @@ when RSI is overbought (> 70):
 
 ```bash
 python examples/run_rsi.py
+```
+
+For a Connors RSI demonstration, see `examples/run_connors_rsi.py`. It runs the
+`ConnorsRSIStrategy` against seeded synthetic data, generating buy signals
+when Connors RSI is oversold (< 10) and sell signals when it is overbought
+(> 90):
+
+```bash
+python examples/run_connors_rsi.py
 ```
 
 For a trend-following demonstration using the Vortex Indicator, see

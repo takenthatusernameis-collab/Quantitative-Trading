@@ -6,7 +6,13 @@ import pytest
 from quant_trading.strategies.examples import VWAPBandsStrategy
 
 
-def create_vwap_bands_data(symbol: str, closes: list[float], highs: list[float] | None = None, lows: list[float] | None = None, volumes: list[float] | None = None) -> pd.DataFrame:
+def create_vwap_bands_data(
+    symbol: str,
+    closes: list[float],
+    highs: list[float] | None = None,
+    lows: list[float] | None = None,
+    volumes: list[float] | None = None,
+) -> pd.DataFrame:
     """Create deterministic OHLCV data for VWAP Bands tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
     if highs is None:

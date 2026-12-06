@@ -52,9 +52,7 @@ def main() -> None:
         slippage=0.0005,
     )
 
-    strategy = VWAPBandsStrategy(
-        period=20, std_dev=2.0, name="VWAP_Bands_20_2.0"
-    )
+    strategy = VWAPBandsStrategy(period=20, std_dev=2.0, name="VWAP_Bands_20_2.0")
 
     engine = BacktestEngine(config=config, data_manager=data_manager)
     engine.add_strategy(strategy)

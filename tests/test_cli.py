@@ -2548,6 +2548,8 @@ class TestCreateConfig:
             "kama_period_range": "5,20,2",
             "kama_fast_period_range": "2,6,1",
             "kama_slow_period_range": "20,50,5",
+            "vwap_bands_period_range": "10,40,5",
+            "vwap_bands_std_dev_range": "1.5,3.0,0.5",
         }
         registry = get_registry()
         empty = []
@@ -2651,6 +2653,7 @@ class TestRunCombined:
             ("True_Strength_Index", 12.0),
             ("Relative_Vigor_Index", 12.0),
             ("Linear_Regression_Channel", 12.0),
+            ("Connors_RSI", 12.5),
         ]:
             m = MagicMock(
                 spec=[

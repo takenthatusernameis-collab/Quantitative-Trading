@@ -26,8 +26,8 @@ __all__ = [
     "ChaikinVolatilityStrategy",
     "ChandeMomentumOscillatorStrategy",
     "ChoppinessIndexStrategy",
-    "CoppockCurveStrategy",
     "ConnorsRSIStrategy",
+    "CoppockCurveStrategy",
     "DetrendedPriceOscillatorStrategy",
     "DonchianChannelStrategy",
     "EMACrossover",
@@ -3376,8 +3376,20 @@ class VWAPBandsStrategy(Strategy):
             current_vwap = float(vwap.iloc[-1])
 
             if any(
-                not np.isfinite(v) for v in (current_price, prev_price, current_upper, prev_upper, current_lower, prev_lower, current_vwap)
+                not np.isfinite(v)
+                for v in (
+                    current_price,
+                    prev_price,
+                    current_upper,
+                    prev_upper,
+                    current_lower,
+                    prev_lower,
+                    current_vwap,
+                )
             ):
+                continue
+            # Skip zero price to avoid division by zero in strength calculation
+            if current_price == 0.0:
                 continue
 
             timestamp = df.index[-1]

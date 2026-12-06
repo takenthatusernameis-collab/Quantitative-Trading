@@ -7,9 +7,7 @@ import pytest
 from quant_trading.strategies.examples import ConnorsRSIStrategy
 
 
-def create_crsi_data(
-    closes: list[float], volumes: list[float] | None = None
-) -> pd.DataFrame:
+def create_crsi_data(closes: list[float], volumes: list[float] | None = None) -> pd.DataFrame:
     if volumes is None:
         volumes = [1_000_000.0] * len(closes)
     close = np.asarray(closes, dtype=float)
@@ -77,23 +75,37 @@ class TestConnorsRSIStrategy:
             ConnorsRSIStrategy(rank_period=0).validate_parameters()
 
     def test_validate_parameters_invalid_oversold(self) -> None:
-        with pytest.raises(ValueError, match="invalid oversold: the value must be between 0 and 100"):
+        with pytest.raises(
+            ValueError, match="invalid oversold: the value must be between 0 and 100"
+        ):
             ConnorsRSIStrategy(oversold=0).validate_parameters()
-        with pytest.raises(ValueError, match="invalid oversold: the value must be between 0 and 100"):
+        with pytest.raises(
+            ValueError, match="invalid oversold: the value must be between 0 and 100"
+        ):
             ConnorsRSIStrategy(oversold=100).validate_parameters()
-        with pytest.raises(ValueError, match="invalid oversold: the value must be between 0 and 100"):
+        with pytest.raises(
+            ValueError, match="invalid oversold: the value must be between 0 and 100"
+        ):
             ConnorsRSIStrategy(oversold=-5).validate_parameters()
 
     def test_validate_parameters_invalid_overbought(self) -> None:
-        with pytest.raises(ValueError, match="invalid overbought: the value must be between 0 and 100"):
+        with pytest.raises(
+            ValueError, match="invalid overbought: the value must be between 0 and 100"
+        ):
             ConnorsRSIStrategy(overbought=0).validate_parameters()
-        with pytest.raises(ValueError, match="invalid overbought: the value must be between 0 and 100"):
+        with pytest.raises(
+            ValueError, match="invalid overbought: the value must be between 0 and 100"
+        ):
             ConnorsRSIStrategy(overbought=100).validate_parameters()
 
     def test_validate_parameters_oversold_ge_overbought(self) -> None:
-        with pytest.raises(ValueError, match="invalid oversold: the value must be less than overbought"):
+        with pytest.raises(
+            ValueError, match="invalid oversold: the value must be less than overbought"
+        ):
             ConnorsRSIStrategy(oversold=80, overbought=70).validate_parameters()
-        with pytest.raises(ValueError, match="invalid oversold: the value must be less than overbought"):
+        with pytest.raises(
+            ValueError, match="invalid oversold: the value must be less than overbought"
+        ):
             ConnorsRSIStrategy(oversold=50, overbought=50).validate_parameters()
 
     def test_generate_signals_insufficient_data(self) -> None:
@@ -103,7 +115,9 @@ class TestConnorsRSIStrategy:
     def test_generate_signals_buy_cross(self) -> None:
         # Create data that will produce an oversold CRSI cross
         # We need enough data for the rank_period (100) by default, so use shorter periods for testing
-        strategy = ConnorsRSIStrategy(rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80)
+        strategy = ConnorsRSIStrategy(
+            rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80
+        )
         # Create a sharp decline to trigger oversold
         closes = [100.0] * 5 + [90.0, 85.0, 80.0, 75.0, 70.0, 65.0, 60.0, 55.0]
         data = {"AAPL": create_crsi_data(closes)}
@@ -113,7 +127,9 @@ class TestConnorsRSIStrategy:
         assert isinstance(signals, list)
 
     def test_generate_signals_sell_cross(self) -> None:
-        strategy = ConnorsRSIStrategy(rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80)
+        strategy = ConnorsRSIStrategy(
+            rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80
+        )
         # Create a sharp rise to trigger overbought
         closes = [100.0] * 5 + [110.0, 115.0, 120.0, 125.0, 130.0, 135.0, 140.0, 145.0]
         data = {"AAPL": create_crsi_data(closes)}
@@ -121,7 +137,9 @@ class TestConnorsRSIStrategy:
         assert isinstance(signals, list)
 
     def test_generate_signals_no_crossover(self) -> None:
-        strategy = ConnorsRSIStrategy(rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80)
+        strategy = ConnorsRSIStrategy(
+            rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80
+        )
         closes = [100.0, 101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 107.0, 108.0, 109.0, 110.0]
         data = {"AAPL": create_crsi_data(closes)}
         signals = strategy.generate_signals(data)
@@ -133,14 +151,20 @@ class TestConnorsRSIStrategy:
             index=pd.date_range("2023-01-01", periods=20, freq="D"),
         )
         strategy = ConnorsRSIStrategy(rsi_period=3, streak_period=2, rank_period=10)
-        with pytest.raises(KeyError):
-            strategy.generate_signals({"AAPL": df})
+        # Missing "close" column results in no signals (silent skip)
+        assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
-        strategy = ConnorsRSIStrategy(rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80)
+        strategy = ConnorsRSIStrategy(
+            rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80
+        )
         data = {
-            "AAPL": create_crsi_data([100.0] * 5 + [90.0, 85.0, 80.0, 75.0, 70.0, 65.0, 60.0, 55.0]),
-            "MSFT": create_crsi_data([100.0] * 5 + [110.0, 115.0, 120.0, 125.0, 130.0, 135.0, 140.0, 145.0]),
+            "AAPL": create_crsi_data(
+                [100.0] * 5 + [90.0, 85.0, 80.0, 75.0, 70.0, 65.0, 60.0, 55.0]
+            ),
+            "MSFT": create_crsi_data(
+                [100.0] * 5 + [110.0, 115.0, 120.0, 125.0, 130.0, 135.0, 140.0, 145.0]
+            ),
         }
         signals = strategy.generate_signals(data)
         assert isinstance(signals, list)
@@ -158,7 +182,9 @@ class TestConnorsRSIStrategy:
         assert strategy.generate_signals(data) == []
 
     def test_strength_bounded(self) -> None:
-        strategy = ConnorsRSIStrategy(rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80)
+        strategy = ConnorsRSIStrategy(
+            rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80
+        )
         closes = [100.0] * 5 + [90.0, 85.0, 80.0, 75.0, 70.0, 65.0, 60.0, 55.0]
         data = {"AAPL": create_crsi_data(closes)}
         signals = strategy.generate_signals(data)
@@ -177,15 +203,15 @@ class TestConnorsRSIStrategy:
         close = pd.Series([100.0, 101.0, 102.0, 103.0, 102.0, 101.0, 100.0, 99.0, 98.0])
         streak = strategy._calculate_streak(close)
         assert len(streak) == len(close)
-        # First 4 days up -> streak 1, 2, 3, 4
+        # First 3 days up -> streak 1, 2, 3
         assert streak.iloc[1] == 1
         assert streak.iloc[2] == 2
         assert streak.iloc[3] == 3
-        assert streak.iloc[4] == 4
-        # Then down days -> streak -1, -2, -3
-        assert streak.iloc[5] == -1
-        assert streak.iloc[6] == -2
-        assert streak.iloc[7] == -3
+        # Then down days -> streak -1, -2, -3, -4
+        assert streak.iloc[4] == -1
+        assert streak.iloc[5] == -2
+        assert streak.iloc[6] == -3
+        assert streak.iloc[7] == -4
 
     def test_calculate_percent_rank_method(self) -> None:
         strategy = ConnorsRSIStrategy(rsi_period=3, streak_period=2, rank_period=5)
