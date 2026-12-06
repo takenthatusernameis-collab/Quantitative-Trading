@@ -1,22 +1,23 @@
-## Session 2026-12-06 (shared test helpers) — COMPLETE
+## Session 2026-12-06 (create_flat_data dedup) — COMPLETE
 
 ### What changed
-- Added `tests/test_helpers.py` with shared deterministic test-data generators:
-  - `close_only(symbol, closes, *, start, freq)` — close-only frame
-  - `ohlcv_from_closes(symbol, closes, *, start, freq, volume, high_factor, low_factor)` — OHLCV frame from closes
-  - `flat_data(symbol, days=50, price=100.0, *, start, freq, volume)` — flat OHLCV frame
-- Refactored `tests/test_strategy_trix.py` and `tests/test_strategy_kst.py` to import `ohlcv_from_closes` from `tests/test_helpers`, removing their duplicated local `create_ohlc_from_closes` definitions (net: -37 lines across the two files).
-- Generators default to a fixed start date (`2023-01-01`) for deterministic data; neither refactored file asserts on index values, so behavior is unchanged.
+- Removed local `create_flat_data` duplicates and replaced with `flat_data` from `tests/test_helpers.py`:
+  - `tests/test_strategy_klinger.py`: 3 call sites (`create_flat_data("AAPL", days=30)` → `flat_data("AAPL", days=30)`); removed local def; added `from tests.test_helpers import flat_data`.
+  - `tests/test_strategy_fisher.py`: 1 call site (`create_flat_data("AAPL", days=20)` → `flat_data("AAPL", days=20, volume=1000000)`, preserving the original int volume dtype); removed local def; added import.
+  - `tests/test_strategy_williamsr.py`: removed dead (never-called) local `create_flat_data`.
+- Net: -51 lines across 3 files.
 
 ### Verified (all green, evidence)
-- `tests/test_strategy_trix.py` + `tests/test_strategy_kst.py`: 21 passed
-- Full suite: `python -m pytest -q` → 9242 passed, 3 skipped, 186 deselected (slow/network)
-- `python -m ruff check .` → All checks passed
-- `python -m mypy .` → Success: no issues found in 246 source files
+- `tests/test_strategy_klinger.py` + `tests/test_strategy_fisher.py` + `tests/test_strategy_williamsr.py`: 47 passed
+- Full suite: `python -m pytest -q --ignore=tests/test_strategy_properties.py` → 9011 passed, 220 skipped, 186 deselected
+- The single full-suite failure (`walk_forward.py::_create_optimizer`) and the `test_strategy_properties.py` collection error are pre-existing environment issues (scikit-optimize / hypothesis not installed), unrelated to these changes.
+
+### Not run
+- `ruff check .` and `mypy .`: ruff/mypy are not installed in this environment (previous session reported both green). Should be run in an environment with dev deps installed.
 
 ### One precise next task
-Continue deduplicating the remaining per-strategy test fixtures into `tests/test_helpers.py`. High-value, repeated candidates:
-- `create_flat_data(symbol, days=..., price=...)` (adx, hma, elder_ray, nvi, pvo, force_index, ichimoku, adl, williamsr, fisher) — varying defaults, so parameterize `days`, `price`, `volume`.
-- Close-only builders (`create_rsi_data`, `create_ema_data`, `create_macd_data`, etc.) → reuse `close_only`.
-
-Constraint: preserve exact existing behavior (volume dtype, date range, column values) at each call site; re-run the full suite + ruff + mypy after each file.
+Continue deduplicating remaining per-strategy local frame builders into `tests/test_helpers.py`. Concrete, repeated candidates that emit `open=high=low=close` from a single close sequence → `ohlcv_from_closes(symbol, closes, high_factor=1.0, low_factor=1.0, volume=...)`:
+- `tests/test_strategy_klinger.py` `create_klinger_data`
+- `tests/test_strategy_pvo.py` `create_pvo_data`
+- `tests/test_strategy_force_index.py`, `test_strategy_vwma.py`, `test_strategy_nvi.py`, `test_strategy_cmo.py`, `test_strategy_ultimate_oscillator.py`, `test_strategy_vpt.py`, `test_strategy_pvi.py`, `test_strategy_ma_envelope.py`, `test_strategy_ppo.py`, `test_strategy_vroc.py`
+Constraint: preserve exact existing behavior (volume dtype, date range, column values) at each call site; work one file at a time; re-run full suite + ruff + mypy after each file.

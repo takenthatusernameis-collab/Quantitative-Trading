@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import FisherTransformStrategy
+from tests.test_helpers import flat_data
 
 
 def create_trending_data(symbol: str, days: int = 100, trend: float = 0.001) -> pd.DataFrame:
@@ -65,21 +66,6 @@ def create_fisher_bearish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
             "low": median - 1.0,
             "close": median,
             "volume": np.full(periods, 1000),
-        },
-        index=dates,
-    )
-
-
-def create_flat_data(symbol: str, days: int = 50, price: float = 100.0) -> pd.DataFrame:
-    """Create flat price data (no variation)."""
-    dates = pd.date_range("2023-01-01", periods=days, freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": np.full(days, price),
-            "high": np.full(days, price),
-            "low": np.full(days, price),
-            "close": np.full(days, price),
-            "volume": np.full(days, 1000000),
         },
         index=dates,
     )
@@ -193,7 +179,7 @@ class TestFisherTransformStrategy:
         """Test generate_signals skips when Fisher values are NaN (flat data)."""
         strategy = FisherTransformStrategy(period=9)
         # Flat data produces NaN Fisher (zero span -> division by zero -> NaN)
-        df = create_flat_data("AAPL", days=20)
+        df = flat_data("AAPL", days=20, volume=1000000)
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_nan_previous_fisher(self) -> None:

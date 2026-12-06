@@ -41,21 +41,6 @@ def create_overbought_data(symbol: str, period: int = 14) -> pd.DataFrame:
     return create_williams_r_data(symbol, closes)
 
 
-def create_flat_data(symbol: str, days: int = 20, price: float = 100.0) -> pd.DataFrame:
-    """Create flat price data (no variation)."""
-    dates = pd.date_range("2023-01-01", periods=days, freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": np.full(days, price),
-            "high": np.full(days, price),
-            "low": np.full(days, price),
-            "close": np.full(days, price),
-            "volume": np.full(days, 1_000_000),
-        },
-        index=dates,
-    )
-
-
 def create_middle_data(symbol: str, period: int = 14) -> pd.DataFrame:
     """Create data where Williams %R is between oversold and overbought."""
     closes = [100.0] * period

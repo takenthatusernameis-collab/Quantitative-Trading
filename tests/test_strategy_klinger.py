@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import KlingerOscillatorStrategy
+from tests.test_helpers import flat_data
 
 
 def create_klinger_data(
@@ -53,23 +54,6 @@ def create_bearish_crossover_data(
     """
     closes = [100.0] * (slow_period + 10) + [1.0]
     return create_klinger_data(symbol, closes)
-
-
-def create_flat_data(
-    symbol: str, days: int = 30, price: float = 100.0, volume: float = 1_000_000.0
-) -> pd.DataFrame:
-    """Create flat price data (no variation)."""
-    dates = pd.date_range("2023-01-01", periods=days, freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": np.full(days, price),
-            "high": np.full(days, price),
-            "low": np.full(days, price),
-            "close": np.full(days, price),
-            "volume": np.full(days, volume),
-        },
-        index=dates,
-    )
 
 
 def create_no_crossover_data(
@@ -170,7 +154,7 @@ class TestKlingerOscillatorStrategy:
     def test_generate_signals_flat_price_no_signals(self) -> None:
         """Constant price keeps KO at zero, so no crossover fires."""
         strategy = KlingerOscillatorStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": create_flat_data("AAPL", days=30)}
+        data = {"AAPL": flat_data("AAPL", days=30)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -209,7 +193,7 @@ class TestKlingerOscillatorStrategy:
     def test_generate_signals_skips_when_ko_is_nan(self) -> None:
         """Test generate_signals skips when KO values are NaN (flat data)."""
         strategy = KlingerOscillatorStrategy(fast_period=5, slow_period=13)
-        df = create_flat_data("AAPL", days=30)
+        df = flat_data("AAPL", days=30)
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_nan_previous_ko(self) -> None:
@@ -237,7 +221,7 @@ class TestKlingerOscillatorStrategy:
     def test_calculate_klinger_flat(self) -> None:
         """Test Klinger calculation with flat prices produces zero KO."""
         strategy = KlingerOscillatorStrategy(fast_period=5, slow_period=13)
-        df = create_flat_data("AAPL", days=30)
+        df = flat_data("AAPL", days=30)
 
         volume_force, ko, signal_line = strategy._calculate_klinger(df)
 
