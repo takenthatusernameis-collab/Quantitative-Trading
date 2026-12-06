@@ -4033,20 +4033,6 @@ class TestEMACrossoverStrategy:
         assert len(signals) >= 0
 
 
-def create_momentum_data(closes: list[float]) -> pd.DataFrame:
-    """Create deterministic OHLC data from explicit close prices for momentum tests."""
-    close = pd.Series(closes, dtype=float)
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close * 1.001,
-            "low": close * 0.999,
-            "close": close,
-            "volume": pd.Series([1_000_000] * len(closes), dtype=float),
-        }
-    )
-
-
 class TestMomentumStrategy:
     """Tests for MomentumStrategy (examples.py lines 2323-2438)."""
 
@@ -4082,14 +4068,14 @@ class TestMomentumStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals returns empty when fewer than period + 1 bars."""
         strategy = MomentumStrategy(period=10)
-        data = {"AAPL": create_momentum_data([100.0] * 10)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 10, high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_positive_momentum(self) -> None:
         """Test buy signal when momentum exceeds the threshold."""
         strategy = MomentumStrategy(period=10, threshold=0.01)
         # momentum = 110 / 100 - 1 = 0.10 > 0.01 -> buy, strength capped at 1.0
-        data = {"AAPL": create_momentum_data([100.0] * 10 + [110.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 10 + [110.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -4106,7 +4092,7 @@ class TestMomentumStrategy:
         """Test sell signal when momentum is below the negative threshold."""
         strategy = MomentumStrategy(period=10, threshold=0.01)
         # momentum = 90 / 100 - 1 = -0.10 < -0.01 -> sell
-        data = {"AAPL": create_momentum_data([100.0] * 10 + [90.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 10 + [90.0], high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -4122,15 +4108,15 @@ class TestMomentumStrategy:
         """Test no signal when momentum magnitude is within the threshold."""
         strategy = MomentumStrategy(period=10, threshold=0.01)
         # momentum = 100.5 / 100 - 1 = 0.005, within [-0.01, 0.01]
-        data = {"AAPL": create_momentum_data([100.0] * 10 + [100.5])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 10 + [100.5], high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
         """Test generate_signals evaluates each symbol independently."""
         strategy = MomentumStrategy(period=10, threshold=0.01)
         data = {
-            "AAPL": create_momentum_data([100.0] * 10 + [110.0]),
-            "MSFT": create_momentum_data([100.0] * 10 + [90.0]),
+            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 10 + [110.0], high_factor=1.001, low_factor=0.999),
+            "MSFT": ohlcv_from_closes("AAPL", [100.0] * 10 + [90.0], high_factor=1.001, low_factor=0.999),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -4143,19 +4129,19 @@ class TestMomentumStrategy:
     def test_generate_signals_skips_nan_current_price(self) -> None:
         """A NaN last close is skipped by the guard before momentum is computed."""
         strategy = MomentumStrategy(period=2, threshold=0.01)
-        data = {"AAPL": create_momentum_data([100.0, 100.0, float("nan")])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 100.0, float("nan")], high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_nan_prev_price(self) -> None:
         """A NaN price `period + 1` bars back is skipped by the guard."""
         strategy = MomentumStrategy(period=2, threshold=0.01)
-        data = {"AAPL": create_momentum_data([float("nan"), 100.0, 100.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [float("nan"), 100.0, 100.0], high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_zero_prev_price(self) -> None:
         """A zero reference price is skipped instead of dividing by zero."""
         strategy = MomentumStrategy(period=2, threshold=0.01)
-        data = {"AAPL": create_momentum_data([0.0, 100.0, 100.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [0.0, 100.0, 100.0], high_factor=1.001, low_factor=0.999)}
         assert strategy.generate_signals(data) == []
 
 
