@@ -4159,25 +4159,6 @@ class TestMomentumStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_adx_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic OHLC data for ADX tests.
-
-    High and low carry a fixed one-point range so the true range exceeds the
-    directional movement and the directional indices stay bounded.
-    """
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "high": close + 1.0,
-            "low": close - 1.0,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000),
-        },
-        index=dates,
-    )
-
-
 class TestADXStrategy:
     """Tests for ADXStrategy."""
 
@@ -4230,7 +4211,7 @@ class TestADXStrategy:
         """Test a strong uptrend emits a buy signal."""
         strategy = ADXStrategy(period=14, threshold=25.0)
         closes = [100.0 + 2.0 * i for i in range(40)]
-        data = {"AAPL": create_adx_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes, high_offset=1.0, low_offset=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -4248,7 +4229,7 @@ class TestADXStrategy:
         """Test a strong downtrend emits a sell signal."""
         strategy = ADXStrategy(period=14, threshold=25.0)
         closes = [100.0 - 2.0 * i for i in range(40)]
-        data = {"AAPL": create_adx_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes, high_offset=1.0, low_offset=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -4266,14 +4247,14 @@ class TestADXStrategy:
         """A flat price series has no trend, so no signal is emitted."""
         strategy = ADXStrategy(period=14, threshold=25.0)
         closes = [100.0] * 40
-        data = {"AAPL": create_adx_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes, high_offset=1.0, low_offset=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with insufficient data."""
         strategy = ADXStrategy(period=14)
-        data = {"AAPL": create_adx_data("AAPL", [100.0 + i for i in range(20)])}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", [100.0 + i for i in range(20)], high_offset=1.0, low_offset=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -4281,8 +4262,8 @@ class TestADXStrategy:
         """Test generate_signals evaluates each symbol independently."""
         strategy = ADXStrategy(period=14, threshold=25.0)
         data = {
-            "AAPL": create_adx_data("AAPL", [100.0 + 2.0 * i for i in range(40)]),
-            "MSFT": create_adx_data("MSFT", [100.0 - 2.0 * i for i in range(40)]),
+            "AAPL": ohlcv_from_closes_absolute("AAPL", [100.0 + 2.0 * i for i in range(40)], high_offset=1.0, low_offset=1.0),
+            "MSFT": ohlcv_from_closes_absolute("MSFT", [100.0 - 2.0 * i for i in range(40)], high_offset=1.0, low_offset=1.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -4294,7 +4275,7 @@ class TestADXStrategy:
         """A NaN last close is skipped before any signal is derived."""
         strategy = ADXStrategy(period=14, threshold=25.0)
         closes = [100.0 + 2.0 * i for i in range(39)] + [float("nan")]
-        data = {"AAPL": create_adx_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes, high_offset=1.0, low_offset=1.0)}
         assert strategy.generate_signals(data) == []
 
 
@@ -5078,24 +5059,6 @@ class TestVolumeRateOfChangeStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_cmo_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close data for CMO tests.
-
-    The close series drives the CMO calculation directly.
-    """
-    dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": closes,
-            "high": closes,
-            "low": closes,
-            "close": closes,
-            "volume": [1_000_000.0] * len(closes),
-        },
-        index=dates,
-    )
-
-
 class TestChandeMomentumOscillatorStrategy:
     """Tests for the Chande Momentum Oscillator (CMO) strategy."""
 
@@ -5116,7 +5079,7 @@ class TestChandeMomentumOscillatorStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than period + 2."""
         strategy = ChandeMomentumOscillatorStrategy(period=5)
-        data = {"AAPL": create_cmo_data("AAPL", [100.0] * 6)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 6, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -5126,7 +5089,7 @@ class TestChandeMomentumOscillatorStrategy:
         # 25 flat bars keep CMO at zero, then a decline followed by a rally
         # pushes CMO from 0 to +33.3 on the last bar.
         closes = [100.0] * 25 + [90.0, 85.0, 80.0, 75.0, 100.0, 105.0]
-        data = {"AAPL": create_cmo_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5144,7 +5107,7 @@ class TestChandeMomentumOscillatorStrategy:
         """A momentum downturn flips CMO from zero to negative (sell)."""
         strategy = ChandeMomentumOscillatorStrategy(period=5)
         closes = [100.0] * 25 + [110.0, 115.0, 120.0, 125.0, 100.0, 95.0]
-        data = {"AAPL": create_cmo_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5161,7 +5124,7 @@ class TestChandeMomentumOscillatorStrategy:
     def test_generate_signals_flat_close_no_signals(self) -> None:
         """Constant close keeps CMO undefined, so no crossover fires."""
         strategy = ChandeMomentumOscillatorStrategy(period=5)
-        data = {"AAPL": create_cmo_data("AAPL", [100.0] * 30)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 30, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -5169,10 +5132,8 @@ class TestChandeMomentumOscillatorStrategy:
         """Test generate_signals evaluates each symbol independently."""
         strategy = ChandeMomentumOscillatorStrategy(period=5)
         data = {
-            "AAPL": create_cmo_data("AAPL", [100.0] * 25 + [90.0, 85.0, 80.0, 75.0, 100.0, 105.0]),
-            "MSFT": create_cmo_data(
-                "MSFT", [100.0] * 25 + [110.0, 115.0, 120.0, 125.0, 100.0, 95.0]
-            ),
+            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [90.0, 85.0, 80.0, 75.0, 100.0, 105.0], high_factor=1.0, low_factor=1.0),
+            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 25 + [110.0, 115.0, 120.0, 125.0, 100.0, 95.0], high_factor=1.0, low_factor=1.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -5184,14 +5145,14 @@ class TestChandeMomentumOscillatorStrategy:
         """A NaN last close is rejected before any signal is derived."""
         strategy = ChandeMomentumOscillatorStrategy(period=5)
         closes = [100.0] * 25 + [90.0, 85.0, 80.0, 75.0, 100.0, float("nan")]
-        data = {"AAPL": create_cmo_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_no_cross_no_signal(self) -> None:
         """No signal when CMO stays on the same side of zero."""
         strategy = ChandeMomentumOscillatorStrategy(period=5)
         closes = [100.0] * 25 + [110.0, 115.0, 120.0, 125.0, 130.0]
-        data = {"AAPL": create_cmo_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
 
@@ -5242,7 +5203,7 @@ class TestVolumeOscillatorStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than slow_period + 2."""
         strategy = VolumeOscillatorStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": create_volume_oscillator_data("AAPL", [1_000_000.0] * 15)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 15, [1_000_000.0] * 15, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -5251,7 +5212,7 @@ class TestVolumeOscillatorStrategy:
         strategy = VolumeOscillatorStrategy(fast_period=5, slow_period=13)
         # 25 flat bars keep VOL at zero; the final bar doubles volume,
         # pushing VOL from 0 to +16.67 on the last bar only.
-        data = {"AAPL": create_volume_oscillator_data("AAPL", [1_000_000.0] * 25 + [2_000_000.0])}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 26, [1_000_000.0] * 25 + [2_000_000.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5269,7 +5230,7 @@ class TestVolumeOscillatorStrategy:
     def test_generate_signals_vol_crosses_below_zero(self) -> None:
         """A final volume drop halves volume, flipping VOL to -10.26 (sell)."""
         strategy = VolumeOscillatorStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": create_volume_oscillator_data("AAPL", [1_000_000.0] * 25 + [500_000.0])}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 26, [1_000_000.0] * 25 + [500_000.0], high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
