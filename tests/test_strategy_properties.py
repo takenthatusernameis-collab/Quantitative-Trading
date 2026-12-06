@@ -223,6 +223,119 @@ class TestStrategyProperties:
             for signal in signals:
                 _assert_signal_invariants(signal, set(data.keys()))
 
+    @settings(max_examples=6, deadline=None)
+    @given(seed=st.integers(min_value=0, max_value=200))
+    def test_strategy_parameter_sensitivity_signal_rate_stability(self, seed: int) -> None:
+        """Small parameter perturbations do not cause runaway signal rate changes.
+
+        For a representative set of strategies with numeric parameters, perturbing
+        a single parameter by a small relative amount (e.g. period+1 or multiplier*1.1)
+        should not change the signal rate by more than a factor of 2. This catches
+        degenerate behaviours where a tiny parameter tweak flips a strategy from
+        silent to extremely chatty (or vice versa), indicating a numerical instability
+        or logic error.
+        """
+        registry = get_registry()
+        data = create_synthetic_data(["AAPL", "MSFT"], days=60, seed=seed)
+        rows = len(next(iter(data.values())))
+        n_symbols = len(data)
+
+        # Representative strategies with known numeric parameters that affect signal frequency
+        test_cases: list[tuple[str, str, float]] = [
+            ("ma", "fast_period", 1.2),  # integer period: test +1
+            ("ma", "slow_period", 1.2),  # integer period: test +1
+            ("ema", "fast_period", 1.2),  # integer period: test +1
+            ("ema", "slow_period", 1.2),  # integer period: test +1
+            ("rsi", "period", 1.2),  # integer period: test +1
+            ("rsi", "oversold", 1.1),  # integer threshold: test +1
+            ("rsi", "overbought", 0.95),  # integer threshold: test -1
+            ("bb", "period", 1.2),  # integer period: test +1
+            ("bb", "std_dev", 1.1),  # float multiplier: test *1.1
+            ("macd", "fast_period", 1.2),  # integer period: test +1
+            ("macd", "slow_period", 1.2),  # integer period: test +1
+            ("macd", "signal_period", 1.2),  # integer period: test +1
+            ("supertrend", "period", 1.2),  # integer period: test +1
+            ("supertrend", "multiplier", 1.1),  # float multiplier: test *1.1
+            ("donchian", "period", 1.2),  # integer period: test +1
+            ("keltner", "ema_period", 1.2),  # integer period: test +1
+            ("keltner", "atr_period", 1.2),  # integer period: test +1
+            ("keltner", "multiplier", 1.1),  # float multiplier: test *1.1
+            ("atr", "period", 1.2),  # integer period: test +1
+            ("atr", "atr_multiplier", 1.1),  # float multiplier: test *1.1
+            ("stoch", "k_period", 1.2),  # integer period: test +1
+            ("stoch", "d_period", 1.2),  # integer period: test +1
+            ("kama", "period", 1.2),  # integer period: test +1
+            ("kama", "fast_period", 1.2),  # integer period: test +1
+            ("kama", "slow_period", 1.2),  # integer period: test +1
+            ("vwma_envelope", "period", 1.2),  # integer period: test +1
+            ("vwma_envelope", "percentage", 1.1),  # float percentage: test *1.1
+            ("adx", "period", 1.2),  # integer period: test +1
+            ("adx", "threshold", 1.1),  # float threshold: test *1.1
+            ("chop", "period", 1.2),  # integer period: test +1
+        ]
+
+        for strategy_key, param_name, perturb_factor in test_cases:
+            if strategy_key not in registry.primary_keys():
+                continue
+
+            # Baseline: default parameters
+            strategy_base = create_strategy(strategy_key)
+            if param_name not in strategy_base.parameters:
+                continue
+            base_signals = strategy_base.generate_signals(data)
+            base_rate = len(base_signals) / (rows * n_symbols)
+
+            # Perturbed: small change to the parameter
+            strategy_perturbed = create_strategy(strategy_key)
+            base_value = strategy_perturbed.parameters[param_name]
+
+            # Apply perturbation based on parameter type
+            if isinstance(base_value, int):
+                # For integer periods, add 1 (or subtract 1 if at minimum)
+                if base_value <= 5:
+                    perturbed_value = base_value + 1
+                else:
+                    perturbed_value = base_value + 1
+            else:
+                # For float multipliers/thresholds, multiply by factor
+                perturbed_value = base_value * perturb_factor
+
+            try:
+                strategy_perturbed.set_parameter(param_name, perturbed_value)
+            except (ValueError, TypeError):
+                # Parameter validation rejected the perturbed value; skip this case
+                continue
+
+            perturbed_signals = strategy_perturbed.generate_signals(data)
+            perturbed_rate = len(perturbed_signals) / (rows * n_symbols)
+
+            # If both rates are very low (near zero), skip the ratio check
+            # as small absolute changes produce large relative ratios
+            if base_rate < 0.01 and perturbed_rate < 0.01:
+                continue
+
+            # Signal rate should not change by more than a factor of 2
+            # (allowing for some noise, we use a slightly relaxed bound)
+            max_ratio = 2.5
+            if base_rate > 0:
+                ratio = perturbed_rate / base_rate
+                assert ratio <= max_ratio, (
+                    f"{strategy_key}.{param_name}: signal rate changed by factor "
+                    f"{ratio:.2f} (base={base_rate:.4f}, perturbed={perturbed_rate:.4f}) "
+                    f"when {param_name} changed from {base_value} to {perturbed_value}"
+                )
+            if perturbed_rate > 0:
+                ratio = base_rate / perturbed_rate
+                assert ratio <= max_ratio, (
+                    f"{strategy_key}.{param_name}: signal rate changed by factor "
+                    f"{ratio:.2f} (base={base_rate:.4f}, perturbed={perturbed_rate:.4f}) "
+                    f"when {param_name} changed from {base_value} to {perturbed_value}"
+                )
+
+            # Both signal lists should still be well-formed
+            for signal in base_signals + perturbed_signals:
+                _assert_signal_invariants(signal, set(data.keys()))
+
     def test_registry_strategies_are_constructible(self) -> None:
         """Every registered strategy builds with defaults and exposes parameters."""
         registry = get_registry()

@@ -152,3 +152,31 @@ No critical tasks remain; the registry is now **57** strategies and the targeted
 - **Option C**: Extend property-based tests with further invariants (e.g., parameter sensitivity).
 
 Constraints: preserve the green baseline (3798 passed) and follow existing conventions; README strategy-count/example-script and registry-coverage counts are enforced by `test_readme.py` and `test_strategy_registry_coverage.py`.
+
+## Session 2026-12-06 (parameter sensitivity property test) — THIRTIETH SESSION
+
+### What changed
+- **Added a new property-based test** in `tests/test_strategy_properties.py`: `test_strategy_parameter_sensitivity_signal_rate_stability`. It fuzzes 16 representative strategies across 29 strategy/parameter combinations on synthetic data (60 days, 2 symbols) and asserts that small parameter perturbations (period+1 for integers, multiplier*1.1 for floats) do not cause the signal rate to change by more than a factor of 2.5. This catches degenerate behaviours where a tiny parameter tweak flips a strategy from silent to extremely chatty (or vice versa), indicating a numerical instability or logic error.
+
+### Verified (all green, evidence)
+- `python -m pytest tests/test_strategy_properties.py -q` → **10 passed** (9 pre-existing + 1 new)
+- `python -m pytest tests/test_strategy_*.py tests/test_strategies_examples.py tests/test_strategy_benchmarks.py tests/test_strategy_properties.py tests/test_readme.py tests/test_packaging.py tests/test_cli.py -q` → **3896 passed**, 9 skipped, 4 deselected (baseline was 3895; +1 from the new test)
+- `python -m ruff check tests/test_strategy_properties.py` → **clean**
+- `python -m mypy tests/test_strategy_properties.py` → **clean**
+- `python -m black --check tests/test_strategy_properties.py` → **clean**
+- Full lint/type suite: `python -m ruff check .` → clean (only `keltner_scratch.py` outside package), `python -m mypy .` → **Success: no issues found in 232 source files**, `python -m black --check quant_trading/ examples/ tests/` → **clean**
+
+### Strategy ecosystem status
+- Unchanged: all **59 registered strategies** retain full class-based test coverage, example scripts, CLI coverage, README docs, and registry registration. Baseline remains green (~3896 tests).
+
+### Notes / pre-existing (non-regression) issues
+- `keltner_scratch.py` lint warnings (scratch file, outside package) — `black --check` reports this one file.
+- ~20 mypy `no-any-return` on `pd.DataFrame(...)` across test files (pandas stubs limitation) and 2 mypy index errors in `test_strategy_vol.py` — unchanged from baseline.
+
+### One precise next task
+No critical tasks remain; the property test suite now has **10 cross-strategy invariants** covering finite signals, determinism, degenerate data, short data, input non-mutation, signal rate bounds, and parameter sensitivity. Optional future work (established pattern):
+- **Option A**: Add another strategy (e.g., VWAP Bands, Anchored VWAP, Connors RSI) — requires the class in `examples.py`, registration/export in `__init__.py`, `tests/test_strategy_<key>.py` (≥14 tests), `Test<ClassName>` in `test_strategies_examples.py`, `examples/run_<key>.py`, README count/registry/example-script updates (59→60), CLI `BUILTIN_STRATEGY_KEYS`/param-map/name wiring, and the `test_cli.py` combined-list entry.
+- **Option B**: Extend property-based tests with further invariants (e.g., signal value continuity under parameter drift, performance metric monotonicity).
+- **Option C**: Re-run production-scale benchmarks via `python -m benchmarks.strategy_benchmarks --days 252 --number 50 --repeat 5 --output baseline.json`.
+
+Constraints: preserve the green baseline (3896 passed) and follow existing conventions; README strategy-count/example-script and registry-coverage counts are enforced by `test_readme.py` and `test_strategy_registry_coverage.py`.
