@@ -8,6 +8,10 @@ that must hold for every registered strategy:
 - signal generation is deterministic for identical inputs
 - strategies are robust on degenerate market data (flat series, zero volume,
   near-zero range) without leaking NaN/inf into signals
+- a small parameter perturbation does not cause discontinuous signal values or
+  runaway signal rates
+- rescaling every price by a positive constant leaves the emitted actions
+  unchanged (no hidden dependence on the absolute price level)
 
 These properties complement the per-strategy deterministic tests and the
 registry coverage suite by fuzzing all built-in strategies over generated data,
@@ -464,6 +468,54 @@ class TestStrategyProperties:
             # Both signal lists should still be well-formed
             for signal in base_signals + perturbed_signals:
                 _assert_signal_invariants(signal, set(data.keys()))
+
+    @settings(max_examples=6, deadline=None)
+    @given(
+        seed=st.integers(min_value=0, max_value=300),
+        days=st.integers(min_value=60, max_value=90),
+        scale=st.floats(min_value=0.1, max_value=100.0, allow_nan=False, allow_infinity=False),
+    )
+    def test_all_strategies_actions_are_scale_invariant(
+        self, seed: int, days: int, scale: float
+    ) -> None:
+        """Rescaling every price by a positive constant leaves actions unchanged.
+
+        A strategy's decisions must not depend on the absolute price level (a
+        price quoted in cents vs. dollars, or a split-adjusted series, must not
+        change the signal). Multiplying ``open``/``high``/``low``/``close`` by a
+        positive constant must produce the same set of ``(symbol, timestamp)``
+        signals with the same action at each. This guards against strategies
+        that silently rely on absolute price thresholds.
+        """
+        registry = get_registry()
+        data = create_synthetic_data(["AAPL", "MSFT"], days=days, seed=seed)
+        scaled: dict[str, pd.DataFrame] = {}
+        for symbol, df in data.items():
+            rescaled = df.copy()
+            for column in ("open", "high", "low", "close"):
+                rescaled[column] = rescaled[column] * scale
+            scaled[symbol] = rescaled
+
+        for key in registry.primary_keys():
+            base = {
+                (s.symbol, s.timestamp): s.action
+                for s in create_strategy(key).generate_signals(data)
+            }
+            rescaled_signals = {
+                (s.symbol, s.timestamp): s.action
+                for s in create_strategy(key).generate_signals(scaled)
+            }
+            assert set(base) == set(rescaled_signals), (
+                f"{key}: rescaling prices by {scale} changed which bars emit "
+                f"signals (symmetric difference: "
+                f"{set(base) ^ set(rescaled_signals)})"
+            )
+            for signal_key, action in base.items():
+                assert rescaled_signals[signal_key] == action, (
+                    f"{key}: action at {signal_key} changed from {action} to "
+                    f"{rescaled_signals[signal_key]} when prices were scaled "
+                    f"by {scale}"
+                )
 
     def test_registry_strategies_are_constructible(self) -> None:
         """Every registered strategy builds with defaults and exposes parameters."""
