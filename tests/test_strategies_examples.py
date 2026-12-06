@@ -1487,27 +1487,6 @@ def create_stochrsi_midline_data(symbol: str, direction: str) -> pd.DataFrame:
     )
 
 
-def create_stochrsi_ohlcv(closes: list[float]) -> pd.DataFrame:
-    """Build an OHLCV DataFrame from an arbitrary close series.
-
-    Highs/lows are derived from the closes so the returned frame is usable
-    by any indicator that needs OHLC columns. The close series itself is
-    the only thing that matters for StochRSI signal generation.
-    """
-    closes_arr = np.asarray(closes, dtype=float)
-    dates = pd.date_range(end=datetime.now(), periods=len(closes_arr), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": closes_arr,
-            "high": closes_arr * 1.005,
-            "low": closes_arr * 0.995,
-            "close": closes_arr,
-            "volume": np.full(len(closes_arr), 1_000_000),
-        },
-        index=dates,
-    )
-
-
 class TestMACDStrategy:
     """Tests for MACDStrategy."""
 
@@ -7060,7 +7039,7 @@ class TestStochRSIStrategy:
             1.014,
         ]:
             closes.append(closes[-1] * step)
-        df = create_stochrsi_ohlcv(closes)
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.005, low_factor=0.995)
         strategy = StochRSIStrategy(
             rsi_period=14,
             stoch_period=14,
@@ -7106,7 +7085,7 @@ class TestStochRSIStrategy:
             0.9955,
         ]:
             closes.append(closes[-1] * step)
-        df = create_stochrsi_ohlcv(closes)
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.005, low_factor=0.995)
         strategy = StochRSIStrategy(
             rsi_period=7,
             stoch_period=7,
