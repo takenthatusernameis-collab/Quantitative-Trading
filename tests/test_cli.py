@@ -5360,7 +5360,7 @@ class TestUserErrorReporting:
 
     def test_bayesian_noise_negative_is_invalid(self) -> None:
         with (
-            patch("sys.argv", ["cli.py", "--bayesian-noise", "-1e-3"]),
+            patch("sys.argv", ["cli.py", "--bayesian-noise=-1e-3"]),
             pytest.raises(ValueError) as exc,
         ):
             parse_args()
