@@ -819,6 +819,169 @@ $ quant-trading --periods-per-year 0 --symbols AAPL --days 30
 Error: invalid --periods-per-year: the value must be at least 1 (got 0)
 ```
 
+The `--mc-confidence` argument of the Monte Carlo mode is checked before the
+run starts. It is the confidence level for the confidence intervals and has to
+be in the range `(0, 1]`, because values outside this range are not valid
+probabilities:
+
+```bash
+$ quant-trading --offline --monte-carlo --mc-confidence 1.5 --symbols AAPL --days 30
+Error: invalid --mc-confidence: the value must be in the range (0, 1] (got 1.5)
+```
+
+The `--mc-jobs` argument of the Monte Carlo mode is checked before the
+run starts. It is the number of parallel worker processes and has to be at
+least 1, or `-1` to use all CPU cores, because zero or negative values
+(other than `-1`) have no meaning for joblib:
+
+```bash
+$ quant-trading --offline --monte-carlo --mc-jobs 0 --symbols AAPL --days 30
+Error: invalid --mc-jobs: the value must be at least 1, or -1 for all CPU cores (got 0)
+```
+
+The `--wf-train-size` argument of the walk-forward mode is checked before
+the run starts. It is the fraction of each window used for training and has
+to be in the range `(0, 1]`, because a value of zero or below would leave no
+training data and a value above one would exceed the window span:
+
+```bash
+$ quant-trading --offline --walk-forward --wf-train-size 0 --symbols AAPL --days 30
+Error: invalid --wf-train-size: the value must be in the range (0, 1] (got 0.0)
+```
+
+```bash
+$ quant-trading --offline --walk-forward --wf-train-size 1.5 --symbols AAPL --days 30
+Error: invalid --wf-train-size: the value must be in the range (0, 1] (got 1.5)
+```
+
+The `--n-iter` argument of the optimization mode is checked before the run
+starts. It is the number of iterations for random or Bayesian optimization and
+has to be at least 1, because zero or negative iterations produce no search
+steps:
+
+```bash
+$ quant-trading --offline --optimize --optimizer random --n-iter 0 --symbols AAPL --days 30
+Error: invalid --n-iter: the value must be at least 1 (got 0)
+```
+
+The `--bayesian-n-initial` argument of the optimization mode is checked
+before the run starts. It is the number of initial random points for Bayesian
+optimization and has to be at least 1, and at most `--n-iter`, because a
+value below 1 leaves no initial design and a value above `--n-iter` exceeds
+the total budget:
+
+```bash
+$ quant-trading --offline --optimize --optimizer bayesian --bayesian-n-initial 0 --symbols AAPL --days 30
+Error: invalid --bayesian-n-initial: the value must be at least 1 (got 0)
+```
+
+```bash
+$ quant-trading --offline --optimize --optimizer bayesian --n-iter 10 --bayesian-n-initial 15 --symbols AAPL --days 30
+Error: invalid --bayesian-n-initial: must be <= --n-iter (got 15 > 10)
+```
+
+The `--bayesian-noise` argument of the optimization mode is checked before
+the run starts. It is the observation noise added to the Gaussian process
+kernel and has to be greater than 0, because non-positive noise breaks the
+GP covariance matrix:
+
+```bash
+$ quant-trading --offline --optimize --optimizer bayesian --bayesian-noise 0 --symbols AAPL --days 30
+Error: invalid --bayesian-noise: the value must be greater than 0 (got 0)
+```
+
+The `--n-jobs` argument of the optimization mode is checked before the run
+starts. It is the number of parallel jobs and has to be at least 1, or `-1`
+to use all CPU cores, because values below 1 other than `-1` have no meaning
+for joblib:
+
+```bash
+$ quant-trading --offline --optimize --n-jobs 0 --symbols AAPL --days 30
+Error: invalid --n-jobs: the value must be at least 1, or -1 for all CPU cores (got 0)
+```
+
+The `--interval` argument is checked before the run starts. It must be a
+recognized data interval (for example `1d`, `1wk`, `5m`, `1h`) or an
+Alpha Vantage-specific interval, because an unrecognized interval cannot be
+annualized and would produce incorrect metrics:
+
+```bash
+$ quant-trading --interval nosuchinterval --symbols AAPL --days 30
+Error: invalid --interval: unrecognized interval 'nosuchinterval' ...
+```
+
+The `--risk-free-rate` argument is checked before the run starts. It must be
+a finite number, because `nan` or `inf` would produce invalid Sharpe and
+Sortino ratios:
+
+```bash
+$ quant-trading --offline --risk-free-rate nan --symbols AAPL --days 30
+Error: invalid --risk-free-rate: the value must be finite (got nan)
+```
+
+The `--initial-capital` argument is checked before the run starts. It must be
+greater than 0 and finite, because a non-positive or non-finite capital value
+makes no sense for a backtest:
+
+```bash
+$ quant-trading --offline --initial-capital -1000 --symbols AAPL --days 30
+Error: invalid --initial-capital: the value must be greater than 0 and finite (got -1000.0)
+```
+
+The `--commission` argument is checked before the run starts. It must be in
+the range `[0, 1]`, because a commission outside this range is not a valid
+fraction of trade value:
+
+```bash
+$ quant-trading --offline --commission 1.5 --symbols AAPL --days 30
+Error: invalid --commission: the value must be in the range [0, 1] (got 1.5)
+```
+
+The `--slippage` argument is checked before the run starts. It must be in
+the range `[0, 1]`, because a slippage fraction outside this range is not a
+valid fraction of trade value:
+
+```bash
+$ quant-trading --offline --slippage 1.5 --symbols AAPL --days 30
+Error: invalid --slippage: the value must be in the range [0, 1] (got 1.5)
+```
+
+The `--output` argument is checked before the run starts. The output
+directory must exist, because the CLI will not create missing parent
+directories:
+
+```bash
+$ quant-trading --offline --output nonexistent_dir/results.json --symbols AAPL --days 5
+Error: invalid --output: the output directory does not exist '.../nonexistent_dir'
+```
+
+The `--days` argument is checked before the run starts when no explicit
+`--start` date is given. It must be at least 1, because zero or negative
+days would request an empty data window:
+
+```bash
+$ quant-trading --offline --days 0 --symbols AAPL
+Error: invalid --days: the value must be at least 1 (got 0)
+```
+
+The `--synthetic-days` argument is checked before the run starts. It must be
+at least 1, because zero or negative days would generate an empty synthetic
+dataset:
+
+```bash
+$ quant-trading --offline --synthetic-days 0 --symbols AAPL
+Error: invalid --synthetic-days: the value must be at least 1 (got 0)
+```
+
+The `--synthetic-seed` argument is checked before the run starts. It must be
+between 0 and 4294967295 (2^32-1), because values outside this range are not
+valid 32-bit unsigned integers for the random number generator:
+
+```bash
+$ quant-trading --offline --synthetic-seed -1 --symbols AAPL --days 30
+Error: invalid --synthetic-seed: the value must be between 0 and 4294967295 (got -1)
+```
+
 ### CLI Market Regime Analysis
 
 Annotate a backtest's equity curve with market-regime labels

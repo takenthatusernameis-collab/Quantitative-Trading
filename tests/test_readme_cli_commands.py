@@ -188,11 +188,8 @@ def _expects_failure(args: list[str]) -> bool:
         or "--mc-simulations 0" in text
         or "--ma-fast-range 5,20,0" in text
         or "--config missing.yaml" in text
-        # ``--wf-step-size 0`` is an error (windows would not advance), but
-        # ``--wf-step-size 0.5`` is a valid positive step, so match the value
-        # token precisely rather than a substring prefix.
         or "--wf-step-size 0 " in text
-        or text.endswith("--wf-step-size 0")
+        or text.endswith(("--wf-step-size 0", "--wf-train-size 0"))
         or "--wf-windows 0" in text
         or "--synthetic-days 0" in text
         or "--offline --days 0" in text
@@ -204,6 +201,20 @@ def _expects_failure(args: list[str]) -> bool:
         or "--regime-window 1" in text
         or "--regime-vol-threshold nan" in text
         or "--regime-return-threshold nan" in text
+        or "--mc-confidence 1.5" in text
+        or "--mc-jobs 0" in text
+        or "--wf-train-size 0 " in text
+        or "--wf-train-size 1.5" in text
+        or "--n-iter 0" in text
+        or "--bayesian-n-initial 0" in text
+        or "--bayesian-n-initial 15" in text
+        or "--bayesian-noise 0" in text
+        or "--n-jobs 0" in text
+        or "--interval nosuchinterval" in text
+        or "--initial-capital -1000" in text
+        or "--slippage 1.5" in text
+        or "--output nonexistent_dir" in text
+        or "--synthetic-seed -1" in text
     )
 
 
@@ -886,6 +897,166 @@ class TestReadmeCliErrorReporting:
                 ],
                 "invalid --mc-jobs",
                 id="monte-carlo-jobs-zero",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--monte-carlo",
+                    "--mc-confidence",
+                    "1.5",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --mc-confidence",
+                id="monte-carlo-confidence-out-of-range",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--walk-forward",
+                    "--wf-train-size",
+                    "0",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --wf-train-size",
+                id="walk-forward-train-size-zero",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--walk-forward",
+                    "--wf-train-size",
+                    "1.5",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --wf-train-size",
+                id="walk-forward-train-size-above-one",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--optimize",
+                    "--optimizer",
+                    "random",
+                    "--n-iter",
+                    "0",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --n-iter",
+                id="optimize-n-iter-zero",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--optimize",
+                    "--optimizer",
+                    "bayesian",
+                    "--bayesian-n-initial",
+                    "0",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --bayesian-n-initial",
+                id="bayesian-n-initial-zero",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--optimize",
+                    "--optimizer",
+                    "bayesian",
+                    "--n-iter",
+                    "10",
+                    "--bayesian-n-initial",
+                    "15",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --bayesian-n-initial",
+                id="bayesian-n-initial-exceeds-n-iter",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--optimize",
+                    "--optimizer",
+                    "bayesian",
+                    "--bayesian-noise",
+                    "0",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --bayesian-noise",
+                id="bayesian-noise-zero",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--optimize",
+                    "--n-jobs",
+                    "0",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --n-jobs",
+                id="optimize-n-jobs-zero",
+            ),
+            pytest.param(
+                [
+                    "--interval",
+                    "nosuchinterval",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --interval",
+                id="invalid-interval",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--initial-capital",
+                    "-1000",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --initial-capital",
+                id="initial-capital-negative",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--output",
+                    "nonexistent_dir/results.json",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "5",
+                ],
+                "invalid --output",
+                id="output-nonexistent-dir",
             ),
         ],
     )
