@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import ADXStrategy
-from tests.test_helpers import flat_data, ohlcv_from_closes_absolute
+from tests.test_helpers import ohlcv_from_closes_absolute
 
 
 def create_trending_data(symbol: str, days: int = 60) -> pd.DataFrame:

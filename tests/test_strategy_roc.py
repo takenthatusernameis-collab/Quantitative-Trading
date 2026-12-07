@@ -1,12 +1,10 @@
 """Tests for RateOfChangeStrategy."""
 
-import numpy as np
 import pandas as pd
-
-from tests.test_helpers import ohlcv_from_closes_absolute
 import pytest
 
 from quant_trading.strategies.examples import RateOfChangeStrategy
+from tests.test_helpers import ohlcv_from_closes_absolute
 
 
 class TestRateOfChangeStrategy:

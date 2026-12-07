@@ -3,9 +3,8 @@
 import pandas as pd
 import pytest
 
-from tests.test_helpers import close_only
-
 from quant_trading.strategies.examples import MACDHistogramStrategy
+from tests.test_helpers import close_only
 
 
 def _buy_cross_closes() -> list[float]:
