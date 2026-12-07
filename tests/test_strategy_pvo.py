@@ -217,10 +217,7 @@ class TestPercentageVolumeOscillatorStrategy:
         )
         volumes = [1000.0] * 59 + [1100.0]
         closes = [100.0] * 59 + [float("nan")]
-        assert (
-            strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
-            == []
-        )
+        assert strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}) == []
 
     def test_generate_signals_skips_zero_close(self) -> None:
         """Test generate_signals skips when the last close is zero."""
@@ -229,10 +226,7 @@ class TestPercentageVolumeOscillatorStrategy:
         )
         volumes = [1000.0] * 59 + [1100.0]
         closes = [100.0] * 59 + [0.0]
-        assert (
-            strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
-            == []
-        )
+        assert strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}) == []
 
     def test_generate_signals_skips_missing_volume_column(self) -> None:
         """Test generate_signals skips when the volume column is missing."""

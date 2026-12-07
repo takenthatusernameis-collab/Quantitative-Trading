@@ -7,7 +7,6 @@ from quant_trading.strategies.examples import MomentumStrategy
 from tests.test_helpers import close_only
 
 
-
 class TestMomentumStrategy:
     """Tests for MomentumStrategy."""
 

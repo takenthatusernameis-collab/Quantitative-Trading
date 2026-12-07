@@ -98,7 +98,11 @@ class TestPercentagePriceOscillatorStrategy:
         """Test generate_signals with fewer bars than slow_period + signal_period + 1."""
         # default: slow=26, signal=9 -> needs at least 36 bars; 35 is insufficient.
         strategy = PercentagePriceOscillatorStrategy()
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 35, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 35, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_signal_line_cross_above(self) -> None:
@@ -106,7 +110,13 @@ class TestPercentagePriceOscillatorStrategy:
         strategy = PercentagePriceOscillatorStrategy(fast_period=5, slow_period=13, signal_period=5)
         # 59 flat bars then a jump to 110 on the final bar.
         closes = [100.0] * 59 + [110.0]
-        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)})
+        signals = strategy.generate_signals(
+            {
+                "AAPL": ohlcv_from_closes(
+                    "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                )
+            }
+        )
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -132,7 +142,13 @@ class TestPercentagePriceOscillatorStrategy:
         """Test generate_signals detects PPO crossing below its signal line (sell)."""
         strategy = PercentagePriceOscillatorStrategy(fast_period=5, slow_period=13, signal_period=5)
         closes = [100.0] * 59 + [90.0]
-        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)})
+        signals = strategy.generate_signals(
+            {
+                "AAPL": ohlcv_from_closes(
+                    "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                )
+            }
+        )
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -146,7 +162,13 @@ class TestPercentagePriceOscillatorStrategy:
         """Test generate_signals emits nothing on a steady rise with no fresh cross."""
         strategy = PercentagePriceOscillatorStrategy(fast_period=5, slow_period=13, signal_period=5)
         closes = [100.0] * 59 + [101.0, 102.0, 103.0]
-        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)})
+        signals = strategy.generate_signals(
+            {
+                "AAPL": ohlcv_from_closes(
+                    "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                )
+            }
+        )
         assert signals == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
@@ -159,8 +181,12 @@ class TestPercentagePriceOscillatorStrategy:
         """Test generate_signals evaluates each symbol independently."""
         strategy = PercentagePriceOscillatorStrategy(fast_period=5, slow_period=13, signal_period=5)
         data = {
-            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 59 + [110.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0),
-            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 59 + [90.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0),
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 59 + [110.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            ),
+            "MSFT": ohlcv_from_closes(
+                "MSFT", [100.0] * 59 + [90.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            ),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -214,13 +240,31 @@ class TestPercentagePriceOscillatorStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = PercentagePriceOscillatorStrategy(fast_period=5, slow_period=13, signal_period=5)
         closes = [100.0] * 59 + [float("nan")]
-        assert strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}) == []
+        assert (
+            strategy.generate_signals(
+                {
+                    "AAPL": ohlcv_from_closes(
+                        "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                    )
+                }
+            )
+            == []
+        )
 
     def test_generate_signals_skips_zero_close(self) -> None:
         """Test generate_signals skips when the last close is zero."""
         strategy = PercentagePriceOscillatorStrategy(fast_period=5, slow_period=13, signal_period=5)
         closes = [100.0] * 59 + [0.0]
-        assert strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}) == []
+        assert (
+            strategy.generate_signals(
+                {
+                    "AAPL": ohlcv_from_closes(
+                        "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                    )
+                }
+            )
+            == []
+        )
 
 
 if __name__ == "__main__":

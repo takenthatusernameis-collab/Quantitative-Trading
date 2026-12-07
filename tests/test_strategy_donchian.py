@@ -45,7 +45,11 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with insufficient data."""
         strategy = DonchianChannelStrategy(period=20)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 15, high_factor=1.001, low_factor=0.999, volume=1_000_000.0)}  # Less than period
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 15, high_factor=1.001, low_factor=0.999, volume=1_000_000.0
+            )
+        }  # Less than period
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -53,7 +57,15 @@ class TestDonchianChannelStrategy:
         """Test generate_signals detects upper channel breakout (buy signal)."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
         # Flat range, then a final close well above the prior 20-bar high
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [110.0], high_factor=1.001, low_factor=0.999, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL",
+                [100.0] * 40 + [110.0],
+                high_factor=1.001,
+                low_factor=0.999,
+                volume=1_000_000.0,
+            )
+        }
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -73,7 +85,15 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_lower_breakdown(self) -> None:
         """Test generate_signals detects lower channel breakdown (sell signal)."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [90.0], high_factor=1.001, low_factor=0.999, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL",
+                [100.0] * 40 + [90.0],
+                high_factor=1.001,
+                low_factor=0.999,
+                volume=1_000_000.0,
+            )
+        }
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -89,7 +109,11 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_in_range_no_signals(self) -> None:
         """Test generate_signals returns no signals while price stays in channel."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 41, high_factor=1.001, low_factor=0.999, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 41, high_factor=1.001, low_factor=0.999, volume=1_000_000.0
+            )
+        }
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -97,8 +121,20 @@ class TestDonchianChannelStrategy:
         """Test generate_signals with multiple symbols."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
         data = {
-            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [110.0], high_factor=1.001, low_factor=0.999, volume=1_000_000.0),
-            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 40 + [90.0], high_factor=1.001, low_factor=0.999, volume=1_000_000.0),
+            "AAPL": ohlcv_from_closes(
+                "AAPL",
+                [100.0] * 40 + [110.0],
+                high_factor=1.001,
+                low_factor=0.999,
+                volume=1_000_000.0,
+            ),
+            "MSFT": ohlcv_from_closes(
+                "MSFT",
+                [100.0] * 40 + [90.0],
+                high_factor=1.001,
+                low_factor=0.999,
+                volume=1_000_000.0,
+            ),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -111,7 +147,15 @@ class TestDonchianChannelStrategy:
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
         # Prior close above the middle band, final close below it but above
         # the exit channel lower band
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 39 + [101.0, 100.2], high_factor=1.001, low_factor=0.999, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL",
+                [100.0] * 39 + [101.0, 100.2],
+                high_factor=1.001,
+                low_factor=0.999,
+                volume=1_000_000.0,
+            )
+        }
         from quant_trading.strategies.base import Position
 
         strategy.update_positions({"AAPL": Position(symbol="AAPL", quantity=100, avg_price=100.0)})
@@ -153,7 +197,15 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_exit_short_middle_band(self) -> None:
         """Test generate_signals exits short when price crosses above middle band."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 39 + [99.0, 100.05], high_factor=1.001, low_factor=0.999, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL",
+                [100.0] * 39 + [99.0, 100.05],
+                high_factor=1.001,
+                low_factor=0.999,
+                volume=1_000_000.0,
+            )
+        }
         from quant_trading.strategies.base import Position
 
         strategy.update_positions({"AAPL": Position(symbol="AAPL", quantity=-100, avg_price=100.0)})
@@ -193,7 +245,15 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_no_exit_without_position(self) -> None:
         """Test that no exit signals are generated without a position."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [110.0], high_factor=1.001, low_factor=0.999, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL",
+                [100.0] * 40 + [110.0],
+                high_factor=1.001,
+                low_factor=0.999,
+                volume=1_000_000.0,
+            )
+        }
         signals = strategy.generate_signals(data)
 
         # Entry signal fires, but no exit signals without a position
@@ -204,7 +264,15 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_exit_long_no_exit(self) -> None:
         """With a long position, no exit when price stays inside channels."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [100.5, 101.0], high_factor=1.001, low_factor=0.999, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL",
+                [100.0] * 40 + [100.5, 101.0],
+                high_factor=1.001,
+                low_factor=0.999,
+                volume=1_000_000.0,
+            )
+        }
         from quant_trading.strategies.base import Position
 
         strategy.update_positions({"AAPL": Position(symbol="AAPL", quantity=100, avg_price=100.0)})
@@ -214,7 +282,15 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_exit_short_no_exit(self) -> None:
         """With a short position, no exit when price stays inside channels."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [99.5, 99.0], high_factor=1.001, low_factor=0.999, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL",
+                [100.0] * 40 + [99.5, 99.0],
+                high_factor=1.001,
+                low_factor=0.999,
+                volume=1_000_000.0,
+            )
+        }
         from quant_trading.strategies.base import Position
 
         strategy.update_positions({"AAPL": Position(symbol="AAPL", quantity=-100, avg_price=100.0)})
@@ -224,7 +300,15 @@ class TestDonchianChannelStrategy:
     def test_generate_signals_skips_nan_values(self) -> None:
         """NaN channel values on the last bar are skipped."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 40 + [101.0], high_factor=1.001, low_factor=0.999, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL",
+                [100.0] * 40 + [101.0],
+                high_factor=1.001,
+                low_factor=0.999,
+                volume=1_000_000.0,
+            )
+        }
         df = data["AAPL"]
         col_idx = df.columns.get_loc("close")
         assert isinstance(col_idx, int)
@@ -235,7 +319,11 @@ class TestDonchianChannelStrategy:
         """A zero upper band is skipped to avoid division by zero."""
         strategy = DonchianChannelStrategy(period=20, exit_period=10)
         # All-zero highs/lows produce zero bands; last bar must not divide by zero.
-        data = {"AAPL": ohlcv_from_closes("AAPL", [0.0] * 40 + [0.0], high_factor=1.001, low_factor=0.999, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [0.0] * 40 + [0.0], high_factor=1.001, low_factor=0.999, volume=1_000_000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_exit_period_different_from_period(self) -> None:

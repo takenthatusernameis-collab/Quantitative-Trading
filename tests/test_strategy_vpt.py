@@ -55,7 +55,11 @@ class TestVolumePriceTrendStrategy:
         """Test generate_signals with fewer bars than slow_period + 2."""
         # slow_period=13 -> needs at least 15 bars; 14 is insufficient.
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 14, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 14, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -63,7 +67,11 @@ class TestVolumePriceTrendStrategy:
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
         # 25 flat bars keep both EMAs at zero; the final bar jumps to 300,
         # pushing the fast VPT EMA above the slow VPT EMA on the last bar only.
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -82,7 +90,11 @@ class TestVolumePriceTrendStrategy:
     def test_generate_signals_sell_cross(self) -> None:
         """Test generate_signals detects the fast VPT EMA crossing below slow (sell)."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [1.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 25 + [1.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -104,21 +116,33 @@ class TestVolumePriceTrendStrategy:
         # A steady linear rise keeps the fast EMA above the slow EMA, so the
         # final bar is not a fresh crossover.
         closes = [100.0 + i for i in range(30)]
-        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 30, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 30, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
         """Test generate_signals evaluates each symbol independently."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
         data = {
-            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0),
-            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 25 + [1.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0),
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            ),
+            "MSFT": ohlcv_from_closes(
+                "MSFT", [100.0] * 25 + [1.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            ),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -129,14 +153,18 @@ class TestVolumePriceTrendStrategy:
     def test_generate_signals_missing_close_column_raises(self) -> None:
         """Test generate_signals raises KeyError when close column is missing."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
-        df = ohlcv_from_closes("AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0).drop(columns=["close"])
+        df = ohlcv_from_closes(
+            "AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+        ).drop(columns=["close"])
         with pytest.raises(KeyError, match="close"):
             strategy.generate_signals({"AAPL": df})
 
     def test_generate_signals_missing_volume_column_raises(self) -> None:
         """Test generate_signals raises KeyError when volume column is missing."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
-        df = ohlcv_from_closes("AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0).drop(columns=["volume"])
+        df = ohlcv_from_closes(
+            "AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+        ).drop(columns=["volume"])
         with pytest.raises(KeyError, match="volume"):
             strategy.generate_signals({"AAPL": df})
 
@@ -144,20 +172,30 @@ class TestVolumePriceTrendStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
         closes = [100.0] * 25 + [float("nan")]
-        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_zero_last_close(self) -> None:
         """Test generate_signals skips when the last close is zero."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
         closes = [100.0] * 25 + [0.0]
-        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_calculate_vpt_up(self) -> None:
         """Test VPT rises on an up bar (volume-weighted price gain)."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
-        df = ohlcv_from_closes("AAPL", [100.0, 110.0], high_factor=1.0, low_factor=1.0, volume=1000.0)
+        df = ohlcv_from_closes(
+            "AAPL", [100.0, 110.0], high_factor=1.0, low_factor=1.0, volume=1000.0
+        )
         vpt = strategy._calculate_vpt(df)
         assert len(vpt) == 2
         assert vpt.iloc[0] == pytest.approx(0.0)
@@ -166,14 +204,18 @@ class TestVolumePriceTrendStrategy:
     def test_calculate_vpt_down(self) -> None:
         """Test VPT falls on a down bar (volume-weighted price loss)."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
-        df = ohlcv_from_closes("AAPL", [100.0, 90.0], high_factor=1.0, low_factor=1.0, volume=1000.0)
+        df = ohlcv_from_closes(
+            "AAPL", [100.0, 90.0], high_factor=1.0, low_factor=1.0, volume=1000.0
+        )
         vpt = strategy._calculate_vpt(df)
         assert vpt.iloc[-1] == pytest.approx(-100.0)
 
     def test_calculate_vpt_flat(self) -> None:
         """Test VPT stays flat when price does not change."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
-        df = ohlcv_from_closes("AAPL", [100.0, 100.0, 100.0], high_factor=1.0, low_factor=1.0, volume=1000.0)
+        df = ohlcv_from_closes(
+            "AAPL", [100.0, 100.0, 100.0], high_factor=1.0, low_factor=1.0, volume=1000.0
+        )
         vpt = strategy._calculate_vpt(df)
         assert vpt.iloc[-1] == pytest.approx(0.0)
 
@@ -182,7 +224,9 @@ class TestVolumePriceTrendStrategy:
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
         # The middle close of 0 makes the last bar's prev_close 0; the guarded
         # division must yield a zero increment rather than inf/NaN.
-        df = ohlcv_from_closes("AAPL", [100.0, 0.0, 110.0], high_factor=1.0, low_factor=1.0, volume=1000.0)
+        df = ohlcv_from_closes(
+            "AAPL", [100.0, 0.0, 110.0], high_factor=1.0, low_factor=1.0, volume=1000.0
+        )
         vpt = strategy._calculate_vpt(df)
         assert np.isfinite(vpt.iloc[-1])
         assert vpt.iloc[-1] == pytest.approx(-1000.0)
@@ -190,7 +234,11 @@ class TestVolumePriceTrendStrategy:
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is bounded 0-1."""
         strategy = VolumePriceTrendStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -199,7 +247,11 @@ class TestVolumePriceTrendStrategy:
         """Test generate_signals with custom larger periods."""
         strategy = VolumePriceTrendStrategy(fast_period=10, slow_period=20)
         # Need at least 22 bars for slow_period=20.
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 25 + [300.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert signals[0].action == "buy"

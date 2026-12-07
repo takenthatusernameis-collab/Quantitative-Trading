@@ -58,9 +58,7 @@ class TestForceIndexStrategy:
         # 5 flat bars at 100 (FI = 0), then a jump to 110 with volume -> FI crosses above zero.
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 110.0]
         volumes = [1000.0] * 6
-        signals = strategy.generate_signals(
-            {"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}
-        )
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -81,9 +79,7 @@ class TestForceIndexStrategy:
         # 5 flat bars at 100 (FI = 0), then a drop to 90 with volume -> FI crosses below zero.
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 90.0]
         volumes = [1000.0] * 6
-        signals = strategy.generate_signals(
-            {"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}
-        )
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -104,9 +100,7 @@ class TestForceIndexStrategy:
         # Steady rise keeps FI positive with no fresh cross.
         closes = [100.0, 101.0, 102.0, 103.0, 104.0, 105.0]
         volumes = [1000.0] * 6
-        signals = strategy.generate_signals(
-            {"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}
-        )
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
         assert signals == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
@@ -151,20 +145,14 @@ class TestForceIndexStrategy:
         strategy = ForceIndexStrategy(period=2)
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, float("nan")]
         volumes = [1000.0] * 6
-        assert (
-            strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
-            == []
-        )
+        assert strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}) == []
 
     def test_generate_signals_skips_zero_last_close(self) -> None:
         """Test generate_signals skips when the last close is zero."""
         strategy = ForceIndexStrategy(period=2)
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 0.0]
         volumes = [1000.0] * 6
-        assert (
-            strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
-            == []
-        )
+        assert strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}) == []
 
     def test_generate_signals_skips_nan_force_index(self) -> None:
         """Test generate_signals skips when Force Index calculation produces NaN."""
@@ -172,10 +160,7 @@ class TestForceIndexStrategy:
         closes = [100.0] * 6
         volumes = [1000.0, float("nan"), 1000.0, 1000.0, 1000.0, 1000.0]
         # NaN in volume propagates to FI calculation
-        assert (
-            strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
-            == []
-        )
+        assert strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}) == []
 
     def test_calculate_force_index(self) -> None:
         """Test the internal Force Index calculation."""
@@ -240,9 +225,7 @@ class TestForceIndexStrategy:
         # Very strong cross should have strength close to 1
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 200.0]
         volumes = [1000000.0] * 6  # Large volume for large FI
-        signals = strategy.generate_signals(
-            {"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}
-        )
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
         if signals:
             assert 0.0 <= signals[0].strength <= 1.0
 
@@ -252,9 +235,7 @@ class TestForceIndexStrategy:
         # Need at least 22 bars for period=20.
         closes = [100.0] * 21 + [110.0]
         volumes = [1000.0] * 22
-        signals = strategy.generate_signals(
-            {"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}
-        )
+        signals = strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)})
         assert isinstance(signals, list)
 
 

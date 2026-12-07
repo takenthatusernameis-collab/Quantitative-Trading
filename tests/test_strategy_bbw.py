@@ -7,7 +7,6 @@ from quant_trading.strategies.examples import BollingerBandWidthStrategy
 from tests.test_helpers import close_only
 
 
-
 def _buy_cross_closes() -> list[float]:
     """Close series whose BBW crosses below the low threshold on the last bar."""
     return [10.0, 20.0, 10.0, 20.0, 10.0, 10.0, 10.0, 10.0]

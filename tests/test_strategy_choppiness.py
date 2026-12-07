@@ -83,7 +83,11 @@ class TestChoppinessIndexStrategy:
         """Test generate_signals with fewer bars than period + 2."""
         # period=5 -> min_required = 5 + 2 = 7; 6 bars is insufficient.
         strategy = ChoppinessIndexStrategy(period=5)
-        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", [100, 104, 100, 104, 100, 104], high_offset=1.0, low_offset=1.0)}
+        data = {
+            "AAPL": ohlcv_from_closes_absolute(
+                "AAPL", [100, 104, 100, 104, 100, 104], high_offset=1.0, low_offset=1.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -134,7 +138,11 @@ class TestChoppinessIndexStrategy:
         """Test generate_signals produces no signal when bands collapse (flat data)."""
         strategy = ChoppinessIndexStrategy(period=5)
         # Zero band -> high == low -> range_hl == 0 -> CHOP is NaN -> skipped.
-        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", [100.0] * 12, high_offset=0.0, low_offset=0.0)}
+        data = {
+            "AAPL": ohlcv_from_closes_absolute(
+                "AAPL", [100.0] * 12, high_offset=0.0, low_offset=0.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -144,7 +152,9 @@ class TestChoppinessIndexStrategy:
         closes_sell = [100, 101, 102, 103, 104, 105, 106, 107, 108, 104, 108, 104]
         data = {
             "AAPL": ohlcv_from_closes_absolute("AAPL", closes_buy, high_offset=1.0, low_offset=1.0),
-            "MSFT": ohlcv_from_closes_absolute("MSFT", closes_sell, high_offset=1.0, low_offset=1.0),
+            "MSFT": ohlcv_from_closes_absolute(
+                "MSFT", closes_sell, high_offset=1.0, low_offset=1.0
+            ),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}

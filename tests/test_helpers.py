@@ -69,7 +69,11 @@ def ohlcv_from_closes(
             "high": values * high_factor,
             "low": values * low_factor,
             "close": values,
-            "volume": (np.asarray(volume, dtype=float) if not isinstance(volume, (int, float, np.integer, np.floating)) else np.full(days, volume)),
+            "volume": (
+                np.asarray(volume, dtype=float)
+                if not isinstance(volume, (int, float, np.integer, np.floating))
+                else np.full(days, volume)
+            ),
         },
         index=dates,
     )
@@ -102,7 +106,11 @@ def ohlcv_from_closes_absolute(
             "high": values + high_offset,
             "low": values - low_offset,
             "close": values,
-            "volume": (np.asarray(volume, dtype=float) if not isinstance(volume, (int, float, np.integer, np.floating)) else np.full(days, volume)),
+            "volume": (
+                np.asarray(volume, dtype=float)
+                if not isinstance(volume, (int, float, np.integer, np.floating))
+                else np.full(days, volume)
+            ),
         },
         index=dates,
     )
@@ -126,7 +134,11 @@ def flat_data(
             "high": np.full(days, price),
             "low": np.full(days, price),
             "close": np.full(days, price),
-            "volume": (np.asarray(volume, dtype=float) if not isinstance(volume, (int, float, np.integer, np.floating)) else np.full(days, volume)),
+            "volume": (
+                np.asarray(volume, dtype=float)
+                if not isinstance(volume, (int, float, np.integer, np.floating))
+                else np.full(days, volume)
+            ),
         },
         index=dates,
     )
@@ -312,7 +324,9 @@ def ohlc_from_data(
     low_vals = np.asarray(low, dtype=float)
     close_vals = np.asarray(close, dtype=float)
     days = len(close_vals)
-    assert len(open_vals) == days and len(high_vals) == days and len(low_vals) == days, "all series must have same length"
+    assert (
+        len(open_vals) == days and len(high_vals) == days and len(low_vals) == days
+    ), "all series must have same length"
     dates = _make_dates(days, start=start, end=end, freq=freq)
     return pd.DataFrame(  # type: ignore[no-any-return]
         {
@@ -320,7 +334,11 @@ def ohlc_from_data(
             "high": high_vals,
             "low": low_vals,
             "close": close_vals,
-            "volume": (np.asarray(volume, dtype=float) if not isinstance(volume, (int, float, np.integer, np.floating)) else np.full(days, volume)),
+            "volume": (
+                np.asarray(volume, dtype=float)
+                if not isinstance(volume, (int, float, np.integer, np.floating))
+                else np.full(days, volume)
+            ),
         },
         index=dates,
     )

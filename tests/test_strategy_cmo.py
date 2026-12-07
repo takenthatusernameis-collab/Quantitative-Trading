@@ -38,7 +38,11 @@ class TestChandeMomentumOscillatorStrategy:
         """Test generate_signals with fewer bars than period + 2."""
         # period=14 -> needs at least 16 bars; 15 is insufficient.
         strategy = ChandeMomentumOscillatorStrategy(period=14)
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 15, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 15, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -47,7 +51,13 @@ class TestChandeMomentumOscillatorStrategy:
         # 25 flat bars keep CMO at zero (undefined/NaN), then a decline followed by a rally
         # pushes CMO from 0 to +33.33 on the last bar.
         closes = [100.0] * 25 + [90.0, 85.0, 80.0, 75.0, 100.0, 105.0]
-        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)})
+        signals = strategy.generate_signals(
+            {
+                "AAPL": ohlcv_from_closes(
+                    "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                )
+            }
+        )
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -65,7 +75,13 @@ class TestChandeMomentumOscillatorStrategy:
         """Test generate_signals detects CMO crossing below zero (sell signal)."""
         strategy = ChandeMomentumOscillatorStrategy(period=5)
         closes = [100.0] * 25 + [110.0, 115.0, 120.0, 125.0, 100.0, 95.0]
-        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)})
+        signals = strategy.generate_signals(
+            {
+                "AAPL": ohlcv_from_closes(
+                    "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                )
+            }
+        )
         assert len(signals) == 1
         signal = signals[0]
         assert signal.symbol == "AAPL"
@@ -84,7 +100,13 @@ class TestChandeMomentumOscillatorStrategy:
         strategy = ChandeMomentumOscillatorStrategy(period=5)
         # Steady rise keeps CMO positive with no fresh cross.
         closes = [100.0] * 25 + [110.0, 115.0, 120.0, 125.0, 130.0]
-        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)})
+        signals = strategy.generate_signals(
+            {
+                "AAPL": ohlcv_from_closes(
+                    "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                )
+            }
+        )
         assert signals == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
@@ -99,8 +121,12 @@ class TestChandeMomentumOscillatorStrategy:
         bullish = [100.0] * 25 + [90.0, 85.0, 80.0, 75.0, 100.0, 105.0]
         bearish = [100.0] * 25 + [110.0, 115.0, 120.0, 125.0, 100.0, 95.0]
         data = {
-            "AAPL": ohlcv_from_closes("AAPL", bullish, high_factor=1.0, low_factor=1.0, volume=1_000_000.0),
-            "MSFT": ohlcv_from_closes("MSFT", bearish, high_factor=1.0, low_factor=1.0, volume=1_000_000.0),
+            "AAPL": ohlcv_from_closes(
+                "AAPL", bullish, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            ),
+            "MSFT": ohlcv_from_closes(
+                "MSFT", bearish, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            ),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -111,7 +137,9 @@ class TestChandeMomentumOscillatorStrategy:
     def test_generate_signals_missing_close_column_raises(self) -> None:
         """Test generate_signals raises KeyError when close column is missing."""
         strategy = ChandeMomentumOscillatorStrategy(period=14)
-        df = ohlcv_from_closes("AAPL", [100.0] * 16 + [105.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0).drop(columns=["close"])
+        df = ohlcv_from_closes(
+            "AAPL", [100.0] * 16 + [105.0], high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+        ).drop(columns=["close"])
         with pytest.raises(KeyError, match="close"):
             strategy.generate_signals({"AAPL": df})
 
@@ -119,13 +147,31 @@ class TestChandeMomentumOscillatorStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = ChandeMomentumOscillatorStrategy(period=5)
         closes = [100.0] * 25 + [90.0, 85.0, 80.0, 75.0, 100.0, float("nan")]
-        assert strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}) == []
+        assert (
+            strategy.generate_signals(
+                {
+                    "AAPL": ohlcv_from_closes(
+                        "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                    )
+                }
+            )
+            == []
+        )
 
     def test_generate_signals_skips_zero_last_close(self) -> None:
         """Test generate_signals skips when the last close is zero."""
         strategy = ChandeMomentumOscillatorStrategy(period=5)
         closes = [100.0] * 25 + [90.0, 85.0, 80.0, 75.0, 100.0, 0.0]
-        assert strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}) == []
+        assert (
+            strategy.generate_signals(
+                {
+                    "AAPL": ohlcv_from_closes(
+                        "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                    )
+                }
+            )
+            == []
+        )
 
     def test_generate_signals_skips_nan_cmo(self) -> None:
         """Test generate_signals skips when CMO calculation produces NaN."""
@@ -133,7 +179,16 @@ class TestChandeMomentumOscillatorStrategy:
         closes = [100.0] * 31
         # Inject NaN in close at second-to-last bar, which propagates to CMO
         closes[-2] = float("nan")
-        assert strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}) == []
+        assert (
+            strategy.generate_signals(
+                {
+                    "AAPL": ohlcv_from_closes(
+                        "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                    )
+                }
+            )
+            == []
+        )
 
     def test_calculate_cmo(self) -> None:
         """Test the internal CMO calculation."""
@@ -194,7 +249,13 @@ class TestChandeMomentumOscillatorStrategy:
         strategy = ChandeMomentumOscillatorStrategy(period=5)
         # Very strong cross should have strength close to 1
         closes = [100.0] * 25 + [50.0, 45.0, 40.0, 35.0, 100.0, 150.0]
-        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)})
+        signals = strategy.generate_signals(
+            {
+                "AAPL": ohlcv_from_closes(
+                    "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                )
+            }
+        )
         if signals:
             assert 0.0 <= signals[0].strength <= 1.0
 
@@ -203,7 +264,13 @@ class TestChandeMomentumOscillatorStrategy:
         strategy = ChandeMomentumOscillatorStrategy(period=20)
         # Need at least 22 bars for period=20
         closes = [100.0] * 40 + [90.0, 85.0, 80.0, 75.0, 100.0, 105.0]
-        signals = strategy.generate_signals({"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)})
+        signals = strategy.generate_signals(
+            {
+                "AAPL": ohlcv_from_closes(
+                    "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+                )
+            }
+        )
         # Should still produce a signal if cross occurs
         assert isinstance(signals, list)
 

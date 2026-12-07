@@ -52,7 +52,11 @@ class TestMovingAverageEnvelopeStrategy:
         """Test generate_signals with fewer bars than period + 1."""
         # period=20 -> needs at least 21 bars; 20 is insufficient.
         strategy = MovingAverageEnvelopeStrategy()
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20, high_factor=1.0, low_factor=1.0, volume=1000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 20, high_factor=1.0, low_factor=1.0, volume=1000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -60,7 +64,11 @@ class TestMovingAverageEnvelopeStrategy:
         strategy = MovingAverageEnvelopeStrategy()
         # 20 flat bars at 100 establish SMA=100, lower=97.5.
         # The 21st bar drops to 97.0, crossing below the updated lower envelope (97.35).
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20 + [97.0], high_factor=1.0, low_factor=1.0, volume=1000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 20 + [97.0], high_factor=1.0, low_factor=1.0, volume=1000.0
+            )
+        }
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -81,7 +89,11 @@ class TestMovingAverageEnvelopeStrategy:
         strategy = MovingAverageEnvelopeStrategy()
         # 20 flat bars at 100 establish SMA=100, upper=102.5.
         # The 21st bar rises to 103.0, crossing above the updated upper envelope (102.65).
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20 + [103.0], high_factor=1.0, low_factor=1.0, volume=1000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 20 + [103.0], high_factor=1.0, low_factor=1.0, volume=1000.0
+            )
+        }
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         signal = signals[0]
@@ -103,21 +115,33 @@ class TestMovingAverageEnvelopeStrategy:
         # the final bar is not a fresh crossover.
         strategy = MovingAverageEnvelopeStrategy()
         closes = [100.0 + i for i in range(30)]
-        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_no_signal(self) -> None:
         """Test generate_signals produces no signal on flat data."""
         strategy = MovingAverageEnvelopeStrategy()
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 30, high_factor=1.0, low_factor=1.0, volume=1000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 30, high_factor=1.0, low_factor=1.0, volume=1000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
         """Test generate_signals evaluates each symbol independently."""
         strategy = MovingAverageEnvelopeStrategy()
         data = {
-            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 20 + [97.0], high_factor=1.0, low_factor=1.0, volume=1000.0),
-            "MSFT": ohlcv_from_closes("MSFT", [100.0] * 20 + [103.0], high_factor=1.0, low_factor=1.0, volume=1000.0),
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 20 + [97.0], high_factor=1.0, low_factor=1.0, volume=1000.0
+            ),
+            "MSFT": ohlcv_from_closes(
+                "MSFT", [100.0] * 20 + [103.0], high_factor=1.0, low_factor=1.0, volume=1000.0
+            ),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -128,7 +152,9 @@ class TestMovingAverageEnvelopeStrategy:
     def test_generate_signals_missing_close_column_raises(self) -> None:
         """Test generate_signals raises KeyError when the close column is missing."""
         strategy = MovingAverageEnvelopeStrategy()
-        df = ohlcv_from_closes("AAPL", [100.0] * 20 + [97.0], high_factor=1.0, low_factor=1.0, volume=1000.0).drop(columns=["close"])
+        df = ohlcv_from_closes(
+            "AAPL", [100.0] * 20 + [97.0], high_factor=1.0, low_factor=1.0, volume=1000.0
+        ).drop(columns=["close"])
         with pytest.raises(KeyError, match="close"):
             strategy.generate_signals({"AAPL": df})
 
@@ -136,21 +162,33 @@ class TestMovingAverageEnvelopeStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = MovingAverageEnvelopeStrategy()
         closes = [100.0] * 20 + [float("nan")]
-        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_skips_zero_last_close(self) -> None:
         """Test generate_signals skips when the last close is zero."""
         strategy = MovingAverageEnvelopeStrategy()
         closes = [100.0] * 20 + [0.0]
-        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is bounded 0-1."""
         strategy = MovingAverageEnvelopeStrategy()
         # Deep buy cross to exercise upper bound of strength
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20 + [50.0], high_factor=1.0, low_factor=1.0, volume=1000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 20 + [50.0], high_factor=1.0, low_factor=1.0, volume=1000.0
+            )
+        }
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert 0.0 <= signals[0].strength <= 1.0
@@ -159,7 +197,11 @@ class TestMovingAverageEnvelopeStrategy:
         """Test generate_signals with custom larger period and percentage."""
         strategy = MovingAverageEnvelopeStrategy(period=10, percentage=5.0)
         # Need at least 11 bars for period=10.
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 10 + [90.0], high_factor=1.0, low_factor=1.0, volume=1000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 10 + [90.0], high_factor=1.0, low_factor=1.0, volume=1000.0
+            )
+        }
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert signals[0].action == "buy"

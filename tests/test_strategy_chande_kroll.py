@@ -7,7 +7,6 @@ from quant_trading.strategies.examples import ChandeKrollStopStrategy
 from tests.test_helpers import ohlcv_from_closes_absolute
 
 
-
 class TestChandeKrollStopStrategy:
     """Tests for ChandeKrollStopStrategy."""
 

@@ -18,9 +18,7 @@ def create_bullish_crossover_data(
     """
     # Use enough bars to establish EMAs, then a large jump
     closes = [100.0] * (slow_period + 10) + [300.0]
-    return ohlcv_from_closes(
-        symbol, closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
-    )
+    return ohlcv_from_closes(symbol, closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)
 
 
 def create_bearish_crossover_data(
@@ -32,9 +30,7 @@ def create_bearish_crossover_data(
     pushes the fast EMA below the slow EMA.
     """
     closes = [100.0] * (slow_period + 10) + [1.0]
-    return ohlcv_from_closes(
-        symbol, closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
-    )
+    return ohlcv_from_closes(symbol, closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)
 
 
 def create_no_crossover_data(
@@ -42,9 +38,7 @@ def create_no_crossover_data(
 ) -> pd.DataFrame:
     """Create data where KO stays near zero (no crossover)."""
     closes = [100.0] * (slow_period + 10)
-    return ohlcv_from_closes(
-        symbol, closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
-    )
+    return ohlcv_from_closes(symbol, closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)
 
 
 class TestKlingerOscillatorStrategy:
@@ -89,7 +83,11 @@ class TestKlingerOscillatorStrategy:
         """Test generate_signals with insufficient history (< slow_period + 2)."""
         strategy = KlingerOscillatorStrategy(fast_period=5, slow_period=13)
         # Need at least slow_period + 2 = 15 bars
-        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 14, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", [100.0] * 14, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_bullish_crossover(self) -> None:
@@ -157,7 +155,11 @@ class TestKlingerOscillatorStrategy:
         """Test generate_signals skips when last close is NaN."""
         strategy = KlingerOscillatorStrategy(fast_period=5, slow_period=13)
         closes = [100.0] * 25 + [float("nan")]
-        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0)}
+        data = {
+            "AAPL": ohlcv_from_closes(
+                "AAPL", closes, high_factor=1.0, low_factor=1.0, volume=1_000_000.0
+            )
+        }
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_raises_on_missing_columns(self) -> None:
