@@ -77,6 +77,7 @@ from tests.test_helpers import (
     ohlcv_from_closes,
     ohlcv_from_closes_absolute,
     ohlcv_with_volume,
+    ohlcv_with_volume_absolute,
 )
 
 
