@@ -887,3 +887,15 @@ class TestReadmeCliErrorReporting:
             f"expected '{expected_message}' for `python examples/cli.py "
             f"{' '.join(args)}`\noutput:\n{output}"
         )
+
+
+class TestReadmeCliStartOverridesDays:
+    """README documents that an explicit --start overrides --days 0."""
+
+    def test_start_overrides_days_zero(self, tmp_path: Path) -> None:
+        rc, output = _run_cli(
+            ["--offline", "--start", "2024-01-01", "--days", "0", "--symbols", "AAPL"],
+            tmp_path,
+        )
+        assert rc == 0, f"expected exit code 0, got {rc}\noutput:\n{output}"
+        assert "Traceback" not in output
