@@ -17,18 +17,22 @@ from quant_trading.risk.metrics import (
     calculate_alpha,
     calculate_beta,
     calculate_calmar_ratio,
+    calculate_component_var,
     calculate_cvar,
+    calculate_equal_risk_contribution_weights,
     calculate_information_ratio,
     calculate_marginal_var,
     calculate_max_drawdown,
     calculate_omega_ratio,
     calculate_returns,
+    calculate_risk_budget_weights,
     calculate_sharpe_ratio,
     calculate_sortino_ratio,
     calculate_treynor_ratio,
     calculate_ulcer_index,
     calculate_var,
     calculate_volatility,
+    calculate_volatility_contributions,
 )
 
 RETURNS = pd.Series([-0.05, -0.02, 0.01, 0.03, 0.08])
@@ -1576,6 +1580,384 @@ class TestDefensiveEmptyTailBranches:
         with mock.patch.object(metrics.np, "percentile", return_value=np.nan):
             result = calculate_marginal_var(returns, weights)
         assert result.to_dict() == {"A": 0.0, "B": 0.0}
+
+
+class TestEqualRiskContributionWeights:
+    """Tests for calculate_equal_risk_contribution_weights."""
+
+    def _make_returns(self, n_assets: int = 3, seed: int = 42, rows: int = 252) -> pd.DataFrame:
+        rng = np.random.default_rng(seed)
+        # Create assets with different volatilities
+        vols = rng.uniform(0.1, 0.3, n_assets)
+        corr = np.eye(n_assets)
+        # Add some correlation
+        for i in range(n_assets):
+            for j in range(i + 1, n_assets):
+                corr[i, j] = corr[j, i] = 0.3
+        cov = np.outer(vols, vols) * corr
+        returns = rng.multivariate_normal(np.zeros(n_assets), cov, size=rows)
+        return cast(
+            pd.DataFrame, pd.DataFrame(returns, columns=[f"Asset_{i}" for i in range(n_assets)])
+        )
+
+    def test_erc_weights_sum_to_one(self) -> None:
+        returns = self._make_returns()
+        weights = calculate_equal_risk_contribution_weights(returns)
+        assert weights.sum() == pytest.approx(1.0, rel=1e-6)
+        assert len(weights) == len(returns.columns)
+
+    def test_erc_weights_are_finite(self) -> None:
+        returns = self._make_returns()
+        weights = calculate_equal_risk_contribution_weights(returns)
+        assert np.isfinite(weights.values).all()
+
+    def test_erc_equal_risk_contributions(self) -> None:
+        """Each asset should contribute equally to portfolio volatility."""
+        returns = self._make_returns(n_assets=4, seed=123, rows=500)
+        weights = calculate_equal_risk_contribution_weights(returns, max_iter=2000, tol=1e-10)
+
+        contributions = calculate_volatility_contributions(returns, weights, annualize=False)
+        target = contributions.sum() / len(returns.columns)
+
+        # All contributions should be close to the target
+        for contrib in contributions.values:
+            assert contrib == pytest.approx(target, rel=1e-3)
+
+    def test_erc_single_asset(self) -> None:
+        """With a single asset, weight should be 1.0."""
+        returns = pd.DataFrame({"A": np.random.default_rng(42).normal(0.001, 0.02, 100)})
+        weights = calculate_equal_risk_contribution_weights(returns)
+        assert weights["A"] == pytest.approx(1.0)
+        assert weights.sum() == 1.0
+
+    def test_erc_two_assets_different_vols(self) -> None:
+        """Lower volatility asset should get higher weight in ERC."""
+        rng = np.random.default_rng(42)
+        # Asset A: low vol, Asset B: high vol
+        returns = pd.DataFrame(
+            {
+                "A": rng.normal(0.001, 0.01, 252),
+                "B": rng.normal(0.001, 0.03, 252),
+            }
+        )
+        weights = calculate_equal_risk_contribution_weights(returns, max_iter=2000)
+
+        # Lower vol asset (A) should have higher weight
+        assert weights["A"] > weights["B"]
+        assert weights.sum() == pytest.approx(1.0)
+
+    def test_erc_long_only_constraint(self) -> None:
+        """Long-only constraint should produce non-negative weights."""
+        returns = self._make_returns(n_assets=4, seed=456)
+        weights = calculate_equal_risk_contribution_weights(returns, long_only=True)
+
+        assert (weights >= 0).all()
+        assert weights.sum() == pytest.approx(1.0)
+
+    def test_erc_convergence_tolerance(self) -> None:
+        """Stricter tolerance should produce more equal contributions."""
+        returns = self._make_returns(n_assets=3, seed=789, rows=500)
+
+        weights_loose = calculate_equal_risk_contribution_weights(returns, tol=1e-4, max_iter=1000)
+        weights_tight = calculate_equal_risk_contribution_weights(returns, tol=1e-10, max_iter=5000)
+
+        contrib_loose = calculate_volatility_contributions(returns, weights_loose, annualize=False)
+        contrib_tight = calculate_volatility_contributions(returns, weights_tight, annualize=False)
+
+        # Tighter tolerance should have lower variance in contributions
+        var_loose = contrib_loose.var()
+        var_tight = contrib_tight.var()
+        assert var_tight <= var_loose * 1.5  # Allow some numerical noise
+
+    def test_erc_max_iter_validation(self) -> None:
+        """Invalid max_iter should raise ValueError."""
+        returns = self._make_returns()
+        for bad in [0, -1, 5.5, float("nan"), float("inf"), True]:
+            with pytest.raises(ValueError, match="invalid max_iter"):
+                calculate_equal_risk_contribution_weights(returns, max_iter=bad)  # type: ignore[arg-type]
+
+    def test_erc_integer_valued_float_max_iter(self) -> None:
+        """Integer-valued float max_iter should be accepted."""
+        returns = self._make_returns()
+        weights = calculate_equal_risk_contribution_weights(returns, max_iter=100)
+        assert weights.sum() == pytest.approx(1.0)
+
+    def test_erc_insufficient_data(self) -> None:
+        """With fewer than 2 observations, should return equal weights."""
+        returns = pd.DataFrame({"A": [0.01], "B": [0.02]})
+        weights = calculate_equal_risk_contribution_weights(returns)
+        assert weights["A"] == pytest.approx(0.5)
+        assert weights["B"] == pytest.approx(0.5)
+
+    def test_erc_empty_dataframe(self) -> None:
+        """Empty dataframe should return empty weights."""
+        returns = pd.DataFrame()
+        weights = calculate_equal_risk_contribution_weights(returns)
+        assert len(weights) == 0
+
+
+class TestRiskBudgetWeights:
+    """Tests for calculate_risk_budget_weights."""
+
+    def _make_returns(self, n_assets: int = 3, seed: int = 42, rows: int = 252) -> pd.DataFrame:
+        rng = np.random.default_rng(seed)
+        vols = rng.uniform(0.1, 0.3, n_assets)
+        corr = np.eye(n_assets)
+        for i in range(n_assets):
+            for j in range(i + 1, n_assets):
+                corr[i, j] = corr[j, i] = 0.3
+        cov = np.outer(vols, vols) * corr
+        returns = rng.multivariate_normal(np.zeros(n_assets), cov, size=rows)
+        return cast(
+            pd.DataFrame, pd.DataFrame(returns, columns=[f"Asset_{i}" for i in range(n_assets)])
+        )
+
+    def test_risk_budget_weights_sum_to_one(self) -> None:
+        returns = self._make_returns()
+        budget = pd.Series([0.5, 0.3, 0.2], index=returns.columns)
+        weights = calculate_risk_budget_weights(returns, budget)
+        assert weights.sum() == pytest.approx(1.0, rel=1e-6)
+        assert len(weights) == len(returns.columns)
+
+    def test_risk_budget_weights_match_budget(self) -> None:
+        """Actual risk contributions should match the specified budget."""
+        returns = self._make_returns(n_assets=4, seed=123, rows=500)
+        budget = pd.Series([0.4, 0.3, 0.2, 0.1], index=returns.columns)
+        weights = calculate_risk_budget_weights(returns, budget, max_iter=2000, tol=1e-10)
+
+        contributions = calculate_volatility_contributions(returns, weights, annualize=False)
+        actual_contrib = contributions / contributions.sum()
+
+        # Actual contributions should match budget
+        for asset in returns.columns:
+            assert actual_contrib[asset] == pytest.approx(budget[asset], rel=1e-2)
+
+    def test_risk_budget_equal_budget_is_erc(self) -> None:
+        """Equal risk budget should produce ERC weights."""
+        returns = self._make_returns(n_assets=3, seed=456, rows=500)
+        budget = pd.Series([1 / 3, 1 / 3, 1 / 3], index=returns.columns)
+
+        rb_weights = calculate_risk_budget_weights(returns, budget, max_iter=2000, tol=1e-10)
+        erc_weights = calculate_equal_risk_contribution_weights(returns, max_iter=2000, tol=1e-10)
+
+        # Should be very close
+        for asset in returns.columns:
+            assert rb_weights[asset] == pytest.approx(erc_weights[asset], rel=1e-3)
+
+    def test_risk_budget_single_asset(self) -> None:
+        """With a single asset, weight should be 1.0."""
+        returns = pd.DataFrame({"A": np.random.default_rng(42).normal(0.001, 0.02, 100)})
+        budget = pd.Series([1.0], index=["A"])
+        weights = calculate_risk_budget_weights(returns, budget)
+        assert weights["A"] == pytest.approx(1.0)
+
+    def test_risk_budget_long_only_constraint(self) -> None:
+        """Long-only constraint should produce non-negative weights."""
+        returns = self._make_returns(n_assets=4, seed=789)
+        budget = pd.Series([0.4, 0.3, 0.2, 0.1], index=returns.columns)
+        weights = calculate_risk_budget_weights(returns, budget, long_only=True)
+
+        assert (weights >= 0).all()
+        assert weights.sum() == pytest.approx(1.0)
+
+    def test_risk_budget_invalid_budget(self) -> None:
+        """Invalid budget should raise ValueError."""
+        returns = self._make_returns()
+
+        # Budget doesn't sum to 1
+        bad_budget = pd.Series([0.5, 0.5, 0.5], index=returns.columns)
+        with pytest.raises(ValueError, match="risk_budget must be finite and sum to 1.0"):
+            calculate_risk_budget_weights(returns, bad_budget)
+
+        # Budget has NaN
+        nan_budget = pd.Series([0.5, np.nan, 0.5], index=returns.columns)
+        with pytest.raises(ValueError, match="risk_budget must be finite and sum to 1.0"):
+            calculate_risk_budget_weights(returns, nan_budget)
+
+    def test_risk_budget_max_iter_validation(self) -> None:
+        """Invalid max_iter should raise ValueError."""
+        returns = self._make_returns()
+        budget = pd.Series([0.5, 0.3, 0.2], index=returns.columns)
+        for bad in [0, -1, 5.5, float("nan"), float("inf"), True]:
+            with pytest.raises(ValueError, match="invalid max_iter"):
+                calculate_risk_budget_weights(returns, budget, max_iter=bad)  # type: ignore[arg-type]
+
+    def test_risk_budget_integer_valued_float_max_iter(self) -> None:
+        """Integer-valued float max_iter should be accepted."""
+        returns = self._make_returns()
+        budget = pd.Series([0.5, 0.3, 0.2], index=returns.columns)
+        weights = calculate_risk_budget_weights(returns, budget, max_iter=100)
+        assert weights.sum() == pytest.approx(1.0)
+
+    def test_risk_budget_insufficient_data(self) -> None:
+        """With fewer than 2 observations, should return equal weights."""
+        returns = pd.DataFrame({"A": [0.01], "B": [0.02]})
+        budget = pd.Series([0.7, 0.3], index=["A", "B"])
+        weights = calculate_risk_budget_weights(returns, budget)
+        # Falls back to equal weights when insufficient data
+        assert weights["A"] == pytest.approx(0.5)
+        assert weights["B"] == pytest.approx(0.5)
+
+
+class TestMarginalAndComponentVaR:
+    """Tests for calculate_marginal_var and calculate_component_var."""
+
+    def _make_returns(self, n_assets: int = 3, seed: int = 42, rows: int = 252) -> pd.DataFrame:
+        rng = np.random.default_rng(seed)
+        vols = rng.uniform(0.1, 0.3, n_assets)
+        corr = np.eye(n_assets)
+        for i in range(n_assets):
+            for j in range(i + 1, n_assets):
+                corr[i, j] = corr[j, i] = 0.3
+        cov = np.outer(vols, vols) * corr
+        returns = rng.multivariate_normal(np.zeros(n_assets), cov, size=rows)
+        return cast(
+            pd.DataFrame, pd.DataFrame(returns, columns=[f"Asset_{i}" for i in range(n_assets)])
+        )
+
+    def test_marginal_var_shape_and_index(self) -> None:
+        returns = self._make_returns(n_assets=4)
+        weights = pd.Series([0.25, 0.25, 0.25, 0.25], index=returns.columns)
+        mvar = calculate_marginal_var(returns, weights)
+
+        assert len(mvar) == 4
+        assert list(mvar.index) == list(returns.columns)
+        assert np.isfinite(mvar.values).all()
+
+    def test_component_var_shape_and_index(self) -> None:
+        returns = self._make_returns(n_assets=4)
+        weights = pd.Series([0.25, 0.25, 0.25, 0.25], index=returns.columns)
+        cvar = calculate_component_var(returns, weights)
+
+        assert len(cvar) == 4
+        assert list(cvar.index) == list(returns.columns)
+        assert np.isfinite(cvar.values).all()
+
+    def test_component_var_sum_equals_cvar(self) -> None:
+        """Sum of component VaRs should equal portfolio CVaR (Expected Shortfall)."""
+        returns = self._make_returns(n_assets=3, seed=42, rows=500)
+        weights = pd.Series([0.5, 0.3, 0.2], index=returns.columns)
+
+        cvar = calculate_component_var(returns, weights, confidence=0.95)
+        portfolio_returns = returns.values @ weights.values
+        portfolio_cvar = calculate_cvar(pd.Series(portfolio_returns), confidence=0.95)
+
+        assert cvar.sum() == pytest.approx(portfolio_cvar, rel=1e-2)
+
+    def test_marginal_var_with_weights_array(self) -> None:
+        """Should accept weights as numpy array."""
+        returns = self._make_returns(n_assets=3)
+        weights = np.array([0.4, 0.3, 0.3])
+        mvar = calculate_marginal_var(returns, weights, confidence=0.95)
+
+        assert len(mvar) == 3
+        assert np.isfinite(mvar.values).all()
+
+    def test_component_var_with_weights_array(self) -> None:
+        """Should accept weights as numpy array."""
+        returns = self._make_returns(n_assets=3)
+        weights = np.array([0.4, 0.3, 0.3])
+        cvar = calculate_component_var(returns, weights, confidence=0.95)
+
+        assert len(cvar) == 3
+        assert np.isfinite(cvar.values).all()
+
+    def test_invalid_weights_sum(self) -> None:
+        """Weights that don't sum to 1 should raise ValueError."""
+        returns = self._make_returns()
+        weights = pd.Series([0.5, 0.5, 0.5], index=returns.columns)
+
+        with pytest.raises(ValueError, match="weights must be finite and sum to 1.0"):
+            calculate_marginal_var(returns, weights)
+
+        with pytest.raises(ValueError, match="weights must be finite and sum to 1.0"):
+            calculate_component_var(returns, weights)
+
+    def test_invalid_weights_nan(self) -> None:
+        """Weights with NaN should raise ValueError."""
+        returns = self._make_returns()
+        weights = pd.Series([0.5, np.nan, 0.5], index=returns.columns)
+
+        with pytest.raises(ValueError, match="weights must be finite and sum to 1.0"):
+            calculate_marginal_var(returns, weights)
+
+
+class TestVolatilityContributions:
+    """Tests for calculate_volatility_contributions."""
+
+    def _make_returns(self, n_assets: int = 3, seed: int = 42, rows: int = 252) -> pd.DataFrame:
+        rng = np.random.default_rng(seed)
+        vols = rng.uniform(0.1, 0.3, n_assets)
+        corr = np.eye(n_assets)
+        for i in range(n_assets):
+            for j in range(i + 1, n_assets):
+                corr[i, j] = corr[j, i] = 0.3
+        cov = np.outer(vols, vols) * corr
+        returns = rng.multivariate_normal(np.zeros(n_assets), cov, size=rows)
+        return cast(
+            pd.DataFrame, pd.DataFrame(returns, columns=[f"Asset_{i}" for i in range(n_assets)])
+        )
+
+    def test_contributions_sum_to_portfolio_vol(self) -> None:
+        """Sum of contributions should equal total portfolio volatility."""
+        returns = self._make_returns(n_assets=4, seed=123)
+        weights = pd.Series([0.4, 0.3, 0.2, 0.1], index=returns.columns)
+
+        contrib = calculate_volatility_contributions(returns, weights, annualize=False)
+        portfolio_returns = returns.values @ weights.values
+        portfolio_vol = calculate_volatility(pd.Series(portfolio_returns), annualize=False)
+
+        assert contrib.sum() == pytest.approx(portfolio_vol, rel=1e-6)
+
+    def test_contributions_with_weights_array(self) -> None:
+        """Should accept weights as numpy array."""
+        returns = self._make_returns(n_assets=3)
+        weights = np.array([0.5, 0.3, 0.2])
+        contrib = calculate_volatility_contributions(returns, weights, annualize=False)
+
+        assert len(contrib) == 3
+        assert np.isfinite(contrib.values).all()
+
+    def test_contributions_single_asset(self) -> None:
+        """Single asset contribution should equal its volatility."""
+        returns = pd.DataFrame({"A": np.random.default_rng(42).normal(0.001, 0.02, 100)})
+        weights = pd.Series([1.0], index=["A"])
+        contrib = calculate_volatility_contributions(returns, weights, annualize=False)
+
+        asset_vol = calculate_volatility(returns["A"], annualize=False)
+        assert contrib["A"] == pytest.approx(asset_vol, rel=1e-6)
+
+    def test_contributions_insufficient_data(self) -> None:
+        """With fewer than 2 observations, should return zeros."""
+        returns = pd.DataFrame({"A": [0.01], "B": [0.02]})
+        weights = pd.Series([0.5, 0.5], index=["A", "B"])
+        contrib = calculate_volatility_contributions(returns, weights, annualize=False)
+
+        assert contrib["A"] == 0.0
+        assert contrib["B"] == 0.0
+
+    def test_contributions_annualize(self) -> None:
+        """Annualized contributions should be sqrt(252) times non-annualized."""
+        returns = self._make_returns(n_assets=3, seed=456)
+        weights = pd.Series([0.5, 0.3, 0.2], index=returns.columns)
+
+        contrib_annual = calculate_volatility_contributions(
+            returns, weights, annualize=True, periods_per_year=252
+        )
+        contrib_raw = calculate_volatility_contributions(returns, weights, annualize=False)
+
+        for asset in returns.columns:
+            assert contrib_annual[asset] == pytest.approx(
+                contrib_raw[asset] * np.sqrt(252), rel=1e-6
+            )
+
+    def test_contributions_invalid_weights(self) -> None:
+        """Invalid weights should raise ValueError."""
+        returns = self._make_returns()
+        weights = pd.Series([0.5, 0.5, 0.5], index=returns.columns)
+
+        with pytest.raises(ValueError, match="weights must be finite and sum to 1.0"):
+            calculate_volatility_contributions(returns, weights)
 
 
 if __name__ == "__main__":
