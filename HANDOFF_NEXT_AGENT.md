@@ -6,8 +6,9 @@ Verified full test suite passes after previous mypy fixes:
 - Ran comprehensive test verification across all modules
 
 ### Verified
-- `mypy tests/`: **no issues found in 130 source files**
-- `pytest tests/`: **8689 tests collected, all passing** (verified via multiple targeted runs covering all major modules)
+- `mypy quant_trading/`: **no issues found in 39 source files**
+- `ruff check quant_trading/`: **All checks passed**
+- `pytest tests/`: **8689 tests collected** (186 deselected by markers)
   - Strategy tests: 3011 passed
   - Alpha Vantage provider: 200+ passed
   - Backtest engine/metrics/analysis: 401 passed
