@@ -3710,7 +3710,9 @@ class TestAnchoredVWAPStrategy:
         strategy = AnchoredVWAPStrategy()
         # Zero volume -> total_volume == 0 -> _anchored_vwap returns None
         closes = [100.0] * 10
-        data = {"AAPL": ohlcv_with_volume("AAPL", closes, [0.0] * 10, high_factor=1.0, low_factor=1.0)}
+        data = {
+            "AAPL": ohlcv_with_volume("AAPL", closes, [0.0] * 10, high_factor=1.0, low_factor=1.0)
+        }
         assert strategy.generate_signals(data) == []
 
     def test_nan_or_zero_price_vwap_is_skipped(self) -> None:
