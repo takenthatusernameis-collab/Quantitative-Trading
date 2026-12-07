@@ -1222,272 +1222,6 @@ def create_macd_falling_data(symbol: str, days: int = 100) -> pd.DataFrame:
     return df  # type: ignore[no-any-return]
 
 
-def create_macd_zero_line_data(symbol: str, direction: str) -> pd.DataFrame:
-    """Create deterministic data where the MACD line crosses zero on the
-    final bar *without* a signal-line crossover.
-
-    Prices are flat at 100, drop to 80, settle, then ramp up 0.25/bar.
-    The ramp lifts the fast EMA above the slow EMA (MACD crosses zero)
-    while the signal line (EMA of MACD) still lags below it, so neither
-    signal-line crossover condition holds. The final close is tuned per
-    direction:
-    - "bullish": a jump to 100 puts the MACD line clearly above zero
-    - "bearish": 80.5 keeps the MACD line in the narrow band between
-      the (negative) signal line and zero, crossing it from above
-    """
-    closes = [100.0] * 30 + [80.0] + [80.0] * 15 + [80.0 + 0.25 * i for i in range(1, 80)]
-    if direction == "bullish":
-        closes = closes[:53] + [100.0]
-    else:
-        closes = closes[:54] + [80.5]
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close * 1.001,
-            "low": close * 0.999,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000),
-        },
-        index=dates,
-    )
-
-
-def create_ppo_pvo_zero_line_data(symbol: str, direction: str, pvo: bool = False) -> pd.DataFrame:
-    """Create deterministic data where the PPO/PVO line crosses zero on the
-    final bar *without* a signal-line crossover.
-
-    The same price ramp used for MACD zero-line data is reused here: the fast
-    EMA crosses the slow EMA (the PPO/PVO line crosses zero) while the signal
-    line lags, so neither signal-line crossover condition holds and the
-    ``elif self.use_zero_line`` arm fires instead.
-
-    Args:
-        symbol: Symbol name (unused except for API symmetry with other
-            helpers; the returned DataFrame is keyed by the caller).
-        direction: ``"bullish"`` puts the PPO/PVO line clearly above zero on
-            the final bar; ``"bearish"`` keeps it in the narrow band between
-            the (negative) signal line and zero, crossing it from above.
-        pvo: When ``True`` the ramp is applied to the ``"volume"`` column and
-            the price columns are held flat at 100, so only the volume
-            oscillator is exercised. When ``False`` (default) the ramp is
-            applied to ``"close"`` exactly as in the MACD helper.
-
-    Returns:
-        A DataFrame with OHLCV columns indexed by timestamp.
-    """
-    closes = [100.0] * 30 + [80.0] + [80.0] * 15 + [80.0 + 0.25 * i for i in range(1, 80)]
-    if direction == "bullish":
-        closes = closes[:53] + [100.0]
-    else:
-        closes = closes[:54] + [80.5]
-    ramp = np.asarray(closes, dtype=float)
-    dates = pd.date_range(end=datetime.now(), periods=len(ramp), freq="D")
-    if pvo:
-        volume = ramp * 10000.0
-        close = np.full(len(ramp), 100.0)
-        return pd.DataFrame(  # type: ignore[no-any-return]
-            {
-                "open": close,
-                "high": close * 1.001,
-                "low": close * 0.999,
-                "close": close,
-                "volume": volume,
-            },
-            index=dates,
-        )
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": ramp,
-            "high": ramp * 1.001,
-            "low": ramp * 0.999,
-            "close": ramp,
-            "volume": np.full(len(ramp), 1_000_000),
-        },
-        index=dates,
-    )
-
-
-def create_stochrsi_midline_data(symbol: str, direction: str) -> pd.DataFrame:
-    """Create deterministic data where StochRSI %K crosses the 50 midline.
-
-    The close series is tuned so that, with default parameters
-    (rsi_period=14, stoch_period=14, k_period=3, d_period=3), %K crosses
-    upward through 50 on the final bar (``direction="bullish"``) or downward
-    through 50 (``direction="bearish"``), without entering oversold/overbought
-    territory, so the ``elif self.use_midline`` arm fires instead of the
-    oversold/overbought crossover arms.
-
-    Args:
-        symbol: Symbol name (unused except for API symmetry with other
-            helpers; the returned DataFrame is keyed by the caller).
-        direction: ``"bullish"`` for a midline cross up (buy), ``"bearish"``
-            for a midline cross down (sell).
-
-    Returns:
-        A DataFrame with OHLCV columns indexed by timestamp.
-    """
-    if direction == "bullish":
-        closes = [
-            100.76,
-            99.19,
-            98.72,
-            99.00,
-            98.43,
-            98.22,
-            99.01,
-            99.32,
-            98.41,
-            98.58,
-            97.98,
-            96.80,
-            95.71,
-            95.99,
-            95.96,
-            95.96,
-            94.87,
-            94.70,
-            93.72,
-            92.85,
-            92.70,
-            91.43,
-            92.04,
-            94.36,
-            94.79,
-            93.81,
-            93.56,
-            92.11,
-            91.76,
-            92.23,
-            92.78,
-            91.82,
-            92.10,
-            93.17,
-            94.82,
-            94.16,
-            93.35,
-            93.40,
-            90.70,
-            90.22,
-            89.98,
-            89.57,
-            88.16,
-            87.94,
-            87.26,
-            87.93,
-            87.12,
-            86.88,
-            86.67,
-            87.17,
-            84.98,
-            84.69,
-            85.33,
-            85.03,
-            83.74,
-            84.01,
-            84.29,
-            84.07,
-            83.10,
-            82.48,
-            82.23,
-            81.51,
-            79.96,
-            79.35,
-            79.30,
-            78.90,
-            78.84,
-            78.90,
-            79.61,
-            81.39,
-        ]
-    else:
-        closes = [
-            100.74,
-            101.10,
-            98.74,
-            99.74,
-            99.39,
-            98.19,
-            98.78,
-            99.34,
-            98.31,
-            100.77,
-            99.56,
-            97.85,
-            96.73,
-            98.11,
-            97.94,
-            97.58,
-            97.51,
-            96.93,
-            96.27,
-            95.65,
-            96.33,
-            97.32,
-            96.30,
-            96.53,
-            97.29,
-            96.25,
-            95.76,
-            94.77,
-            93.56,
-            93.65,
-            92.97,
-            93.56,
-            93.53,
-            93.92,
-            93.64,
-            93.05,
-            92.96,
-            92.96,
-            92.31,
-            92.70,
-            93.40,
-            93.54,
-            95.16,
-            94.56,
-            95.05,
-            94.67,
-            94.89,
-            94.10,
-            95.16,
-            95.33,
-            96.47,
-            95.26,
-            94.79,
-            93.94,
-            93.45,
-            92.80,
-            92.69,
-            92.67,
-            92.64,
-            92.12,
-            92.30,
-            93.11,
-            92.27,
-            92.27,
-            92.20,
-            92.64,
-            92.58,
-            92.56,
-            91.65,
-            91.67,
-        ]
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close * 1.001,
-            "low": close * 0.999,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000),
-        },
-        index=dates,
-    )
-
-
 class TestMACDStrategy:
     """Tests for MACDStrategy."""
 
@@ -1595,7 +1329,13 @@ class TestMACDStrategy:
         zero-line branch fires instead.
         """
         strategy = MACDStrategy(fast_period=5, slow_period=13, signal_period=5, use_zero_line=True)
-        data = {"AAPL": create_macd_zero_line_data("AAPL", "bullish")}
+        macd_zero_bullish_closes = (
+            [100.0] * 30
+            + [80.0] * 16
+            + [80.25, 80.50, 80.75, 81.00, 81.25, 81.50, 81.75]
+            + [100.0]
+        )
+        data = {"AAPL": ohlcv_from_closes("AAPL", macd_zero_bullish_closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -1617,7 +1357,13 @@ class TestMACDStrategy:
         crosses back below zero without a signal-line crossover.
         """
         strategy = MACDStrategy(fast_period=5, slow_period=13, signal_period=5, use_zero_line=True)
-        data = {"AAPL": create_macd_zero_line_data("AAPL", "bearish")}
+        macd_zero_bearish_closes = (
+            [100.0] * 30
+            + [80.0] * 16
+            + [80.25, 80.50, 80.75, 81.00, 81.25, 81.50, 81.75, 82.00]
+            + [80.5]
+        )
+        data = {"AAPL": ohlcv_from_closes("AAPL", macd_zero_bearish_closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -6837,7 +6583,79 @@ class TestStochRSIStrategy:
         the ``elif self.use_midline`` arm fires.
         """
         strategy = StochRSIStrategy(use_midline=True, name="Test_StochRSI")
-        data = {"AAPL": create_stochrsi_midline_data("AAPL", "bullish")}
+        stochrsi_midline_bullish_closes = [
+            100.76,
+            99.19,
+            98.72,
+            99.00,
+            98.43,
+            98.22,
+            99.01,
+            99.32,
+            98.41,
+            98.58,
+            97.98,
+            96.80,
+            95.71,
+            95.99,
+            95.96,
+            95.96,
+            94.87,
+            94.70,
+            93.72,
+            92.85,
+            92.70,
+            91.43,
+            92.04,
+            94.36,
+            94.79,
+            93.81,
+            93.56,
+            92.11,
+            91.76,
+            92.23,
+            92.78,
+            91.82,
+            92.10,
+            93.17,
+            94.82,
+            94.16,
+            93.35,
+            93.40,
+            90.70,
+            90.22,
+            89.98,
+            89.57,
+            88.16,
+            87.94,
+            87.26,
+            87.93,
+            87.12,
+            86.88,
+            86.67,
+            87.17,
+            84.98,
+            84.69,
+            85.33,
+            85.03,
+            83.74,
+            84.01,
+            84.29,
+            84.07,
+            83.10,
+            82.48,
+            82.23,
+            81.51,
+            79.96,
+            79.35,
+            79.30,
+            78.90,
+            78.84,
+            78.90,
+            79.61,
+            81.39,
+        ]
+        data = {"AAPL": ohlcv_from_closes("AAPL", stochrsi_midline_bullish_closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -6858,7 +6676,79 @@ class TestStochRSIStrategy:
         the ``elif self.use_midline`` arm fires.
         """
         strategy = StochRSIStrategy(use_midline=True, name="Test_StochRSI")
-        data = {"AAPL": create_stochrsi_midline_data("AAPL", "bearish")}
+        stochrsi_midline_bearish_closes = [
+            100.74,
+            101.10,
+            98.74,
+            99.74,
+            99.39,
+            98.19,
+            98.78,
+            99.34,
+            98.31,
+            100.77,
+            99.56,
+            97.85,
+            96.73,
+            98.11,
+            97.94,
+            97.58,
+            97.51,
+            96.93,
+            96.27,
+            95.65,
+            96.33,
+            97.32,
+            96.30,
+            96.53,
+            97.29,
+            96.25,
+            95.76,
+            94.77,
+            93.56,
+            93.65,
+            92.97,
+            93.56,
+            93.53,
+            93.92,
+            93.64,
+            93.05,
+            92.96,
+            92.96,
+            92.31,
+            92.70,
+            93.40,
+            93.54,
+            95.16,
+            94.56,
+            95.05,
+            94.67,
+            94.89,
+            94.10,
+            95.16,
+            95.33,
+            96.47,
+            95.26,
+            94.79,
+            93.94,
+            93.45,
+            92.80,
+            92.69,
+            92.67,
+            92.64,
+            92.12,
+            92.30,
+            93.11,
+            92.27,
+            92.27,
+            92.20,
+            92.64,
+            92.58,
+            92.56,
+            91.65,
+            91.67,
+        ]
+        data = {"AAPL": ohlcv_from_closes("AAPL", stochrsi_midline_bearish_closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -6875,7 +6765,79 @@ class TestStochRSIStrategy:
         """When use_midline is False and no oversold/overbought crossover
         fires, the midline arm is skipped and no signal is produced."""
         strategy = StochRSIStrategy(use_midline=False, name="Test_StochRSI")
-        data = {"AAPL": create_stochrsi_midline_data("AAPL", "bullish")}
+        stochrsi_midline_bullish_closes = [
+            100.76,
+            99.19,
+            98.72,
+            99.00,
+            98.43,
+            98.22,
+            99.01,
+            99.32,
+            98.41,
+            98.58,
+            97.98,
+            96.80,
+            95.71,
+            95.99,
+            95.96,
+            95.96,
+            94.87,
+            94.70,
+            93.72,
+            92.85,
+            92.70,
+            91.43,
+            92.04,
+            94.36,
+            94.79,
+            93.81,
+            93.56,
+            92.11,
+            91.76,
+            92.23,
+            92.78,
+            91.82,
+            92.10,
+            93.17,
+            94.82,
+            94.16,
+            93.35,
+            93.40,
+            90.70,
+            90.22,
+            89.98,
+            89.57,
+            88.16,
+            87.94,
+            87.26,
+            87.93,
+            87.12,
+            86.88,
+            86.67,
+            87.17,
+            84.98,
+            84.69,
+            85.33,
+            85.03,
+            83.74,
+            84.01,
+            84.29,
+            84.07,
+            83.10,
+            82.48,
+            82.23,
+            81.51,
+            79.96,
+            79.35,
+            79.30,
+            78.90,
+            78.84,
+            78.90,
+            79.61,
+            81.39,
+        ]
+        data = {"AAPL": ohlcv_from_closes("AAPL", stochrsi_midline_bullish_closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -7064,7 +7026,13 @@ class TestPercentagePriceOscillatorStrategy:
         strategy = PercentagePriceOscillatorStrategy(
             fast_period=5, slow_period=13, signal_period=5, use_zero_line=True
         )
-        data = {"AAPL": create_ppo_pvo_zero_line_data("AAPL", "bullish")}
+        ppo_zero_bullish_closes = (
+            [100.0] * 30
+            + [80.0] * 16
+            + [80.25, 80.50, 80.75, 81.00, 81.25, 81.50, 81.75]
+            + [100.0]
+        )
+        data = {"AAPL": ohlcv_from_closes("AAPL", ppo_zero_bullish_closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -7088,7 +7056,13 @@ class TestPercentagePriceOscillatorStrategy:
         strategy = PercentagePriceOscillatorStrategy(
             fast_period=5, slow_period=13, signal_period=5, use_zero_line=True
         )
-        data = {"AAPL": create_ppo_pvo_zero_line_data("AAPL", "bearish")}
+        ppo_zero_bearish_closes = (
+            [100.0] * 30
+            + [80.0] * 16
+            + [80.25, 80.50, 80.75, 81.00, 81.25, 81.50, 81.75, 82.00]
+            + [80.5]
+        )
+        data = {"AAPL": ohlcv_from_closes("AAPL", ppo_zero_bearish_closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -7109,7 +7083,13 @@ class TestPercentagePriceOscillatorStrategy:
         strategy = PercentagePriceOscillatorStrategy(
             fast_period=12, slow_period=26, signal_period=9, use_zero_line=False
         )
-        data = {"AAPL": create_ppo_pvo_zero_line_data("AAPL", "bullish")}
+        ppo_zero_bullish_closes = (
+            [100.0] * 30
+            + [80.0] * 16
+            + [80.25, 80.50, 80.75, 81.00, 81.25, 81.50, 81.75]
+            + [100.0]
+        )
+        data = {"AAPL": ohlcv_from_closes("AAPL", ppo_zero_bullish_closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -8167,7 +8147,19 @@ class TestPercentageVolumeOscillatorStrategy:
         strategy = PercentageVolumeOscillatorStrategy(
             fast_period=5, slow_period=13, signal_period=5, use_zero_line=True
         )
-        data = {"AAPL": create_ppo_pvo_zero_line_data("AAPL", "bullish", pvo=True)}
+        pvo_zero_bullish_ramp = (
+            [100.0] * 30
+            + [80.0] * 16
+            + [80.25, 80.50, 80.75, 81.00, 81.25, 81.50, 81.75]
+            + [100.0]
+        )
+        pvo_zero_bullish_closes = [100.0] * len(pvo_zero_bullish_ramp)
+        pvo_zero_bullish_volumes = [v * 10000.0 for v in pvo_zero_bullish_ramp]
+        data = {
+            "AAPL": ohlcv_with_volume(
+                "AAPL", pvo_zero_bullish_closes, pvo_zero_bullish_volumes, high_factor=1.001, low_factor=0.999
+            )
+        }
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -8191,7 +8183,19 @@ class TestPercentageVolumeOscillatorStrategy:
         strategy = PercentageVolumeOscillatorStrategy(
             fast_period=5, slow_period=13, signal_period=5, use_zero_line=True
         )
-        data = {"AAPL": create_ppo_pvo_zero_line_data("AAPL", "bearish", pvo=True)}
+        pvo_zero_bearish_ramp = (
+            [100.0] * 30
+            + [80.0] * 16
+            + [80.25, 80.50, 80.75, 81.00, 81.25, 81.50, 81.75, 82.00]
+            + [80.5]
+        )
+        pvo_zero_bearish_closes = [100.0] * len(pvo_zero_bearish_ramp)
+        pvo_zero_bearish_volumes = [v * 10000.0 for v in pvo_zero_bearish_ramp]
+        data = {
+            "AAPL": ohlcv_with_volume(
+                "AAPL", pvo_zero_bearish_closes, pvo_zero_bearish_volumes, high_factor=1.001, low_factor=0.999
+            )
+        }
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -8212,7 +8216,19 @@ class TestPercentageVolumeOscillatorStrategy:
         strategy = PercentageVolumeOscillatorStrategy(
             fast_period=12, slow_period=26, signal_period=9, use_zero_line=False
         )
-        data = {"AAPL": create_ppo_pvo_zero_line_data("AAPL", "bullish", pvo=True)}
+        pvo_zero_bullish_ramp = (
+            [100.0] * 30
+            + [80.0] * 16
+            + [80.25, 80.50, 80.75, 81.00, 81.25, 81.50, 81.75]
+            + [100.0]
+        )
+        pvo_zero_bullish_closes = [100.0] * len(pvo_zero_bullish_ramp)
+        pvo_zero_bullish_volumes = [v * 10000.0 for v in pvo_zero_bullish_ramp]
+        data = {
+            "AAPL": ohlcv_with_volume(
+                "AAPL", pvo_zero_bullish_closes, pvo_zero_bullish_volumes, high_factor=1.001, low_factor=0.999
+            )
+        }
         signals = strategy.generate_signals(data)
         assert signals == []
 
