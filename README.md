@@ -859,6 +859,11 @@ $ quant-trading --offline --regime --regime-vol-threshold nan --symbols AAPL
 Error: invalid --regime-vol-threshold: the value must be finite (got nan)
 ```
 
+```bash
+$ quant-trading --offline --regime --regime-return-threshold nan --symbols AAPL
+Error: invalid --regime-return-threshold: the value must be finite (got nan)
+```
+
 ### CLI Trade Analysis
 
 Detailed trade-level analysis including PnL statistics, holding periods, streaks, and per-symbol breakdowns:

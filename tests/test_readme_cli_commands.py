@@ -203,6 +203,7 @@ def _expects_failure(args: list[str]) -> bool:
         or "--periods-per-year 0" in text
         or "--regime-window 1" in text
         or "--regime-vol-threshold nan" in text
+        or "--regime-return-threshold nan" in text
     )
 
 
@@ -828,6 +829,19 @@ class TestReadmeCliErrorReporting:
                 ],
                 "invalid --regime-vol-threshold",
                 id="regime-vol-threshold-not-finite",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--regime-return-threshold",
+                    "nan",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --regime-return-threshold",
+                id="regime-return-threshold-not-finite",
             ),
             pytest.param(
                 ["--offline", "--wf-windows", "0", "--symbols", "AAPL", "--days", "30"],
