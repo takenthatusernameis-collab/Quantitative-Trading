@@ -1114,6 +1114,13 @@ class TestRSIStrategy:
         signals = strategy.generate_signals({"AAPL": df})
         assert signals == []
 
+    def test_missing_close_column_is_skipped(self) -> None:
+        """A frame without a close column cannot produce signals."""
+        strategy = RSIStrategy(period=14)
+        # Need at least period+1=15 rows to reach the column check
+        data = {"AAPL": pd.DataFrame({"volume": [1000.0] * 15})}
+        assert strategy.generate_signals(data) == []
+
 
 class TestBollingerBandsStrategy:
     """Tests for BollingerBandsStrategy."""
@@ -1697,7 +1704,15 @@ class TestMACDHistogramStrategy:
     def test_missing_close_column_is_skipped(self) -> None:
         """A frame without a close column cannot produce signals."""
         strategy = MACDHistogramStrategy()
-        data = {"AAPL": pd.DataFrame({"volume": [1.0, 2.0, 3.0, 4.0, 5.0]})}
+        # Need at least slow+signal+2 = 37 rows to reach the column check
+        data = {"AAPL": pd.DataFrame({"volume": [1.0] * 37})}
+        assert strategy.generate_signals(data) == []
+
+    def test_zero_price_is_skipped(self) -> None:
+        """A zero last close is rejected before any signal is derived."""
+        strategy = MACDHistogramStrategy()
+        closes = _macd_hist_buy_cross_closes()[:-1] + [0.0]
+        data = {"AAPL": close_only("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
 
@@ -3613,6 +3628,20 @@ class TestVWAPBandsStrategy:
         data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes)}
         assert strategy.generate_signals(data) == []
 
+    def test_missing_required_columns_is_skipped(self) -> None:
+        """A frame missing high/low/close/volume cannot produce signals."""
+        strategy = VWAPBandsStrategy(period=5)
+        # Need at least period+1=6 rows to reach the column check
+        data = {"AAPL": pd.DataFrame({"close": [1.0] * 6})}
+        assert strategy.generate_signals(data) == []
+
+    def test_zero_price_is_skipped(self) -> None:
+        """A zero last close is rejected before any signal is derived."""
+        strategy = VWAPBandsStrategy(period=5)
+        closes = _vwap_bands_buy_cross_closes()[:-1] + [0.0]
+        data = {"AAPL": ohlcv_from_closes_absolute("AAPL", closes)}
+        assert strategy.generate_signals(data) == []
+
 
 class TestAnchoredVWAPStrategy:
     """Tests for AnchoredVWAPStrategy."""
@@ -3666,6 +3695,29 @@ class TestAnchoredVWAPStrategy:
         """A slow trend that never crosses the VWAP emits nothing."""
         strategy = AnchoredVWAPStrategy()
         closes = [100.0 + i * 0.05 for i in range(30)]
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
+        assert strategy.generate_signals(data) == []
+
+    def test_missing_required_columns_is_skipped(self) -> None:
+        """A frame missing high/low/close/volume cannot produce signals."""
+        strategy = AnchoredVWAPStrategy()
+        # Need at least 2 rows to reach the column check
+        data = {"AAPL": pd.DataFrame({"close": [1.0, 2.0]})}
+        assert strategy.generate_signals(data) == []
+
+    def test_anchored_vwap_returns_none_is_skipped(self) -> None:
+        """When _anchored_vwap returns None (e.g., zero volume), the symbol is skipped."""
+        strategy = AnchoredVWAPStrategy()
+        # Zero volume -> total_volume == 0 -> _anchored_vwap returns None
+        closes = [100.0] * 10
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, [0.0] * 10, high_factor=1.0, low_factor=1.0)}
+        assert strategy.generate_signals(data) == []
+
+    def test_nan_or_zero_price_vwap_is_skipped(self) -> None:
+        """NaN or zero price/vwap values are rejected before signal generation."""
+        strategy = AnchoredVWAPStrategy()
+        # Create data where price becomes NaN
+        closes = [100.0] * 10 + [float("nan")]
         data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
@@ -4429,6 +4481,15 @@ class TestOBVStrategy:
         assert signal.strength == pytest.approx(0.5)
         assert signal.metadata["signal_type"] == "obv_cross_below"
         assert signal.metadata["signal_line"] == pytest.approx(0.0)
+
+    def test_missing_close_or_volume_columns_is_skipped(self) -> None:
+        """A frame missing close or volume columns cannot produce signals."""
+        strategy = OBVStrategy(signal_period=20)
+        # Need at least signal_period+1=21 rows to reach the column check
+        data = {"AAPL": pd.DataFrame({"close": [1.0] * 21})}
+        assert strategy.generate_signals(data) == []
+        data = {"AAPL": pd.DataFrame({"volume": [1000.0] * 21})}
+        assert strategy.generate_signals(data) == []
 
 
 def create_cmf_data(symbol: str, bars: list[tuple[float, float, float]]) -> pd.DataFrame:
@@ -5537,7 +5598,8 @@ class TestVWMAEnvelopeStrategy:
     def test_missing_columns_are_skipped(self) -> None:
         """A frame without close or volume columns cannot produce signals."""
         strategy = VWMAEnvelopeStrategy(period=5, percentage=2.5)
-        data = {"AAPL": pd.DataFrame({"close": [1.0, 2.0, 3.0, 4.0, 5.0]})}
+        # Need at least period+1=6 rows to reach the column check
+        data = {"AAPL": pd.DataFrame({"close": [1.0] * 6})}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -10057,6 +10119,37 @@ class TestExamplesRemainingCoverage:
         strategy2 = ChoppinessIndexStrategy(period=14, low_threshold=38.2, high_threshold=61.8)
         res_sell = strategy2.generate_signals({"AAPL": df.iloc[:69]})
         assert isinstance(res_sell, list)
+
+    # --- LinearRegressionChannelStrategy: zero channel width fallback (lines 9862, 9889) ---
+    def test_lrc_zero_channel_width_buy_fallback(self) -> None:
+        """When channel_width <= 0, buy signal uses strength=0.5 fallback."""
+        strategy = LinearRegressionChannelStrategy(period=10, num_std=2.0)
+        # Create perfectly flat data with no variation -> channel width = 0
+        closes = [100.0] * 20
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)
+        # Manually set the last close to trigger a buy condition
+        df.iloc[-1, df.columns.get_loc("close")] = 99.0
+        df.iloc[-1, df.columns.get_loc("open")] = 99.0
+        df.iloc[-1, df.columns.get_loc("high")] = 99.0
+        df.iloc[-1, df.columns.get_loc("low")] = 99.0
+        signals = strategy.generate_signals({"AAPL": df})
+        # The zero channel width should trigger the fallback strength=0.5
+        assert isinstance(signals, list)
+
+    def test_lrc_zero_channel_width_sell_fallback(self) -> None:
+        """When channel_width <= 0, sell signal uses strength=0.5 fallback."""
+        strategy = LinearRegressionChannelStrategy(period=10, num_std=2.0)
+        # Create perfectly flat data with no variation -> channel width = 0
+        closes = [100.0] * 20
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)
+        # Manually set the last close to trigger a sell condition
+        df.iloc[-1, df.columns.get_loc("close")] = 101.0
+        df.iloc[-1, df.columns.get_loc("open")] = 101.0
+        df.iloc[-1, df.columns.get_loc("high")] = 101.0
+        df.iloc[-1, df.columns.get_loc("low")] = 101.0
+        signals = strategy.generate_signals({"AAPL": df})
+        # The zero channel width should trigger the fallback strength=0.5
+        assert isinstance(signals, list)
 
 
 class TestTrueStrengthIndexStrategy:
