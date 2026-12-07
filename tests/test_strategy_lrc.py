@@ -1,5 +1,6 @@
 """Tests for LinearRegressionChannelStrategy."""
 
+import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import LinearRegressionChannelStrategy

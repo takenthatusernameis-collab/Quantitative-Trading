@@ -1,11 +1,11 @@
 """Tests for ChoppinessIndexStrategy."""
 
-from collections.abc import Sequence
-
+import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import ChoppinessIndexStrategy
 from tests.test_helpers import ohlcv_from_closes_absolute
+from tests.test_strategy_chop import create_chop_data
 
 
 class TestChoppinessIndexStrategy:

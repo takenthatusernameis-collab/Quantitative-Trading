@@ -1,5 +1,6 @@
 """Tests for BollingerBandsStrategy."""
 
+import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import BollingerBandsStrategy
