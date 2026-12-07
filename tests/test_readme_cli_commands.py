@@ -776,6 +776,11 @@ class TestReadmeCliErrorReporting:
                 id="commission-out-of-range",
             ),
             pytest.param(
+                ["--offline", "--slippage", "1.5", "--symbols", "AAPL", "--days", "30"],
+                "invalid --slippage",
+                id="slippage-out-of-range",
+            ),
+            pytest.param(
                 [
                     "--offline",
                     "--risk-free-rate",

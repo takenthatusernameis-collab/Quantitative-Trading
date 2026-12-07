@@ -1,26 +1,20 @@
 ## Session 2026-12-07 — COMPLETED (handoff to next agent)
 
 ### What changed
-Added 4 missing documented CLI error cases to `TestReadmeCliErrorReporting` in
-`tests/test_readme_cli_commands.py:732`. The README's "Error Reporting" and
-"Monte Carlo Simulation" sections document several CLI invocations (inline `$ `
-prompts outside the ```` ```bash ```` blocks that `TestReadmeCliCommands`
-extracts) that must exit 1 with a one-line `Error:` message and no traceback.
-The existing class covered 10 cases; 4 documented error cases had no regression
-coverage. Added parametrized cases:
+Added 1 missing documented CLI error case to `TestReadmeCliErrorReporting` in
+`tests/test_readme_cli_commands.py:732`. The README's "Data Providers" section
+states (README.md:472-473) that both `--commission` and `--slippage` are
+range-checked before the run starts, but only `--commission 1.5` had an
+end-to-end regression test. Added one parametrized case:
 
-- `--offline --days 0` → `invalid --days` (README.md:272)
-- `--offline --synthetic-days 0` → `invalid --synthetic-days` (README.md:397)
-- `--offline --monte-carlo --mc-seed -1` → `invalid --mc-seed` (README.md:1868)
-- `--offline --monte-carlo --mc-jobs 0` → `invalid --mc-jobs` (README.md:1877)
+- `--offline --slippage 1.5` → `invalid --slippage` (README.md:472-473)
 
-Each was verified by running `python examples/cli.py` directly: all exit 1
-with the documented one-line `Error:` message and no traceback.
+Verified by running `python examples/cli.py` directly: exits 1 with the
+documented one-line `Error:` message and no traceback.
 
 ### Verified
-- `TestReadmeCliErrorReporting`: **14/14 passed** (10 pre-existing + 4 new)
-- Full readme/cli suites (`test_readme_cli_commands.py`, `test_readme_cli.py`,
-  `test_readme.py`): **160 passed, 3 deselected (slow)**
+- `TestReadmeCliErrorReporting`: **15/15 passed** (14 pre-existing + 1 new)
+- Full readme/cli suite (`test_readme_cli_commands.py`): **142 passed, 3 deselected (slow)**
 - `ruff check tests/test_readme_cli_commands.py`: **All checks passed**
 - `black --check tests/test_readme_cli_commands.py`: **unchanged**
 - `mypy tests/test_readme_cli_commands.py`: **no issues found**
