@@ -727,3 +727,129 @@ class TestExplicitCombinedAndStrategyConfigErrors:
         assert not (
             tmp_path / "nonexistent_dir"
         ).exists(), "pre-run validation must not create the missing output directory"
+
+
+class TestReadmeCliErrorReporting:
+    """The README's documented CLI error cases must exit 1 with a one-line message.
+
+    The README's "Error Reporting" section documents several invocations that
+    are rejected before any backtest runs, each reported as a one-line
+    ``Error:`` message with exit code 1 and no traceback. The end-to-end
+    harness in :class:`TestReadmeCliCommands` only extracts commands from
+    ```bash``` blocks, so these inline ``$ ``-prompt examples are not covered
+    there. This class locks them directly so a future change to the CLI
+    validation cannot silently desync the documented behaviour from the code.
+    """
+
+    @pytest.mark.parametrize(
+        "args,expected_message",
+        [
+            pytest.param(
+                [
+                    "--offline",
+                    "--strategy",
+                    "nosuchstrategy",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "Unknown strategy",
+                id="unknown-strategy",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--config",
+                    "missing.yaml",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "could not read config file",
+                id="missing-config-file",
+            ),
+            pytest.param(
+                ["--offline", "--commission", "1.5", "--symbols", "AAPL", "--days", "30"],
+                "invalid --commission",
+                id="commission-out-of-range",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--risk-free-rate",
+                    "nan",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --risk-free-rate",
+                id="risk-free-rate-not-finite",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--initial-capital",
+                    "nan",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --initial-capital",
+                id="initial-capital-not-finite",
+            ),
+            pytest.param(
+                ["--periods-per-year", "0", "--symbols", "AAPL", "--days", "30"],
+                "invalid --periods-per-year",
+                id="periods-per-year-zero",
+            ),
+            pytest.param(
+                ["--offline", "--regime-window", "1", "--symbols", "AAPL", "--days", "30"],
+                "invalid --regime-window",
+                id="regime-window-too-small",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--regime-vol-threshold",
+                    "nan",
+                    "--symbols",
+                    "AAPL",
+                    "--days",
+                    "30",
+                ],
+                "invalid --regime-vol-threshold",
+                id="regime-vol-threshold-not-finite",
+            ),
+            pytest.param(
+                ["--offline", "--wf-windows", "0", "--symbols", "AAPL", "--days", "30"],
+                "invalid --wf-windows",
+                id="walk-forward-windows-zero",
+            ),
+            pytest.param(
+                ["--offline", "--synthetic-seed", "-1", "--symbols", "AAPL", "--days", "30"],
+                "invalid --synthetic-seed",
+                id="synthetic-seed-negative",
+            ),
+        ],
+    )
+    def test_documented_error_case_reported_cleanly(
+        self, args: list[str], expected_message: str, tmp_path: Path
+    ) -> None:
+        """Each documented CLI error exits 1 with a one-line message, no traceback."""
+        rc, output = _run_cli(args, tmp_path)
+        assert rc == 1, (
+            f"expected exit code 1 for `python examples/cli.py {' '.join(args)}`, "
+            f"got {rc}\noutput:\n{output}"
+        )
+        assert "Traceback" not in output, (
+            f"error-reporting command produced a traceback: "
+            f"`python examples/cli.py {' '.join(args)}`\noutput:\n{output}"
+        )
+        assert expected_message in output, (
+            f"expected '{expected_message}' for `python examples/cli.py "
+            f"{' '.join(args)}`\noutput:\n{output}"
+        )
