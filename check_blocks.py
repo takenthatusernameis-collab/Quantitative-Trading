@@ -1,6 +1,7 @@
 import re
 
-text = open('README.md').read()
+with open('README.md') as f:
+    text = f.read()
 # Find all code blocks with their language specifier
 pattern = re.compile(r'```(\w*)\n(.*?)```', re.DOTALL)
 for i, match in enumerate(pattern.finditer(text)):
