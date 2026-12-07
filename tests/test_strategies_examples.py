@@ -249,6 +249,58 @@ def create_lrc_trending_data(
     )
 
 
+def create_ppo_pvo_zero_line_data(symbol: str, direction: str, pvo: bool = False) -> pd.DataFrame:
+    """Create deterministic data where the PPO/PVO line crosses zero on the
+    final bar *without* a signal-line crossover.
+
+    The same price ramp used for MACD zero-line data is reused here: the fast
+    EMA crosses the slow EMA (the PPO/PVO line crosses zero) while the signal
+    line lags, so neither signal-line crossover condition holds and the
+    ``elif self.use_zero_line`` arm fires instead.
+
+    Args:
+        symbol: Symbol name (unused except for API symmetry with other
+            helpers; the returned DataFrame is keyed by the caller).
+        direction: ``"bullish"`` puts the PPO/PVO line clearly above zero on
+            the final bar; ``"bearish"`` keeps it in the narrow band between
+            the (negative) signal line and zero, crossing it from above.
+        pvo: When ``True`` the ramp is applied to the ``"volume"`` column and
+            the price columns are held flat at 100, so only the volume
+            oscillator is exercised. When ``False`` (default) the ramp is
+            applied to ``"close"`` exactly as in the MACD helper.
+
+    Returns:
+        A DataFrame with OHLCV columns indexed by timestamp.
+    """
+    closes = [100.0] * 30 + [80.0] + [80.0] * 15 + [80.0 + 0.25 * i for i in range(1, 80)]
+    if direction == "bullish":
+        closes = closes[:53] + [100.0]
+    else:
+        closes = closes[:54] + [80.5]
+    ramp = np.asarray(closes, dtype=float)
+    if pvo:
+        volume = ramp * 10000.0
+        close = np.full(len(ramp), 100.0)
+        return ohlcv_with_volume(  # type: ignore[no-any-return]
+            symbol,
+            close.tolist(),
+            volume.tolist(),
+            end="2023-12-31",
+            high_factor=1.001,
+            low_factor=0.999,
+            open_factor=1.0,
+        )
+    return ohlc_from_data(  # type: ignore[no-any-return]
+        symbol,
+        ramp.tolist(),
+        (ramp * 1.001).tolist(),
+        (ramp * 0.999).tolist(),
+        ramp.tolist(),
+        end="2023-12-31",
+        volume=1_000_000,
+    )
+
+
 class TestDonchianChannelStrategy:
     """Tests for DonchianChannelStrategy."""
 
