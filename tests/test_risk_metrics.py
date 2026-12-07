@@ -1709,11 +1709,13 @@ class TestEqualRiskContributionWeights:
         after the first iteration, but target != 0 so we don't hit the earlier break.
         """
         # Create returns where ERC iterations drive weights negative, then long_only clips to 0
-        returns = pd.DataFrame({
-            "A": [0.1, -0.1, 0.1, -0.1, 0.1],
-            "B": [-0.1, 0.1, -0.1, 0.1, -0.1],
-            "C": [0.05, -0.05, 0.05, -0.05, 0.05]
-        })
+        returns = pd.DataFrame(
+            {
+                "A": [0.1, -0.1, 0.1, -0.1, 0.1],
+                "B": [-0.1, 0.1, -0.1, 0.1, -0.1],
+                "C": [0.05, -0.05, 0.05, -0.05, 0.05],
+            }
+        )
         weights = calculate_equal_risk_contribution_weights(returns, max_iter=10, long_only=True)
         assert np.isfinite(weights.values).all()
         # With long_only, weights should be non-negative
@@ -1721,10 +1723,9 @@ class TestEqualRiskContributionWeights:
 
     def test_erc_loop_completion_no_early_break(self) -> None:
         """Loop completes all iterations without early break (covers loop exit branch)."""
-        returns = pd.DataFrame({
-            "A": [0.01, -0.01, 0.02, -0.02, 0.015],
-            "B": [-0.01, 0.02, -0.02, 0.01, 0.005]
-        })
+        returns = pd.DataFrame(
+            {"A": [0.01, -0.01, 0.02, -0.02, 0.015], "B": [-0.01, 0.02, -0.02, 0.01, 0.005]}
+        )
         # Use very small max_iter to ensure loop completes without converging
         weights = calculate_equal_risk_contribution_weights(returns, max_iter=2, tol=1e-12)
         assert weights.sum() == pytest.approx(1.0)
@@ -1851,10 +1852,9 @@ class TestRiskBudgetWeights:
 
     def test_risk_budget_convergence_break(self) -> None:
         """Convergence should break the loop (line 1363)."""
-        returns = pd.DataFrame({
-            "A": [0.01, -0.01, 0.02, -0.02, 0.015],
-            "B": [-0.01, 0.02, -0.02, 0.01, 0.005]
-        })
+        returns = pd.DataFrame(
+            {"A": [0.01, -0.01, 0.02, -0.02, 0.015], "B": [-0.01, 0.02, -0.02, 0.01, 0.005]}
+        )
         budget = pd.Series([0.5, 0.5], index=["A", "B"])
         weights = calculate_risk_budget_weights(returns, budget, max_iter=1000, tol=1e-8)
         # Should converge before max_iter
@@ -1867,11 +1867,13 @@ class TestRiskBudgetWeights:
         Use long_only=True with returns that cause all weights to clip to zero
         after the first iteration, but total_contrib != 0 so we don't hit the earlier break.
         """
-        returns = pd.DataFrame({
-            "A": [0.1, -0.1, 0.1, -0.1, 0.1],
-            "B": [-0.1, 0.1, -0.1, 0.1, -0.1],
-            "C": [0.05, -0.05, 0.05, -0.05, 0.05]
-        })
+        returns = pd.DataFrame(
+            {
+                "A": [0.1, -0.1, 0.1, -0.1, 0.1],
+                "B": [-0.1, 0.1, -0.1, 0.1, -0.1],
+                "C": [0.05, -0.05, 0.05, -0.05, 0.05],
+            }
+        )
         budget = pd.Series([0.33, 0.33, 0.34], index=["A", "B", "C"])
         weights = calculate_risk_budget_weights(returns, budget, max_iter=10, long_only=True)
         assert np.isfinite(weights.values).all()
@@ -1879,10 +1881,9 @@ class TestRiskBudgetWeights:
 
     def test_risk_budget_loop_completion_no_early_break(self) -> None:
         """Loop completes all iterations without early break (covers loop exit branch 1333->1367)."""
-        returns = pd.DataFrame({
-            "A": [0.01, -0.01, 0.02, -0.02, 0.015],
-            "B": [-0.01, 0.02, -0.02, 0.01, 0.005]
-        })
+        returns = pd.DataFrame(
+            {"A": [0.01, -0.01, 0.02, -0.02, 0.015], "B": [-0.01, 0.02, -0.02, 0.01, 0.005]}
+        )
         budget = pd.Series([0.5, 0.5], index=["A", "B"])
         # Use very small max_iter to ensure loop completes without converging
         weights = calculate_risk_budget_weights(returns, budget, max_iter=2, tol=1e-12)

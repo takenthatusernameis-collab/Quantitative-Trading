@@ -767,6 +767,7 @@ class TestRebalancerSerialization:
     def test_from_dict_last_rebalance_as_datetime(self) -> None:
         """from_dict preserves datetime objects for last_rebalance."""
         from datetime import datetime
+
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
         dt = datetime(2024, 1, 15, 10, 30)
         data = {
