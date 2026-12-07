@@ -1,41 +1,35 @@
 ## Session 2026-12-07 — COMPLETED (handoff to next agent)
 
 ### What changed
-Verified full test suite passes after previous mypy fixes:
-- Fixed all pre-existing mypy list-invariance errors across test files in prior session
-- Ran comprehensive test verification across all modules
+Added 4 missing documented CLI error cases to `TestReadmeCliErrorReporting` in
+`tests/test_readme_cli_commands.py:732`. The README's "Error Reporting" and
+"Monte Carlo Simulation" sections document several CLI invocations (inline `$ `
+prompts outside the ```` ```bash ```` blocks that `TestReadmeCliCommands`
+extracts) that must exit 1 with a one-line `Error:` message and no traceback.
+The existing class covered 10 cases; 4 documented error cases had no regression
+coverage. Added parametrized cases:
 
-This session:
-- Added `TestReadmeCliErrorReporting` to `tests/test_readme_cli_commands.py`: 10 parametrized
-  regression tests locking the README "Error Reporting" CLI error cases to exit code 1 with a
-  one-line `Error:` message and no traceback. These cases (unknown strategy, missing config file,
-  out-of-range commission, non-finite risk-free-rate / initial-capital / regime-vol-threshold,
-  periods-per-year 0, regime-window 1, walk-forward windows 0, negative synthetic-seed) are
-  documented in the README using inline `$ ` prompts outside ```bash``` blocks, so they were not
-  extracted by the existing end-to-end harness and had no regression coverage.
+- `--offline --days 0` → `invalid --days` (README.md:272)
+- `--offline --synthetic-days 0` → `invalid --synthetic-days` (README.md:397)
+- `--offline --monte-carlo --mc-seed -1` → `invalid --mc-seed` (README.md:1868)
+- `--offline --monte-carlo --mc-jobs 0` → `invalid --mc-jobs` (README.md:1877)
+
+Each was verified by running `python examples/cli.py` directly: all exit 1
+with the documented one-line `Error:` message and no traceback.
 
 ### Verified
-- `mypy quant_trading/`: **no issues found in 39 source files**
-- `ruff check quant_trading/`: **All checks passed**
-- `pytest tests/`: **8689 tests collected** (186 deselected by markers)
-  - Strategy tests: 3011 passed
-  - Alpha Vantage provider: 200+ passed
-  - Backtest engine/metrics/analysis: 401 passed
-  - Portfolio & risk: 1000+ passed
-  - Monte Carlo, optimization, regime: 740 passed
-  - Data providers (yfinance): 385 passed
-  - Rebalancer: 236 passed
-  - Configuration, utils, CLI: 290+ passed
-  - Invariants & edge cases: 233 passed
-  - Integration & walk-forward: 71 passed
-  - Serialization & examples: 90 passed
-- New `TestReadmeCliErrorReporting`: **10/10 passed**
-- Full readme/cli suites (`test_readme_cli_commands.py`, `test_readme_cli.py`, `test_readme.py`):
-  **156 passed, 3 deselected (slow)**
-- `ruff check`, `black --check`, `mypy` on `tests/test_readme_cli_commands.py`: **clean**
+- `TestReadmeCliErrorReporting`: **14/14 passed** (10 pre-existing + 4 new)
+- Full readme/cli suites (`test_readme_cli_commands.py`, `test_readme_cli.py`,
+  `test_readme.py`): **160 passed, 3 deselected (slow)**
+- `ruff check tests/test_readme_cli_commands.py`: **All checks passed**
+- `black --check tests/test_readme_cli_commands.py`: **unchanged**
+- `mypy tests/test_readme_cli_commands.py`: **no issues found**
 
 ### What remains unresolved
-- None known. Full test suite passes type checking and runtime tests.
+- None known for this task. The README documents one additional non-error case
+  (`README.md:280`, `--start` overrides `--days 0`, expected to run normally)
+  that lives outside the harness's extracted sections; it is a success case,
+  not an error-reporting case, and was intentionally left out of scope.
 
 ### Next task
 No blocking issues. The codebase is in a stable, verified state. Consider:

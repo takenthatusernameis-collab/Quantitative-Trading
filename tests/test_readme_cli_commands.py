@@ -834,6 +834,40 @@ class TestReadmeCliErrorReporting:
                 "invalid --synthetic-seed",
                 id="synthetic-seed-negative",
             ),
+            pytest.param(
+                ["--offline", "--days", "0", "--symbols", "AAPL"],
+                "invalid --days",
+                id="days-zero",
+            ),
+            pytest.param(
+                ["--offline", "--synthetic-days", "0", "--symbols", "AAPL"],
+                "invalid --synthetic-days",
+                id="synthetic-days-zero",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--monte-carlo",
+                    "--mc-seed",
+                    "-1",
+                    "--symbols",
+                    "AAPL",
+                ],
+                "invalid --mc-seed",
+                id="monte-carlo-seed-negative",
+            ),
+            pytest.param(
+                [
+                    "--offline",
+                    "--monte-carlo",
+                    "--mc-jobs",
+                    "0",
+                    "--symbols",
+                    "AAPL",
+                ],
+                "invalid --mc-jobs",
+                id="monte-carlo-jobs-zero",
+            ),
         ],
     )
     def test_documented_error_case_reported_cleanly(
