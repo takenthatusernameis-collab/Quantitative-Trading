@@ -1,3 +1,30 @@
+## Session 2026-12-07 (7th) — COMPLETED (handoff to next agent)
+
+### What changed
+- Added 4 targeted tests to `TestExamplesRemainingCoverage` in `tests/test_strategies_examples.py` covering defensive branches of `quant_trading/strategies/examples.py`:
+  - `test_anchored_vwap_anchor_date_nat`: `anchor_date="NaT"` parses without exception but yields NaT, so the `pd.isna(parsed)` guard raises (line 3336).
+  - `test_coppock_nan_coppock_values`: a NaN inside the history propagates through ROC/WMA so the last Coppock values are NaN while the last close is valid (line 10211).
+  - `test_connors_rsi_nan_close`: a NaN inside the lookback window makes delta and the current return NaN, exercising the streak and percent-rank NaN guards (lines 10954-10955, 10990).
+  - `test_chande_kroll_stop_zero_prices`: all-zero prices give zero ATR and zero stops, hitting the zero-stop guard (line 11279).
+
+### Verified
+- `pytest tests/test_strategies_examples.py`: 862 passed (was 858, +4 new)
+- Full suite `pytest -m "not slow and not network"`: 9279 passed, 88 skipped, 186 deselected (no failures)
+- `quant_trading/strategies/examples.py` coverage: 9 -> 3 missing statements. The remaining 3 (9862, 9889, 10994) are provably unreachable: 9862/9889 require channel_width == 0, which implies price == lower/upper exactly, blocking the strict crossing comparisons; 10994 is logically dead (`not window.isna().all()` implies `valid_window` is non-empty, so `len == 0` never holds).
+- `black --check tests/test_strategies_examples.py`: passes
+- `ruff check tests/test_strategies_examples.py quant_trading/strategies/examples.py`: all checks passed
+- `mypy quant_trading/strategies/examples.py tests/test_strategies_examples.py`: no issues found
+
+### Remains unresolved
+- Lines 9862, 9889, 10994 in `quant_trading/strategies/examples.py` stay uncovered because they are unreachable defensive code, not bugs. No change needed.
+
+### Next task
+Codebase stable with all quality gates green. Suggested follow-ups:
+- Running the broader suite with slow/network markers enabled (`pytest -m "slow or network"`)
+- Coverage-driven test additions for other modules (portfolio/risk/optimization) as time permits
+
+---
+
 ## Session 2026-12-07 (6th) — COMPLETED (handoff to next agent)
 
 ### What changed

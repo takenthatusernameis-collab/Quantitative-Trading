@@ -10153,6 +10153,63 @@ class TestExamplesRemainingCoverage:
         # The zero channel width should trigger the fallback strength=0.5
         assert isinstance(signals, list)
 
+    # --- AnchoredVWAPStrategy: anchor date that parses to NaT (line 3336) ---
+    def test_anchored_vwap_anchor_date_nat(self) -> None:
+        # pd.Timestamp("NaT") parses without exception but yields NaT, so the
+        # pd.isna(parsed) guard must still raise.
+        with pytest.raises(ValueError, match="could not parse 'NaT' as a date"):
+            AnchoredVWAPStrategy(anchor_date="NaT")
+
+    # --- CoppockCurveStrategy: NaN Coppock values at the last bars (line 10211) ---
+    def test_coppock_nan_coppock_values(self) -> None:
+        # A NaN inside the history propagates through the ROC/WMA so the last
+        # Coppock values are NaN while the last close is valid, skipping the
+        # symbol at the NaN guard.
+        closes = [100.0] * 26
+        closes[-2] = float("nan")
+        dates = pd.date_range("2023-01-01", periods=26)
+        df = pd.DataFrame(
+            {
+                "open": closes,
+                "high": closes,
+                "low": closes,
+                "close": closes,
+                "volume": np.full(26, 1_000_000),
+            },
+            index=dates,
+        )
+        signals = CoppockCurveStrategy().generate_signals({"AAPL": df})
+        assert signals == []
+
+    # --- ConnorsRSIStrategy: NaN inside close history (lines 10954-10955, 10990) ---
+    def test_connors_rsi_nan_close(self) -> None:
+        # A NaN inside the lookback window makes delta and the current return
+        # NaN, exercising the streak and percent-rank NaN guards.
+        closes = [100.0] * 13
+        closes[10] = float("nan")
+        dates = pd.date_range("2023-01-01", periods=13)
+        df = pd.DataFrame({"close": closes}, index=dates)
+        signals = ConnorsRSIStrategy(
+            rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80
+        ).generate_signals({"AAPL": df})
+        assert signals == []
+
+    # --- ChandeKrollStopStrategy: zero prices make both stops zero (line 11279) ---
+    def test_chande_kroll_stop_zero_prices(self) -> None:
+        # All-zero prices give zero ATR and zero stops; the zero-stop guard
+        # skips the symbol before any signal is produced.
+        dates = pd.date_range("2023-01-01", periods=25)
+        df = pd.DataFrame(
+            {
+                "high": np.zeros(25),
+                "low": np.zeros(25),
+                "close": np.zeros(25),
+            },
+            index=dates,
+        )
+        signals = ChandeKrollStopStrategy().generate_signals({"AAPL": df})
+        assert signals == []
+
 
 class TestTrueStrengthIndexStrategy:
     """Tests for TrueStrengthIndexStrategy."""
