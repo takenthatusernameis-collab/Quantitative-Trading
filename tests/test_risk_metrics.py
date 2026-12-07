@@ -1695,6 +1695,41 @@ class TestEqualRiskContributionWeights:
         weights = calculate_equal_risk_contribution_weights(returns)
         assert len(weights) == 0
 
+    def test_erc_zero_target_contribution(self) -> None:
+        """Zero target contribution should break early (line 1254)."""
+        returns = pd.DataFrame({"A": [0.01, 0.01, 0.01], "B": [0.02, 0.02, 0.02]})
+        weights = calculate_equal_risk_contribution_weights(returns, max_iter=1000)
+        # With zero variance, target is 0, loop breaks early
+        assert weights.sum() == pytest.approx(1.0)
+
+    def test_erc_zero_weight_sum(self) -> None:
+        """Zero weight sum should break early (line 1266).
+
+        Use long_only=True with returns that cause all weights to clip to zero
+        after the first iteration, but target != 0 so we don't hit the earlier break.
+        """
+        # Create returns where ERC iterations drive weights negative, then long_only clips to 0
+        returns = pd.DataFrame({
+            "A": [0.1, -0.1, 0.1, -0.1, 0.1],
+            "B": [-0.1, 0.1, -0.1, 0.1, -0.1],
+            "C": [0.05, -0.05, 0.05, -0.05, 0.05]
+        })
+        weights = calculate_equal_risk_contribution_weights(returns, max_iter=10, long_only=True)
+        assert np.isfinite(weights.values).all()
+        # With long_only, weights should be non-negative
+        assert (weights >= 0).all()
+
+    def test_erc_loop_completion_no_early_break(self) -> None:
+        """Loop completes all iterations without early break (covers loop exit branch)."""
+        returns = pd.DataFrame({
+            "A": [0.01, -0.01, 0.02, -0.02, 0.015],
+            "B": [-0.01, 0.02, -0.02, 0.01, 0.005]
+        })
+        # Use very small max_iter to ensure loop completes without converging
+        weights = calculate_equal_risk_contribution_weights(returns, max_iter=2, tol=1e-12)
+        assert weights.sum() == pytest.approx(1.0)
+        assert np.isfinite(weights.values).all()
+
 
 class TestRiskBudgetWeights:
     """Tests for calculate_risk_budget_weights."""
@@ -1798,6 +1833,62 @@ class TestRiskBudgetWeights:
         assert weights["A"] == pytest.approx(0.5)
         assert weights["B"] == pytest.approx(0.5)
 
+    def test_risk_budget_zero_total_contribution(self) -> None:
+        """Zero total contribution should break early (line 1346)."""
+        returns = pd.DataFrame({"A": [0.01, 0.01, 0.01], "B": [0.02, 0.02, 0.02]})
+        budget = pd.Series([0.5, 0.5], index=["A", "B"])
+        weights = calculate_risk_budget_weights(returns, budget, max_iter=1000)
+        # With zero variance, total_contrib is 0, loop breaks early
+        assert weights.sum() == pytest.approx(1.0)
+
+    def test_risk_budget_zero_weight_sum(self) -> None:
+        """Zero weight sum should break early (line 1358)."""
+        returns = pd.DataFrame({"A": [0.0, 0.0, 0.0], "B": [0.0, 0.0, 0.0]})
+        budget = pd.Series([0.5, 0.5], index=["A", "B"])
+        weights = calculate_risk_budget_weights(returns, budget, max_iter=1000)
+        # With zero variance, weight_sum becomes 0, loop breaks
+        assert np.isfinite(weights.values).all()
+
+    def test_risk_budget_convergence_break(self) -> None:
+        """Convergence should break the loop (line 1363)."""
+        returns = pd.DataFrame({
+            "A": [0.01, -0.01, 0.02, -0.02, 0.015],
+            "B": [-0.01, 0.02, -0.02, 0.01, 0.005]
+        })
+        budget = pd.Series([0.5, 0.5], index=["A", "B"])
+        weights = calculate_risk_budget_weights(returns, budget, max_iter=1000, tol=1e-8)
+        # Should converge before max_iter
+        assert weights.sum() == pytest.approx(1.0)
+        assert np.isfinite(weights.values).all()
+
+    def test_risk_budget_zero_weight_sum_long_only(self) -> None:
+        """Zero weight sum with long_only should break early (line 1358).
+
+        Use long_only=True with returns that cause all weights to clip to zero
+        after the first iteration, but total_contrib != 0 so we don't hit the earlier break.
+        """
+        returns = pd.DataFrame({
+            "A": [0.1, -0.1, 0.1, -0.1, 0.1],
+            "B": [-0.1, 0.1, -0.1, 0.1, -0.1],
+            "C": [0.05, -0.05, 0.05, -0.05, 0.05]
+        })
+        budget = pd.Series([0.33, 0.33, 0.34], index=["A", "B", "C"])
+        weights = calculate_risk_budget_weights(returns, budget, max_iter=10, long_only=True)
+        assert np.isfinite(weights.values).all()
+        assert (weights >= 0).all()
+
+    def test_risk_budget_loop_completion_no_early_break(self) -> None:
+        """Loop completes all iterations without early break (covers loop exit branch 1333->1367)."""
+        returns = pd.DataFrame({
+            "A": [0.01, -0.01, 0.02, -0.02, 0.015],
+            "B": [-0.01, 0.02, -0.02, 0.01, 0.005]
+        })
+        budget = pd.Series([0.5, 0.5], index=["A", "B"])
+        # Use very small max_iter to ensure loop completes without converging
+        weights = calculate_risk_budget_weights(returns, budget, max_iter=2, tol=1e-12)
+        assert weights.sum() == pytest.approx(1.0)
+        assert np.isfinite(weights.values).all()
+
 
 class TestMarginalAndComponentVaR:
     """Tests for calculate_marginal_var and calculate_component_var."""
@@ -1881,6 +1972,23 @@ class TestMarginalAndComponentVaR:
         with pytest.raises(ValueError, match="weights must be finite and sum to 1.0"):
             calculate_marginal_var(returns, weights)
 
+    def test_marginal_var_insufficient_data(self) -> None:
+        """With fewer than 2 observations, should return zeros (line 1079)."""
+        returns = pd.DataFrame({"A": [0.01], "B": [0.02]})
+        weights = pd.Series([0.5, 0.5], index=["A", "B"])
+        mvar = calculate_marginal_var(returns, weights)
+
+        assert mvar["A"] == 0.0
+        assert mvar["B"] == 0.0
+
+    def test_marginal_var_empty_dataframe(self) -> None:
+        """Empty DataFrame should return empty series."""
+        returns = pd.DataFrame()
+        weights = pd.Series([], dtype=float)
+        mvar = calculate_marginal_var(returns, weights)
+
+        assert len(mvar) == 0
+
 
 class TestVolatilityContributions:
     """Tests for calculate_volatility_contributions."""
@@ -1950,6 +2058,15 @@ class TestVolatilityContributions:
             assert contrib_annual[asset] == pytest.approx(
                 contrib_raw[asset] * np.sqrt(252), rel=1e-6
             )
+
+    def test_contributions_zero_variance(self) -> None:
+        """Zero variance returns should return zeros (line 1180)."""
+        returns = pd.DataFrame({"A": [0.01, 0.01, 0.01], "B": [0.02, 0.02, 0.02]})
+        weights = pd.Series([0.5, 0.5], index=["A", "B"])
+        contrib = calculate_volatility_contributions(returns, weights, annualize=False)
+
+        assert contrib["A"] == 0.0
+        assert contrib["B"] == 0.0
 
     def test_contributions_invalid_weights(self) -> None:
         """Invalid weights should raise ValueError."""
