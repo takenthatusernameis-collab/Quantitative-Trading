@@ -871,7 +871,9 @@ class Portfolio:
         # with its holdings.
         portfolio.total_value = portfolio.cash + portfolio.get_holdings_value()
         if not isfinite(portfolio.total_value):
-            portfolio.total_value = 0.0 if not isfinite(portfolio.cash) else portfolio.cash  # pragma: no cover
+            portfolio.total_value = (
+                0.0 if not isfinite(portfolio.cash) else portfolio.cash
+            )  # pragma: no cover
         return portfolio
 
 

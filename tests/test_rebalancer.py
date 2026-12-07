@@ -668,6 +668,39 @@ class TestRebalancerSerialization:
         assert restored.rebalance_history == []
         assert restored.risk_manager is None
 
+    def test_from_dict_non_dict_target_allocation(self) -> None:
+        """from_dict handles non-dict target_allocation by defaulting to empty dict."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        data = {
+            "target_allocation": ["AAPL", "MSFT"],  # list instead of dict
+        }
+        restored = Rebalancer.from_dict(data, portfolio)
+        assert restored.target_allocation == {}
+
+    def test_from_dict_target_allocation_unconvertible_values(self) -> None:
+        """from_dict handles unconvertible values in target_allocation."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        data = {
+            "target_allocation": {
+                "AAPL": "not-a-number",
+                "MSFT": None,
+                "GOOGL": object(),
+            },
+        }
+        restored = Rebalancer.from_dict(data, portfolio)
+        assert restored.target_allocation == {"AAPL": 0.0, "MSFT": 0.0, "GOOGL": 0.0}
+
+    def test_from_dict_last_rebalance_as_datetime(self) -> None:
+        """from_dict preserves datetime objects for last_rebalance."""
+        from datetime import datetime
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        dt = datetime(2024, 1, 15, 10, 30)
+        data = {
+            "last_rebalance": dt,
+        }
+        restored = Rebalancer.from_dict(data, portfolio)
+        assert restored.last_rebalance == dt
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

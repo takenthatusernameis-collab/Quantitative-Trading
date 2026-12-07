@@ -885,7 +885,6 @@ class TestPortfolioSerialization:
         )
         assert restored.total_value == restored.cash + restored.get_holdings_value()
 
-
     def test_from_dict_non_dict_holdings_data_reset(self) -> None:
         """A non-dict holdings payload is treated as empty."""
         restored = Portfolio.from_dict({"cash": 5.0, "holdings": "not-a-dict"})
@@ -899,7 +898,6 @@ class TestPortfolioSerialization:
         )
         assert "AAPL" not in restored.holdings
         assert "MSFT" in restored.holdings
-
 
     def test_from_dict_requires_symbol(self) -> None:
         """Holding.from_dict raises when 'symbol' is missing."""
