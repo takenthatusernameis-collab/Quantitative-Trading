@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -812,6 +813,37 @@ class TestDataConfigSyntheticEndDateSerialization:
         config.to_yaml(str(path))
         loaded = Config.from_yaml(str(path))
         assert loaded.data.synthetic_end_date == datetime(2024, 6, 1)
+
+    @pytest.mark.parametrize(
+        "date_str,expected",
+        [
+            ("2024-06-01T00:00:00", datetime(2024, 6, 1)),
+            ("2024-06-01 00:00:00", datetime(2024, 6, 1)),
+            ("2024-06-01", datetime(2024, 6, 1)),
+            ("2024-12-31T23:59:59", datetime(2024, 12, 31, 23, 59, 59)),
+        ],
+    )
+    def test_yaml_accepts_manual_iso_date_strings(self, tmp_path: Path, date_str: str, expected: datetime) -> None:
+        """Manually written ISO date strings in YAML are parsed to datetime objects.
+
+        This tests that users can write config files with ISO date strings like
+        ``2024-06-01T00:00:00`` or ``2024-06-01`` and they are correctly converted.
+        """
+        from quant_trading.config.settings import Config
+
+        path = tmp_path / "config.yaml"
+        path.write_text(f"data:\n  synthetic_end_date: \"{date_str}\"\n")
+        loaded = Config.from_yaml(str(path))
+        assert loaded.data.synthetic_end_date == expected
+
+    def test_yaml_rejects_invalid_date_string(self, tmp_path: Path) -> None:
+        """Invalid date strings in YAML raise a clear ValueError."""
+        from quant_trading.config.settings import Config
+
+        path = tmp_path / "config.yaml"
+        path.write_text('data:\n  synthetic_end_date: "not-a-date"\n')
+        with pytest.raises(ValueError, match="Invalid isoformat string"):
+            Config.from_yaml(str(path))
 
 
 class TestBacktestConfigSerialization:

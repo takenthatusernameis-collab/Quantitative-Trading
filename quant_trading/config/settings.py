@@ -986,10 +986,10 @@ class Config:
         }
         _check_field_types(Config, top_level_values)
         return cls(
-            data=DataConfig(**data_values),
-            backtest=BacktestConfig(**backtest_values),
-            risk=RiskConfig(**risk_values),
-            portfolio=PortfolioConfig(**portfolio_values),
+            data=DataConfig.from_dict(data_values),
+            backtest=BacktestConfig.from_dict(backtest_values),
+            risk=RiskConfig.from_dict(risk_values),
+            portfolio=PortfolioConfig.from_dict(portfolio_values),
             logging_level=top_level_values["logging_level"],
             output_dir=top_level_values["output_dir"],
         )
