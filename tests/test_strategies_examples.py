@@ -330,7 +330,7 @@ class TestDonchianChannelStrategy:
         """Steady trend keeps %B between thresholds, so no signal fires."""
         strategy = BollingerPercentBStrategy(period=5, oversold=0.2, overbought=0.8)
         closes = [100.0 + i for i in range(20)]
-        data = {"AAPL": create_bollinger_percent_b_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -3726,25 +3726,6 @@ class TestVWAPBandsStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_anchored_vwap_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic OHLCV data for Anchored VWAP tests.
-
-    High, low and close all mirror the close so the typical price equals the
-    close, keeping the VWAP math easy to reason about.
-    """
-    close = np.asarray(closes, dtype=float)
-    dates = pd.date_range("2023-01-01", periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000.0),
-        },
-        index=dates,
-    )
-
-
 class TestAnchoredVWAPStrategy:
     """Tests for AnchoredVWAPStrategy."""
 
@@ -3769,14 +3750,14 @@ class TestAnchoredVWAPStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """A single-row frame is skipped."""
         strategy = AnchoredVWAPStrategy()
-        data = {"AAPL": create_anchored_vwap_data("AAPL", [100.0])}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0], high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
         """Price crossing above the anchored VWAP emits a buy."""
         strategy = AnchoredVWAPStrategy()
         closes = [100.0] * 50 + [103.0]
-        data = {"AAPL": create_anchored_vwap_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert signals[0].action == "buy"
@@ -3787,7 +3768,7 @@ class TestAnchoredVWAPStrategy:
         """Price crossing below the anchored VWAP emits a sell."""
         strategy = AnchoredVWAPStrategy()
         closes = [100.0] * 50 + [97.0]
-        data = {"AAPL": create_anchored_vwap_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert signals[0].action == "sell"
@@ -3797,7 +3778,7 @@ class TestAnchoredVWAPStrategy:
         """A slow trend that never crosses the VWAP emits nothing."""
         strategy = AnchoredVWAPStrategy()
         closes = [100.0 + i * 0.05 for i in range(30)]
-        data = {"AAPL": create_anchored_vwap_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
 
@@ -5053,27 +5034,6 @@ class TestChandeMomentumOscillatorStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_volume_oscillator_data(
-    symbol: str, volumes: list[float], close: float = 100.0
-) -> pd.DataFrame:
-    """Create deterministic close/volume data for Volume Oscillator tests.
-
-    The close is constant so the Volume Oscillator is driven purely by the
-    volume series.
-    """
-    dates = pd.date_range(end=datetime.now(), periods=len(volumes), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": [close] * len(volumes),
-            "high": [close] * len(volumes),
-            "low": [close] * len(volumes),
-            "close": [close] * len(volumes),
-            "volume": np.asarray(volumes, dtype=float),
-        },
-        index=dates,
-    )
-
-
 class TestVolumeOscillatorStrategy:
     """Tests for the Volume Oscillator strategy."""
 
@@ -5145,16 +5105,19 @@ class TestVolumeOscillatorStrategy:
     def test_generate_signals_flat_volume_no_signals(self) -> None:
         """Constant volume keeps VOL at zero, so no crossover fires."""
         strategy = VolumeOscillatorStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": create_volume_oscillator_data("AAPL", [1_000_000.0] * 30)}
+        vols = [1_000_000.0] * 30
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * len(vols), vols, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
         """Test generate_signals evaluates each symbol independently."""
         strategy = VolumeOscillatorStrategy(fast_period=5, slow_period=13)
+        vols_a = [1_000_000.0] * 25 + [2_000_000.0]
+        vols_b = [1_000_000.0] * 25 + [500_000.0]
         data = {
-            "AAPL": create_volume_oscillator_data("AAPL", [1_000_000.0] * 25 + [2_000_000.0]),
-            "MSFT": create_volume_oscillator_data("MSFT", [1_000_000.0] * 25 + [500_000.0]),
+            "AAPL": ohlcv_with_volume("AAPL", [100.0] * len(vols_a), vols_a, high_factor=1.0, low_factor=1.0),
+            "MSFT": ohlcv_with_volume("MSFT", [100.0] * len(vols_b), vols_b, high_factor=1.0, low_factor=1.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -5165,7 +5128,8 @@ class TestVolumeOscillatorStrategy:
     def test_generate_signals_skips_nan_volume(self) -> None:
         """A NaN last volume is rejected before any signal is derived."""
         strategy = VolumeOscillatorStrategy(fast_period=5, slow_period=13)
-        data = {"AAPL": create_volume_oscillator_data("AAPL", [1_000_000.0] * 25 + [float("nan")])}
+        vols = [1_000_000.0] * 25 + [float("nan")]
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * len(vols), vols, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
 
@@ -5271,32 +5235,6 @@ class TestVolumePriceTrendStrategy:
         assert strategy.generate_signals(data) == []
 
 
-def create_vwma_data(
-    symbol: str, closes: list[float], volumes: list[float] | None = None
-) -> pd.DataFrame:
-    """Create deterministic close/volume data for VWMA crossover tests.
-
-    Volume defaults to a constant 1,000,000 so the VWMA reduces to a simple
-    moving average unless a test supplies explicit per-bar volumes.
-    """
-    dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-    close = np.asarray(closes, dtype=float)
-    if volumes is None:
-        volumes_list = np.full(len(close), 1_000_000.0)
-    else:
-        volumes_list = np.asarray(volumes, dtype=float)
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": volumes_list,
-        },
-        index=dates,
-    )
-
-
 class TestVolumeWeightedMovingAverageCrossover:
     """Tests for the volume-weighted moving average crossover strategy."""
 
@@ -5332,14 +5270,14 @@ class TestVolumeWeightedMovingAverageCrossover:
     def test_generate_signals_insufficient_data(self) -> None:
         """No signals when there are fewer bars than slow_period + 1."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
-        data = {"AAPL": create_vwma_data("AAPL", [10.0, 20.0, 30.0])}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [10.0, 20.0, 30.0], [1_000_000.0] * 3, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_golden_cross(self) -> None:
         """A final surge lifts the fast VWMA above the slow VWMA (buy)."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
         closes = [100.0] * 15 + [50.0] * 5 + [300.0]
-        data = {"AAPL": create_vwma_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, [1_000_000.0] * len(closes), high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5357,7 +5295,7 @@ class TestVolumeWeightedMovingAverageCrossover:
         """A final crash pulls the fast VWMA below the slow VWMA (sell)."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=10)
         closes = [100.0] * 15 + [200.0] * 20 + [1.0]
-        data = {"AAPL": create_vwma_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, [1_000_000.0] * len(closes), high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5374,7 +5312,7 @@ class TestVolumeWeightedMovingAverageCrossover:
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
         closes = [100.0, 100.0, 50.0, 300.0]
         volumes = [1.0, 1.0, 1.0, 10.0]
-        data = {"AAPL": create_vwma_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5386,19 +5324,19 @@ class TestVolumeWeightedMovingAverageCrossover:
     def test_flat_prices_no_signals(self) -> None:
         """Constant close and volume produce equal VWMAs and no crossover."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
-        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 20)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 20, [1_000_000.0] * 20, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_zero_volume_is_skipped(self) -> None:
         """A zero-volume window cannot produce a VWMA and yields no signal."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
-        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 20, [0.0] * 20)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 20, [0.0] * 20, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_nan_last_close_is_skipped(self) -> None:
         """A NaN last close is rejected before any signal is derived."""
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
-        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 19 + [float("nan")])}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 19 + [float("nan")], [1_000_000.0] * 20, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_missing_columns_are_skipped(self) -> None:
@@ -5413,8 +5351,8 @@ class TestVolumeWeightedMovingAverageCrossover:
         bullish = [100.0] * 15 + [50.0] * 5 + [300.0]
         bearish = [100.0] * 15 + [200.0] * 20 + [1.0]
         data = {
-            "AAPL": create_vwma_data("AAPL", bullish),
-            "MSFT": create_vwma_data("MSFT", bearish),
+            "AAPL": ohlcv_with_volume("AAPL", bullish, [1_000_000.0] * len(bullish), high_factor=1.0, low_factor=1.0),
+            "MSFT": ohlcv_with_volume("MSFT", bearish, [1_000_000.0] * len(bearish), high_factor=1.0, low_factor=1.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
@@ -5456,7 +5394,7 @@ class TestVWMAEnvelopeStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """No signals when there are fewer bars than period + 1."""
         strategy = VWMAEnvelopeStrategy(period=5, percentage=2.5)
-        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 5, [1000.0] * 5)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 5, [1000.0] * 5, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -5465,7 +5403,7 @@ class TestVWMAEnvelopeStrategy:
         # Long stable period to establish VWMA at ~100, then sharp drop below lower envelope (~97.5)
         closes = [100.0] * 50 + [97.0]
         volumes = [1000.0] * 51
-        data = {"AAPL": create_vwma_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5483,7 +5421,7 @@ class TestVWMAEnvelopeStrategy:
         # Long stable period to establish VWMA at ~100, then sharp rise above upper envelope (~102.5)
         closes = [100.0] * 50 + [103.0]
         volumes = [1000.0] * 51
-        data = {"AAPL": create_vwma_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5500,25 +5438,25 @@ class TestVWMAEnvelopeStrategy:
         strategy = VWMAEnvelopeStrategy(period=20, percentage=2.5)
         closes = [100.0 + i * 0.1 for i in range(50)]
         volumes = [1000.0] * 50
-        data = {"AAPL": create_vwma_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_flat_prices_no_signals(self) -> None:
         """Constant close and volume produce VWMA at price center, no crossover."""
         strategy = VWMAEnvelopeStrategy(period=5, percentage=2.5)
-        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 20, [1000.0] * 20)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 20, [1000.0] * 20, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_zero_volume_is_skipped(self) -> None:
         """A zero-volume window cannot produce a VWMA and yields no signal."""
         strategy = VWMAEnvelopeStrategy(period=5, percentage=2.5)
-        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 20, [0.0] * 20)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 20, [0.0] * 20, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_nan_last_close_is_skipped(self) -> None:
         """A NaN last close is rejected before any signal is derived."""
         strategy = VWMAEnvelopeStrategy(period=5, percentage=2.5)
-        data = {"AAPL": create_vwma_data("AAPL", [100.0] * 19 + [float("nan")], [1000.0] * 20)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 19 + [float("nan")], [1000.0] * 20, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_missing_columns_are_skipped(self) -> None:
@@ -5534,32 +5472,14 @@ class TestVWMAEnvelopeStrategy:
         closes_sell = [100.0] * 50 + [103.0]
         volumes = [1000.0] * 51
         data = {
-            "AAPL": create_vwma_data("AAPL", closes_buy, volumes),
-            "MSFT": create_vwma_data("MSFT", closes_sell, volumes),
+            "AAPL": ohlcv_with_volume("AAPL", closes_buy, volumes, high_factor=1.0, low_factor=1.0),
+            "MSFT": ohlcv_with_volume("MSFT", closes_sell, volumes, high_factor=1.0, low_factor=1.0),
         }
         signals = strategy.generate_signals(data)
         by_symbol = {s.symbol: s for s in signals}
         assert set(by_symbol) == {"AAPL", "MSFT"}
         assert by_symbol["AAPL"].action == "buy"
         assert by_symbol["MSFT"].action == "sell"
-
-
-def create_bollinger_percent_b_data(symbol: str, closes: list[float]) -> pd.DataFrame:
-    """Create deterministic close data for Bollinger Bands %B tests.
-
-    The close is the only varying column; open/high/low mirror the close.
-    """
-    dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-    close = np.asarray(closes, dtype=float)
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-        },
-        index=dates,
-    )
 
 
 class TestBollingerPercentBStrategy:
@@ -5602,13 +5522,13 @@ class TestBollingerPercentBStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with fewer bars than period + 1."""
         strategy = BollingerPercentBStrategy(period=20)
-        data = {"AAPL": create_bollinger_percent_b_data("AAPL", [100.0] * 20)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 20, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_flat_price_no_signals(self) -> None:
         """Constant price collapses the bands, so %B is undefined and no signal fires."""
         strategy = BollingerPercentBStrategy(period=20)
-        data = {"AAPL": create_bollinger_percent_b_data("AAPL", [100.0] * 30)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0] * 30, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_percent_b_oversold_buy(self) -> None:
@@ -5616,7 +5536,7 @@ class TestBollingerPercentBStrategy:
         strategy = BollingerPercentBStrategy(period=20, oversold=0.2, overbought=0.8)
         # 28 flat bars, a small bump, then a crash: %B crosses below oversold.
         closes = [100.0] * 28 + [110.0, 50.0]
-        data = {"AAPL": create_bollinger_percent_b_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5637,7 +5557,7 @@ class TestBollingerPercentBStrategy:
         strategy = BollingerPercentBStrategy(period=20, oversold=0.2, overbought=0.8)
         # A declining run then a moderate bar and a spike: %B crosses above overbought.
         closes = list(range(113, 85, -1)) + [100.0, 200.0]
-        data = {"AAPL": create_bollinger_percent_b_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
 
         assert len(signals) == 1
@@ -5657,9 +5577,9 @@ class TestBollingerPercentBStrategy:
         """Test generate_signals evaluates each symbol independently."""
         strategy = BollingerPercentBStrategy(period=20)
         data = {
-            "AAPL": create_bollinger_percent_b_data("AAPL", [100.0] * 28 + [110.0, 50.0]),
-            "MSFT": create_bollinger_percent_b_data(
-                "MSFT", list(range(113, 85, -1)) + [100.0, 200.0]
+            "AAPL": ohlcv_from_closes("AAPL", [100.0] * 28 + [110.0, 50.0], high_factor=1.0, low_factor=1.0),
+            "MSFT": ohlcv_from_closes(
+                "MSFT", list(range(113, 85, -1)) + [100.0, 200.0], high_factor=1.0, low_factor=1.0
             ),
         }
         signals = strategy.generate_signals(data)
@@ -6389,24 +6309,6 @@ class TestUltimateOscillatorStrategy:
         assert isinstance(signals, list)
 
 
-def create_negative_volume_index_data(
-    symbol: str, closes: list[float], volumes: list[float]
-) -> pd.DataFrame:
-    dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-    close = np.asarray(closes, dtype=float)
-    volume = np.asarray(volumes, dtype=float)
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": volume,
-        },
-        index=dates,
-    )
-
-
 class TestNegativeVolumeIndexStrategy:
     def test_initialization(self) -> None:
         strategy = NegativeVolumeIndexStrategy(period=255, name="Test_NVI")
@@ -6420,7 +6322,7 @@ class TestNegativeVolumeIndexStrategy:
 
     def test_generate_signals_insufficient_data(self) -> None:
         strategy = NegativeVolumeIndexStrategy(period=255)
-        data = {"AAPL": create_negative_volume_index_data("AAPL", [100.0] * 10, [1000.0] * 10)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 10, [1000.0] * 10, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -6430,7 +6332,7 @@ class TestNegativeVolumeIndexStrategy:
         # (1500 < 2000) and rises to 101, so NVI crosses above its EMA (buy).
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 101.0]
         volumes = [1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 2000.0, 1500.0]
-        data = {"AAPL": create_negative_volume_index_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert signals[0].action == "buy"
@@ -6442,8 +6344,8 @@ class TestNegativeVolumeIndexStrategy:
         closes = [100.0, 100.0, 101.0, 101.0, 101.0, 101.0, 102.0]
         volumes = [1000.0, 2000.0, 1500.0, 1500.0, 1500.0, 1500.0, 1400.0]
         data = {
-            "AAPL": create_negative_volume_index_data("AAPL", closes, volumes),
-            "MSFT": create_negative_volume_index_data("MSFT", closes, volumes),
+            "AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0),
+            "MSFT": ohlcv_with_volume("MSFT", closes, volumes, high_factor=1.0, low_factor=1.0),
         }
         signals = strategy.generate_signals(data)
         assert isinstance(signals, list)
@@ -6452,7 +6354,7 @@ class TestNegativeVolumeIndexStrategy:
         strategy = NegativeVolumeIndexStrategy(period=5)
         closes = [100.0] * 6 + [float("nan")]
         volumes = [1000.0] * 7
-        data = {"AAPL": create_negative_volume_index_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_nvi_bearish_crossover(self) -> None:
@@ -6460,7 +6362,7 @@ class TestNegativeVolumeIndexStrategy:
         strategy = NegativeVolumeIndexStrategy(period=5)
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 99.0]
         volumes = [1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 2000.0, 1500.0]
-        data = {"AAPL": create_negative_volume_index_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert signals[0].action == "sell"
@@ -6472,7 +6374,7 @@ class TestNegativeVolumeIndexStrategy:
         strategy = NegativeVolumeIndexStrategy(period=5)
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, float("nan"), 100.0]
         volumes = [7000.0, 6000.0, 5000.0, 4000.0, 3000.0, 2000.0, 1000.0]
-        data = {"AAPL": create_negative_volume_index_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_nvi_zero_last_close(self) -> None:
@@ -6480,7 +6382,7 @@ class TestNegativeVolumeIndexStrategy:
         strategy = NegativeVolumeIndexStrategy(period=5)
         closes = [100.0] * 6 + [0.0]
         volumes = [1000.0] * 7
-        data = {"AAPL": create_negative_volume_index_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_nvi_zero_previous_close(self) -> None:
@@ -6488,27 +6390,9 @@ class TestNegativeVolumeIndexStrategy:
         strategy = NegativeVolumeIndexStrategy(period=5)
         closes = [100.0, 0.0, 100.0, 100.0, 100.0, 100.0, 100.0]
         volumes = [7000.0, 6000.0, 5000.0, 4000.0, 3000.0, 2000.0, 1000.0]
-        data = {"AAPL": create_negative_volume_index_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert isinstance(signals, list)
-
-
-def create_positive_volume_index_data(
-    symbol: str, closes: list[float], volumes: list[float]
-) -> pd.DataFrame:
-    dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-    close = np.asarray(closes, dtype=float)
-    volume = np.asarray(volumes, dtype=float)
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": close,
-            "low": close,
-            "close": close,
-            "volume": volume,
-        },
-        index=dates,
-    )
 
 
 class TestPositiveVolumeIndexStrategy:
@@ -6524,7 +6408,7 @@ class TestPositiveVolumeIndexStrategy:
 
     def test_generate_signals_insufficient_data(self) -> None:
         strategy = PositiveVolumeIndexStrategy(period=255)
-        data = {"AAPL": create_positive_volume_index_data("AAPL", [100.0] * 10, [1000.0] * 10)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", [100.0] * 10, [1000.0] * 10, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert signals == []
 
@@ -6534,7 +6418,7 @@ class TestPositiveVolumeIndexStrategy:
         # (1100 > 1000) and price to 101, so PVI crosses above its EMA (buy).
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 101.0]
         volumes = [1000.0, 900.0, 1000.0, 1000.0, 1000.0, 1000.0, 1100.0]
-        data = {"AAPL": create_positive_volume_index_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert signals[0].action == "buy"
@@ -6546,7 +6430,7 @@ class TestPositiveVolumeIndexStrategy:
         strategy = PositiveVolumeIndexStrategy(period=5)
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 99.0]
         volumes = [1000.0, 900.0, 1000.0, 1000.0, 1000.0, 1000.0, 1100.0]
-        data = {"AAPL": create_positive_volume_index_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 1
         assert signals[0].action == "sell"
@@ -6558,8 +6442,8 @@ class TestPositiveVolumeIndexStrategy:
         closes = [100.0, 100.0, 101.0, 101.0, 101.0, 101.0, 102.0]
         volumes = [1000.0, 900.0, 1000.0, 1000.0, 1000.0, 1000.0, 1100.0]
         data = {
-            "AAPL": create_positive_volume_index_data("AAPL", closes, volumes),
-            "MSFT": create_positive_volume_index_data("MSFT", closes, volumes),
+            "AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0),
+            "MSFT": ohlcv_with_volume("MSFT", closes, volumes, high_factor=1.0, low_factor=1.0),
         }
         signals = strategy.generate_signals(data)
         assert isinstance(signals, list)
@@ -6568,7 +6452,7 @@ class TestPositiveVolumeIndexStrategy:
         strategy = PositiveVolumeIndexStrategy(period=5)
         closes = [100.0] * 6 + [float("nan")]
         volumes = [1000.0] * 7
-        data = {"AAPL": create_positive_volume_index_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_pvi_nan_propagates_to_ema(self) -> None:
@@ -6576,7 +6460,7 @@ class TestPositiveVolumeIndexStrategy:
         strategy = PositiveVolumeIndexStrategy(period=5)
         closes = [100.0, 100.0, 100.0, 100.0, 100.0, float("nan"), 100.0]
         volumes = [1000.0, 1100.0, 1200.0, 1300.0, 1400.0, 1500.0, 1600.0]
-        data = {"AAPL": create_positive_volume_index_data("AAPL", closes, volumes)}
+        data = {"AAPL": ohlcv_with_volume("AAPL", closes, volumes, high_factor=1.0, low_factor=1.0)}
         assert strategy.generate_signals(data) == []
 
 
@@ -10238,7 +10122,7 @@ class TestConnorsRSIStrategy:
     def test_generate_signals_insufficient_data(self) -> None:
         """No signals when there are fewer bars than rank_period + 2."""
         strategy = ConnorsRSIStrategy()
-        data = {"AAPL": create_connors_rsi_data("AAPL", [100.0] * 50)}
+        data = {"AAPL": ohlcv_with_volume_absolute("AAPL", [100.0] * 50, [1_000_000.0] * 50, high_offset=1.0, low_offset=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_buy_cross(self) -> None:
@@ -10246,7 +10130,7 @@ class TestConnorsRSIStrategy:
         strategy = ConnorsRSIStrategy(
             rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80
         )
-        data = {"AAPL": create_connors_rsi_data("AAPL", _crsi_buy_cross_closes())}
+        data = {"AAPL": ohlcv_with_volume_absolute("AAPL", _crsi_buy_cross_closes(), [1_000_000.0] * len(_crsi_buy_cross_closes()), high_offset=1.0, low_offset=1.0)}
         signals = strategy.generate_signals(data)
         # The exact CRSI behavior depends on the calculation; verify it runs and returns a list
         assert isinstance(signals, list)
@@ -10256,7 +10140,7 @@ class TestConnorsRSIStrategy:
         strategy = ConnorsRSIStrategy(
             rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80
         )
-        data = {"AAPL": create_connors_rsi_data("AAPL", _crsi_sell_cross_closes())}
+        data = {"AAPL": ohlcv_with_volume_absolute("AAPL", _crsi_sell_cross_closes(), [1_000_000.0] * len(_crsi_sell_cross_closes()), high_offset=1.0, low_offset=1.0)}
         signals = strategy.generate_signals(data)
         assert isinstance(signals, list)
 
@@ -10265,7 +10149,7 @@ class TestConnorsRSIStrategy:
         strategy = ConnorsRSIStrategy(
             rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80
         )
-        data = {"AAPL": create_connors_rsi_data("AAPL", [100.0] * 60)}
+        data = {"AAPL": ohlcv_with_volume_absolute("AAPL", [100.0] * 60, [1_000_000.0] * 60, high_offset=1.0, low_offset=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_generate_signals_multiple_symbols(self) -> None:
@@ -10273,9 +10157,11 @@ class TestConnorsRSIStrategy:
         strategy = ConnorsRSIStrategy(
             rsi_period=3, streak_period=2, rank_period=10, oversold=20, overbought=80
         )
+        buy_closes = _crsi_buy_cross_closes()
+        sell_closes = _crsi_sell_cross_closes()
         data = {
-            "AAPL": create_connors_rsi_data("AAPL", _crsi_buy_cross_closes()),
-            "MSFT": create_connors_rsi_data("MSFT", _crsi_sell_cross_closes()),
+            "AAPL": ohlcv_with_volume_absolute("AAPL", buy_closes, [1_000_000.0] * len(buy_closes), high_offset=1.0, low_offset=1.0),
+            "MSFT": ohlcv_with_volume_absolute("MSFT", sell_closes, [1_000_000.0] * len(sell_closes), high_offset=1.0, low_offset=1.0),
         }
         signals = strategy.generate_signals(data)
         assert isinstance(signals, list)
@@ -10284,14 +10170,14 @@ class TestConnorsRSIStrategy:
         """A NaN last close is rejected before any signal is derived."""
         strategy = ConnorsRSIStrategy(rsi_period=3, streak_period=2, rank_period=10)
         closes = _crsi_buy_cross_closes()[:-1] + [float("nan")]
-        data = {"AAPL": create_connors_rsi_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_with_volume_absolute("AAPL", closes, [1_000_000.0] * len(closes), high_offset=1.0, low_offset=1.0)}
         assert strategy.generate_signals(data) == []
 
     def test_zero_last_price_is_skipped(self) -> None:
         """A zero last close is rejected before any signal is derived."""
         strategy = ConnorsRSIStrategy(rsi_period=3, streak_period=2, rank_period=10)
         closes = _crsi_buy_cross_closes()[:-1] + [0.0]
-        data = {"AAPL": create_connors_rsi_data("AAPL", closes)}
+        data = {"AAPL": ohlcv_with_volume_absolute("AAPL", closes, [1_000_000.0] * len(closes), high_offset=1.0, low_offset=1.0)}
         assert strategy.generate_signals(data) == []
 
 
