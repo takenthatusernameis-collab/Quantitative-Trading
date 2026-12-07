@@ -11,16 +11,30 @@ import numpy as np
 import pandas as pd
 
 
+def _make_dates(
+    periods: int,
+    *,
+    start: str | None = "2023-01-01",
+    end: str | None = None,
+    freq: str = "D",
+) -> pd.DatetimeIndex:
+    """Create a date range from start or end with fixed periods."""
+    if end is not None and start is None:
+        return pd.date_range(end=end, periods=periods, freq=freq)
+    return pd.date_range(start=start or "2023-01-01", periods=periods, freq=freq)
+
+
 def close_only(
     symbol: str,
     closes: list[float] | np.ndarray,
     *,
-    start: str = "2023-01-01",
+    start: str | None = "2023-01-01",
+    end: str | None = None,
     freq: str = "D",
 ) -> pd.DataFrame:
     """Build a close-only frame from a close-price series."""
     values = np.asarray(closes, dtype=float)
-    dates = pd.date_range(start=start, periods=len(values), freq=freq)
+    dates = _make_dates(len(values), start=start, end=end, freq=freq)
     return pd.DataFrame(  # type: ignore[no-any-return]
         {"close": values},
         index=dates,
@@ -31,23 +45,25 @@ def ohlcv_from_closes(
     symbol: str,
     closes: list[float] | np.ndarray,
     *,
-    start: str = "2023-01-01",
+    start: str | None = "2023-01-01",
+    end: str | None = None,
     freq: str = "D",
     volume: float = 1_000_000.0,
     high_factor: float = 1.01,
     low_factor: float = 0.99,
+    open_factor: float = 1.0,
 ) -> pd.DataFrame:
     """Build an OHLCV frame from a close-price series.
 
     By default creates high/low with small fixed percentage wicks around close.
-    Open equals close by default.
+    Open equals close by default (open_factor=1.0).
     """
     values = np.asarray(closes, dtype=float)
     days = len(values)
-    dates = pd.date_range(start=start, periods=days, freq=freq)
+    dates = _make_dates(days, start=start, end=end, freq=freq)
     return pd.DataFrame(  # type: ignore[no-any-return]
         {
-            "open": values,
+            "open": values * open_factor,
             "high": values * high_factor,
             "low": values * low_factor,
             "close": values,
@@ -61,24 +77,26 @@ def ohlcv_from_closes_absolute(
     symbol: str,
     closes: list[float] | np.ndarray,
     *,
-    start: str = "2023-01-01",
+    start: str | None = "2023-01-01",
+    end: str | None = None,
     freq: str = "D",
     volume: float = 1_000_000.0,
     high_offset: float = 1.0,
     low_offset: float = 1.0,
+    open_factor: float = 1.0,
 ) -> pd.DataFrame:
     """Build an OHLCV frame from a close-price series using absolute offsets.
 
     Unlike ohlcv_from_closes which uses multiplicative factors, this uses
     additive offsets for high/low (e.g., high = close + high_offset).
-    Open equals close by default.
+    Open equals close by default (open_factor=1.0).
     """
     values = np.asarray(closes, dtype=float)
     days = len(values)
-    dates = pd.date_range(start=start, periods=days, freq=freq)
+    dates = _make_dates(days, start=start, end=end, freq=freq)
     return pd.DataFrame(  # type: ignore[no-any-return]
         {
-            "open": values,
+            "open": values * open_factor,
             "high": values + high_offset,
             "low": values - low_offset,
             "close": values,
@@ -93,12 +111,13 @@ def flat_data(
     days: int = 50,
     price: float = 100.0,
     *,
-    start: str = "2023-01-01",
+    start: str | None = "2023-01-01",
+    end: str | None = None,
     freq: str = "D",
     volume: float = 1_000_000.0,
 ) -> pd.DataFrame:
     """Create flat price data (no variation)."""
-    dates = pd.date_range(start=start, periods=days, freq=freq)
+    dates = _make_dates(days, start=start, end=end, freq=freq)
     return pd.DataFrame(  # type: ignore[no-any-return]
         {
             "open": np.full(days, price),
@@ -116,25 +135,27 @@ def ohlcv_with_volume(
     closes: list[float] | np.ndarray,
     volumes: list[float] | np.ndarray,
     *,
-    start: str = "2023-01-01",
+    start: str | None = "2023-01-01",
+    end: str | None = None,
     freq: str = "D",
     high_factor: float = 1.0,
     low_factor: float = 1.0,
+    open_factor: float = 1.0,
 ) -> pd.DataFrame:
     """Build an OHLCV frame from close-price and volume series.
 
     By default high=low=close (no wicks). Use high_factor/low_factor to
     add multiplicative wicks (e.g., high_factor=1.01 means high=close*1.01).
-    Open equals close by default.
+    Open equals close by default (open_factor=1.0).
     """
     close_vals = np.asarray(closes, dtype=float)
     vol_vals = np.asarray(volumes, dtype=float)
     assert len(close_vals) == len(vol_vals), "closes and volumes must have same length"
     days = len(close_vals)
-    dates = pd.date_range(start=start, periods=days, freq=freq)
+    dates = _make_dates(days, start=start, end=end, freq=freq)
     return pd.DataFrame(  # type: ignore[no-any-return]
         {
-            "open": close_vals,
+            "open": close_vals * open_factor,
             "high": close_vals * high_factor,
             "low": close_vals * low_factor,
             "close": close_vals,
@@ -149,29 +170,155 @@ def ohlcv_with_volume_absolute(
     closes: list[float] | np.ndarray,
     volumes: list[float] | np.ndarray,
     *,
-    start: str = "2023-01-01",
+    start: str | None = "2023-01-01",
+    end: str | None = None,
     freq: str = "D",
     high_offset: float = 0.0,
     low_offset: float = 0.0,
+    open_factor: float = 1.0,
 ) -> pd.DataFrame:
     """Build an OHLCV frame from close-price and volume series using absolute offsets.
 
     By default high=low=close. Use high_offset/low_offset to add additive wicks
     (e.g., high_offset=1.0 means high=close+1.0).
-    Open equals close by default.
+    Open equals close by default (open_factor=1.0).
     """
     close_vals = np.asarray(closes, dtype=float)
     vol_vals = np.asarray(volumes, dtype=float)
     assert len(close_vals) == len(vol_vals), "closes and volumes must have same length"
     days = len(close_vals)
-    dates = pd.date_range(start=start, periods=days, freq=freq)
+    dates = _make_dates(days, start=start, end=end, freq=freq)
     return pd.DataFrame(  # type: ignore[no-any-return]
         {
-            "open": close_vals,
+            "open": close_vals * open_factor,
             "high": close_vals + high_offset,
             "low": close_vals - low_offset,
             "close": close_vals,
             "volume": vol_vals,
+        },
+        index=dates,
+    )
+
+
+def hlcv_from_data(
+    symbol: str,
+    high: list[float] | np.ndarray,
+    low: list[float] | np.ndarray,
+    close: list[float] | np.ndarray,
+    volumes: list[float] | np.ndarray | None = None,
+    *,
+    start: str | None = "2023-01-01",
+    end: str | None = None,
+    freq: str = "D",
+    volume: float = 1_000_000.0,
+) -> pd.DataFrame:
+    """Build a frame with high, low, close, and optional volume (open=close).
+
+    Useful for indicators that only need high/low/close (e.g., Vortex, CVI).
+    """
+    high_vals = np.asarray(high, dtype=float)
+    low_vals = np.asarray(low, dtype=float)
+    close_vals = np.asarray(close, dtype=float)
+    days = len(close_vals)
+    assert len(high_vals) == days and len(low_vals) == days, "high/low/close must have same length"
+    dates = _make_dates(days, start=start, end=end, freq=freq)
+    data = {
+        "open": close_vals,
+        "high": high_vals,
+        "low": low_vals,
+        "close": close_vals,
+    }
+    if volumes is not None:
+        vol_vals = np.asarray(volumes, dtype=float)
+        assert len(vol_vals) == days, "volumes must have same length as close"
+        data["volume"] = vol_vals
+    else:
+        data["volume"] = np.full(days, volume)
+    return pd.DataFrame(data, index=dates)
+
+
+def hlc_from_data(
+    symbol: str,
+    high: list[float] | np.ndarray,
+    low: list[float] | np.ndarray,
+    close: list[float] | np.ndarray,
+    *,
+    start: str | None = "2023-01-01",
+    end: str | None = None,
+    freq: str = "D",
+) -> pd.DataFrame:
+    """Build a frame with only high, low, close (open=close, no volume)."""
+    high_vals = np.asarray(high, dtype=float)
+    low_vals = np.asarray(low, dtype=float)
+    close_vals = np.asarray(close, dtype=float)
+    days = len(close_vals)
+    assert len(high_vals) == days and len(low_vals) == days, "high/low/close must have same length"
+    dates = _make_dates(days, start=start, end=end, freq=freq)
+    return pd.DataFrame(  # type: ignore[no-any-return]
+        {
+            "open": close_vals,
+            "high": high_vals,
+            "low": low_vals,
+            "close": close_vals,
+        },
+        index=dates,
+    )
+
+
+def close_volume_from_data(
+    symbol: str,
+    close: list[float] | np.ndarray,
+    volume: list[float] | np.ndarray,
+    *,
+    start: str | None = "2023-01-01",
+    end: str | None = None,
+    freq: str = "D",
+) -> pd.DataFrame:
+    """Build a frame with only close and volume (open=close, high=low=close)."""
+    close_vals = np.asarray(close, dtype=float)
+    vol_vals = np.asarray(volume, dtype=float)
+    days = len(close_vals)
+    assert len(vol_vals) == days, "close and volume must have same length"
+    dates = _make_dates(days, start=start, end=end, freq=freq)
+    return pd.DataFrame(  # type: ignore[no-any-return]
+        {
+            "open": close_vals,
+            "high": close_vals,
+            "low": close_vals,
+            "close": close_vals,
+            "volume": vol_vals,
+        },
+        index=dates,
+    )
+
+
+def ohlc_from_data(
+    symbol: str,
+    open_: list[float] | np.ndarray,
+    high: list[float] | np.ndarray,
+    low: list[float] | np.ndarray,
+    close: list[float] | np.ndarray,
+    *,
+    start: str | None = "2023-01-01",
+    end: str | None = None,
+    freq: str = "D",
+    volume: float = 1_000_000.0,
+) -> pd.DataFrame:
+    """Build a frame with open, high, low, close and optional volume."""
+    open_vals = np.asarray(open_, dtype=float)
+    high_vals = np.asarray(high, dtype=float)
+    low_vals = np.asarray(low, dtype=float)
+    close_vals = np.asarray(close, dtype=float)
+    days = len(close_vals)
+    assert len(open_vals) == days and len(high_vals) == days and len(low_vals) == days, "all series must have same length"
+    dates = _make_dates(days, start=start, end=end, freq=freq)
+    return pd.DataFrame(  # type: ignore[no-any-return]
+        {
+            "open": open_vals,
+            "high": high_vals,
+            "low": low_vals,
+            "close": close_vals,
+            "volume": np.full(days, volume),
         },
         index=dates,
     )

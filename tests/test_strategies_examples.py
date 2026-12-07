@@ -1,6 +1,5 @@
 """Tests for example trading strategies."""
 
-from datetime import datetime
 from typing import Any, cast
 
 import numpy as np
@@ -74,6 +73,8 @@ from quant_trading.strategies.examples import (
 )
 from tests.test_helpers import (
     close_only,
+    hlcv_from_data,
+    ohlc_from_data,
     ohlcv_from_closes,
     ohlcv_from_closes_absolute,
     ohlcv_with_volume,
@@ -84,44 +85,46 @@ from tests.test_helpers import (
 def create_trending_data(symbol: str, days: int = 100, trend: float = 0.001) -> pd.DataFrame:
     """Create mock price data with a trend."""
     np.random.seed(42)
-    dates = pd.date_range(end=datetime.now(), periods=days, freq="D")
     returns = np.random.normal(trend, 0.02, days)
     prices = 100 * np.exp(np.cumsum(returns))
 
-    df = pd.DataFrame(
-        {
-            "open": prices * (1 + np.random.uniform(-0.005, 0.005, days)),
-            "high": prices * (1 + np.random.uniform(0, 0.01, days)),
-            "low": prices * (1 - np.random.uniform(0, 0.01, days)),
-            "close": prices,
-            "volume": np.random.randint(1000000, 10000000, days),
-        },
-        index=dates,
+    open_noise = np.random.uniform(-0.005, 0.005, days)
+    high_noise = np.random.uniform(0, 0.01, days)
+    low_noise = np.random.uniform(0, 0.01, days)
+
+    return ohlc_from_data(
+        symbol,
+        (prices * (1 + open_noise)).tolist(),
+        (prices * (1 + high_noise)).tolist(),
+        (prices * (1 - low_noise)).tolist(),
+        prices.tolist(),
+        end="2023-12-31",
+        volume=np.random.randint(1000000, 10000000, days).tolist(),
     )
-    return df  # type: ignore[no-any-return]
 
 
 def create_mean_reverting_data(symbol: str, days: int = 100) -> pd.DataFrame:
     """Create mock price data that mean reverts."""
     np.random.seed(42)
-    dates = pd.date_range(end=datetime.now(), periods=days, freq="D")
     # Create oscillating prices
     t = np.arange(days)
     base = 100 + 10 * np.sin(t * 2 * np.pi / 20)  # 20-day cycle
     noise = np.random.normal(0, 0.5, days)
     prices = base + noise
 
-    df = pd.DataFrame(
-        {
-            "open": prices * (1 + np.random.uniform(-0.005, 0.005, days)),
-            "high": prices * (1 + np.random.uniform(0, 0.01, days)),
-            "low": prices * (1 - np.random.uniform(0, 0.01, days)),
-            "close": prices,
-            "volume": np.random.randint(1000000, 10000000, days),
-        },
-        index=dates,
+    open_noise = np.random.uniform(-0.005, 0.005, days)
+    high_noise = np.random.uniform(0, 0.01, days)
+    low_noise = np.random.uniform(0, 0.01, days)
+
+    return ohlc_from_data(
+        symbol,
+        (prices * (1 + open_noise)).tolist(),
+        (prices * (1 + high_noise)).tolist(),
+        (prices * (1 - low_noise)).tolist(),
+        prices.tolist(),
+        end="2023-12-31",
+        volume=np.random.randint(1000000, 10000000, days).tolist(),
     )
-    return df  # type: ignore[no-any-return]
 
 
 def create_supertrend_data(symbol: str, days: int = 100, trend: float = 0.0) -> pd.DataFrame:
@@ -131,7 +134,6 @@ def create_supertrend_data(symbol: str, days: int = 100, trend: float = 0.0) -> 
     When trend < 0: steady downtrend that should trigger bearish SuperTrend
     """
     np.random.seed(42)
-    dates = pd.date_range(end=datetime.now(), periods=days, freq="D")
     returns = np.random.normal(trend, 0.01, days)
     prices = 100 * np.exp(np.cumsum(returns))
 
@@ -140,17 +142,15 @@ def create_supertrend_data(symbol: str, days: int = 100, trend: float = 0.0) -> 
     low = prices * (1 - np.abs(np.random.normal(0, 0.005, days)))
     open_ = prices * (1 + np.random.uniform(-0.002, 0.002, days))
 
-    df = pd.DataFrame(
-        {
-            "open": open_,
-            "high": high,
-            "low": low,
-            "close": prices,
-            "volume": np.random.randint(1000000, 10000000, days),
-        },
-        index=dates,
+    return ohlc_from_data(
+        symbol,
+        open_.tolist(),
+        high.tolist(),
+        low.tolist(),
+        prices.tolist(),
+        end="2023-12-31",
+        volume=np.random.randint(1000000, 10000000, days).tolist(),
     )
-    return df  # type: ignore[no-any-return]
 
 
 def create_keltner_data(symbol: str, closes: list[float]) -> pd.DataFrame:
@@ -164,8 +164,6 @@ def create_keltner_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     close = np.asarray(closes, dtype=float)
     if len(close) < 2:
         raise ValueError("Need at least 2 price points")
-
-    dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
 
     # Calculate a simple EMA and ATR-like volatility for bands
     # Use a fixed period for consistency in tests
@@ -210,15 +208,14 @@ def create_keltner_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     high_prices = np.maximum(high_prices, np.maximum(open_prices, close))
     low_prices = np.minimum(low_prices, np.minimum(open_prices, close))
 
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": open_prices,
-            "high": high_prices,
-            "low": low_prices,
-            "close": close,
-            "volume": np.full(len(close), 1_000_000),
-        },
-        index=dates,
+    return ohlc_from_data(
+        symbol,
+        open_prices.tolist(),
+        high_prices.tolist(),
+        low_prices.tolist(),
+        close.tolist(),
+        end="2023-12-31",
+        volume=1_000_000,
     )
 
 
@@ -241,16 +238,14 @@ def create_lrc_trending_data(
     base_trend = np.array([100.0 + i * trend for i in range(days)])
     noise_vals = np.random.normal(0, noise, days)
     closes = base_trend + noise_vals
-    dates = pd.date_range(end=datetime.now(), periods=days, freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": closes,
-            "high": closes * 1.001,
-            "low": closes * 0.999,
-            "close": closes,
-            "volume": np.full(days, 1_000_000),
-        },
-        index=dates,
+
+    return ohlcv_from_closes(
+        symbol,
+        closes,
+        end="2023-12-31",
+        high_factor=1.001,
+        low_factor=0.999,
+        volume=1_000_000,
     )
 
 
@@ -1181,21 +1176,23 @@ def create_macd_data(symbol: str, days: int = 100) -> pd.DataFrame:
     zero), then a single massive final bar forces the MACD line to cross above
     the signal line on the last bar.
     """
-    dates = pd.date_range(end=datetime.now(), periods=days, freq="D")
     prices = np.array([100.0] * (days - 1), dtype=float)
     prices = np.concatenate([prices, [300.0]])
 
-    df = pd.DataFrame(
-        {
-            "open": prices * (1 + np.random.uniform(-0.005, 0.005, days)),
-            "high": prices * (1 + np.random.uniform(0, 0.01, days)),
-            "low": prices * (1 - np.random.uniform(0, 0.01, days)),
-            "close": prices,
-            "volume": np.random.randint(1000000, 10000000, days),
-        },
-        index=dates,
+    # Generate OHLC with small random noise
+    open_prices = prices * (1 + np.random.uniform(-0.005, 0.005, days))
+    high_prices = prices * (1 + np.random.uniform(0, 0.01, days))
+    low_prices = prices * (1 - np.random.uniform(0, 0.01, days))
+
+    return ohlc_from_data(
+        symbol,
+        open_prices.tolist(),
+        high_prices.tolist(),
+        low_prices.tolist(),
+        prices.tolist(),
+        end="2023-12-31",
+        volume=np.random.randint(1000000, 10000000, days).tolist(),
     )
-    return df  # type: ignore[no-any-return]
 
 
 def create_macd_falling_data(symbol: str, days: int = 100) -> pd.DataFrame:
@@ -1205,21 +1202,23 @@ def create_macd_falling_data(symbol: str, days: int = 100) -> pd.DataFrame:
     zero), then a single massive final bar forces the MACD line to cross below
     the signal line on the last bar.
     """
-    dates = pd.date_range(end=datetime.now(), periods=days, freq="D")
     prices = np.array([200.0] * (days - 1), dtype=float)
     prices = np.concatenate([prices, [1.0]])
 
-    df = pd.DataFrame(
-        {
-            "open": prices * (1 + np.random.uniform(-0.005, 0.005, days)),
-            "high": prices * (1 + np.random.uniform(0, 0.01, days)),
-            "low": prices * (1 - np.random.uniform(0, 0.01, days)),
-            "close": prices,
-            "volume": np.random.randint(1000000, 10000000, days),
-        },
-        index=dates,
+    # Generate OHLC with small random noise
+    open_prices = prices * (1 + np.random.uniform(-0.005, 0.005, days))
+    high_prices = prices * (1 + np.random.uniform(0, 0.01, days))
+    low_prices = prices * (1 - np.random.uniform(0, 0.01, days))
+
+    return ohlc_from_data(
+        symbol,
+        open_prices.tolist(),
+        high_prices.tolist(),
+        low_prices.tolist(),
+        prices.tolist(),
+        end="2023-12-31",
+        volume=np.random.randint(1000000, 10000000, days).tolist(),
     )
-    return df  # type: ignore[no-any-return]
 
 
 class TestMACDStrategy:
@@ -2546,16 +2545,13 @@ class TestStochasticOscillatorStrategy:
         highs = [100] * 16
         lows = [80] * 16
         closes = [100] * 10 + [81, 82, 83, 83, 82.5, 83.5]
-        dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-        return pd.DataFrame(  # type: ignore[no-any-return]
-            {
-                "open": closes,
-                "high": highs,
-                "low": lows,
-                "close": closes,
-                "volume": [1000000] * len(closes),
-            },
-            index=dates,
+        return hlcv_from_data(
+            symbol,
+            highs,
+            lows,
+            closes,
+            end="2023-12-31",
+            volume=1_000_000,
         )
 
     def create_stochastic_overbought_data(self, symbol: str) -> pd.DataFrame:
@@ -2571,16 +2567,13 @@ class TestStochasticOscillatorStrategy:
         highs = [120] * 16
         lows = [100] * 16
         closes = [100] * 10 + [119, 118, 117, 117, 117.5, 116.5]
-        dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-        return pd.DataFrame(  # type: ignore[no-any-return]
-            {
-                "open": closes,
-                "high": highs,
-                "low": lows,
-                "close": closes,
-                "volume": [1000000] * len(closes),
-            },
-            index=dates,
+        return hlcv_from_data(
+            symbol,
+            highs,
+            lows,
+            closes,
+            end="2023-12-31",
+            volume=1_000_000,
         )
 
     def create_stochastic_midline_up_data(self, symbol: str) -> pd.DataFrame:
@@ -2596,16 +2589,13 @@ class TestStochasticOscillatorStrategy:
         highs = [60] * 16
         lows = [40] * 16
         closes = [100] * 10 + [45, 46, 48, 49, 49.5, 51]
-        dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-        return pd.DataFrame(  # type: ignore[no-any-return]
-            {
-                "open": closes,
-                "high": highs,
-                "low": lows,
-                "close": closes,
-                "volume": [1000000] * len(closes),
-            },
-            index=dates,
+        return hlcv_from_data(
+            symbol,
+            highs,
+            lows,
+            closes,
+            end="2023-12-31",
+            volume=1_000_000,
         )
 
     def create_stochastic_midline_down_data(self, symbol: str) -> pd.DataFrame:
@@ -2621,16 +2611,13 @@ class TestStochasticOscillatorStrategy:
         highs = [60] * 16
         lows = [40] * 16
         closes = [100] * 10 + [55, 54, 52, 51, 50.5, 49]
-        dates = pd.date_range(end=datetime.now(), periods=len(closes), freq="D")
-        return pd.DataFrame(  # type: ignore[no-any-return]
-            {
-                "open": closes,
-                "high": highs,
-                "low": lows,
-                "close": closes,
-                "volume": [1000000] * len(closes),
-            },
-            index=dates,
+        return hlcv_from_data(
+            symbol,
+            highs,
+            lows,
+            closes,
+            end="2023-12-31",
+            volume=1_000_000,
         )
 
     def test_generate_signals_insufficient_data(self) -> None:
@@ -2638,18 +2625,7 @@ class TestStochasticOscillatorStrategy:
         strategy = StochasticOscillatorStrategy(k_period=14, d_period=3)
         # Need at least k_period + d_period + 1 = 18 data points
         prices = [100.0] * 17
-        dates = pd.date_range(end=datetime.now(), periods=len(prices), freq="D")
-        df = pd.DataFrame(
-            {
-                "open": prices,
-                "high": [p * 1.01 for p in prices],
-                "low": [p * 0.99 for p in prices],
-                "close": prices,
-                "volume": [1000000] * len(prices),
-            },
-            index=dates,
-        )
-        data = {"AAPL": df}
+        data = {"AAPL": ohlcv_from_closes("AAPL", prices, end="2023-12-31", high_factor=1.01, low_factor=0.99)}
         signals = strategy.generate_signals(data)
         assert len(signals) == 0
 
@@ -2753,18 +2729,7 @@ class TestStochasticOscillatorStrategy:
             70,
             71,
         ]
-        dates = pd.date_range(end=datetime.now(), periods=len(prices), freq="D")
-        df = pd.DataFrame(
-            {
-                "open": prices,
-                "high": [p * 1.01 for p in prices],
-                "low": [p * 0.99 for p in prices],
-                "close": prices,
-                "volume": [1000000] * len(prices),
-            },
-            index=dates,
-        )
-        data = {"AAPL": df}
+        data = {"AAPL": ohlcv_from_closes("AAPL", prices, end="2023-12-31", high_factor=1.01, low_factor=0.99)}
         signals = strategy.generate_signals(data)
 
         # Should not have midline signals
@@ -2783,17 +2748,7 @@ class TestStochasticOscillatorStrategy:
         1307) instead of emitting a signal.
         """
         strategy = StochasticOscillatorStrategy(k_period=5, d_period=3)
-        dates = pd.date_range(end=datetime.now(), periods=16, freq="D")
-        df = pd.DataFrame(
-            {
-                "open": [100.0] * 16,
-                "high": [101.0] * 16,
-                "low": [99.0] * 16,
-                "close": [100.0] * 16,
-                "volume": [1_000_000] * 16,
-            },
-            index=dates,
-        )
+        df = ohlcv_from_closes("AAPL", [100.0] * 16, end="2023-12-31", high_factor=1.01, low_factor=0.99)
         df.iloc[-2:, [1, 2, 3]] = float("nan")
         signals = strategy.generate_signals({"AAPL": df})
         assert signals == []
@@ -2809,18 +2764,8 @@ class TestStochasticOscillatorStrategy:
         highs = [60.0] * 16
         lows = [40.0] * 16
         closes = [100.0] * 10 + [51.0, 52.0, 53.0, 54.0, 55.0, 55.0]
-        dates = pd.date_range(end=datetime.now(), periods=16, freq="D")
-        df = pd.DataFrame(
-            {
-                "open": closes,
-                "high": highs,
-                "low": lows,
-                "close": closes,
-                "volume": [1_000_000] * 16,
-            },
-            index=dates,
-        )
-        signals = strategy.generate_signals({"AAPL": df})
+        data = {"AAPL": hlcv_from_data("AAPL", highs, lows, closes, end="2023-12-31", volume=1_000_000)}
+        signals = strategy.generate_signals(data)
         midline_signals = [
             s
             for s in signals
@@ -2838,17 +2783,7 @@ class TestStochasticOscillatorStrategy:
 
     def test_generate_signals_skips_nan_k_d(self) -> None:
         """Flat prices make the Stochastic %K/%D NaN, skipping signals."""
-        dates = pd.date_range(end=datetime.now(), periods=30, freq="D")
-        df = pd.DataFrame(
-            {
-                "open": [100.0] * 30,
-                "high": [100.0] * 30,
-                "low": [100.0] * 30,
-                "close": [100.0] * 30,
-                "volume": [1_000_000] * 30,
-            },
-            index=dates,
-        )
+        df = ohlcv_from_closes("AAPL", [100.0] * 30, end="2023-12-31", high_factor=1.0, low_factor=1.0)
         strategy = StochasticOscillatorStrategy()
         assert strategy.generate_signals({"AAPL": df}) == []
 
@@ -2967,17 +2902,14 @@ def create_parabolic_data(
     ``close`` and volume is constant. Explicit prices let tests drive the SAR
     algorithm through hand-traced scenarios.
     """
-    days = len(close)
-    dates = pd.date_range(end=datetime.now(), periods=days, freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": np.asarray(close, dtype=float),
-            "high": np.asarray(high, dtype=float),
-            "low": np.asarray(low, dtype=float),
-            "close": np.asarray(close, dtype=float),
-            "volume": np.full(days, 1_000_000),
-        },
-        index=dates,
+    return ohlc_from_data(
+        symbol,
+        np.asarray(close, dtype=float).tolist(),
+        np.asarray(high, dtype=float).tolist(),
+        np.asarray(low, dtype=float).tolist(),
+        np.asarray(close, dtype=float).tolist(),
+        end="2023-12-31",
+        volume=1_000_000,
     )
 
 
@@ -3647,17 +3579,7 @@ class TestEMACrossoverStrategy:
     def test_generate_signals_nan_values_skipped_ma(self) -> None:
         """Test generate_signals skips bars with NaN values."""
         strategy = MovingAverageCrossover(fast_period=5, slow_period=15)
-        dates = pd.date_range(end=datetime.now(), periods=25, freq="D")
-        df = pd.DataFrame(
-            {
-                "open": [100.0] * 25,
-                "high": [101.0] * 25,
-                "low": [99.0] * 25,
-                "close": [100.0] * 25,
-                "volume": [1_000_000] * 25,
-            },
-            index=dates,
-        )
+        df = ohlcv_from_closes("AAPL", [100.0] * 25, end="2023-12-31", high_factor=1.01, low_factor=0.99)
         df.iloc[-2:, [1, 2, 3]] = float("nan")
         signals = strategy.generate_signals({"AAPL": df})
         assert signals == []
@@ -3665,17 +3587,7 @@ class TestEMACrossoverStrategy:
     def test_generate_signals_nan_values_skipped(self) -> None:
         """Test generate_signals skips bars with NaN values."""
         strategy = EMACrossover(fast_period=5, slow_period=15)
-        dates = pd.date_range(end=pd.Timestamp.now(), periods=25, freq="D")
-        df = pd.DataFrame(
-            {
-                "open": [100.0] * 25,
-                "high": [101.0] * 25,
-                "low": [99.0] * 25,
-                "close": [100.0] * 25,
-                "volume": [1_000_000] * 25,
-            },
-            index=dates,
-        )
+        df = ohlcv_from_closes("AAPL", [100.0] * 25, end="2023-12-31", high_factor=1.01, low_factor=0.99)
         df.iloc[-2:, [1, 2, 3]] = float("nan")
         signals = strategy.generate_signals({"AAPL": df})
         assert signals == []
@@ -4187,18 +4099,16 @@ class TestOBVStrategy:
         """Buy cross with current_signal == 0 uses the 0.5 strength fallback."""
         strategy = OBVStrategy(signal_period=2)
         close = np.array([100.0, 100.0, 100.0, 100.0, 99.0, 100.0], dtype=float)
-        dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
         volume = np.full(len(close), 1_000_000.0)
         volume[-1] = 2_000_000.0
-        df = pd.DataFrame(
-            {
-                "open": close,
-                "high": close * 1.001,
-                "low": close * 0.999,
-                "close": close,
-                "volume": volume,
-            },
-            index=dates,
+        df = ohlc_from_data(
+            "AAPL",
+            close.tolist(),
+            (close * 1.001).tolist(),
+            (close * 0.999).tolist(),
+            close.tolist(),
+            end="2023-12-31",
+            volume=volume.tolist(),
         )
         signals = strategy.generate_signals({"AAPL": df})
         assert len(signals) == 1
@@ -4212,18 +4122,16 @@ class TestOBVStrategy:
         """Sell cross with current_signal == 0 uses the 0.5 strength fallback."""
         strategy = OBVStrategy(signal_period=2)
         close = np.array([100.0, 100.0, 100.0, 100.0, 101.0, 99.0], dtype=float)
-        dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
         volume = np.full(len(close), 1_000_000.0)
         volume[-1] = 2_000_000.0
-        df = pd.DataFrame(
-            {
-                "open": close,
-                "high": close * 1.001,
-                "low": close * 0.999,
-                "close": close,
-                "volume": volume,
-            },
-            index=dates,
+        df = ohlc_from_data(
+            "AAPL",
+            close.tolist(),
+            (close * 1.001).tolist(),
+            (close * 0.999).tolist(),
+            close.tolist(),
+            end="2023-12-31",
+            volume=volume.tolist(),
         )
         signals = strategy.generate_signals({"AAPL": df})
         assert len(signals) == 1
@@ -4240,16 +4148,17 @@ def create_cmf_data(symbol: str, bars: list[tuple[float, float, float]]) -> pd.D
     Each bar is a ``(close, high, low)`` tuple; volume is constant so CMF is
     driven purely by the close's position within the high/low range.
     """
-    dates = pd.date_range(end=datetime.now(), periods=len(bars), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": [bar[0] for bar in bars],
-            "high": [bar[1] for bar in bars],
-            "low": [bar[2] for bar in bars],
-            "close": [bar[0] for bar in bars],
-            "volume": np.full(len(bars), 1_000_000),
-        },
-        index=dates,
+    closes = [bar[0] for bar in bars]
+    highs = [bar[1] for bar in bars]
+    lows = [bar[2] for bar in bars]
+    return ohlc_from_data(
+        symbol,
+        closes,
+        highs,
+        lows,
+        closes,
+        end="2023-12-31",
+        volume=1_000_000,
     )
 
 
@@ -5553,19 +5462,18 @@ def create_ease_of_movement_data(
     Each row is a ``(high, low, volume)`` triple; the close is constant so the
     EOM is driven purely by the price/volume series.
     """
-    dates = pd.date_range(end=datetime.now(), periods=len(rows), freq="D")
     high = [r[0] for r in rows]
     low = [r[1] for r in rows]
     volume = [r[2] for r in rows]
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": [close] * len(rows),
-            "high": high,
-            "low": low,
-            "close": [close] * len(rows),
-            "volume": np.asarray(volume, dtype=float),
-        },
-        index=dates,
+    closes = [close] * len(rows)
+    return ohlc_from_data(
+        symbol,
+        closes,
+        high,
+        low,
+        closes,
+        end="2023-12-31",
+        volume=volume,
     )
 
 
@@ -5688,19 +5596,16 @@ def create_vortex_data(symbol: str, rows: list[tuple[float, float, float]]) -> p
     Each row is a ``(high, low, close)`` triple. The volume column is a
     constant so the Vortex indicator is driven purely by the price series.
     """
-    dates = pd.date_range(end=datetime.now(), periods=len(rows), freq="D")
     high = [r[0] for r in rows]
     low = [r[1] for r in rows]
     close = [r[2] for r in rows]
-    return pd.DataFrame(  # type: ignore[no-any-return]
-        {
-            "open": close,
-            "high": high,
-            "low": low,
-            "close": close,
-            "volume": [1_000_000] * len(rows),
-        },
-        index=dates,
+    return hlcv_from_data(
+        symbol,
+        high,
+        low,
+        close,
+        end="2023-12-31",
+        volume=1_000_000,
     )
 
 
@@ -6366,17 +6271,7 @@ class TestCCIStrategy:
     def test_generate_signals_skips_nan_cci(self) -> None:
         """Flat typical prices make mean deviation zero, so CCI is NaN and skipped."""
         strategy = CCIStrategy(period=20, threshold=100.0)
-        dates = pd.date_range(end=datetime.now(), periods=20, freq="D")
-        df = pd.DataFrame(
-            {
-                "open": [100.0] * 20,
-                "high": [100.0] * 20,
-                "low": [100.0] * 20,
-                "close": [100.0] * 20,
-                "volume": [1_000_000] * 20,
-            },
-            index=dates,
-        )
+        df = ohlcv_from_closes("AAPL", [100.0] * 20, end="2023-12-31", high_factor=1.0, low_factor=1.0)
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_bullish(self) -> None:
