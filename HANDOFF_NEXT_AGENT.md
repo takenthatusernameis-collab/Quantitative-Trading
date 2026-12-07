@@ -17,10 +17,26 @@
 - `mypy tests/test_risk_metrics.py quant_trading/risk/metrics.py`: no issues found
 - `quant_trading/risk/metrics.py` coverage: 99% (2 statements, 2 branches uncovered - defensive branches essentially unreachable with valid non-negative inputs)
 
+## Session 2026-12-07 (2nd) — COMPLETED (handoff to next agent)
+
+### What changed
+- Added defensive-branch tests for `quant_trading/portfolio/rebalancer.py` in `tests/test_rebalancer.py`:
+  - **TestFiniteHelper**: `_finite` rejects booleans, converts numeric strings, and falls back for unconvertible/None inputs
+  - **TestRebalancePlanSanitization**: `_RebalancePlan` sanitizes non-finite `cash` and `fee_rate`
+  - **TestResolvePlanPrice**: `_resolve_plan_price` resolves price from a single signal, falls through on non-positive averaged signal price, and returns 0.0 when no usable signal price exists
+- Total: 7 new tests added to tests/test_rebalancer.py
+
+### Verified
+- `quant_trading/portfolio/rebalancer.py` coverage: 100% (424 statements, 0 missing branches) when run with all rebalancer test files
+- All rebalancer tests pass (test_rebalancer.py: 64 passed; all rebalancer-* files: 270 passed)
+- `ruff check tests/test_rebalancer.py quant_trading/portfolio/rebalancer.py`: all checks passed
+- `mypy quant_trading/portfolio/rebalancer.py tests/test_rebalancer.py`: no issues found
+- `black --check`: new code is properly formatted (the single file-level diff reported is pre-existing and unrelated to this change)
+
 ### Next task
-Codebase stable with enhanced risk metrics test coverage. Consider:
-- Adding tests for uncovered defensive branches in `portfolio.py`, `rebalancer.py`, `examples.py`
-- Running broader test suite with network/slow markers enabled
+Codebase stable with enhanced rebalancer test coverage. Consider:
+- Adding tests for uncovered defensive branches in `quant_trading/examples.py` (run coverage on `quant_trading/examples` to find them; the full-suite run times out due to slow/network markers, so target specific modules)
+- Running broader test suite with network/slow markers enabled (`pytest -m "slow or network"`)
 - Adding new features (e.g., mean-variance optimization, additional data providers)
 
-(End of file - total 13 lines)
+(End of file)

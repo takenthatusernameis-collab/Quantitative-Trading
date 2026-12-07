@@ -495,6 +495,80 @@ class TestRebalancer:
         assert self.rebalancer._resolve_buy_quantity("AAPL", 1000.0, signals, {}) == 0.0
 
 
+class TestFiniteHelper:
+    """Tests for the module-level _finite sanitizer."""
+
+    def test_finite_rejects_bool(self):
+        """Booleans are rejected even though bool is a subclass of int."""
+        from quant_trading.portfolio.rebalancer import _finite
+
+        assert _finite(True) == 0.0
+        assert _finite(False) == 0.0
+
+    def test_finite_converts_numeric_string(self):
+        """Numeric strings are converted to floats."""
+        from quant_trading.portfolio.rebalancer import _finite
+
+        assert _finite("3.14") == 3.14
+        assert _finite("42") == 42.0
+
+    def test_finite_rejects_unconvertible_string(self):
+        """Unconvertible strings fall back to the default."""
+        from quant_trading.portfolio.rebalancer import _finite
+
+        assert _finite("not a number") == 0.0
+        assert _finite(None) == 0.0
+        assert _finite(object()) == 0.0
+
+
+class TestRebalancePlanSanitization:
+    """Tests for _RebalancePlan input sanitization."""
+
+    def test_rebalance_plan_sanitizes_non_finite_cash(self):
+        """Non-finite cash is replaced with 0.0."""
+        plan = _RebalancePlan(cash=float("nan"))
+        assert plan.cash == 0.0
+        plan = _RebalancePlan(cash=float("inf"))
+        assert plan.cash == 0.0
+        plan = _RebalancePlan(cash=float("-inf"))
+        assert plan.cash == 0.0
+
+    def test_rebalance_plan_sanitizes_non_finite_fee_rate(self):
+        """Non-finite fee_rate is replaced with 0.0."""
+        plan = _RebalancePlan(cash=1000.0, fee_rate=float("nan"))
+        assert plan.fee_rate == 0.0
+
+
+class TestResolvePlanPrice:
+    """Tests for _resolve_plan_price signal price resolution."""
+
+    def setup_method(self) -> None:
+        self.portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        self.rebalancer = Rebalancer(self.portfolio)
+
+    def test_resolve_plan_price_from_single_signal(self):
+        """A single matching signal provides the planning price."""
+        self.portfolio.cash = 100000.0
+        self.portfolio.total_value = 100000.0
+        signals = [Signal(symbol="GOOGL", action="buy", strength=1.0, price=140.0)]
+        price = self.rebalancer._resolve_plan_price("GOOGL", {}, signals)
+        assert price == 140.0
+
+    def test_resolve_plan_price_signal_avg_non_positive(self):
+        """A non-positive averaged signal price falls through to 0.0."""
+        self.portfolio.cash = 100000.0
+        self.portfolio.total_value = 100000.0
+        signals = [Signal(symbol="GOOGL", action="buy", strength=1.0, price=0.0)]
+        assert self.rebalancer._resolve_plan_price("GOOGL", {}, signals) == 0.0
+
+    def test_resolve_plan_price_no_signal_price_source(self):
+        """No holding, no price, and no usable signal price yields 0.0."""
+        self.portfolio.cash = 100000.0
+        self.portfolio.total_value = 100000.0
+        signals = [Signal(symbol="GOOGL", action="buy", strength=1.0, price=float("nan"))]
+        assert self.rebalancer._resolve_plan_price("GOOGL", {}, signals) == 0.0
+
+
 class TestRebalancerSerialization:
     """Tests for Rebalancer.to_dict / Rebalancer.from_dict."""
 
