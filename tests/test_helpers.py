@@ -7,6 +7,8 @@ fixed start date so the data they produce is deterministic across runs.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 import pandas as pd
 
@@ -26,7 +28,7 @@ def _make_dates(
 
 def close_only(
     symbol: str,
-    closes: list[float] | np.ndarray,
+    closes: Sequence[float] | np.ndarray,
     *,
     start: str | None = "2023-01-01",
     end: str | None = None,
@@ -43,7 +45,7 @@ def close_only(
 
 def ohlcv_from_closes(
     symbol: str,
-    closes: list[float] | np.ndarray,
+    closes: Sequence[float] | np.ndarray,
     *,
     start: str | None = "2023-01-01",
     end: str | None = None,
@@ -67,7 +69,7 @@ def ohlcv_from_closes(
             "high": values * high_factor,
             "low": values * low_factor,
             "close": values,
-            "volume": np.full(days, volume),
+            "volume": (np.asarray(volume, dtype=float) if not isinstance(volume, (int, float, np.integer, np.floating)) else np.full(days, volume)),
         },
         index=dates,
     )
@@ -75,7 +77,7 @@ def ohlcv_from_closes(
 
 def ohlcv_from_closes_absolute(
     symbol: str,
-    closes: list[float] | np.ndarray,
+    closes: Sequence[float] | np.ndarray,
     *,
     start: str | None = "2023-01-01",
     end: str | None = None,
@@ -100,7 +102,7 @@ def ohlcv_from_closes_absolute(
             "high": values + high_offset,
             "low": values - low_offset,
             "close": values,
-            "volume": np.full(days, volume),
+            "volume": (np.asarray(volume, dtype=float) if not isinstance(volume, (int, float, np.integer, np.floating)) else np.full(days, volume)),
         },
         index=dates,
     )
@@ -124,7 +126,7 @@ def flat_data(
             "high": np.full(days, price),
             "low": np.full(days, price),
             "close": np.full(days, price),
-            "volume": np.full(days, volume),
+            "volume": (np.asarray(volume, dtype=float) if not isinstance(volume, (int, float, np.integer, np.floating)) else np.full(days, volume)),
         },
         index=dates,
     )
@@ -132,8 +134,8 @@ def flat_data(
 
 def ohlcv_with_volume(
     symbol: str,
-    closes: list[float] | np.ndarray,
-    volumes: list[float] | np.ndarray,
+    closes: Sequence[float] | np.ndarray,
+    volumes: Sequence[float] | np.ndarray,
     *,
     start: str | None = "2023-01-01",
     end: str | None = None,
@@ -167,8 +169,8 @@ def ohlcv_with_volume(
 
 def ohlcv_with_volume_absolute(
     symbol: str,
-    closes: list[float] | np.ndarray,
-    volumes: list[float] | np.ndarray,
+    closes: Sequence[float] | np.ndarray,
+    volumes: Sequence[float] | np.ndarray,
     *,
     start: str | None = "2023-01-01",
     end: str | None = None,
@@ -202,10 +204,10 @@ def ohlcv_with_volume_absolute(
 
 def hlcv_from_data(
     symbol: str,
-    high: list[float] | np.ndarray,
-    low: list[float] | np.ndarray,
-    close: list[float] | np.ndarray,
-    volumes: list[float] | np.ndarray | None = None,
+    high: Sequence[float] | np.ndarray,
+    low: Sequence[float] | np.ndarray,
+    close: Sequence[float] | np.ndarray,
+    volumes: Sequence[float] | np.ndarray | None = None,
     *,
     start: str | None = "2023-01-01",
     end: str | None = None,
@@ -234,14 +236,14 @@ def hlcv_from_data(
         data["volume"] = vol_vals
     else:
         data["volume"] = np.full(days, volume)
-    return pd.DataFrame(data, index=dates)
+    return pd.DataFrame(data, index=dates)  # type: ignore[no-any-return]
 
 
 def hlc_from_data(
     symbol: str,
-    high: list[float] | np.ndarray,
-    low: list[float] | np.ndarray,
-    close: list[float] | np.ndarray,
+    high: Sequence[float] | np.ndarray,
+    low: Sequence[float] | np.ndarray,
+    close: Sequence[float] | np.ndarray,
     *,
     start: str | None = "2023-01-01",
     end: str | None = None,
@@ -267,8 +269,8 @@ def hlc_from_data(
 
 def close_volume_from_data(
     symbol: str,
-    close: list[float] | np.ndarray,
-    volume: list[float] | np.ndarray,
+    close: Sequence[float] | np.ndarray,
+    volume: Sequence[float] | np.ndarray,
     *,
     start: str | None = "2023-01-01",
     end: str | None = None,
@@ -294,15 +296,15 @@ def close_volume_from_data(
 
 def ohlc_from_data(
     symbol: str,
-    open_: list[float] | np.ndarray,
-    high: list[float] | np.ndarray,
-    low: list[float] | np.ndarray,
-    close: list[float] | np.ndarray,
+    open_: Sequence[float] | np.ndarray,
+    high: Sequence[float] | np.ndarray,
+    low: Sequence[float] | np.ndarray,
+    close: Sequence[float] | np.ndarray,
     *,
     start: str | None = "2023-01-01",
     end: str | None = None,
     freq: str = "D",
-    volume: float = 1_000_000.0,
+    volume: float | Sequence[float] | np.ndarray = 1_000_000.0,
 ) -> pd.DataFrame:
     """Build a frame with open, high, low, close and optional volume."""
     open_vals = np.asarray(open_, dtype=float)
@@ -318,7 +320,7 @@ def ohlc_from_data(
             "high": high_vals,
             "low": low_vals,
             "close": close_vals,
-            "volume": np.full(days, volume),
+            "volume": (np.asarray(volume, dtype=float) if not isinstance(volume, (int, float, np.integer, np.floating)) else np.full(days, volume)),
         },
         index=dates,
     )
