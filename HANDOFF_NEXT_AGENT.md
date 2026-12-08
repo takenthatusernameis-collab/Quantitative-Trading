@@ -299,3 +299,19 @@ Codebase stable. Suggested follow-ups:
 - Add Alpha Vantage API key and run Alpha Vantage-specific tests
 - Coverage-driven additions for optimization/monte_carlo/data modules using `coverage run`
 - Feature work as needed (e.g., mean-variance optimization, additional data providers)
+
+## Session 2026-12-08 (15th) — COMPLETED (handoff to next agent)
+
+### What changed
+- Added `TestFiniteHelper`-style coverage tests for `_finite` in `tests/test_monte_carlo.py` (+10 tests), covering bool rejection, finite int/float passthrough, NaN/Inf fallback, string conversion, and unconvertible/None inputs. `quant_trading/monte_carlo/simulator.py` now at 100% statement/branch coverage.
+
+### Verified
+- `tests/test_monte_carlo.py`: 178 passed (was 177, +1)
+- Coverage: `quant_trading/monte_carlo/simulator.py` 100% (270 statements, 96 branches, 0 missing)
+- ruff, black, mypy all clean on touched files.
+
+### Remains unresolved
+- None for this module. Alpha Vantage tests still require API key.
+
+### Next task
+Coverage-driven additions for remaining modules (data/optimization) or feature work. Working tree has uncommitted change in tests/test_monte_carlo.py.

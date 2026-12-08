@@ -17,7 +17,7 @@ from quant_trading.monte_carlo import (
     run_monte_carlo,
 )
 from quant_trading.monte_carlo import simulator as simulator_module
-from quant_trading.monte_carlo.simulator import _coerce_datetime
+from quant_trading.monte_carlo.simulator import _coerce_datetime, _finite
 
 
 def _make_equity_curve(n: int = 60, seed: int = 0) -> pd.Series:
@@ -1087,3 +1087,16 @@ class TestMonteCarloParallelInline:
 
         assert mc.n_simulations == 2
         assert len(mc.simulations) == 2
+
+
+def test_finite_helper() -> None:
+    assert _finite(True) == 0.0
+    assert _finite(False) == 0.0
+    assert _finite(5) == 5.0
+    assert _finite(2.5) == 2.5
+    assert _finite(float("nan")) == 0.0
+    assert _finite(float("inf")) == 0.0
+    assert _finite("3.14") == 3.14
+    assert _finite("bad") == 0.0
+    assert _finite(None) == 0.0
+    assert _finite("nan") == 0.0
