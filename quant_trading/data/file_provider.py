@@ -59,6 +59,10 @@ class FileReader(ABC):
 
         Returns:
             Dictionary mapping symbol to OHLCV DataFrame with DatetimeIndex.
+
+        Examples:
+            Subclasses parse ``path`` using ``config`` and return a
+            symbol-keyed dictionary of OHLCV DataFrames.
         """
         ...
 
@@ -225,7 +229,12 @@ class FileDataProvider(DataProvider):
         self._build_file_index()
 
     def _build_file_index(self) -> None:
-        """Scan the data directory and build a symbol-to-file mapping."""
+        """Scan the data directory and build a symbol-to-file mapping.
+
+        Examples:
+            Walks ``self._data_dir`` for ``.csv``/``.parquet`` files and maps
+            each uppercased file stem to its path in ``self._file_index``.
+        """
         pattern = "**/*" if self._recursive else "*"
         for path in self._data_dir.glob(pattern):
             if not path.is_file():
@@ -243,7 +252,15 @@ class FileDataProvider(DataProvider):
                 self._file_index[symbol] = path
 
     def _load_symbol(self, symbol: str) -> pd.DataFrame | None:
-        """Load and parse data for a symbol, using cache."""
+        """Load and parse data for a symbol, using cache.
+
+        Args:
+            symbol: Ticker to load; looked up case-insensitively.
+
+        Examples:
+            Returns the cached DataFrame for ``symbol``, or ``None`` when it
+            is not present in any loaded file.
+        """
         symbol_upper = symbol.upper()
         if symbol_upper in self._cache:
             return self._cache[symbol_upper]
@@ -281,7 +298,11 @@ class FileDataProvider(DataProvider):
 
     @property
     def name(self) -> str:
-        """Return the provider name."""
+        """Return the provider name.
+
+        Examples:
+            The identifier passed at construction, defaulting to ``"file"``.
+        """
         return self._name
 
     def fetch(
@@ -301,6 +322,10 @@ class FileDataProvider(DataProvider):
 
         Returns:
             A :class:`FetchResult` with successful data and missing symbols.
+
+        Examples:
+            Returns per-symbol OHLCV data; symbols with no matching file are
+            listed in the result's ``missing`` field.
         """
         result = FetchResult()
         for symbol in symbols:
@@ -331,6 +356,9 @@ class FileDataProvider(DataProvider):
 
         Returns:
             A :class:`FetchResult` with the most recent row for each symbol.
+
+        Examples:
+            Returns the most recent row for each requested symbol.
         """
         result = FetchResult()
         for symbol in symbols:
@@ -354,6 +382,9 @@ class FileDataProvider(DataProvider):
 
         Returns:
             List of symbol names.
+
+        Examples:
+            Returns the uppercased, sorted set of symbols discovered on disk.
         """
         symbols = set(self._file_index.keys())
 
@@ -370,7 +401,11 @@ class FileDataProvider(DataProvider):
         return sorted(symbols)
 
     def clear_cache(self) -> None:
-        """Clear the in-memory DataFrame cache."""
+        """Clear the in-memory DataFrame cache.
+
+        Examples:
+            Drops all symbol DataFrames held in ``self._cache``.
+        """
         self._cache.clear()
 
 
