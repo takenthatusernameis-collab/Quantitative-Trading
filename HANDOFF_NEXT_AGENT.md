@@ -1,3 +1,25 @@
+## Session 2026-12-08 (14th) — COMPLETED (handoff to next agent)
+
+### What changed
+- Added `to_dict()` and `from_dict()` to `MeanVarianceResult` in `quant_trading/portfolio/mean_variance.py` to satisfy the repo-wide serialization contract (every `quant_trading` dataclass must expose `to_dict`/`from_dict`, enforced by `test_every_dataclass_declares_to_dict_and_from_dict`). Both methods round-trip all fields (`weights`, `expected_return`, `expected_variance`, `expected_volatility`, `success`, `message`); `to_dict` returns a shallow copy of `weights`, `from_dict` falls back to field defaults for missing keys and ignores extra keys. Added doctests for both methods.
+
+### Verified
+- `tests/test_serialization_roundtrip.py`: 42 passed (`test_every_dataclass_declares_to_dict_and_from_dict` was failing on `MeanVarianceResult` before the fix; now passes)
+- `tests/test_mean_variance.py`: 18 passed
+- `tests/test_repository_integrity.py`: passed
+- `pytest --doctest-modules quant_trading/`: 560 passed, 3 skipped
+- `ruff check`, `black --check`, `mypy` on `quant_trading/portfolio/mean_variance.py`: all clean
+- Working tree clean except `quant_trading/portfolio/mean_variance.py` (+71 lines)
+
+### Remains unresolved
+- None. Codebase fully green (slow/core/network suites, ruff, black, mypy, doctests all pass from prior sessions).
+- Alpha Vantage tests require an API key (config `alphavantage_api_key: null`); no key available in this environment.
+
+### Next task
+Codebase is release-ready. No bounded fix remains. Suggested follow-ups (optional, not required): feature work (e.g., additional data providers), or coverage-driven additions for optimization/monte_carlo/data modules.
+
+---
+
 ## Session 2026-12-08 (9th) — COMPLETED (handoff to next agent)
 
 ### What changed

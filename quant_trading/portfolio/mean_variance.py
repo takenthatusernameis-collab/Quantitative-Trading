@@ -46,6 +46,77 @@ class MeanVarianceResult:
     success: bool
     message: str
 
+    def to_dict(self) -> dict[str, Any]:
+        """Convert the result to a plain, JSON-safe dictionary.
+
+        Returns:
+            Dictionary with keys ``weights``, ``expected_return``,
+            ``expected_variance``, ``expected_volatility``, ``success``, and
+            ``message``. A shallow copy of ``weights`` is returned so the
+            dictionary shares no mutable state with the result.
+
+        Examples:
+            >>> from quant_trading.portfolio.mean_variance import MeanVarianceResult
+            >>> result = MeanVarianceResult(
+            ...     weights={"AAPL": 0.6, "MSFT": 0.4},
+            ...     expected_return=0.108,
+            ...     expected_variance=0.02,
+            ...     expected_volatility=0.1414,
+            ...     success=True,
+            ...     message="Optimization successful",
+            ... )
+            >>> d = result.to_dict()
+            >>> d["success"], d["message"]
+            (True, 'Optimization successful')
+            >>> abs(d["expected_return"] - 0.108) < 1e-9
+            True
+
+        """
+        return {
+            "weights": dict(self.weights),
+            "expected_return": self.expected_return,
+            "expected_variance": self.expected_variance,
+            "expected_volatility": self.expected_volatility,
+            "success": self.success,
+            "message": self.message,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> MeanVarianceResult:
+        """Deserialize a :class:`MeanVarianceResult` from a dictionary.
+
+        Missing keys fall back to field defaults. Extra keys are ignored.
+
+        Args:
+            data: Dictionary previously produced by :meth:`to_dict`.
+
+        Returns:
+            A reconstructed :class:`MeanVarianceResult`.
+
+        Examples:
+            >>> from quant_trading.portfolio.mean_variance import MeanVarianceResult
+            >>> result = MeanVarianceResult(
+            ...     weights={"AAPL": 1.0},
+            ...     expected_return=0.10,
+            ...     expected_variance=0.04,
+            ...     expected_volatility=0.2,
+            ...     success=True,
+            ...     message="ok",
+            ... )
+            >>> restored = MeanVarianceResult.from_dict(result.to_dict())
+            >>> restored == result
+            True
+
+        """
+        return cls(
+            weights=dict(data.get("weights", {})),
+            expected_return=float(data.get("expected_return", 0.0)),
+            expected_variance=float(data.get("expected_variance", 0.0)),
+            expected_volatility=float(data.get("expected_volatility", 0.0)),
+            success=bool(data.get("success", False)),
+            message=str(data.get("message", "")),
+        )
+
 
 class MeanVarianceOptimizer:
     """Solve the mean-variance portfolio optimization problem.
