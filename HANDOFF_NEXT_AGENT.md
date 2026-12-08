@@ -1,3 +1,32 @@
+## Session 2026-12-08 (16th) — COMPLETED (handoff to next agent)
+
+### What changed
+- Updated `README.md` to close two README-consistency regressions introduced when `quant_trading/portfolio/mean_variance.py` (MeanVarianceOptimizer / optimize_mean_variance / MeanVarianceResult) was added in session 14th:
+  - Added `mean_variance.py` to the Project Structure tree under `portfolio/` (between `portfolio.py` and `rebalancer.py`, keeping `rebalancer.py` as the last `└──` entry).
+  - Added `examples/run_mean_variance.py` to the Example Scripts section with a description and the `python examples/run_mean_variance.py` command.
+- Change is README-only (+11 lines), no code modified.
+
+### Verified
+- `tests/test_readme.py::TestReadmeExampleScripts::test_every_example_script_is_documented`: passed (was failing: `run_mean_variance.py` missing).
+- `tests/test_readme.py::TestReadmeProjectStructure::test_every_source_file_is_documented`: passed (was failing: `portfolio/mean_variance.py` missing).
+- `test_no_undocumented_example_scripts_are_advertised` and `test_every_documented_file_exists_on_disk`: passed (guard against over-documenting).
+- Full non-network suite `pytest -q -m "not slow and not network"`: 9396 passed, 3 skipped, 188 deselected, **0 failures** (was 9394 passed, 2 failed — exactly the 2 README failures above).
+- Working tree clean except `README.md` (+11 lines). Prior quality-gate results (ruff, black, mypy, doctests) unchanged since README is not linted/type-checked.
+
+### Remains unresolved
+- Alpha Vantage tests require an API key (config `alphavantage_api_key: null`); no key available in this environment (`pytest -m network` cannot run).
+- 3 unreachable defensive lines in `quant_trading/strategies/examples.py` (9862, 9889, 10994) documented as provably unreachable; no action needed.
+- Slow suite not re-run this session (previously verified: 179 slow tests passed in session 9th).
+
+### Approaches that failed
+- None. The two full-suite failures were identified directly from the failure output (`test_readme.py` README-consistency tests referencing `mean_variance.py`) and fixed with the minimal README additions above.
+
+### Next task
+Codebase is release-ready and fully green (9396 passed, 0 failures; working tree clean). No bounded code fix remains.
+Precise next task: confirm release readiness (`git status`/`git diff` clean; full suite green) and, if continuing, either (a) add an Alpha Vantage API key and run `pytest -m network`, or (b) coverage-driven test additions for optimization/data modules, or (c) feature work (additional data providers). If none are pursued, the session can close with the tree clean and release-ready.
+
+---
+
 ## Session 2026-12-08 (14th) — COMPLETED (handoff to next agent)
 
 ### What changed

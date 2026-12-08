@@ -78,6 +78,7 @@ quant_trading/
 │   ├── synthetic.py    # Deterministic synthetic data generator
 │   └── yfinance_provider.py  # Yahoo Finance and Alpha Vantage implementations
 ├── portfolio/          # Portfolio management
+│   ├── mean_variance.py   # Mean-variance portfolio optimization
 │   ├── portfolio.py    # Portfolio and holdings
 │   └── rebalancer.py   # Rebalancing logic
 ├── risk/               # Risk management
@@ -1103,6 +1104,16 @@ sliding walk-forward windows to measure out-of-sample parameter stability:
 
 ```bash
 python examples/run_optimization.py
+```
+
+For a mean-variance portfolio optimization demonstration, see
+`examples/run_mean_variance.py`. It uses the `MeanVarianceOptimizer` and the
+`optimize_mean_variance` helper to find optimal portfolio weights that balance
+expected return against risk (variance), across long-only, long-short,
+target-return, and single-asset cases, using deterministic synthetic inputs:
+
+```bash
+python examples/run_mean_variance.py
 ```
 
 For a parameter sensitivity analysis demonstration, see
