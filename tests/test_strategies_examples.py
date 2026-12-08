@@ -565,7 +565,7 @@ class TestDonchianChannelStrategy:
             )
         }
         df = data["AAPL"]
-        col_idx = df.columns.get_loc("close")
+        col_idx = cast(int, df.columns.get_loc("close"))
         assert isinstance(col_idx, int)
         df.iat[-1, col_idx] = float("nan")
         assert strategy.generate_signals(data) == []
@@ -1256,7 +1256,7 @@ class TestBollingerBandsStrategy:
             )
         }
         df = data["AAPL"]
-        col_idx = df.columns.get_loc("close")
+        col_idx = cast(int, df.columns.get_loc("close"))
         assert isinstance(col_idx, int)
         df.iat[-1, col_idx] = float("nan")
         assert strategy.generate_signals(data) == []
@@ -1580,7 +1580,7 @@ class TestMACDStrategy:
         strategy = MACDStrategy(fast_period=5, slow_period=13, signal_period=5)
         data = {"AAPL": create_macd_falling_data("AAPL", days=100)}
         df = data["AAPL"]
-        col_idx = df.columns.get_loc("close")
+        col_idx = cast(int, df.columns.get_loc("close"))
         assert isinstance(col_idx, int)
         df.iat[-1, col_idx] = float("nan")
         assert strategy.generate_signals(data) == []
@@ -1590,7 +1590,7 @@ class TestMACDStrategy:
         strategy = MACDStrategy(fast_period=5, slow_period=13, signal_period=5)
         data = {"AAPL": create_macd_falling_data("AAPL", days=100)}
         df = data["AAPL"]
-        col_idx = df.columns.get_loc("close")
+        col_idx = cast(int, df.columns.get_loc("close"))
         assert isinstance(col_idx, int)
         df.iat[-1, col_idx] = 0.0
         assert strategy.generate_signals(data) == []
@@ -2125,7 +2125,7 @@ class TestSuperTrendStrategy:
         strategy = SuperTrendStrategy(period=10, multiplier=3.0)
         data = {"AAPL": create_supertrend_data("AAPL", days=60, trend=0.003)}
         df = data["AAPL"]
-        col_idx = df.columns.get_loc("close")
+        col_idx = cast(int, df.columns.get_loc("close"))
         assert isinstance(col_idx, int)
         df.iat[-1, col_idx] = float("nan")
         assert strategy.generate_signals(data) == []
@@ -2135,7 +2135,7 @@ class TestSuperTrendStrategy:
         strategy = SuperTrendStrategy(period=10, multiplier=3.0)
         data = {"AAPL": create_supertrend_data("AAPL", days=60, trend=0.003)}
         df = data["AAPL"]
-        col_idx = df.columns.get_loc("close")
+        col_idx = cast(int, df.columns.get_loc("close"))
         assert isinstance(col_idx, int)
         df.iat[-1, col_idx] = 0.0
         assert strategy.generate_signals(data) == []
@@ -2577,7 +2577,7 @@ class TestKeltnerChannelStrategy:
         strategy = KeltnerChannelStrategy(ema_period=5, atr_period=5, multiplier=2.0)
         data = {"AAPL": create_keltner_data("AAPL", [100.0] * 20 + [120.0])}
         df = data["AAPL"]
-        col_idx = df.columns.get_loc("close")
+        col_idx = cast(int, df.columns.get_loc("close"))
         assert isinstance(col_idx, int)
         df.iat[-1, col_idx] = float("nan")
         assert strategy.generate_signals(data) == []
@@ -3083,7 +3083,7 @@ class TestIchimokuCloudStrategy:
         closes = [100.0] * 20 + [110.0, 120.0, 130.0, 140.0, 150.0, 160.0]
         data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         df = data["AAPL"]
-        col_idx = df.columns.get_loc("close")
+        col_idx = cast(int, df.columns.get_loc("close"))
         assert isinstance(col_idx, int)
         df.iat[-1, col_idx] = float("nan")
         assert strategy.generate_signals(data) == []
@@ -3472,7 +3472,7 @@ class TestVWAPStrategy:
         """A NaN close on the last bar yields a NaN VWAP which is skipped (line 1597-1598)."""
         strategy = VWAPStrategy()
         df = ohlcv_from_closes("AAPL", [100.0, 100.0], high_factor=1.0, low_factor=1.0)
-        col_idx = df.columns.get_loc("close")
+        col_idx = cast(int, df.columns.get_loc("close"))
         assert isinstance(col_idx, int)
         df.iat[-1, col_idx] = float("nan")
         assert strategy.generate_signals({"AAPL": df}) == []
@@ -9015,7 +9015,7 @@ class TestFisherTransformStrategy:
     def test_generate_signals_skips_nan_last_close(self) -> None:
         strategy = FisherTransformStrategy(period=9)
         df = self._oscillating_data().iloc[:19].copy()
-        df.iloc[-1, df.columns.get_loc("close")] = np.nan
+        df.iloc[-1, cast(int, df.columns.get_loc("close"))] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_when_fisher_is_nan(self) -> None:
@@ -9036,8 +9036,8 @@ class TestFisherTransformStrategy:
     def test_generate_signals_skips_nan_previous_fisher(self) -> None:
         strategy = FisherTransformStrategy(period=9)
         df = self._oscillating_data().iloc[:20].copy()
-        df.iloc[-2, df.columns.get_loc("high")] = np.nan
-        df.iloc[-2, df.columns.get_loc("low")] = np.nan
+        df.iloc[-2, cast(int, df.columns.get_loc("high"))] = np.nan
+        df.iloc[-2, cast(int, df.columns.get_loc("low"))] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
 
@@ -9130,7 +9130,7 @@ class TestKSTStrategy:
         df = ohlcv_from_closes(
             "AAPL", [100.0 + i * 0.5 for i in range(60)], high_factor=1.001, low_factor=0.999
         ).copy()
-        df.iloc[-1, df.columns.get_loc("close")] = np.nan
+        df.iloc[-1, cast(int, df.columns.get_loc("close"))] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_when_kst_is_nan(self) -> None:
@@ -9280,7 +9280,7 @@ class TestLinearRegressionChannelStrategy:
         df = ohlcv_from_closes(
             "AAPL", [100.0 + i * 0.5 for i in range(20)], high_factor=1.001, low_factor=0.999
         ).copy()
-        df.iloc[-1, df.columns.get_loc("close")] = np.nan
+        df.iloc[-1, cast(int, df.columns.get_loc("close"))] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_when_channel_is_nan(self) -> None:
@@ -10130,10 +10130,10 @@ class TestExamplesRemainingCoverage:
         closes = [100.0] * 20
         df = ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)
         # Manually set the last close to trigger a buy condition
-        df.iloc[-1, df.columns.get_loc("close")] = 99.0
-        df.iloc[-1, df.columns.get_loc("open")] = 99.0
-        df.iloc[-1, df.columns.get_loc("high")] = 99.0
-        df.iloc[-1, df.columns.get_loc("low")] = 99.0
+        df.iloc[-1, cast(int, df.columns.get_loc("close"))] = 99.0
+        df.iloc[-1, cast(int, df.columns.get_loc("open"))] = 99.0
+        df.iloc[-1, cast(int, df.columns.get_loc("high"))] = 99.0
+        df.iloc[-1, cast(int, df.columns.get_loc("low"))] = 99.0
         signals = strategy.generate_signals({"AAPL": df})
         # The zero channel width should trigger the fallback strength=0.5
         assert isinstance(signals, list)
@@ -10145,10 +10145,10 @@ class TestExamplesRemainingCoverage:
         closes = [100.0] * 20
         df = ohlcv_from_closes("AAPL", closes, high_factor=1.0, low_factor=1.0)
         # Manually set the last close to trigger a sell condition
-        df.iloc[-1, df.columns.get_loc("close")] = 101.0
-        df.iloc[-1, df.columns.get_loc("open")] = 101.0
-        df.iloc[-1, df.columns.get_loc("high")] = 101.0
-        df.iloc[-1, df.columns.get_loc("low")] = 101.0
+        df.iloc[-1, cast(int, df.columns.get_loc("close"))] = 101.0
+        df.iloc[-1, cast(int, df.columns.get_loc("open"))] = 101.0
+        df.iloc[-1, cast(int, df.columns.get_loc("high"))] = 101.0
+        df.iloc[-1, cast(int, df.columns.get_loc("low"))] = 101.0
         signals = strategy.generate_signals({"AAPL": df})
         # The zero channel width should trigger the fallback strength=0.5
         assert isinstance(signals, list)
@@ -10300,7 +10300,7 @@ class TestTrueStrengthIndexStrategy:
     def test_generate_signals_skips_nan_last_close(self) -> None:
         strategy = TrueStrengthIndexStrategy(long_period=5, short_period=3, signal_period=3)
         df = self._oscillating_data().iloc[:17].copy()
-        df.iloc[-1, df.columns.get_loc("close")] = np.nan
+        df.iloc[-1, cast(int, df.columns.get_loc("close"))] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_when_tsi_is_nan(self) -> None:
@@ -10478,7 +10478,7 @@ class TestRelativeVigorIndexStrategy:
     def test_generate_signals_skips_nan_last_close(self) -> None:
         strategy = RelativeVigorIndexStrategy(period=4)
         df = self._oscillating_data().iloc[:11].copy()
-        df.iloc[-1, df.columns.get_loc("close")] = np.nan
+        df.iloc[-1, cast(int, df.columns.get_loc("close"))] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_when_rvi_is_nan(self) -> None:
