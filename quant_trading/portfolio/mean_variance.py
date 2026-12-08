@@ -106,7 +106,7 @@ class MeanVarianceOptimizer:
         if not covariance:
             raise ValueError("covariance must not be empty")
         if isinstance(risk_aversion, bool) or not isinstance(risk_aversion, (int, float)):
-            raise ValueError(f"risk_aversion must be a number (got {risk_aversion!r})")
+            raise TypeError(f"risk_aversion must be a number (got {risk_aversion!r})")
         if risk_aversion < 0:
             raise ValueError(f"risk_aversion must be non-negative (got {risk_aversion})")
         if target_return is not None and (
@@ -121,7 +121,25 @@ class MeanVarianceOptimizer:
         self.target_return = None if target_return is None else float(target_return)
 
     def _matrices(self) -> tuple[list[str], np.ndarray, np.ndarray]:
-        """Build ordered symbol list, expected-return vector, and covariance matrix."""
+        """Build ordered symbol list, expected-return vector, and covariance matrix.
+
+        Returns:
+            Tuple of (symbols, expected_return_vector, covariance_matrix).
+
+        Examples:
+            >>> from quant_trading.portfolio.mean_variance import MeanVarianceOptimizer
+            >>> expected_returns = {"AAPL": 0.10, "MSFT": 0.12}
+            >>> covariance = {"AAPL": {"AAPL": 0.04}, "MSFT": {"MSFT": 0.05}}
+            >>> opt = MeanVarianceOptimizer(expected_returns, covariance)
+            >>> symbols, mu, sigma = opt._matrices()
+            >>> symbols
+            ['AAPL', 'MSFT']
+            >>> mu.shape
+            (2,)
+            >>> sigma.shape
+            (2, 2)
+
+        """
         symbols = sorted(self.expected_returns.keys())
         n = len(symbols)
         index = {symbol: position for position, symbol in enumerate(symbols)}
@@ -140,7 +158,29 @@ class MeanVarianceOptimizer:
         return symbols, mu, sigma
 
     def _objective(self, weights: np.ndarray, mu: np.ndarray, sigma: np.ndarray) -> float:
-        """Return the negative risk-adjusted utility to minimize."""
+        """Return the negative risk-adjusted utility to minimize.
+
+        Args:
+            weights: Portfolio weight vector.
+            mu: Expected return vector.
+            sigma: Covariance matrix.
+
+        Returns:
+            Negative utility (or variance if target_return is set) to minimize.
+
+        Examples:
+            >>> import numpy as np
+            >>> from quant_trading.portfolio.mean_variance import MeanVarianceOptimizer
+            >>> expected_returns = {"AAPL": 0.10, "MSFT": 0.12}
+            >>> covariance = {"AAPL": {"AAPL": 0.04}, "MSFT": {"MSFT": 0.05}}
+            >>> opt = MeanVarianceOptimizer(expected_returns, covariance)
+            >>> _, mu, sigma = opt._matrices()
+            >>> weights = np.array([0.5, 0.5])
+            >>> val = opt._objective(weights, mu, sigma)
+            >>> isinstance(val, float)
+            True
+
+        """
         portfolio_return = float(mu @ weights)
         portfolio_variance = float(weights @ sigma @ weights)
         if self.target_return is not None:
@@ -156,6 +196,16 @@ class MeanVarianceOptimizer:
         Raises:
             ImportError: If SciPy is not installed.
             RuntimeError: If the optimizer fails to converge.
+
+        Examples:
+            >>> from quant_trading.portfolio.mean_variance import MeanVarianceOptimizer
+            >>> expected_returns = {"AAPL": 0.10, "MSFT": 0.12}
+            >>> covariance = {"AAPL": {"AAPL": 0.04}, "MSFT": {"MSFT": 0.05}}
+            >>> opt = MeanVarianceOptimizer(expected_returns, covariance)
+            >>> result = opt.optimize()
+            >>> abs(sum(result.weights.values()) - 1.0) < 1e-6
+            True
+
         """
         if not SCIPY_AVAILABLE or minimize is None:
             raise ImportError(
@@ -181,7 +231,7 @@ class MeanVarianceOptimizer:
             )
 
         if self.long_only:
-            bounds = [(0.0, 1.0) for _ in range(n)]
+            bounds: list[tuple[float | None, float | None]] = [(0.0, 1.0) for _ in range(n)]
         else:
             bounds = [(None, None) for _ in range(n)]
 

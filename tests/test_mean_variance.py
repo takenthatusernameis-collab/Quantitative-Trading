@@ -2,7 +2,6 @@
 
 from unittest.mock import patch
 
-import numpy as np
 import pytest
 
 from quant_trading.portfolio.mean_variance import (
@@ -55,7 +54,7 @@ class TestMeanVarianceOptimizerConstruction:
             MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, risk_aversion=-1.0)
 
     def test_bool_risk_aversion_raises(self) -> None:
-        with pytest.raises(ValueError, match="risk_aversion must be a number"):
+        with pytest.raises(TypeError, match="risk_aversion must be a number"):
             MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, risk_aversion=True)
 
     def test_bool_target_return_raises(self) -> None:
@@ -108,10 +107,12 @@ class TestMeanVarianceOptimize:
 
     def test_optimize_raises_without_scipy(self) -> None:
         optimizer = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE)
-        with patch.multiple(
-            "quant_trading.portfolio.mean_variance",
-            SCIPY_AVAILABLE=False,
-            minimize=None,
+        with (
+            patch.multiple(
+                "quant_trading.portfolio.mean_variance",
+                SCIPY_AVAILABLE=False,
+                minimize=None,
+            ),
+            pytest.raises(ImportError, match="requires SciPy"),
         ):
-            with pytest.raises(ImportError, match="requires SciPy"):
-                optimizer.optimize()
+            optimizer.optimize()
