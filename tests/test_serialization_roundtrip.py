@@ -36,6 +36,7 @@ from quant_trading.monte_carlo.simulator import MonteCarloResult
 from quant_trading.optimization.base import OptimizationResult, ParameterGrid, ParameterSpace
 from quant_trading.optimization.bayesian import BayesianOptimizerConfig
 from quant_trading.optimization.walk_forward import WalkForwardResult, WalkForwardWindow
+from quant_trading.portfolio.mean_variance import MeanVarianceResult
 from quant_trading.portfolio.portfolio import Holding, Portfolio
 from quant_trading.portfolio.rebalancer import RebalanceAction, RebalanceExecution, _RebalancePlan
 from quant_trading.regime.detector import Regime, RegimeResult, RegimeSegment
@@ -174,6 +175,17 @@ def _instances() -> list[tuple[type, Any]]:
         (PositionLimit, PositionLimit()),
         (PortfolioLimit, PortfolioLimit()),
         (CheckResult, CheckResult(passed=True)),
+        (
+            MeanVarianceResult,
+            MeanVarianceResult(
+                weights={"AAPL": 0.6, "MSFT": 0.4},
+                expected_return=0.1,
+                expected_variance=0.02,
+                expected_volatility=0.1414,
+                success=True,
+                message="Optimization successful",
+            ),
+        ),
         (BacktestResult, backtest_result),
         (BacktestRegimeAnalysis, regime_analysis),
     ]
