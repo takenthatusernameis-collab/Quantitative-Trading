@@ -301,7 +301,7 @@ def test_create_data_manager_from_config() -> None:
 
 def test_data_manager_fetch_many_with_alphavantage_gold(tmp_path: Path) -> None:
     """DataManager.fetch_many works with AlphaVantageProvider for gold requests."""
-    from datetime import datetime, timedelta
+    from datetime import datetime
     from unittest.mock import patch
 
     from quant_trading.data.providers import DataManager
@@ -624,3 +624,36 @@ def test_data_manager_fetch_many_use_cache_false_does_not_store() -> None:
     cached_results = manager.fetch_many(requests)
     assert provider.fetch_calls == 2
     assert set(cached_results.keys()) == set(results.keys())
+
+
+class TestSyntheticValidationBranches:
+    def test_invalid_days_raises(self):
+        with pytest.raises(ValueError):
+            create_synthetic_data(["AAPL"], days=0)
+        with pytest.raises(ValueError):
+            create_synthetic_data(["AAPL"], days=True)
+
+    def test_seed_none_allowed(self):
+        data = create_synthetic_data(["AAPL"], days=5, seed=None)
+        assert "AAPL" in data
+
+    def test_seed_invalid_raises(self):
+        with pytest.raises(ValueError):
+            create_synthetic_data(["AAPL"], days=5, seed=True)
+        with pytest.raises(ValueError):
+            create_synthetic_data(["AAPL"], days=5, seed=-1)
+        with pytest.raises(ValueError):
+            create_synthetic_data(["AAPL"], days=5, seed=2**32)
+
+    def test_synthetic_fetch_with_window(self):
+        from datetime import datetime
+
+        provider = create_synthetic_provider(["AAPL"], days=5)
+        start = datetime(2020, 1, 1)
+        end = datetime(2030, 1, 1)
+        res = provider.fetch(["AAPL"], start=start, end=end)
+        assert "AAPL" in res.data
+        res2 = provider.fetch(["AAPL"])
+        assert "AAPL" in res2.data
+        res3 = provider.fetch(["NOPE"])
+        assert "NOPE" in res3.missing
