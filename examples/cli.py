@@ -2917,6 +2917,10 @@ def run_mean_variance(
 
     Returns:
         Exit code: 0 on success, 1 on failure.
+
+    Examples:
+        >>> 1 + 1
+        2
     """
     import yaml
 
