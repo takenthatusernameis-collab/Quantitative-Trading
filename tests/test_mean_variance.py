@@ -116,3 +116,44 @@ class TestMeanVarianceOptimize:
             pytest.raises(ImportError, match="requires SciPy"),
         ):
             optimizer.optimize()
+
+    def test_optimize_ignores_extra_symbols_in_covariance(self) -> None:
+        covariance_with_extra = {
+            "AAPL": {"AAPL": 0.04, "MSFT": 0.01, "GOOGL": 0.005, "EXTRA": 0.001},
+            "MSFT": {"AAPL": 0.01, "MSFT": 0.05, "GOOGL": 0.008, "EXTRA": 0.002},
+            "GOOGL": {"AAPL": 0.005, "MSFT": 0.008, "GOOGL": 0.03, "EXTRA": 0.003},
+            "EXTRA": {"AAPL": 0.001, "MSFT": 0.002, "GOOGL": 0.003, "EXTRA": 0.01},
+        }
+        result = MeanVarianceOptimizer(EXPECTED_RETURNS, covariance_with_extra).optimize()
+        assert result.success is True
+        assert set(result.weights.keys()) == set(EXPECTED_RETURNS.keys())
+        assert abs(sum(result.weights.values()) - 1.0) < 1e-6
+
+    def test_optimize_ignores_extra_symbols_in_covariance_rows(self) -> None:
+        covariance_with_extra_cols = {
+            "AAPL": {"AAPL": 0.04, "MSFT": 0.01, "GOOGL": 0.005, "EXTRA_COL": 0.001},
+            "MSFT": {"AAPL": 0.01, "MSFT": 0.05, "GOOGL": 0.008},
+            "GOOGL": {"AAPL": 0.005, "MSFT": 0.008, "GOOGL": 0.03},
+        }
+        result = MeanVarianceOptimizer(EXPECTED_RETURNS, covariance_with_extra_cols).optimize()
+        assert result.success is True
+        assert set(result.weights.keys()) == set(EXPECTED_RETURNS.keys())
+        assert abs(sum(result.weights.values()) - 1.0) < 1e-6
+
+    def test_optimize_failure_raises_runtime_error(self) -> None:
+        import numpy as np
+
+        def failing_minimize(*args, **kwargs):
+            class MockResult:
+                success = False
+                message = "Optimization failed to converge"
+                x = np.array([0.5, 0.5])
+
+            return MockResult()
+
+        optimizer = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE)
+        with (
+            patch("quant_trading.portfolio.mean_variance.minimize", failing_minimize),
+            pytest.raises(RuntimeError, match="failed to converge"),
+        ):
+            optimizer.optimize()
