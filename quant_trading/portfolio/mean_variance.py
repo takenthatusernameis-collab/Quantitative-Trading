@@ -1,0 +1,257 @@
+"""Mean-variance portfolio optimization.
+
+This module provides :class:`MeanVarianceOptimizer`, which solves the classic
+Markowitz mean-variance portfolio selection problem: choose asset weights that
+balance expected return against portfolio variance (risk).
+
+The optimizer is backed by :mod:`scipy.optimize` (SLSQP). SciPy is an optional
+dependency: constructing the optimizer succeeds without it, but calling
+:meth:`MeanVarianceOptimizer.optimize` raises a clear ``ImportError`` telling
+the caller to install ``scipy`` when it is missing.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+
+try:
+    from scipy.optimize import minimize
+
+    SCIPY_AVAILABLE = True
+except ImportError:  # pragma: no cover - SciPy optional in core-only environments
+    minimize = None  # type: ignore[assignment]
+    SCIPY_AVAILABLE = False
+
+
+@dataclass
+class MeanVarianceResult:
+    """Result of a mean-variance optimization run.
+
+    Attributes:
+        weights: Symbol-keyed dictionary of optimal portfolio weights.
+        expected_return: Expected portfolio return (weights @ expected returns).
+        expected_variance: Expected portfolio variance.
+        expected_volatility: Expected portfolio volatility.
+        success: Whether the optimizer converged.
+        message: Optimizer status message.
+    """
+
+    weights: dict[str, float]
+    expected_return: float
+    expected_variance: float
+    expected_volatility: float
+    success: bool
+    message: str
+
+
+class MeanVarianceOptimizer:
+    """Solve the mean-variance portfolio optimization problem.
+
+    Given expected returns for each asset and a covariance matrix of returns,
+    the optimizer finds the weight vector that maximizes the risk-adjusted
+    utility
+
+        utility = expected_return - 0.5 * risk_aversion * expected_variance
+
+    subject to the budget constraint (weights sum to one) and, when
+    ``long_only`` is true, the constraint that every weight is non-negative.
+
+    Alternatively, pass ``target_return`` to minimize variance subject to
+    achieving at least that expected return.
+
+    Attributes:
+        expected_returns: Symbol-keyed expected returns.
+        covariance: Symbol-keyed nested dictionary of covariances.
+        risk_aversion: Risk-aversion coefficient (higher = more risk averse).
+        long_only: Whether to constrain weights to be non-negative.
+        target_return: Optional minimum expected return constraint.
+
+    Raises:
+        ImportError: If SciPy is not installed and :meth:`optimize` is called.
+        ValueError: If inputs are malformed or inconsistent.
+
+    Examples:
+        >>> from quant_trading.portfolio.mean_variance import MeanVarianceOptimizer
+        >>> expected_returns = {"AAPL": 0.10, "MSFT": 0.12, "GOOGL": 0.08}
+        >>> covariance = {
+        ...     "AAPL": {"AAPL": 0.04, "MSFT": 0.01, "GOOGL": 0.005},
+        ...     "MSFT": {"AAPL": 0.01, "MSFT": 0.05, "GOOGL": 0.008},
+        ...     "GOOGL": {"AAPL": 0.005, "MSFT": 0.008, "GOOGL": 0.03},
+        ... }
+        >>> opt = MeanVarianceOptimizer(expected_returns, covariance)
+        >>> result = opt.optimize()
+        >>> round(result.expected_return, 4)
+        0.1143
+        >>> abs(sum(result.weights.values()) - 1.0) < 1e-6
+        True
+        >>> all(w >= -1e-9 for w in result.weights.values())
+        True
+
+    """
+
+    def __init__(
+        self,
+        expected_returns: dict[str, float],
+        covariance: dict[str, dict[str, float]],
+        *,
+        risk_aversion: float = 1.0,
+        long_only: bool = True,
+        target_return: float | None = None,
+    ) -> None:
+        if not expected_returns:
+            raise ValueError("expected_returns must not be empty")
+        if not covariance:
+            raise ValueError("covariance must not be empty")
+        if isinstance(risk_aversion, bool) or not isinstance(risk_aversion, (int, float)):
+            raise ValueError(f"risk_aversion must be a number (got {risk_aversion!r})")
+        if risk_aversion < 0:
+            raise ValueError(f"risk_aversion must be non-negative (got {risk_aversion})")
+        if target_return is not None and (
+            isinstance(target_return, bool) or not isinstance(target_return, (int, float))
+        ):
+            raise ValueError(f"target_return must be a number (got {target_return!r})")
+
+        self.expected_returns = dict(expected_returns)
+        self.covariance = {k: dict(v) for k, v in covariance.items()}
+        self.risk_aversion = float(risk_aversion)
+        self.long_only = bool(long_only)
+        self.target_return = None if target_return is None else float(target_return)
+
+    def _matrices(self) -> tuple[list[str], np.ndarray, np.ndarray]:
+        """Build ordered symbol list, expected-return vector, and covariance matrix."""
+        symbols = sorted(self.expected_returns.keys())
+        n = len(symbols)
+        index = {symbol: position for position, symbol in enumerate(symbols)}
+
+        mu = np.array([float(self.expected_returns[symbol]) for symbol in symbols], dtype=float)
+        sigma = np.zeros((n, n), dtype=float)
+        for row_symbol, row in self.covariance.items():
+            if row_symbol not in index:
+                continue
+            i = index[row_symbol]
+            for col_symbol, value in row.items():
+                if col_symbol in index:
+                    sigma[i, index[col_symbol]] = float(value)
+        sigma = 0.5 * (sigma + sigma.T)
+
+        return symbols, mu, sigma
+
+    def _objective(self, weights: np.ndarray, mu: np.ndarray, sigma: np.ndarray) -> float:
+        """Return the negative risk-adjusted utility to minimize."""
+        portfolio_return = float(mu @ weights)
+        portfolio_variance = float(weights @ sigma @ weights)
+        if self.target_return is not None:
+            return portfolio_variance
+        return -portfolio_return + 0.5 * self.risk_aversion * portfolio_variance
+
+    def optimize(self) -> MeanVarianceResult:
+        """Run the optimization and return the result.
+
+        Returns:
+            A :class:`MeanVarianceResult` with the optimal weights and metrics.
+
+        Raises:
+            ImportError: If SciPy is not installed.
+            RuntimeError: If the optimizer fails to converge.
+        """
+        if not SCIPY_AVAILABLE or minimize is None:
+            raise ImportError(
+                "MeanVarianceOptimizer requires SciPy. Install it with "
+                "`pip install scipy` or `pip install quant-trading[dev]`."
+            )
+
+        symbols, mu, sigma = self._matrices()
+        n = len(symbols)
+
+        def variance(weights: np.ndarray) -> float:
+            return float(weights @ sigma @ weights)
+
+        constraints: list[dict[str, Any]] = [
+            {"type": "eq", "fun": lambda w: float(np.sum(w)) - 1.0}
+        ]
+        if self.target_return is not None:
+            constraints.append(
+                {
+                    "type": "ineq",
+                    "fun": lambda w: float(mu @ w) - self.target_return,
+                }
+            )
+
+        if self.long_only:
+            bounds = [(0.0, 1.0) for _ in range(n)]
+        else:
+            bounds = [(None, None) for _ in range(n)]
+
+        initial = np.full(n, 1.0 / n)
+
+        solution = minimize(
+            self._objective,
+            initial,
+            args=(mu, sigma),
+            method="SLSQP",
+            bounds=bounds,
+            constraints=constraints,
+            options={"maxiter": 1000, "ftol": 1e-12},
+        )
+
+        if not solution.success:
+            raise RuntimeError(f"Mean-variance optimization failed to converge: {solution.message}")
+
+        weights = {symbol: float(weight) for symbol, weight in zip(symbols, solution.x)}
+        expected_return = float(mu @ solution.x)
+        expected_variance = variance(solution.x)
+        expected_volatility = float(np.sqrt(max(expected_variance, 0.0)))
+
+        return MeanVarianceResult(
+            weights=weights,
+            expected_return=expected_return,
+            expected_variance=expected_variance,
+            expected_volatility=expected_volatility,
+            success=bool(solution.success),
+            message=str(solution.message),
+        )
+
+
+def optimize_mean_variance(
+    expected_returns: dict[str, float],
+    covariance: dict[str, dict[str, float]],
+    *,
+    risk_aversion: float = 1.0,
+    long_only: bool = True,
+    target_return: float | None = None,
+) -> MeanVarianceResult:
+    """Convenience wrapper around :class:`MeanVarianceOptimizer`.
+
+    Args:
+        expected_returns: Symbol-keyed expected returns.
+        covariance: Symbol-keyed nested dictionary of covariances.
+        risk_aversion: Risk-aversion coefficient (higher = more risk averse).
+        long_only: Whether to constrain weights to be non-negative.
+        target_return: Optional minimum expected return constraint.
+
+    Returns:
+        A :class:`MeanVarianceResult` with the optimal weights and metrics.
+
+    Examples:
+        >>> from quant_trading.portfolio.mean_variance import optimize_mean_variance
+        >>> expected_returns = {"AAPL": 0.10, "MSFT": 0.12}
+        >>> covariance = {
+        ...     "AAPL": {"AAPL": 0.04, "MSFT": 0.01},
+        ...     "MSFT": {"AAPL": 0.01, "MSFT": 0.05},
+        ... }
+        >>> result = optimize_mean_variance(expected_returns, covariance)
+        >>> abs(sum(result.weights.values()) - 1.0) < 1e-6
+        True
+
+    """
+    optimizer = MeanVarianceOptimizer(
+        expected_returns,
+        covariance,
+        risk_aversion=risk_aversion,
+        long_only=long_only,
+        target_return=target_return,
+    )
+    return optimizer.optimize()

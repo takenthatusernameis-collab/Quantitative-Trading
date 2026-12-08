@@ -1,0 +1,117 @@
+"""Tests for the mean-variance portfolio optimizer."""
+
+from unittest.mock import patch
+
+import numpy as np
+import pytest
+
+from quant_trading.portfolio.mean_variance import (
+    MeanVarianceOptimizer,
+    MeanVarianceResult,
+    optimize_mean_variance,
+)
+
+EXPECTED_RETURNS = {"AAPL": 0.10, "MSFT": 0.12, "GOOGL": 0.08}
+
+COVARIANCE = {
+    "AAPL": {"AAPL": 0.04, "MSFT": 0.01, "GOOGL": 0.005},
+    "MSFT": {"AAPL": 0.01, "MSFT": 0.05, "GOOGL": 0.008},
+    "GOOGL": {"AAPL": 0.005, "MSFT": 0.008, "GOOGL": 0.03},
+}
+
+
+class TestMeanVarianceOptimizerConstruction:
+    """Tests for MeanVarianceOptimizer construction and validation."""
+
+    def test_constructor_stores_inputs(self) -> None:
+        optimizer = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE)
+        assert optimizer.expected_returns == EXPECTED_RETURNS
+        assert optimizer.risk_aversion == 1.0
+        assert optimizer.long_only is True
+        assert optimizer.target_return is None
+
+    def test_constructor_custom_parameters(self) -> None:
+        optimizer = MeanVarianceOptimizer(
+            EXPECTED_RETURNS,
+            COVARIANCE,
+            risk_aversion=2.5,
+            long_only=False,
+            target_return=0.10,
+        )
+        assert optimizer.risk_aversion == 2.5
+        assert optimizer.long_only is False
+        assert optimizer.target_return == 0.10
+
+    def test_empty_expected_returns_raises(self) -> None:
+        with pytest.raises(ValueError, match="expected_returns must not be empty"):
+            MeanVarianceOptimizer({}, COVARIANCE)
+
+    def test_empty_covariance_raises(self) -> None:
+        with pytest.raises(ValueError, match="covariance must not be empty"):
+            MeanVarianceOptimizer(EXPECTED_RETURNS, {})
+
+    def test_negative_risk_aversion_raises(self) -> None:
+        with pytest.raises(ValueError, match="risk_aversion must be non-negative"):
+            MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, risk_aversion=-1.0)
+
+    def test_bool_risk_aversion_raises(self) -> None:
+        with pytest.raises(ValueError, match="risk_aversion must be a number"):
+            MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, risk_aversion=True)
+
+    def test_bool_target_return_raises(self) -> None:
+        with pytest.raises(ValueError, match="target_return must be a number"):
+            MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, target_return=True)
+
+
+class TestMeanVarianceOptimize:
+    """Tests for MeanVarianceOptimizer.optimize."""
+
+    def test_optimize_weights_sum_to_one(self) -> None:
+        result = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE).optimize()
+        assert isinstance(result, MeanVarianceResult)
+        assert abs(sum(result.weights.values()) - 1.0) < 1e-6
+        assert set(result.weights.keys()) == set(EXPECTED_RETURNS.keys())
+
+    def test_long_only_weights_non_negative(self) -> None:
+        result = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, long_only=True).optimize()
+        assert all(weight >= -1e-9 for weight in result.weights.values())
+
+    def test_optimize_returns_computed_metrics(self) -> None:
+        result = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE).optimize()
+        assert result.success is True
+        assert result.expected_volatility >= 0.0
+        assert abs(result.expected_variance - result.expected_volatility**2) < 1e-6
+
+    def test_target_return_respected(self) -> None:
+        result = MeanVarianceOptimizer(
+            EXPECTED_RETURNS, COVARIANCE, target_return=0.09, long_only=True
+        ).optimize()
+        assert result.success is True
+        assert result.expected_return >= 0.09 - 1e-6
+        assert abs(sum(result.weights.values()) - 1.0) < 1e-6
+
+    def test_single_asset_weight_is_one(self) -> None:
+        result = MeanVarianceOptimizer({"AAPL": 0.10}, {"AAPL": {"AAPL": 0.04}}).optimize()
+        assert result.weights == {"AAPL": 1.0}
+        assert result.expected_return == 0.10
+
+    def test_short_selling_allowed(self) -> None:
+        result = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, long_only=False).optimize()
+        assert result.success is True
+        assert abs(sum(result.weights.values()) - 1.0) < 1e-6
+
+    def test_convenience_wrapper_matches_optimizer(self) -> None:
+        direct = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE).optimize()
+        wrapper = optimize_mean_variance(EXPECTED_RETURNS, COVARIANCE)
+        assert direct.weights == pytest.approx(wrapper.weights, abs=1e-6)
+        assert direct.expected_return == pytest.approx(wrapper.expected_return, abs=1e-6)
+
+    def test_optimize_raises_without_scipy(self) -> None:
+        optimizer = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE)
+        with patch.multiple(
+            "quant_trading.portfolio.mean_variance",
+            SCIPY_AVAILABLE=False,
+            minimize=None,
+        ):
+            with pytest.raises(ImportError, match="requires SciPy"):
+                optimizer.optimize()
