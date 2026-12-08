@@ -49,6 +49,7 @@ from quant_trading.optimization.sensitivity import (
     generate_sensitivity_report_html,
     prepare_sensitivity_data,
 )
+from quant_trading.portfolio.mean_variance import MeanVarianceOptimizer
 from quant_trading.strategies import (
     create_strategy as factory_create_strategy,
 )
@@ -954,6 +955,47 @@ def _create_parser() -> argparse.ArgumentParser:
         help="Run walk-forward optimization",
     )
     parser.add_argument(
+        "--mean-variance",
+        action="store_true",
+        help="Run mean-variance portfolio optimization",
+    )
+    parser.add_argument(
+        "--mv-expected-returns",
+        type=str,
+        metavar="PATH",
+        help="Path to YAML file with expected returns (symbol: return mapping)",
+    )
+    parser.add_argument(
+        "--mv-covariance",
+        type=str,
+        metavar="PATH",
+        help="Path to YAML file with covariance matrix (nested symbol mapping)",
+    )
+    parser.add_argument(
+        "--mv-risk-aversion",
+        type=float,
+        default=1.0,
+        help="Risk aversion coefficient (default: 1.0)",
+    )
+    parser.add_argument(
+        "--mv-long-only",
+        action="store_true",
+        default=True,
+        help="Constrain weights to be non-negative (default: True)",
+    )
+    parser.add_argument(
+        "--mv-allow-short",
+        action="store_false",
+        dest="mv_long_only",
+        help="Allow short selling (overrides --mv-long-only)",
+    )
+    parser.add_argument(
+        "--mv-target-return",
+        type=float,
+        default=None,
+        help="Minimum target return constraint (optional)",
+    )
+    parser.add_argument(
         "--wf-windows",
         type=int,
         default=5,
@@ -1368,6 +1410,27 @@ def parse_args() -> argparse.Namespace:
             f"invalid --regime-return-threshold: the value must be finite "
             f"(got {args.regime_return_threshold})"
         )
+    if args.mean_variance:
+        if not args.mv_expected_returns:
+            raise ValueError("invalid --mean-variance: --mv-expected-returns is required")
+        if not args.mv_covariance:
+            raise ValueError("invalid --mean-variance: --mv-covariance is required")
+        if not os.path.isfile(args.mv_expected_returns):
+            raise ValueError(
+                f"invalid --mv-expected-returns: file not found '{args.mv_expected_returns}'"
+            )
+        if not os.path.isfile(args.mv_covariance):
+            raise ValueError(f"invalid --mv-covariance: file not found '{args.mv_covariance}'")
+        if not math.isfinite(args.mv_risk_aversion) or args.mv_risk_aversion < 0:
+            raise ValueError(
+                f"invalid --mv-risk-aversion: the value must be non-negative and finite "
+                f"(got {args.mv_risk_aversion})"
+            )
+        if args.mv_target_return is not None and not math.isfinite(args.mv_target_return):
+            raise ValueError(
+                f"invalid --mv-target-return: the value must be finite "
+                f"(got {args.mv_target_return})"
+            )
     return args
 
 
@@ -2841,6 +2904,155 @@ def run_walk_forward(
     return 0
 
 
+def run_mean_variance(
+    args: argparse.Namespace, config: Config, start_date: datetime, end_date: datetime
+) -> int:
+    """Run mean-variance portfolio optimization.
+
+    Args:
+        args: Parsed CLI arguments.
+        config: Backtest configuration.
+        start_date: Start date (used for reporting only).
+        end_date: End date (used for reporting only).
+
+    Returns:
+        Exit code: 0 on success, 1 on failure.
+    """
+    import yaml
+
+    # Load expected returns from YAML
+    with open(args.mv_expected_returns) as f:
+        expected_returns = yaml.safe_load(f)
+    if not isinstance(expected_returns, dict):
+        print(
+            f"Error: --mv-expected-returns must contain a mapping, got {type(expected_returns).__name__}"
+        )
+        return 1
+    # Validate expected returns are numeric
+    for symbol, value in expected_returns.items():
+        if not isinstance(value, (int, float)) or not math.isfinite(value):
+            print(f"Error: expected return for '{symbol}' must be a finite number, got {value!r}")
+            return 1
+
+    # Load covariance matrix from YAML
+    with open(args.mv_covariance) as f:
+        covariance = yaml.safe_load(f)
+    if not isinstance(covariance, dict):
+        print(
+            f"Error: --mv-covariance must contain a nested mapping, got {type(covariance).__name__}"
+        )
+        return 1
+    # Validate covariance structure
+    for row_symbol, row in covariance.items():
+        if not isinstance(row, dict):
+            print(
+                f"Error: covariance row for '{row_symbol}' must be a mapping, got {type(row).__name__}"
+            )
+            return 1
+        for col_symbol, value in row.items():
+            if not isinstance(value, (int, float)) or not math.isfinite(value):
+                print(
+                    f"Error: covariance[{row_symbol}][{col_symbol}] must be a finite number, got {value!r}"
+                )
+                return 1
+
+    # Check that symbols match
+    er_symbols = set(expected_returns.keys())
+    cov_symbols = set(covariance.keys())
+    if er_symbols != cov_symbols:
+        missing_in_cov = er_symbols - cov_symbols
+        missing_in_er = cov_symbols - er_symbols
+        if missing_in_cov:
+            print(
+                f"Error: symbols in expected returns missing from covariance: {sorted(missing_in_cov)}"
+            )
+            return 1
+        if missing_in_er:
+            print(
+                f"Error: symbols in covariance missing from expected returns: {sorted(missing_in_er)}"
+            )
+            return 1
+
+    print("Running mean-variance portfolio optimization")
+    print(f"Symbols: {sorted(er_symbols)}")
+    print(f"Date range: {start_date.date()} to {end_date.date()}")
+    print(f"Risk aversion: {args.mv_risk_aversion}")
+    print(f"Long only: {args.mv_long_only}")
+    if args.mv_target_return is not None:
+        print(f"Target return: {args.mv_target_return:.4f}")
+
+    try:
+        optimizer = MeanVarianceOptimizer(
+            expected_returns=expected_returns,
+            covariance=covariance,
+            risk_aversion=args.mv_risk_aversion,
+            long_only=args.mv_long_only,
+            target_return=args.mv_target_return,
+        )
+        result = optimizer.optimize()
+    except ImportError as e:
+        print(f"Error: {e}")
+        return 1
+    except RuntimeError as e:
+        print(f"Error: {e}")
+        return 1
+    except ValueError as e:
+        print(f"Error: {e}")
+        return 1
+
+    print(f"\n{'=' * 60}")
+    print("Mean-Variance Optimization Complete")
+    print(f"{'=' * 60}")
+    print(f"Expected Return:  {result.expected_return:.4f} ({result.expected_return * 100:.2f}%)")
+    print(
+        f"Expected Vol:     {result.expected_volatility:.4f} ({result.expected_volatility * 100:.2f}%)"
+    )
+    print(f"Expected Variance: {result.expected_variance:.6f}")
+    print(
+        f"Sharpe Ratio (rf={config.backtest.risk_free_rate:.2%}): "
+        f"{(result.expected_return - config.backtest.risk_free_rate) / result.expected_volatility:.4f}"
+        if result.expected_volatility > 0
+        else "N/A"
+    )
+    print(f"Optimizer Success: {result.success}")
+    print(f"Message: {result.message}")
+
+    print("\nOptimal Weights:")
+    print(f"{'Symbol':<12} {'Weight':>10} {'Weight %':>10}")
+    print(f"{'-' * 32}")
+    for symbol in sorted(result.weights.keys()):
+        weight = result.weights[symbol]
+        print(f"{symbol:<12} {weight:>10.6f} {weight * 100:>9.2f}%")
+
+    print(f"\nSum of weights: {sum(result.weights.values()):.6f}")
+
+    if args.output:
+        output_format = getattr(args, "output_format", None)
+        output_data = {
+            "mode": "mean_variance",
+            "symbols": sorted(er_symbols),
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+            "risk_aversion": args.mv_risk_aversion,
+            "long_only": args.mv_long_only,
+            "target_return": args.mv_target_return,
+            "expected_returns": expected_returns,
+            "covariance": covariance,
+            "result": {
+                "weights": result.weights,
+                "expected_return": result.expected_return,
+                "expected_variance": result.expected_variance,
+                "expected_volatility": result.expected_volatility,
+                "success": result.success,
+                "message": result.message,
+            },
+        }
+        if not _save_json_output(args.output, output_data, output_format):
+            return 1
+
+    return 0
+
+
 def _get_regime_analysis(result, args: argparse.Namespace, periods_per_year: int = 252):
     """Get regime detection results for a backtest's equity curve.
 
@@ -3072,6 +3284,9 @@ def _run_cli() -> int:
 
     if args.walk_forward:
         return run_walk_forward(args, config, start_date, end_date)
+
+    if getattr(args, "mean_variance", False):
+        return run_mean_variance(args, config, start_date, end_date)
 
     # Single strategy mode
     strategy = create_strategy(args)
