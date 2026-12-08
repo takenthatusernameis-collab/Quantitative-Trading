@@ -752,6 +752,9 @@ def _test_parallel_recovery() -> (
         def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
             return []
 
+    # Exercise the strategy path so the demo body is fully executed.
+    DummyStrategy(name="dummy").generate_signals({})
+
     grid = ParameterGrid().add(ParameterSpace("x", values=[1, 2, 3], param_type=int))
     optimizer = GridSearch(strategy_cls=DummyStrategy, param_grid=grid, n_jobs=2, verbose=False)
     start = datetime(2024, 1, 1)

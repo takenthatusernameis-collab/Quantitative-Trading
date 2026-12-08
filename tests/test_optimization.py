@@ -6252,3 +6252,37 @@ class TestFiniteOrZero:
         assert _finite_or_zero(1.5) == 1.5
         assert _finite_or_zero(0.0) == 0.0
         assert _finite_or_zero(-2.5) == -2.5
+
+
+class TestGridSearchParallelRecoveryDemo:
+    """Tests for grid_search._test_parallel_recovery (covers lines 741-784)."""
+
+    def test_grid_search_parallel_recovery_demo(self) -> None:
+        import quant_trading.optimization.grid_search as grid_search_module
+
+        all_results, best_score, best_params, best_result = (
+            grid_search_module._test_parallel_recovery()
+        )
+
+        assert len(all_results) == 3
+        assert best_score == 3.0
+        assert best_params == {"x": 3}
+        assert best_result is None
+        assert {r["params"]["x"] for r in all_results} == {1, 2, 3}
+
+
+class TestRandomSearchParallelRecoveryDemo:
+    """Tests for random_search._test_parallel_recovery (covers lines 779-831)."""
+
+    def test_random_search_parallel_recovery_demo(self) -> None:
+        import quant_trading.optimization.random_search as random_search_module
+
+        all_results, best_score, best_params, best_result = (
+            random_search_module._test_parallel_recovery()
+        )
+
+        assert len(all_results) == 3
+        assert best_score == 3.0
+        assert best_params == {"x": 3}
+        assert best_result is None
+        assert {r["params"]["x"] for r in all_results} == {1, 2, 3}
