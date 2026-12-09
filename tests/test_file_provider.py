@@ -320,6 +320,35 @@ class TestParquetReader:
         assert callable(reader.read)
 
 
+@pytest.mark.usefixtures("tmp_path")
+class TestParquetReaderImportError:
+    """Tests for ParquetReader ImportError handling (run without pyarrow)."""
+
+    def test_parquet_reader_import_error_chained(self, tmp_path: Path, monkeypatch):
+        """Test that ParquetReader raises a chained ImportError with helpful message."""
+        import pandas as pd
+
+        def mock_read_parquet(*args, **kwargs):
+            raise ImportError("No engine available")
+
+        monkeypatch.setattr(pd, "read_parquet", mock_read_parquet)
+
+        reader = ParquetReader()
+        config = FileFormatConfig()
+        path = tmp_path / "test.parquet"
+        path.write_text("dummy")
+
+        with pytest.raises(ImportError, match="Parquet support requires pyarrow or fastparquet"):
+            reader.read(path, config)
+
+        # Verify the original ImportError is chained
+        try:
+            reader.read(path, config)
+        except ImportError as e:
+            assert e.__cause__ is not None
+            assert "No engine available" in str(e.__cause__)
+
+
 class TestFileDataProvider:
     def test_init_creates_provider(self, tmp_path: Path):
         _create_test_csv(tmp_path)
