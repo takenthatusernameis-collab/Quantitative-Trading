@@ -136,6 +136,10 @@ class DataConfig:
             fixed date for determinism. If None, defaults to 2024-01-01.
         alphavantage_api_key: Optional Alpha Vantage API key, used when the
             provider is set to ``"alphavantage"``.
+        polygon_api_key: Optional Polygon.io API key, used when the provider
+            is set to ``"polygon"``.
+        finnhub_api_key: Optional Finnhub API key, used when the provider
+            is set to ``"finnhub"``.
 
     Examples:
         >>> from quant_trading.config.settings import DataConfig
@@ -144,7 +148,6 @@ class DataConfig:
         '1h'
         >>> data.alphavantage_api_key is None
         True
-
     """
 
     provider: str = "yfinance"
@@ -156,6 +159,8 @@ class DataConfig:
     synthetic_seed: int = 42
     synthetic_end_date: datetime | None = None
     alphavantage_api_key: str | None = None
+    polygon_api_key: str | None = None
+    finnhub_api_key: str | None = None
 
     def __post_init__(self) -> None:
         """Reject out-of-range data-config inputs at construction time.
@@ -251,6 +256,8 @@ class DataConfig:
                 self.synthetic_end_date.isoformat() if self.synthetic_end_date else None
             ),
             "alphavantage_api_key": self.alphavantage_api_key,
+            "polygon_api_key": self.polygon_api_key,
+            "finnhub_api_key": self.finnhub_api_key,
         }
 
     @classmethod

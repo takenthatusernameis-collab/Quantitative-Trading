@@ -751,6 +751,8 @@ class TestDataConfigSerialization:
             "synthetic_seed": 42,
             "synthetic_end_date": None,
             "alphavantage_api_key": None,
+            "polygon_api_key": None,
+            "finnhub_api_key": None,
         }
 
     def test_round_trip(self) -> None:

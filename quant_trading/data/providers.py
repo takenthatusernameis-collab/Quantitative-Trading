@@ -1010,7 +1010,7 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
 
         providers.append(
             PolygonProvider(
-                api_key=config.alphavantage_api_key,  # Reuse the same config field for API key
+                api_key=config.polygon_api_key,
                 cache_dir=config.cache_dir,
             )
         )
@@ -1019,7 +1019,7 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
 
         providers.append(
             FinnhubProvider(
-                api_key=config.alphavantage_api_key,  # Reuse the same config field for API key
+                api_key=config.finnhub_api_key,
                 cache_dir=config.cache_dir,
             )
         )
