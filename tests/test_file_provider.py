@@ -155,6 +155,12 @@ class TestFileFormatConfig:
         # Ensure it's a copy
         assert restored.column_mapping is not data["column_mapping"]
 
+    def test_from_dict_without_column_mapping(self):
+        """Cover from_dict False branch when column_mapping is absent (line 105->107)."""
+        restored = FileFormatConfig.from_dict({"date_column": "timestamp"})
+        assert restored.date_column == "timestamp"
+        assert restored.column_mapping is None
+
 
 class TestCSVReader:
     def test_read_basic_csv(self, tmp_path: Path):
@@ -369,6 +375,15 @@ class TestParquetReader:
         assert isinstance(out.index, pd.DatetimeIndex)
         assert len(out) == 3
         assert list(out.columns) == ["open", "high", "low", "close", "volume"]
+
+    def test_parquet_reader_elif_false_falls_through(self, tmp_path: Path):
+        """Cover the elif index_col False arc (parse_dates=False, no index_col)."""
+        _create_test_parquet(tmp_path)
+        reader = ParquetReader()
+        config = FileFormatConfig(parse_dates=False)
+        result = reader.read(tmp_path / "AAPL.parquet", config)
+        assert "default" in result
+        assert len(result["default"]) == 10
 
     def test_parquet_reader_raises_helpful_error_when_no_engine(self, tmp_path: Path, monkeypatch):
         """Test that ParquetReader gives a helpful error when no engine is available."""

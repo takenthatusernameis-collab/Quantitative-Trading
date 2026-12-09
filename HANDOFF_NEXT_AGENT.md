@@ -756,3 +756,28 @@ Codebase fully green and release-ready; working tree clean. No bounded code fix 
 
 ### Next task
 No bounded code fix remains. Optional: add API keys and run `pytest -m network`, or feature work. Otherwise confirm `git status` clean and close.
+---
+## Session 2026-12-09 (13th) — COMPLETED (handoff to next agent)
+
+### What changed
+- Tests only (no production code modified), +2 test methods in `tests/test_file_provider.py`:
+  - `test_from_dict_without_column_mapping`: covers `FileFormatConfig.from_dict` False branch when `column_mapping` is absent (file_provider.py line 105->107).
+  - `test_parquet_reader_elif_false_falls_through`: covers the `elif config.index_col is not None` False arc when `parse_dates=False` and no `index_col` (file_provider.py line 197->200).
+- Coverage: `quant_trading/data/file_provider.py` now at 98% with missing statements exactly `135, 342, 346` — matching the documented end state (135 = abstract `FileReader.read` body; 342/346 = provably unreachable in `_load_symbol`; no action). All branch partials closed.
+
+### Verified
+- `tests/test_file_provider.py`: 52 passed (was 50, +2 new), 0 failures.
+- Targeted coverage run: only lines 135/342/346 missing statements.
+- `ruff check`, `black --check`, `mypy` on touched files: all clean. `git diff --check`: clean.
+- `tests/test_repository_integrity.py`: 52 passed (verified this session).
+- Working tree dirty only in `tests/test_file_provider.py` (+2 tests); left uncommitted (not explicitly asked to commit).
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub network tests require API keys; none configured (`pytest -m network` cannot run).
+- 3 unreachable defensive lines in `quant_trading/strategies/examples.py` (9862, 9889, 10994); documented as requiring no action.
+
+### Approaches that failed
+- None.
+
+### Next task
+Confirm full release readiness: run `pytest -q -m "not slow and not network"` plus `ruff check`, `black --check quant_trading/ examples/`, and `mypy quant_trading/ examples/`; the two new file_provider tests are additive and don't affect other modules (pre-change full suite was 9571 passed, 0 failures). If all green, the project is releasable; commit the pending `tests/test_file_provider.py` addition only if explicitly requested. Otherwise confirm `git status` clean and close.
