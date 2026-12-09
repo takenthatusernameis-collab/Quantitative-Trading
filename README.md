@@ -76,6 +76,7 @@ quant_trading/
 ├── data/               # Data providers
 │   ├── providers.py    # Base interfaces
 │   ├── synthetic.py    # Deterministic synthetic data generator
+│   ├── file_provider.py  # File-based data provider (CSV/Parquet)
 │   └── yfinance_provider.py  # Yahoo Finance and Alpha Vantage implementations
 ├── portfolio/          # Portfolio management
 │   ├── mean_variance.py   # Mean-variance portfolio optimization
@@ -1795,9 +1796,12 @@ from quant_trading.data import (
     AlphaVantageProvider,
     DataManager,
     DataProvider,
+    FileDataProvider,
+    FileFormatConfig,
     MarketData,
     SyntheticDataProvider,
     YFinanceProvider,
+    create_file_provider,
     create_synthetic_data,
     create_synthetic_provider,
 )
