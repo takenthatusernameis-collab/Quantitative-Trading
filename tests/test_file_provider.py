@@ -119,6 +119,42 @@ class TestFileFormatConfig:
         assert config.index_col == "timestamp"
         assert config.parse_dates is True
 
+    def test_to_dict_with_column_mapping(self):
+        """Cover to_dict branch when column_mapping is not None (line 69)."""
+        config = FileFormatConfig(
+            date_column="timestamp",
+            column_mapping={"open": "o", "high": "h", "low": "l", "close": "c", "volume": "v"},
+        )
+        d = config.to_dict()
+        assert d["date_column"] == "timestamp"
+        assert d["column_mapping"] == {
+            "open": "o",
+            "high": "h",
+            "low": "l",
+            "close": "c",
+            "volume": "v",
+        }
+        # Ensure it's a copy, not the same object
+        assert d["column_mapping"] is not config.column_mapping
+
+    def test_from_dict_with_column_mapping(self):
+        """Cover from_dict branch when column_mapping is present (lines 104-107)."""
+        data = {
+            "date_column": "timestamp",
+            "column_mapping": {"open": "o", "high": "h", "low": "l", "close": "c", "volume": "v"},
+        }
+        restored = FileFormatConfig.from_dict(data)
+        assert restored.date_column == "timestamp"
+        assert restored.column_mapping == {
+            "open": "o",
+            "high": "h",
+            "low": "l",
+            "close": "c",
+            "volume": "v",
+        }
+        # Ensure it's a copy
+        assert restored.column_mapping is not data["column_mapping"]
+
 
 class TestCSVReader:
     def test_read_basic_csv(self, tmp_path: Path):
@@ -310,6 +346,29 @@ class TestParquetReader:
         df = result["default"]
         assert list(df.columns) == ["open", "high", "low", "close", "volume"]
         assert df["volume"].isna().all()
+
+    def test_parquet_reader_index_col_branch(self, tmp_path: Path):
+        """Cover the elif config.index_col branch in ParquetReader.read (lines 197-200)."""
+        df = pd.DataFrame(
+            {
+                "open": [100.0, 101.0, 102.0],
+                "high": [101.0, 102.0, 103.0],
+                "low": [99.0, 100.0, 101.0],
+                "close": [100.5, 101.5, 102.5],
+                "volume": [1000, 1100, 1200],
+            },
+            index=pd.Index(["2024-01-01", "2024-01-02", "2024-01-03"], name="date"),
+        )
+        path = tmp_path / "indexed.parquet"
+        df.to_parquet(path)
+
+        reader = ParquetReader()
+        config = FileFormatConfig(index_col="date", parse_dates=False)
+        result = reader.read(path, config)
+        out = result["default"]
+        assert isinstance(out.index, pd.DatetimeIndex)
+        assert len(out) == 3
+        assert list(out.columns) == ["open", "high", "low", "close", "volume"]
 
     def test_parquet_reader_raises_helpful_error_when_no_engine(self, tmp_path: Path, monkeypatch):
         """Test that ParquetReader gives a helpful error when no engine is available."""
