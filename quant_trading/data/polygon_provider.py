@@ -448,7 +448,7 @@ class PolygonProvider(DataProvider):
         Examples:
             >>> provider = PolygonProvider(api_key="demo", cache_dir="/tmp/poly_fetch")
             >>> result = provider.fetch(["AAPL"], start=datetime(2024,1,1), end=datetime(2024,1,31))  # doctest: +SKIP
-            >>> isinstance(result, FetchResult)
+            >>> isinstance(result, FetchResult)  # doctest: +SKIP
             True
         """
         if not self._api_key:
@@ -583,7 +583,7 @@ class PolygonProvider(DataProvider):
         Examples:
             >>> provider = PolygonProvider(api_key="demo")
             >>> details = provider.get_ticker_details("AAPL")  # doctest: +SKIP
-            >>> isinstance(details, dict) or details is None
+            >>> isinstance(details, dict) or details is None  # doctest: +SKIP
             True
         """
         if not self._api_key:

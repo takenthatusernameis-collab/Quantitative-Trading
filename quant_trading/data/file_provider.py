@@ -12,7 +12,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import ClassVar, cast
+from typing import Any, ClassVar, cast
 
 import pandas as pd
 
@@ -44,6 +44,74 @@ class FileFormatConfig:
     column_mapping: dict[str, str] | None = None
     index_col: str | int | None = None
     parse_dates: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this file-format configuration to a plain dictionary.
+
+        ``column_mapping`` is copied so the returned dictionary shares no
+        mutable state with the configuration.
+
+        Returns:
+            Dictionary with keys ``date_column``, ``date_format``,
+            ``symbol_column``, ``column_mapping``, ``index_col``, and
+            ``parse_dates``.
+
+        Examples:
+            >>> from quant_trading.data.file_provider import FileFormatConfig
+            >>> config = FileFormatConfig(date_column="timestamp", parse_dates=False)
+            >>> d = config.to_dict()
+            >>> d["date_column"], d["parse_dates"]
+            ('timestamp', False)
+            >>> d["column_mapping"] is None
+            True
+
+        """
+        return {
+            "date_column": self.date_column,
+            "date_format": self.date_format,
+            "symbol_column": self.symbol_column,
+            "column_mapping": (
+                dict(self.column_mapping) if self.column_mapping is not None else None
+            ),
+            "index_col": self.index_col,
+            "parse_dates": self.parse_dates,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> FileFormatConfig:
+        """Deserialize a file-format configuration from a dictionary.
+
+        Missing keys fall back to the class defaults and extra keys are ignored.
+
+        Args:
+            data: Dictionary previously produced by :meth:`to_dict`.
+
+        Returns:
+            A reconstructed :class:`FileFormatConfig`.
+
+        Examples:
+            >>> from quant_trading.data.file_provider import FileFormatConfig
+            >>> restored = FileFormatConfig.from_dict(
+            ...     {"date_column": "timestamp", "parse_dates": False}
+            ... )
+            >>> restored.date_column, restored.parse_dates
+            ('timestamp', False)
+            >>> defaults = FileFormatConfig.from_dict({})
+            >>> defaults.date_column, defaults.parse_dates
+            ('date', True)
+
+        """
+        column_mapping = data.get("column_mapping")
+        if column_mapping is not None:
+            column_mapping = dict(column_mapping)
+        return cls(
+            date_column=data.get("date_column", "date"),
+            date_format=data.get("date_format"),
+            symbol_column=data.get("symbol_column"),
+            column_mapping=column_mapping,
+            index_col=data.get("index_col"),
+            parse_dates=data.get("parse_dates", True),
+        )
 
 
 class FileReader(ABC):
