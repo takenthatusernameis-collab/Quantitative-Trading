@@ -11,6 +11,7 @@ import pytest
 import requests
 
 from quant_trading.data.polygon_provider import PolygonProvider
+from quant_trading.data.providers import FetchResult, MarketData
 
 
 class FakeResponseError(Exception):
@@ -466,6 +467,87 @@ def test_create_polygon_provider() -> None:
     assert isinstance(provider, PolygonProvider)
     assert provider.name == "polygon"
     assert provider._api_key == "test"
+
+
+def test_polygon_provider_init_falsy_cache_dir() -> None:
+    """Test initialization with a falsy cache dir skips makedirs."""
+    provider = PolygonProvider(api_key="test_key", cache_dir="")
+    assert provider.name == "polygon"
+    assert provider._cache_dir == ""
+
+
+def test_polygon_provider_resolve_symbol_unknown_pair() -> None:
+    """Test symbol resolution defaults to crypto for unknown pairs."""
+    provider = PolygonProvider(api_key="test")
+    assert provider._resolve_symbol("FOO/BAR") == "X:FOOBAR"
+
+
+def test_polygon_provider_build_aggregates_params_no_api_key() -> None:
+    """Test building params without an api key omits apiKey."""
+    provider = PolygonProvider(cache_dir="/tmp/test_poly")
+    params = provider._build_aggregates_params("AAPL", 1, "day", None, None)
+    assert "apiKey" not in params
+    assert params["adjusted"] == "true"
+
+
+def test_polygon_provider_load_cache_invalid_type(tmp_path: Path) -> None:
+    """Test loading a cache file with a non-FetchResult object."""
+    provider = PolygonProvider(api_key="test", cache_dir=str(tmp_path))
+    cache_file = tmp_path / "invalid_type.pkl"
+    with open(cache_file, "wb") as f:
+        pickle.dump("not a fetch result", f)
+    loaded = provider._load_cache(str(cache_file))
+    assert loaded is None
+
+
+def test_polygon_provider_save_cache_unwritable_path(tmp_path: Path) -> None:
+    """Test saving cache to an unwritable path is handled."""
+    provider = PolygonProvider(api_key="test", cache_dir=str(tmp_path))
+    cache_file = tmp_path / "nonexistent_dir" / "cache.pkl"
+    provider._save_cache(str(cache_file), FetchResult())
+    assert not cache_file.exists()
+
+
+@patch("quant_trading.data.polygon_provider.requests.get")
+def test_polygon_provider_fetch_no_cache_dir(mock_get: Any) -> None:
+    """Test fetch with no cache dir skips cache read and write."""
+    mock_get.return_value = FakeResponse(AGGREGATES_RESPONSE)
+    provider = PolygonProvider(api_key="test_key", cache_dir="")
+    result = provider.fetch(["AAPL"], start=datetime(2024, 1, 1), end=datetime(2024, 1, 31))
+    assert result.is_success
+    assert "AAPL" in result.data
+    assert mock_get.call_count == 1
+
+
+@patch("quant_trading.data.polygon_provider.requests.get")
+def test_polygon_provider_fetch_cache_valid_but_unreadable(mock_get: Any, tmp_path: Path) -> None:
+    """Test fetch falls through to API when cache is valid but unreadable."""
+    mock_get.return_value = FakeResponse(AGGREGATES_RESPONSE)
+    provider = PolygonProvider(api_key="test_key", cache_dir=str(tmp_path))
+    key = provider._cache_key(["AAPL"], None, None, "1d")
+    with open(provider._cache_path(key), "wb") as f:
+        pickle.dump("not a fetch result", f)
+    result = provider.fetch(["AAPL"])
+    assert result.is_success
+    assert "AAPL" in result.data
+    assert mock_get.call_count == 1
+
+
+def test_polygon_provider_fetch_latest_empty_data(tmp_path: Path) -> None:
+    """Test fetch_latest records a symbol as missing when its frame is empty."""
+    provider = PolygonProvider(api_key="test_key", cache_dir=str(tmp_path))
+    empty_md = MarketData(
+        symbol="AAPL",
+        data=pd.DataFrame(),
+        source="polygon",
+        fetched_at=datetime(2024, 1, 1),
+    )
+    provider.fetch = lambda symbols, start=None, end=None, interval="1d": FetchResult(  # type: ignore[method-assign]
+        data={"AAPL": empty_md}
+    )
+    result = provider.fetch_latest(["AAPL"])
+    assert "AAPL" in result.missing
+    assert not result.data
 
 
 if __name__ == "__main__":
