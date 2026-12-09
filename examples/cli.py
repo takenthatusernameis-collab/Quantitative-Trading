@@ -155,6 +155,7 @@ BUILTIN_STRATEGY_KEYS = [
 PROVIDERS = {
     "yfinance": ("YFinanceProvider", "Yahoo Finance (requires network)"),
     "alphavantage": ("AlphaVantageProvider", "Alpha Vantage (requires API key)"),
+    "polygon": ("PolygonProvider", "Polygon.io (requires API key)"),
     "synthetic": ("SyntheticDataProvider", "Synthetic data generator (offline, deterministic)"),
 }
 

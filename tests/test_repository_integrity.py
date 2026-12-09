@@ -544,13 +544,14 @@ def _cli_provider_entries(tree: ast.Module) -> dict[str, str]:
 
 
 def test_cli_provider_entries_match_data_providers() -> None:
+    import quant_trading.data.polygon_provider as polygon_mod
     import quant_trading.data.providers as providers_mod
     import quant_trading.data.synthetic as synthetic_mod
     import quant_trading.data.yfinance_provider as yf_mod
 
     available = {
         name
-        for mod in (providers_mod, synthetic_mod, yf_mod)
+        for mod in (polygon_mod, providers_mod, synthetic_mod, yf_mod)
         for name in dir(mod)
         if name.endswith("Provider") and name != "DataProvider"
     }

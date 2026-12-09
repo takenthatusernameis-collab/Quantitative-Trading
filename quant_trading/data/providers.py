@@ -839,6 +839,8 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
       directory.
     * ``"alphavantage"`` - an :class:`AlphaVantageProvider` with the
       configured API key and cache directory.
+    * ``"polygon"`` - a :class:`PolygonProvider` with the configured API key
+      and cache directory.
 
     Args:
         config: :class:`DataConfig` instance with provider settings.
@@ -1000,6 +1002,15 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
         providers.append(
             AlphaVantageProvider(
                 api_key=config.alphavantage_api_key,
+                cache_dir=config.cache_dir,
+            )
+        )
+    elif config.provider == "polygon":
+        from quant_trading.data.polygon_provider import PolygonProvider
+
+        providers.append(
+            PolygonProvider(
+                api_key=config.alphavantage_api_key,  # Reuse the same config field for API key
                 cache_dir=config.cache_dir,
             )
         )
