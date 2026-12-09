@@ -299,6 +299,46 @@ def test_create_data_manager_from_config() -> None:
     assert mgr_yf.providers
 
 
+def test_create_data_manager_from_config_polygon(tmp_path: Path) -> None:
+    """The polygon branch wires api_key/cache_dir from DataConfig to PolygonProvider."""
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.polygon_provider import PolygonProvider
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    cfg = DataConfig(
+        provider="polygon",
+        polygon_api_key="polygon-key",
+        cache_dir=str(tmp_path),
+    )
+    mgr = create_data_manager_from_config(cfg)
+    assert len(mgr.providers) == 1
+    provider = mgr.providers[0]
+    assert isinstance(provider, PolygonProvider)
+    assert provider.name == "polygon"
+    assert provider._api_key == "polygon-key"
+    assert provider._cache_dir == str(tmp_path)
+
+
+def test_create_data_manager_from_config_finnhub(tmp_path: Path) -> None:
+    """The finnhub branch wires api_key/cache_dir from DataConfig to FinnhubProvider."""
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.finnhub_provider import FinnhubProvider
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    cfg = DataConfig(
+        provider="finnhub",
+        finnhub_api_key="finnhub-key",
+        cache_dir=str(tmp_path),
+    )
+    mgr = create_data_manager_from_config(cfg)
+    assert len(mgr.providers) == 1
+    provider = mgr.providers[0]
+    assert isinstance(provider, FinnhubProvider)
+    assert provider.name == "finnhub"
+    assert provider._api_key == "finnhub-key"
+    assert provider._cache_dir == str(tmp_path)
+
+
 def test_data_manager_fetch_many_with_alphavantage_gold(tmp_path: Path) -> None:
     """DataManager.fetch_many works with AlphaVantageProvider for gold requests."""
     from datetime import datetime

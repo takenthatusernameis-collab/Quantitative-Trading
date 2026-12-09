@@ -1,3 +1,35 @@
+## Session 2026-12-09 (12th) — COMPLETED (handoff to next agent)
+
+### What changed
+- Tests only (no production code modified), +354 lines in 2 files:
+  - `tests/test_cli.py`: new `TestMeanVarianceCli` class (23 tests) covering the previously completely untested CLI `--mean-variance` mode:
+    - `parse_args` validation (cli.py 1415-1433): missing `--mv-expected-returns`, missing `--mv-covariance`, nonexistent expected-returns file, nonexistent covariance file, negative `--mv-risk-aversion`, `nan` risk aversion, `nan` `--mv-target-return`.
+    - `run_mean_variance` (cli.py 2929-3057): happy path; happy path with `--output` JSON + feasible target return (0.10); zero-volatility single-asset case (Sharpe printed as `N/A`); expected-returns not a mapping; non-numeric and non-finite (`.inf`) expected returns; covariance not a nested mapping; covariance row not a mapping; non-numeric covariance value; symbol in expected returns missing from covariance; symbol in covariance missing from expected returns; `ImportError`/`RuntimeError`/`ValueError` from `MeanVarianceOptimizer` each returning exit 1 with a one-line `Error:` (no traceback); `_save_json_output` failure returning 1.
+    - `main()` dispatch (cli.py 3293-3294): `--mean-variance --offline ...` calls `run_mean_variance` once and returns 0.
+  - `tests/test_data_providers.py`: 2 tests for the previously uncovered `create_data_manager_from_config` branches (providers.py 1008-1025): polygon (`PolygonProvider`, `_api_key`/`_cache_dir` wired from `DataConfig`) and finnhub (same for `FinnhubProvider`).
+- Coverage evidence (targeted `coverage run` + `analysis2`): zero missing lines remain in cli.py ranges 1414-1433 / 2926-3060 / 3294 and providers.py 1008-1025. Before this session the full-suite coverage run showed `examples/cli.py` 93% (88 missing: 1415-1431, 2926-3058, 3294) and `providers.py` 98% (1009-1011, 1018-1020); those ranges are now covered.
+
+### Verified
+- New tests: 25 passed (`TestMeanVarianceCli` 23 incl. 3-case parametrize + 2 factory tests) in 1.07s.
+- `tests/test_cli.py tests/test_data_providers.py tests/test_repository_integrity.py`: **506 passed, 3 deselected, 0 failures**.
+- Pre-change full suite (this session, before edits): `pytest -q -m "not slow and not network"` under coverage: **9571 passed, 10 skipped, 188 deselected, 0 failures** in 370s. Full suite not re-run post-change (changes are additive tests only).
+- `ruff check`, `black --check` (121 files unchanged), `mypy` (121 source files incl. touched tests): all clean. `git diff --check`: clean.
+- Manual CLI probes before writing tests confirmed the mode works end-to-end (exit 0, JSON written) and each validation message fires as asserted.
+- Working tree dirty only in `tests/test_cli.py` (+314) and `tests/test_data_providers.py` (+40); left uncommitted.
+
+### Remains unresolved
+- `file_provider.py` parquet reader (lines 184-220) uncovered in this environment because `pyarrow`/`fastparquet` are not installed (session 6th reached 94% with pyarrow; the env has since reset). Lines 135 (abstract body), 342/346 (unreachable) also remain.
+- `finnhub_provider.py:401`, `polygon_provider.py:415`, `strategies/examples.py` 9862/9889/10994: provably unreachable, no action (unchanged from prior sessions).
+- Alpha Vantage/Polygon/Finnhub network tests require API keys; none configured.
+- Observed quirk (not fixed, not tested): `run_mean_variance` accepts YAML booleans as numeric expected returns because `bool` is a subclass of `int` (`isinstance(True, (int, float))` is True), e.g. `AAPL: true` is treated as return 1.0. Candidate follow-up if judged a bug: exclude `bool` explicitly in cli.py validation (1294-area / 2940 / 2963 checks).
+
+### Approaches that failed
+- None. The two ruff nits in the first draft of the new tests (unused variable, nested `with`) were fixed before the passing run.
+
+### Next task
+Precise next task: close the `file_provider.py` coverage gap in an env without pyarrow — (a) add a test that mocks `pd.read_parquet` to raise `ImportError` and asserts the chained `Parquet support requires pyarrow or fastparquet` error (lines 186-190, no pyarrow needed), and (b) optionally `pip install pyarrow`, re-run `python -m pytest tests/test_file_provider.py -q` (parquet tests are `skipif`-guarded) and a targeted coverage run for `file_provider.py` expecting only lines 135/342/346 missing. Constraints: tests only unless a real bug surfaces; verify with ruff/black/mypy on touched files plus `tests/test_repository_integrity.py`. If pyarrow install is not possible, do (a) only and record it. Otherwise the project remains release-ready: commit the two pending test files if tagging is desired.
+
+---
 ## Session 2026-12-09 (11th) — COMPLETED (handoff to next agent)
 
 ### What changed

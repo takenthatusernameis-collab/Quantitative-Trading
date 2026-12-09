@@ -10347,6 +10347,320 @@ class TestRunCliOutputSaveFailure:
         assert rc == 1
 
 
+class TestMeanVarianceCli:
+    """Tests for the ``--mean-variance`` CLI mode (validation + run_mean_variance)."""
+
+    _ER = "AAPL: 0.12\nMSFT: 0.08\n"
+    _COV = "AAPL:\n  AAPL: 0.04\n  MSFT: 0.01\nMSFT:\n  AAPL: 0.01\n  MSFT: 0.02\n"
+
+    def _write_pair(self, tmp_path: Path, er: str, cov: str) -> tuple[Path, Path]:
+        er_path = tmp_path / "expected_returns.yaml"
+        cov_path = tmp_path / "covariance.yaml"
+        er_path.write_text(er)
+        cov_path.write_text(cov)
+        return er_path, cov_path
+
+    def _mv_args(
+        self,
+        er_path: Path,
+        cov_path: Path,
+        *,
+        target_return: float | None = None,
+        output: str | None = None,
+    ) -> Namespace:
+        return Namespace(
+            mv_expected_returns=str(er_path),
+            mv_covariance=str(cov_path),
+            mv_risk_aversion=1.0,
+            mv_long_only=True,
+            mv_target_return=target_return,
+            output=output,
+            output_format=None,
+        )
+
+    def _run_mv(self, er_path: Path, cov_path: Path, **kwargs: Any) -> int:
+        from examples.cli import run_mean_variance
+
+        now = datetime.now()
+        return run_mean_variance(
+            self._mv_args(er_path, cov_path, **kwargs),
+            Config(),
+            now - timedelta(days=30),
+            now,
+        )
+
+    # -- parse_args validation -------------------------------------------------
+
+    def test_mean_variance_requires_expected_returns(self) -> None:
+        with (
+            patch("sys.argv", ["cli.py", "--mean-variance"]),
+            pytest.raises(ValueError, match=r"invalid --mean-variance: --mv-expected-returns"),
+        ):
+            parse_args()
+
+    def test_mean_variance_requires_covariance(self, tmp_path: Path) -> None:
+        er_path, _ = self._write_pair(tmp_path, self._ER, self._COV)
+        with (
+            patch(
+                "sys.argv",
+                ["cli.py", "--mean-variance", "--mv-expected-returns", str(er_path)],
+            ),
+            pytest.raises(ValueError, match=r"invalid --mean-variance: --mv-covariance"),
+        ):
+            parse_args()
+
+    def test_mean_variance_expected_returns_file_must_exist(self, tmp_path: Path) -> None:
+        _, cov_path = self._write_pair(tmp_path, self._ER, self._COV)
+        with (
+            patch(
+                "sys.argv",
+                [
+                    "cli.py",
+                    "--mean-variance",
+                    "--mv-expected-returns",
+                    str(tmp_path / "missing.yaml"),
+                    "--mv-covariance",
+                    str(cov_path),
+                ],
+            ),
+            pytest.raises(ValueError, match=r"invalid --mv-expected-returns: file not found"),
+        ):
+            parse_args()
+
+    def test_mean_variance_covariance_file_must_exist(self, tmp_path: Path) -> None:
+        er_path, _ = self._write_pair(tmp_path, self._ER, self._COV)
+        with (
+            patch(
+                "sys.argv",
+                [
+                    "cli.py",
+                    "--mean-variance",
+                    "--mv-expected-returns",
+                    str(er_path),
+                    "--mv-covariance",
+                    str(tmp_path / "missing.yaml"),
+                ],
+            ),
+            pytest.raises(ValueError, match=r"invalid --mv-covariance: file not found"),
+        ):
+            parse_args()
+
+    def test_mean_variance_negative_risk_aversion_is_rejected(self, tmp_path: Path) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, self._COV)
+        with (
+            patch(
+                "sys.argv",
+                [
+                    "cli.py",
+                    "--mean-variance",
+                    "--mv-expected-returns",
+                    str(er_path),
+                    "--mv-covariance",
+                    str(cov_path),
+                    "--mv-risk-aversion",
+                    "-1",
+                ],
+            ),
+            pytest.raises(ValueError, match=r"invalid --mv-risk-aversion"),
+        ):
+            parse_args()
+
+    def test_mean_variance_nan_risk_aversion_is_rejected(self, tmp_path: Path) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, self._COV)
+        with (
+            patch(
+                "sys.argv",
+                [
+                    "cli.py",
+                    "--mean-variance",
+                    "--mv-expected-returns",
+                    str(er_path),
+                    "--mv-covariance",
+                    str(cov_path),
+                    "--mv-risk-aversion",
+                    "nan",
+                ],
+            ),
+            pytest.raises(ValueError, match=r"invalid --mv-risk-aversion"),
+        ):
+            parse_args()
+
+    def test_mean_variance_nan_target_return_is_rejected(self, tmp_path: Path) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, self._COV)
+        with (
+            patch(
+                "sys.argv",
+                [
+                    "cli.py",
+                    "--mean-variance",
+                    "--mv-expected-returns",
+                    str(er_path),
+                    "--mv-covariance",
+                    str(cov_path),
+                    "--mv-target-return",
+                    "nan",
+                ],
+            ),
+            pytest.raises(ValueError, match=r"invalid --mv-target-return"),
+        ):
+            parse_args()
+
+    # -- run_mean_variance happy paths ----------------------------------------
+
+    def test_run_mean_variance_happy_path(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, self._COV)
+        assert self._run_mv(er_path, cov_path) == 0
+        out = capsys.readouterr().out
+        assert "Mean-Variance Optimization Complete" in out
+        assert "Sum of weights: 1.000000" in out
+        assert "Traceback" not in out
+
+    def test_run_mean_variance_with_output_and_target_return(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, self._COV)
+        output_path = tmp_path / "mv_result.json"
+        assert self._run_mv(er_path, cov_path, target_return=0.10, output=str(output_path)) == 0
+        assert "Target return: 0.1000" in capsys.readouterr().out
+        data = json.loads(output_path.read_text())
+        assert data["mode"] == "mean_variance"
+        assert data["symbols"] == ["AAPL", "MSFT"]
+        assert data["target_return"] == 0.10
+        assert data["result"]["success"] is True
+        assert data["result"]["expected_return"] == pytest.approx(0.10)
+        assert sum(data["result"]["weights"].values()) == pytest.approx(1.0)
+
+    def test_run_mean_variance_zero_volatility_sharpe_is_na(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, "AAPL: 0.12\n", "AAPL:\n  AAPL: 0.0\n")
+        assert self._run_mv(er_path, cov_path) == 0
+        out = capsys.readouterr().out
+        assert "N/A" in out
+        assert "Expected Vol:     0.0000" in out
+
+    # -- run_mean_variance input validation ------------------------------------
+
+    def test_run_mean_variance_expected_returns_not_mapping(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, "- 0.12\n- 0.08\n", self._COV)
+        assert self._run_mv(er_path, cov_path) == 1
+        assert "must contain a mapping, got list" in capsys.readouterr().out
+
+    def test_run_mean_variance_expected_return_non_numeric(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, "AAPL: high\nMSFT: 0.08\n", self._COV)
+        assert self._run_mv(er_path, cov_path) == 1
+        assert "expected return for 'AAPL' must be a finite number" in capsys.readouterr().out
+
+    def test_run_mean_variance_expected_return_non_finite(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, "AAPL: .inf\nMSFT: 0.08\n", self._COV)
+        assert self._run_mv(er_path, cov_path) == 1
+        assert "expected return for 'AAPL' must be a finite number, got inf" in (
+            capsys.readouterr().out
+        )
+
+    def test_run_mean_variance_covariance_not_mapping(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, "- 0.04\n")
+        assert self._run_mv(er_path, cov_path) == 1
+        assert "must contain a nested mapping, got list" in capsys.readouterr().out
+
+    def test_run_mean_variance_covariance_row_not_mapping(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, "AAPL: 0.04\nMSFT: 0.02\n")
+        assert self._run_mv(er_path, cov_path) == 1
+        assert "covariance row for 'AAPL' must be a mapping" in capsys.readouterr().out
+
+    def test_run_mean_variance_covariance_value_non_numeric(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        cov = "AAPL:\n  AAPL: 0.04\n  MSFT: high\nMSFT:\n  AAPL: 0.01\n  MSFT: 0.02\n"
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, cov)
+        assert self._run_mv(er_path, cov_path) == 1
+        assert "covariance[AAPL][MSFT] must be a finite number" in capsys.readouterr().out
+
+    def test_run_mean_variance_symbol_missing_from_covariance(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, "AAPL:\n  AAPL: 0.04\n")
+        assert self._run_mv(er_path, cov_path) == 1
+        assert "symbols in expected returns missing from covariance: ['MSFT']" in (
+            capsys.readouterr().out
+        )
+
+    def test_run_mean_variance_symbol_missing_from_expected_returns(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, "AAPL: 0.12\n", self._COV)
+        assert self._run_mv(er_path, cov_path) == 1
+        assert "symbols in covariance missing from expected returns: ['MSFT']" in (
+            capsys.readouterr().out
+        )
+
+    # -- run_mean_variance optimizer / output failures -------------------------
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            ImportError("scipy is required"),
+            RuntimeError("optimizer blew up"),
+            ValueError("bad covariance"),
+        ],
+    )
+    def test_run_mean_variance_optimizer_error_returns_one(
+        self, tmp_path: Path, capsys: CaptureFixture[str], exc: Exception
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, self._COV)
+        with patch("examples.cli.MeanVarianceOptimizer", side_effect=exc):
+            rc = self._run_mv(er_path, cov_path)
+        assert rc == 1
+        out = capsys.readouterr().out
+        assert f"Error: {exc}" in out
+        assert "Traceback" not in out
+
+    def test_run_mean_variance_output_save_failure_returns_one(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, self._COV)
+        with patch("examples.cli._save_json_output", return_value=False):
+            rc = self._run_mv(er_path, cov_path, output=str(tmp_path / "out.json"))
+        assert rc == 1
+        assert "Mean-Variance Optimization Complete" in capsys.readouterr().out
+
+    # -- main() dispatch --------------------------------------------------------
+
+    def test_main_mean_variance_dispatches_to_run_mean_variance(self, tmp_path: Path) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, self._COV)
+        argv = [
+            "--mean-variance",
+            "--offline",
+            "--mv-expected-returns",
+            str(er_path),
+            "--mv-covariance",
+            str(cov_path),
+            "--symbols",
+            "AAPL",
+            "--days",
+            "30",
+        ]
+        with (
+            patch("examples.cli.run_mean_variance", return_value=0) as mock_mv,
+            patch("sys.argv", ["cli.py"] + argv),
+        ):
+            result = main()
+        assert result == 0
+        mock_mv.assert_called_once()
+
+
 if __name__ == "__main__":
     import pytest
 
