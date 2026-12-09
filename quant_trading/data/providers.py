@@ -1014,6 +1014,15 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
                 cache_dir=config.cache_dir,
             )
         )
+    elif config.provider == "finnhub":
+        from quant_trading.data.finnhub_provider import FinnhubProvider
+
+        providers.append(
+            FinnhubProvider(
+                api_key=config.alphavantage_api_key,  # Reuse the same config field for API key
+                cache_dir=config.cache_dir,
+            )
+        )
     else:
         raise ValueError(f"Unknown data provider: {config.provider}")
 
