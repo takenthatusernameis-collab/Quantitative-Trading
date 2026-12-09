@@ -1,5 +1,7 @@
 """Tests for Finnhub data provider."""
 
+import os
+import pickle
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -451,3 +453,72 @@ def test_finnhub_provider_interval_map() -> None:
     assert FinnhubProvider.INTERVAL_MAP["5m"] == "5"
     assert FinnhubProvider.INTERVAL_MAP["1w"] == "W"
     assert FinnhubProvider.INTERVAL_MAP["1mo"] == "M"
+
+
+def test_finnhub_provider_build_candle_params_no_api_key() -> None:
+    """_build_candle_params omits token when no API key is configured."""
+    provider = FinnhubProvider(api_key=None)
+    params = provider._build_candle_params("AAPL", "D", None, None)
+    assert params == {"symbol": "AAPL", "resolution": "D"}
+
+
+def test_finnhub_provider_load_cache_non_fetch_result(tmp_path: Path) -> None:
+    """_load_cache returns None when pickle contains a non-FetchResult object."""
+    provider = FinnhubProvider(api_key="test", cache_dir=str(tmp_path))
+    cache_file = tmp_path / "bad.pkl"
+    cache_file.write_bytes(pickle.dumps("not a FetchResult"))
+    assert provider._load_cache(str(cache_file)) is None
+
+
+def test_finnhub_provider_save_cache_unwritable_path(tmp_path: Path) -> None:
+    """_save_cache handles an unwritable cache path without raising."""
+    provider = FinnhubProvider(api_key="test", cache_dir=str(tmp_path))
+    unwritable = tmp_path / "no_dir" / "cache.pkl"
+    result = FetchResult()
+    provider._save_cache(str(unwritable), result)
+
+
+def test_finnhub_provider_fetch_cache_invalid_but_valid(tmp_path: Path) -> None:
+    """fetch skips an invalid-but-fresh cache and calls the API."""
+    provider = FinnhubProvider(api_key="test_key", cache_dir=str(tmp_path), cache_ttl_hours=24.0)
+
+    key = provider._cache_key(["AAPL"], None, None, "1d")
+    path = provider._cache_path(key)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    Path(path).write_bytes(pickle.dumps("not a FetchResult"))
+
+    with patch("quant_trading.data.finnhub_provider.requests.get") as mock_get:
+        mock_get.return_value = FakeResponse(CANDLE_RESPONSE)
+        result = provider.fetch(["AAPL"])
+
+    assert mock_get.call_count == 1
+    assert "AAPL" in result.data
+
+
+def test_finnhub_provider_fetch_latest_empty_dataframe(tmp_path: Path) -> None:
+    """fetch_latest records missing when fetched data has an empty DataFrame."""
+    provider = FinnhubProvider(api_key="test_key", cache_dir=str(tmp_path))
+    empty_market_data = MarketData(
+        symbol="AAPL",
+        data=pd.DataFrame(),
+        source="finnhub",
+        fetched_at=datetime.now(),
+        metadata={},
+    )
+    result = FetchResult()
+    result.data["AAPL"] = empty_market_data
+
+    with patch.object(provider, "fetch", return_value=result):
+        latest = provider.fetch_latest(["AAPL"])
+
+    assert "AAPL" in latest.missing
+    assert not latest.data
+
+
+def test_finnhub_provider_get_company_profile_network_error(tmp_path: Path) -> None:
+    """get_company_profile returns None on network error."""
+    provider = FinnhubProvider(api_key="test_key", cache_dir=str(tmp_path))
+    with patch("quant_trading.data.finnhub_provider.requests.get") as mock_get:
+        mock_get.side_effect = ConnectionError("Network down")
+        profile = provider.get_company_profile("AAPL")
+    assert profile is None
