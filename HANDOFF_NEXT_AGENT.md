@@ -1,3 +1,30 @@
+## Session 2026-12-09 (6th) — COMPLETED (handoff to next agent)
+
+### What changed
+- Installed `pyarrow` 26.0.1 so parquet reader paths are executable.
+- Added 3 tests to `tests/test_file_provider.py` in `TestParquetReader` covering previously uncovered `ParquetReader` branches:
+  - `test_parquet_reader_parse_dates_with_date_column`: `file_provider.py` lines 192-196 (`parse_dates=True` with `date_column` present).
+  - `test_parquet_reader_index_col_without_date_column`: `file_provider.py` lines 197-198 (`index_col` elif branch with `parse_dates=False`).
+  - `test_parquet_reader_missing_columns_are_filled`: `file_provider.py` lines 218-219 (missing expected column filled with `pd.NA`).
+- Coverage: `quant_trading/data/file_provider.py` 83% -> 94% (175 statements, 10 missing: line 135 abstract `...` body; parquet ImportError lines 186-187 not triggerable with pyarrow installed; lines 342/346 provably unreachable; lines 69/104-107 unrelated FileFormatConfig branches).
+
+### Verified
+- `tests/test_file_provider.py`: 46 passed, 0 failures.
+- Full non-network suite `pytest -q -m "not slow and not network"`: **9572 passed, 3 skipped, 188 deselected, 0 failures** (was 9565 passed).
+- `ruff check`, `black --check`, `mypy` on touched files: all clean.
+
+### Remains unresolved
+- `file_provider.py` lines 135, 186-187, 342, 346 remain uncovered; documented as no-action.
+- Alpha Vantage tests require an API key (config `alphavantage_api_key: null`); no key available.
+- Working tree dirty only in `tests/test_file_provider.py` (+40 lines); left uncommitted (not explicitly asked to commit).
+
+### Approaches that failed
+- None.
+
+### Next task
+Commit the pending test addition in `tests/test_file_provider.py` if release tagging is desired, then confirm `git status` clean and close. Alternative follow-ups: add an Alpha Vantage API key and run `pytest -m network`, or feature work (additional data providers). No bounded code fix remains.
+
+---
 ## Session 2026-12-09 (5th) — COMPLETED (handoff to next agent)
 
 ### What changed

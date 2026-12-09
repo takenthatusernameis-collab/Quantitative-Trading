@@ -271,6 +271,46 @@ class TestParquetReader:
         assert len(result["AAPL"]) == 5
         assert len(result["MSFT"]) == 5
 
+    def test_parquet_reader_parse_dates_with_date_column(self, tmp_path: Path):
+        _create_test_parquet(tmp_path)
+        reader = ParquetReader()
+        config = FileFormatConfig(parse_dates=True, date_column="date")
+        result = reader.read(tmp_path / "AAPL.parquet", config)
+        assert "default" in result
+        df = result["default"]
+        assert len(df) == 10
+        assert isinstance(df.index, pd.DatetimeIndex)
+
+    def test_parquet_reader_index_col_without_date_column(self, tmp_path: Path):
+        _create_test_parquet(tmp_path)
+        reader = ParquetReader()
+        config = FileFormatConfig(index_col="date", parse_dates=False)
+        result = reader.read(tmp_path / "AAPL.parquet", config)
+        assert "default" in result
+        df = result["default"]
+        assert len(df) == 10
+        assert isinstance(df.index, pd.DatetimeIndex)
+
+    def test_parquet_reader_missing_columns_are_filled(self, tmp_path: Path):
+        df = pd.DataFrame(
+            {
+                "date": pd.date_range("2024-01-01", periods=5, freq="D"),
+                "open": [100.0, 101.0, 102.0, 103.0, 104.0],
+                "high": [101.0, 102.0, 103.0, 104.0, 105.0],
+                "low": [99.0, 100.0, 101.0, 102.0, 103.0],
+                "close": [100.5, 101.5, 102.5, 103.5, 104.5],
+            }
+        )
+        path = tmp_path / "missing_volume.parquet"
+        df.to_parquet(path, index=False)
+        reader = ParquetReader()
+        config = FileFormatConfig(parse_dates=True, date_column="date")
+        result = reader.read(path, config)
+        assert "default" in result
+        df = result["default"]
+        assert list(df.columns) == ["open", "high", "low", "close", "volume"]
+        assert df["volume"].isna().all()
+
     def test_parquet_reader_raises_helpful_error_when_no_engine(self, tmp_path: Path, monkeypatch):
         """Test that ParquetReader gives a helpful error when no engine is available."""
         # We can't easily test this without uninstalling pyarrow, but we can
