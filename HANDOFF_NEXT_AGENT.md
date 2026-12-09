@@ -1,3 +1,34 @@
+## Session 2026-12-09 (5th) — COMPLETED (handoff to next agent)
+
+### What changed
+- Added 7 tests to `tests/test_file_provider.py` covering reachable uncovered branches in `quant_trading/data/file_provider.py`:
+  - `test_csv_reader_uses_index_col_without_date_column`: `CSVReader.read` `elif config.index_col is not None` branch (lines 154-155).
+  - `test_csv_reader_default_config_without_date_column`: `index_col` elif fall-through (line 154->157).
+  - `test_init_ignores_non_data_files`: `_build_file_index` skips non-`.csv`/`.parquet` files (line 311).
+  - `test_fetch_unreadable_file_reported_missing`: `_load_symbol` read error (`OSError`) returns None / missing (lines ~349-351).
+  - `test_multi_symbol_unreadable_file_skipped`: multi-symbol file read error skipped (lines 361-363).
+  - `test_list_available_symbols_skips_unreadable_multi_file`: `list_available_symbols` read error skipped (lines 465-467).
+  - `test_multi_symbol_file_fetch_unknown_symbol`: multi-symbol `if symbol_upper in data` False branch (line 357->354).
+- Coverage: `quant_trading/data/file_provider.py` 77% -> 83% (175 statements, 27 missing: line 135 abstract `...` body; parquet lines 184-220 require pyarrow/fastparquet not installed here; lines 342/346 provably unreachable because `_file_index` files always return `{"default"}`).
+- Full non-network suite `pytest -q`: **9565 passed, 7 skipped, 188 deselected, 0 failures** (was 9558 passed).
+- `ruff check tests/test_file_provider.py`, `black --check`, `mypy tests/test_file_provider.py`: all clean.
+- `tests/test_repository_integrity.py`: 52 passed.
+- Working tree dirty only in `tests/test_file_provider.py` (left uncommitted by design).
+
+### Remains unresolved
+- Parquet reader paths in `file_provider.py` (lines 184-220) need `pyarrow`/`fastparquet`; not installed in this environment and existing tests skip parquet when unavailable.
+- Lines 342/346 in `file_provider.py` are provably unreachable; documented as requiring no action (consistent with polygon line 415 and `strategies/examples.py` unreachable lines).
+- Line 135 (`FileReader.read` abstract `...` body) is not executable logic; no action.
+- Alpha Vantage tests require an API key (config `alphavantage_api_key: null`); no key available.
+- 3 unreachable defensive lines in `quant_trading/strategies/examples.py` (9862, 9889, 10994); documented as requiring no action.
+
+### Approaches that failed
+- None.
+
+### Next task
+Codebase fully green (9565 passed, 0 failures; ruff/black/mypy/integrity/doctests clean). No bounded code fix remains. The pending change in `tests/test_file_provider.py` may be committed if release tagging is desired. Suggested follow-ups: (a) add an Alpha Vantage API key and run `pytest -m network`, (b) install pyarrow and add parquet coverage tests, (c) feature work (additional data providers). If none are pursued, confirm `git status` clean (commit the pending test addition first if desired) and close.
+
+---
 ## Session 2026-12-09 (4th) — COMPLETED (handoff to next agent)
 
 ### What changed

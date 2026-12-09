@@ -184,6 +184,51 @@ class TestCSVReader:
         assert df["close"].tolist() == [100.0, 101.0, 102.0]
         assert df["open"].isna().all()
 
+    def test_csv_reader_uses_index_col_without_date_column(self, tmp_path: Path):
+        """Cover the index_col branch when the date lives in the index, not a column."""
+        df = pd.DataFrame(
+            {
+                "open": [100.0, 101.0],
+                "high": [102.0, 103.0],
+                "low": [99.0, 100.0],
+                "close": [100.5, 101.5],
+                "volume": [1000, 1100],
+            },
+            index=pd.Index(["2024-01-01", "2024-01-02"], name="date"),
+        )
+        path = tmp_path / "indexed.csv"
+        df.to_csv(path, index_label="date")
+
+        reader = CSVReader()
+        config = FileFormatConfig(index_col="date")
+        result = reader.read(path, config)
+        out = result["default"]
+        assert isinstance(out.index, pd.DatetimeIndex)
+        assert len(out) == 2
+        assert list(out.columns) == ["open", "high", "low", "close", "volume"]
+
+    def test_csv_reader_default_config_without_date_column(self, tmp_path: Path):
+        """Cover the index_col elif fall-through when no date column exists."""
+        df = pd.DataFrame(
+            {
+                "timestamp": ["2024-01-01", "2024-01-02"],
+                "open": [100.0, 101.0],
+                "high": [102.0, 103.0],
+                "low": [99.0, 100.0],
+                "close": [100.5, 101.5],
+                "volume": [1000, 1100],
+            }
+        )
+        path = tmp_path / "nodate.csv"
+        df.to_csv(path, index=False)
+
+        reader = CSVReader()
+        config = FileFormatConfig()
+        result = reader.read(path, config)
+        out = result["default"]
+        assert len(out) == 2
+        assert list(out.columns) == ["open", "high", "low", "close", "volume"]
+
 
 @pytest.mark.skipif(not PARQUET_AVAILABLE, reason="pyarrow or fastparquet not installed")
 class TestParquetReader:
@@ -401,6 +446,56 @@ class TestFileDataProvider:
         result = provider.fetch(["AAPL"])
         assert result.is_success
 
+    def test_init_ignores_non_data_files(self, tmp_path: Path):
+        """Non-CSV/Parquet files are skipped while building the file index."""
+        _create_test_csv(tmp_path)
+        (tmp_path / "notes.txt").write_text("not data")
+        (tmp_path / "README.md").write_text("# data")
+        provider = FileDataProvider(tmp_path)
+        assert provider.list_available_symbols() == ["AAPL"]
+
+    def test_fetch_unreadable_file_reported_missing(self, tmp_path: Path):
+        """A single-symbol file that cannot be read is reported as missing."""
+        _create_test_csv(tmp_path)
+        path = tmp_path / "AAPL.csv"
+        path.chmod(0o000)
+        try:
+            provider = FileDataProvider(tmp_path)
+            result = provider.fetch(["AAPL"])
+            assert "AAPL" in result.missing
+            assert not result.data
+            assert not result.is_success
+        finally:
+            path.chmod(0o644)
+
+    def test_multi_symbol_unreadable_file_skipped(self, tmp_path: Path):
+        """An unreadable multi-symbol file is skipped during fetch."""
+        _create_multi_symbol_csv(tmp_path)
+        path = tmp_path / "multi.csv"
+        path.chmod(0o000)
+        try:
+            config = FileFormatConfig(symbol_column="symbol")
+            provider = FileDataProvider(tmp_path, config=config)
+            result = provider.fetch(["AAPL", "MSFT"])
+            assert "AAPL" in result.missing
+            assert "MSFT" in result.missing
+            assert not result.data
+        finally:
+            path.chmod(0o644)
+
+    def test_list_available_symbols_skips_unreadable_multi_file(self, tmp_path: Path):
+        """An unreadable multi-symbol file is skipped when listing symbols."""
+        _create_multi_symbol_csv(tmp_path)
+        path = tmp_path / "multi.csv"
+        path.chmod(0o000)
+        try:
+            config = FileFormatConfig(symbol_column="symbol")
+            provider = FileDataProvider(tmp_path, config=config)
+            symbols = provider.list_available_symbols()
+            assert symbols == []
+        finally:
+            path.chmod(0o644)
+
     def test_multi_symbol_file_fetch(self, tmp_path: Path):
         """Test fetching from a single CSV file containing multiple symbols."""
         _create_multi_symbol_csv(tmp_path)
@@ -433,6 +528,15 @@ class TestFileDataProvider:
         assert "MSFT" in result.data
         assert len(result.data["AAPL"].data) == 1
         assert len(result.data["MSFT"].data) == 1
+
+    def test_multi_symbol_file_fetch_unknown_symbol(self, tmp_path: Path):
+        """Fetching a symbol absent from a multi-symbol file is reported missing."""
+        _create_multi_symbol_csv(tmp_path)
+        config = FileFormatConfig(symbol_column="symbol")
+        provider = FileDataProvider(tmp_path, config=config)
+        result = provider.fetch(["GOOG"])
+        assert "GOOG" in result.missing
+        assert not result.data
 
 
 class TestFileDataProviderEdgeCases:
