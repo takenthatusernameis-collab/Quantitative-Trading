@@ -10566,6 +10566,15 @@ class TestMeanVarianceCli:
             capsys.readouterr().out
         )
 
+    def test_run_mean_variance_expected_return_bool_is_rejected(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        er_path, cov_path = self._write_pair(tmp_path, "AAPL: true\nMSFT: 0.08\n", self._COV)
+        assert self._run_mv(er_path, cov_path) == 1
+        assert "expected return for 'AAPL' must be a finite number, got True" in (
+            capsys.readouterr().out
+        )
+
     def test_run_mean_variance_covariance_not_mapping(
         self, tmp_path: Path, capsys: CaptureFixture[str]
     ) -> None:
@@ -10587,6 +10596,16 @@ class TestMeanVarianceCli:
         er_path, cov_path = self._write_pair(tmp_path, self._ER, cov)
         assert self._run_mv(er_path, cov_path) == 1
         assert "covariance[AAPL][MSFT] must be a finite number" in capsys.readouterr().out
+
+    def test_run_mean_variance_covariance_value_bool_is_rejected(
+        self, tmp_path: Path, capsys: CaptureFixture[str]
+    ) -> None:
+        cov = "AAPL:\n  AAPL: 0.04\n  MSFT: false\nMSFT:\n  AAPL: 0.01\n  MSFT: 0.02\n"
+        er_path, cov_path = self._write_pair(tmp_path, self._ER, cov)
+        assert self._run_mv(er_path, cov_path) == 1
+        assert "covariance[AAPL][MSFT] must be a finite number, got False" in (
+            capsys.readouterr().out
+        )
 
     def test_run_mean_variance_symbol_missing_from_covariance(
         self, tmp_path: Path, capsys: CaptureFixture[str]

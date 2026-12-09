@@ -1,3 +1,30 @@
+## Session 2026-12-09 (15th) — COMPLETED (handoff to next agent)
+
+### What changed
+- Fixed bool-as-numeric acceptance in `examples/cli.py::run_mean_variance` (previously flagged as an unfixed quirk in session 12th): YAML `true`/`false` expected returns (line ~2938) and covariance values (line ~2958) were silently treated as `1.0`/`0.0` because `bool` is a subclass of `int`. Both validation loops now reject `bool` explicitly (`isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)`), matching the existing convention in `quant_trading/portfolio/mean_variance.py:179,184` and `quant_trading/config/settings.py:370`. `parse_args` numeric checks need no change (argparse `type=float` cannot produce bools).
+- Added 2 regression tests in `tests/test_cli.py::TestMeanVarianceCli`: `test_run_mean_variance_expected_return_bool_is_rejected` (`AAPL: true` → exit 1, `got True`) and `test_run_mean_variance_covariance_value_bool_is_rejected` (`MSFT: false` → exit 1, `got False`).
+- Diff: `examples/cli.py` +12/-2, `tests/test_cli.py` +19. No other files touched.
+
+### Verified
+- Repro before fix: both bool cases returned exit 0 (`AAPL: true` produced a nonsense 100% expected return); after fix both return exit 1 with the finite-number error, and a valid YAML pair still returns 0.
+- `tests/test_cli.py::TestMeanVarianceCli`: 25 passed (was 23, +2 new).
+- `tests/test_cli.py -m "not slow and not network"`: 412 passed, 3 deselected.
+- `tests/test_repository_integrity.py tests/test_mean_variance.py`: 70 passed.
+- `ruff check quant_trading/ examples/`, `black --check quant_trading/ examples/` (119 files unchanged), `mypy quant_trading/ examples/` (119 files): all clean. `git diff --check`: clean.
+- Full non-network suite NOT re-run this session (change is confined to two validation branches with dedicated tests; prior session 14th recorded 9609 passed).
+
+### Remains unresolved
+- Same bool hole exists in the library API (verified by probe, not fixed — out of scope here): `MeanVarianceOptimizer({"AAPL": True, ...})` optimizes to expected_return 1.0, and `{"AAPL": {"AAPL": True}}` covariance gives volatility 1.0. See Next task.
+- Alpha Vantage tests require an API key (config `alphavantage_api_key: null`); none available.
+- Coverage tooling limitation on Python 3.14 (numpy vs coverage C tracer) unchanged from sessions 13th/14th; 3 provably unreachable lines in `quant_trading/strategies/examples.py` (9862, 9889, 10994) remain no-action.
+
+### Approaches that failed
+- None.
+
+### Next task
+Precise next task: close the same bool hole in `quant_trading/portfolio/mean_variance.py::MeanVarianceOptimizer.__init__` — reject `bool` (and non-numeric/non-finite) values in `expected_returns` and `covariance` entries, raising `TypeError`/`ValueError` consistent with the existing `risk_aversion`/`target_return` bool checks (mean_variance.py:179-186; precedent tests `test_bool_risk_aversion_raises`/`test_bool_target_return_raises` in `tests/test_mean_variance.py:56-62`). Evidence: probe shows `MeanVarianceOptimizer({"AAPL": True, "MSFT": 0.08}, valid_cov).optimize()` returns expected_return 1.0 and covariance `True` gives volatility 1.0. Add tests mirroring the bool risk_aversion/target_return tests; verify with `tests/test_mean_variance.py`, `tests/test_cli.py::TestMeanVarianceCli`, integrity tests, and ruff/black/mypy on touched files. Watch repo docstring conventions (integrity suite enforces Args/Examples sections) if docstrings are touched. Otherwise the project remains release-ready.
+
+---
 ## Session 2026-12-09 (14th) — COMPLETED (handoff to next agent)
 
 ### What changed

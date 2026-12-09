@@ -2935,7 +2935,11 @@ def run_mean_variance(
         return 1
     # Validate expected returns are numeric
     for symbol, value in expected_returns.items():
-        if not isinstance(value, (int, float)) or not math.isfinite(value):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+        ):
             print(f"Error: expected return for '{symbol}' must be a finite number, got {value!r}")
             return 1
 
@@ -2955,7 +2959,11 @@ def run_mean_variance(
             )
             return 1
         for col_symbol, value in row.items():
-            if not isinstance(value, (int, float)) or not math.isfinite(value):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
                 print(
                     f"Error: covariance[{row_symbol}][{col_symbol}] must be a finite number, got {value!r}"
                 )
