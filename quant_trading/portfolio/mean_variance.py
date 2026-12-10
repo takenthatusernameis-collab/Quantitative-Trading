@@ -196,6 +196,8 @@ class MeanVarianceOptimizer:
             raise ValueError(f"target_return must be a number (got {target_return!r})")
         if target_return is not None and not math.isfinite(target_return):
             raise ValueError(f"target_return must be finite (got {target_return!r})")
+        if not isinstance(long_only, bool):
+            raise TypeError(f"long_only must be a bool (got {type(long_only).__name__})")
 
         for symbol, value in expected_returns.items():
             if isinstance(value, bool) or not isinstance(value, (int, float)):

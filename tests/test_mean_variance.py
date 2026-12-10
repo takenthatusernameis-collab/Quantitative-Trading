@@ -61,6 +61,11 @@ class TestMeanVarianceOptimizerConstruction:
         with pytest.raises(ValueError, match="target_return must be a number"):
             MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, target_return=True)
 
+    @pytest.mark.parametrize("value", ["no", 1, 0, None])
+    def test_non_bool_long_only_raises(self, value: object) -> None:
+        with pytest.raises(TypeError, match="long_only must be a bool"):
+            MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, long_only=value)  # type: ignore[arg-type]
+
     @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
     def test_non_finite_risk_aversion_raises(self, value: float) -> None:
         with pytest.raises(ValueError, match="risk_aversion must be finite"):
