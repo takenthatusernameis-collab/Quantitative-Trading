@@ -44,10 +44,10 @@ def _print_summary(name: str, result) -> None:
 def main() -> None:
     symbols = ["AAPL", "MSFT", "GOOGL", "AMZN", "META"]
 
-    end_date = datetime.now()
+    end_date = datetime(2024, 1, 1)
     start_date = end_date - timedelta(days=90)
 
-    provider = create_synthetic_provider(symbols, days=90, seed=42)
+    provider = create_synthetic_provider(symbols, days=90, seed=42, end_date=end_date)
     data_manager = DataManager([provider])
 
     config = BacktestConfig(

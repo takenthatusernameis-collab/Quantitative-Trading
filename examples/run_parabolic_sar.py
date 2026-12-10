@@ -44,7 +44,7 @@ def main() -> None:
     start = time.monotonic()
     symbols = ["AAPL", "MSFT", "GOOGL", "AMZN", "META"]
 
-    end_date = datetime.now()
+    end_date = datetime(2024, 1, 1)
     start_date = end_date - timedelta(days=365)
 
     provider = create_synthetic_provider(symbols, days=365, seed=42, end_date=end_date)

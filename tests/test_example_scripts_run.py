@@ -12,6 +12,7 @@ README-documented invocations to live behaviour in the default suite so a
 regression in a user-facing example script is caught immediately.
 """
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -63,3 +64,31 @@ def test_example_script_runs_documented_invocation(script: Path) -> None:
         f"{script.name} produced a traceback: `python examples/{script.name}`\n"
         f"output:\n{output}"
     )
+
+
+@pytest.mark.parametrize("script", _example_scripts(), ids=lambda p: p.name)
+def test_offline_example_uses_aligned_deterministic_synthetic_window(script: Path) -> None:
+    """Synthetic examples pin a fixed ``end_date`` and pass it to the provider.
+
+    ``create_synthetic_provider`` defaults to a fixed end date
+    (``quant_trading.data.synthetic.DEFAULT_END_DATE``), so an example that
+    derives its backtest window from ``datetime.now()`` without passing
+    ``end_date`` asks the engine for a window that contains none of the
+    synthetic bars: the script still exits 0, but the backtest silently runs
+    with zero trades. Pinning both sides to the same fixed date keeps the
+    documented "same output on every run" promise true.
+    """
+    text = script.read_text()
+    calls = re.findall(r"create_synthetic_provider\(([^)]*)\)", text)
+    if not calls:
+        pytest.skip(reason=f"{script.name} does not use create_synthetic_provider")
+    assert "datetime.now()" not in text, (
+        f"{script.name} derives its window from datetime.now() while serving "
+        "deterministic synthetic data; pin end_date to a fixed datetime instead"
+    )
+    for call in calls:
+        assert "end_date=" in call, (
+            f"{script.name} calls create_synthetic_provider without end_date={call!r}; "
+            "pass the example's fixed end_date so provider data and the "
+            "backtest window stay aligned"
+        )

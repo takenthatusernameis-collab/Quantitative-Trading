@@ -56,10 +56,10 @@ def _print_regime_analysis(analysis) -> None:
 
 def main() -> None:
     symbols = ["AAPL"]
-    end_date = datetime.now()
+    end_date = datetime(2024, 1, 1)
     start_date = end_date - timedelta(days=120)
 
-    provider = create_synthetic_provider(symbols, days=120, seed=42)
+    provider = create_synthetic_provider(symbols, days=120, seed=42, end_date=end_date)
     data_manager = DataManager([provider])
 
     config = BacktestConfig(
