@@ -156,6 +156,8 @@ PROVIDERS = {
     "yfinance": ("YFinanceProvider", "Yahoo Finance (requires network)"),
     "alphavantage": ("AlphaVantageProvider", "Alpha Vantage (requires API key)"),
     "polygon": ("PolygonProvider", "Polygon.io (requires API key)"),
+    "finnhub": ("FinnhubProvider", "Finnhub (requires API key)"),
+    "tiingo": ("TiingoProvider", "Tiingo (requires API key)"),
     "synthetic": ("SyntheticDataProvider", "Synthetic data generator (offline, deterministic)"),
 }
 
@@ -481,6 +483,12 @@ def _create_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help="Alpha Vantage API key (or set ALPHAVANTAGE_API_KEY env var)",
+    )
+    parser.add_argument(
+        "--tiingo-key",
+        type=str,
+        default=None,
+        help="Tiingo API key (or set TIINGO_API_KEY env var)",
     )
     parser.add_argument(
         "--cache-dir",
@@ -1982,6 +1990,9 @@ def create_config(args: argparse.Namespace) -> Config:
 
     if args.alphavantage_key is not None:
         config.data.alphavantage_api_key = args.alphavantage_key
+
+    if getattr(args, "tiingo_key", None) is not None:
+        config.data.tiingo_api_key = args.tiingo_key
 
     if args.risk_free_rate is not None:
         config.backtest.risk_free_rate = args.risk_free_rate

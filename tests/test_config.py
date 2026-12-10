@@ -753,6 +753,7 @@ class TestDataConfigSerialization:
             "alphavantage_api_key": None,
             "polygon_api_key": None,
             "finnhub_api_key": None,
+            "tiingo_api_key": None,
         }
 
     def test_round_trip(self) -> None:

@@ -1,3 +1,36 @@
+## Session 2026-12-10 (19th) — COMPLETED (handoff to next agent)
+
+### What changed
+- Implemented Tiingo data provider (`quant_trading/data/tiingo_provider.py`):
+  - Supports stocks, ETFs, crypto, and forex data via Tiingo REST API
+  - Configurable caching with TTL and rate limiting
+  - Full integration with `DataConfig` (new `tiingo_api_key` field)
+  - CLI integration with `--tiingo-key` argument and `--provider tiingo`
+  - Added to `create_data_manager_from_config()` factory
+  - Exported from `quant_trading.data` module
+- Updated `README.md` project structure and exports to include Tiingo provider
+- Added comprehensive test suite (`tests/test_tiingo_provider.py`, 28 tests)
+- Fixed minor issues in existing tests (import ordering, type annotations)
+
+### Verified
+- All tests pass: 8963 passed, 90 skipped, 188 deselected
+- Quality gates clean: ruff, black, mypy, doctests (614 passed)
+- CLI integration verified: `--list-providers` shows Tiingo, `--tiingo-key` argument works
+- Config round-trip works: `DataConfig(provider="tiingo", tiingo_api_key="test").to_dict()` includes key
+- Provider instantiation works: `create_data_manager_from_config(DataConfig(provider="tiingo", tiingo_api_key="test"))` returns TiingoProvider
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub network tests require API keys; none configured
+- 3 unreachable defensive lines in `quant_trading/strategies/examples.py` (9862, 9889, 10994); documented as requiring no action
+- `MeanVarianceOptimizer` bool hole for `long_only` parameter (from prior handoff)
+
+### Approaches that failed
+- None.
+
+### Next task
+Precise next task from prior handoff: add a `long_only` bool/type check to `MeanVarianceOptimizer.__init__` — reject non-bool `long_only` values (e.g. `long_only="no"` silently becomes `True` via `bool(long_only)`) with a `TypeError`, consistent with the existing `risk_aversion`/`target_return` bool checks (mean_variance.py:187-188). Add a regression test `test_bool_long_only_raises` in `tests/test_mean_variance.py::TestMeanVarianceOptimizerConstruction`; verify with `tests/test_mean_variance.py`, `tests/test_cli.py::TestMeanVarianceCli`, integrity tests, and ruff/black/mypy on touched files. Optional follow-ups: (a) `MeanVarianceResult.from_dict` bool/string coercion, (b) Alpha Vantage `pytest -m network` with an API key, (c) additional data providers (Twelve Data, IEX Cloud, Alpaca).
+
+---
 ## Session 2026-12-10 (18th) — COMPLETED (handoff to next agent)
 
 ### What changed

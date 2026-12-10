@@ -1023,6 +1023,15 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
                 cache_dir=config.cache_dir,
             )
         )
+    elif config.provider == "tiingo":
+        from quant_trading.data.tiingo_provider import TiingoProvider
+
+        providers.append(
+            TiingoProvider(
+                api_key=config.tiingo_api_key,
+                cache_dir=config.cache_dir,
+            )
+        )
     else:
         raise ValueError(f"Unknown data provider: {config.provider}")
 

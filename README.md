@@ -76,10 +76,11 @@ quant_trading/
  ├── data/               # Data providers
  │   ├── providers.py    # Base interfaces
  │   ├── synthetic.py    # Deterministic synthetic data generator
- │   ├── file_provider.py  # File-based data provider (CSV/Parquet)
- │   ├── yfinance_provider.py  # Yahoo Finance and Alpha Vantage implementations
- │   ├── polygon_provider.py  # Polygon.io market data provider
- │   └── finnhub_provider.py  # Finnhub market data provider
+  │   ├── file_provider.py  # File-based data provider (CSV/Parquet)
+  │   ├── yfinance_provider.py  # Yahoo Finance and Alpha Vantage implementations
+  │   ├── polygon_provider.py  # Polygon.io market data provider
+  │   ├── finnhub_provider.py  # Finnhub market data provider
+  │   └── tiingo_provider.py  # Tiingo market data provider
 ├── portfolio/          # Portfolio management
 │   ├── mean_variance.py   # Mean-variance portfolio optimization
 │   ├── portfolio.py    # Portfolio and holdings
@@ -1804,6 +1805,7 @@ from quant_trading.data import (
     MarketData,
     PolygonProvider,
     SyntheticDataProvider,
+    TiingoProvider,
     YFinanceProvider,
     create_file_provider,
     create_finnhub_provider,

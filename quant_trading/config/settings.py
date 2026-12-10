@@ -161,6 +161,7 @@ class DataConfig:
     alphavantage_api_key: str | None = None
     polygon_api_key: str | None = None
     finnhub_api_key: str | None = None
+    tiingo_api_key: str | None = None
 
     def __post_init__(self) -> None:
         """Reject out-of-range data-config inputs at construction time.
@@ -258,6 +259,7 @@ class DataConfig:
             "alphavantage_api_key": self.alphavantage_api_key,
             "polygon_api_key": self.polygon_api_key,
             "finnhub_api_key": self.finnhub_api_key,
+            "tiingo_api_key": self.tiingo_api_key,
         }
 
     @classmethod
