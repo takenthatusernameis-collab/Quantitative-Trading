@@ -1473,6 +1473,71 @@ def test_generate_comparison_report_with_risk_attribution() -> None:
     assert "Volatility Contribution" in html
 
 
+@pytest.mark.skipif(not MATPLOTLIB_AVAILABLE, reason="matplotlib not installed")
+def test_create_comparison_risk_attribution_chart_sanitizes_garbage_values() -> None:
+    """_create_comparison_risk_attribution_chart must not crash on bad values.
+
+    Unconvertible strings, None, non-dict scalars, bools, and non-finite
+    numerics must fall back to 0.0 instead of raising (which would crash the
+    whole HTML report) or silently coercing bool to 1.0. Numeric strings stay
+    lenient ("0.5" -> 0.5), mirroring the _finite convention in report.py:36.
+    """
+    from quant_trading.backtest.report import (
+        _create_comparison_risk_attribution_chart,
+        _finite,
+        _get_theme_colors,
+    )
+
+    colors = _get_theme_colors("light")
+
+    def make_result(data: Any) -> Any:
+        class FakeAttr:
+            def to_dict(self) -> Any:
+                return data
+
+        class FakeResult:
+            risk_attribution = FakeAttr()
+
+        return FakeResult()
+
+    garbage = [
+        {"portfolio_var": "abc", "portfolio_volatility": 0.1825},
+        {"portfolio_var": None, "portfolio_volatility": 0.1825},
+        {"portfolio_var": [], "portfolio_volatility": 0.1825},
+        {"portfolio_var": {}, "portfolio_volatility": 0.1825},
+        {"portfolio_var": True, "portfolio_volatility": False},
+        {"portfolio_var": float("nan"), "portfolio_volatility": float("inf")},
+    ]
+    for data in garbage:
+        png = _create_comparison_risk_attribution_chart([("S", make_result(data))], colors, 150)
+        assert isinstance(png, str) and len(png) > 0
+
+    assert _finite(True) == 0.0
+    assert _finite(False) == 0.0
+    assert _finite("abc") == 0.0
+    assert _finite(None) == 0.0
+    assert _finite(float("nan")) == 0.0
+    assert _finite(float("inf")) == 0.0
+
+    # Numeric strings remain lenient.
+    png = _create_comparison_risk_attribution_chart(
+        [("S", make_result({"portfolio_var": "0.5", "portfolio_volatility": "0.25"}))],
+        colors,
+        150,
+    )
+    assert isinstance(png, str) and len(png) > 0
+    assert _finite("0.5") == 0.5
+    assert _finite("0.25") == 0.25
+
+    # Valid values still render.
+    png = _create_comparison_risk_attribution_chart(
+        [("S", make_result({"portfolio_var": 0.0312, "portfolio_volatility": 0.1825}))],
+        colors,
+        150,
+    )
+    assert isinstance(png, str) and len(png) > 0
+
+
 def test_comparison_summary_cards_render_valid_metrics() -> None:
     """Summary cards render correctly with valid metric values."""
     from quant_trading.backtest.report import _build_comparison_summary_cards

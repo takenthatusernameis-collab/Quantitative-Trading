@@ -1967,8 +1967,8 @@ def _create_comparison_risk_attribution_chart(
         if not isinstance(data, dict):
             continue
         strategy_names.append(name)
-        var_values.append(float(data.get("portfolio_var", 0) or 0))
-        vol_values.append(float(data.get("portfolio_volatility", 0) or 0))
+        var_values.append(_finite(data.get("portfolio_var", 0)))
+        vol_values.append(_finite(data.get("portfolio_volatility", 0)))
     if not strategy_names:
         return ""
 
