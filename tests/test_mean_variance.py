@@ -61,6 +61,16 @@ class TestMeanVarianceOptimizerConstruction:
         with pytest.raises(ValueError, match="target_return must be a number"):
             MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, target_return=True)
 
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_non_finite_risk_aversion_raises(self, value: float) -> None:
+        with pytest.raises(ValueError, match="risk_aversion must be finite"):
+            MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, risk_aversion=value)
+
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_non_finite_target_return_raises(self, value: float) -> None:
+        with pytest.raises(ValueError, match="target_return must be finite"):
+            MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, target_return=value)
+
     def test_bool_expected_return_raises(self) -> None:
         with pytest.raises(TypeError, match="expected_returns\\[.AAPL.\\] must be a number"):
             MeanVarianceOptimizer({"AAPL": True, "MSFT": 0.08}, COVARIANCE)  # type: ignore[dict-item]

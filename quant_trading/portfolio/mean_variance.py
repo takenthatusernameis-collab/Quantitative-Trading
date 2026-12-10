@@ -179,12 +179,16 @@ class MeanVarianceOptimizer:
             raise ValueError("covariance must not be empty")
         if isinstance(risk_aversion, bool) or not isinstance(risk_aversion, (int, float)):
             raise TypeError(f"risk_aversion must be a number (got {risk_aversion!r})")
+        if not math.isfinite(risk_aversion):
+            raise ValueError(f"risk_aversion must be finite (got {risk_aversion!r})")
         if risk_aversion < 0:
             raise ValueError(f"risk_aversion must be non-negative (got {risk_aversion})")
         if target_return is not None and (
             isinstance(target_return, bool) or not isinstance(target_return, (int, float))
         ):
             raise ValueError(f"target_return must be a number (got {target_return!r})")
+        if target_return is not None and not math.isfinite(target_return):
+            raise ValueError(f"target_return must be finite (got {target_return!r})")
 
         for symbol, value in expected_returns.items():
             if isinstance(value, bool) or not isinstance(value, (int, float)):
