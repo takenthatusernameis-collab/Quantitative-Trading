@@ -772,6 +772,9 @@ class CheckResult:
             deserialization is deterministic and does not depend on the wall
             clock.
 
+        Raises:
+            TypeError: If ``passed`` is present and is not a bool.
+
         Examples:
             >>> from quant_trading.risk.limits import CheckResult
             >>> restored = CheckResult.from_dict({"passed": True})
@@ -784,8 +787,11 @@ class CheckResult:
             # A missing or uncoercible timestamp falls back to the fixed epoch
             # so deserialization is deterministic (no wall-clock dependency).
             timestamp = _EPOCH
+        passed = data.get("passed", True)
+        if not isinstance(passed, bool):
+            raise TypeError(f"passed must be a bool, got {type(passed).__name__}")
         return cls(
-            passed=bool(data.get("passed", True)),
+            passed=passed,
             violations=list(data.get("violations") or []),
             timestamp=timestamp,
         )

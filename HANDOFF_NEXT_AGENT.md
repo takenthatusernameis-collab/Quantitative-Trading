@@ -1,3 +1,30 @@
+## Session 2026-12-10 (22nd) — COMPLETED (handoff to next agent)
+
+### What changed
+- Closed the `CheckResult.from_dict` silent-coercion bug in `quant_trading/risk/limits.py:788`: replaced `passed=bool(data.get("passed", True))` with a strict `isinstance(passed, bool)` check that raises `TypeError(f"passed must be a bool, got {type(passed).__name__}")` for any non-bool `passed` (including `"no"`, `"false"`, `0`, `1`, `None`, `nan`, `inf`, `[]`, `{}`), mirroring the session-21st `anchored` fix in `walk_forward.py`. Missing key still defaults to `True`; documented lenient handling of `violations`/`timestamp` unchanged.
+- Added `Raises: TypeError: If ``passed`` is present and is not a bool.` section to `CheckResult.from_dict` docstring (integrity-suite convention).
+- Tests (`tests/test_limits.py`): replaced `TestCheckResultSerializationHardening.test_from_dict_sanitizes_non_finite_numeric_fields` (which asserted `nan`/`inf` → `True`) with `test_from_dict_rejects_non_bool_passed` parametrized over `["no", "false", "True", "yes", 0, 1, None, nan, inf, [], {}]` expecting `TypeError`, plus `test_from_dict_accepts_bool_passed_and_defaults` and `test_from_dict_preserves_lenient_violations_and_timestamp`.
+- Diff: `quant_trading/risk/limits.py` +8/-3, `tests/test_limits.py` +34/-8 net. No other files touched (plus this handoff).
+
+### Verified
+- Probe: `CheckResult.from_dict({"passed": "no"})` → `TypeError: passed must be a bool, got str`; `True`/`False` accepted; missing key defaults `True`.
+- `tests/test_limits.py tests/test_from_dict_robustness.py tests/test_serialization_roundtrip.py tests/test_risk_manager.py tests/test_repository_integrity.py`: **858 passed**.
+- Full non-network suite `pytest -q -m "not slow and not network"`: **9641 passed, 97 skipped, 188 deselected, 0 failures** (~4:16).
+- Doctests for `limits.py`: 25 passed. `ruff check`, `black --check`, `mypy` on both touched files: clean. `git diff --check`: clean.
+- Production caller audit: only `risk/manager.py:1007,1161` construct `CheckResult(passed=True)` (bool literals); no non-bool `passed` passed in production code.
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys; none configured.
+- 3 unreachable defensive lines in `quant_trading/strategies/examples.py` (9862, 9889, 10994); documented as requiring no action.
+- All remaining `from_dict` bool-coercion sites in `quant_trading/` (`anchored`, `success`, `long_only`, `passed`) are now strict; other `from_dict` sites use documented lenient/sanitizing semantics — do not blanket-tighten them.
+
+### Approaches that failed
+- None.
+
+### Next task
+Precise next task: confirm release readiness and close. Run quality gates across the tree (`ruff check quant_trading/ examples/ tests/`, `black --check quant_trading/ examples/ tests/`, `mypy quant_trading/ examples/ tests/`) plus `git status` to confirm a clean working tree (commit the two changed files if release tagging is desired). No bounded code fix remains — the bool-coercion hole is closed for all `from_dict` bool fields. Optional follow-ups: (a) add an Alpha Vantage API key and run `pytest -m network`, (b) feature work (additional data providers such as Twelve Data, IEX Cloud, Alpaca).
+
+---
 ## Session 2026-12-10 (21st) — COMPLETED (handoff to next agent)
 
 ### What changed

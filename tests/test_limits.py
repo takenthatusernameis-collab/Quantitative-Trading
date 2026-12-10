@@ -1167,15 +1167,26 @@ class TestPortfolioLimitFromDictValidation:
 class TestCheckResultSerializationHardening:
     """Regression tests for CheckResult.from_dict edge cases."""
 
-    def test_from_dict_sanitizes_non_finite_numeric_fields(self) -> None:
-        # CheckResult doesn't have float fields in from_dict, but test that
-        # the pattern is consistent (passed is bool, violations is list)
-        res = CheckResult.from_dict({"passed": float("nan")})  # bool() of nan is True
-        assert res.passed is True
-        res = CheckResult.from_dict({"passed": float("inf")})
-        assert res.passed is True
-        res = CheckResult.from_dict({"violations": "not a list"})  # list() of str iterates chars
+    @pytest.mark.parametrize(
+        "value",
+        ["no", "false", "True", "yes", 0, 1, None, float("nan"), float("inf"), [], {}],
+    )
+    def test_from_dict_rejects_non_bool_passed(self, value: object) -> None:
+        # bool() silently coerces many non-bool values to True/False, which can
+        # misreport a failed risk check as passed. Reject all non-bool input.
+        with pytest.raises(TypeError, match="passed must be a bool"):
+            CheckResult.from_dict({"passed": value})
+
+    def test_from_dict_accepts_bool_passed_and_defaults(self) -> None:
+        assert CheckResult.from_dict({}).passed is True
+        assert CheckResult.from_dict({"passed": True}).passed is True
+        assert CheckResult.from_dict({"passed": False}).passed is False
+
+    def test_from_dict_preserves_lenient_violations_and_timestamp(self) -> None:
+        res = CheckResult.from_dict({"passed": True, "violations": "not a list"})
         assert isinstance(res.violations, list)
+        res = CheckResult.from_dict({"passed": True, "timestamp": "not-a-date"})
+        assert res.timestamp == datetime(1970, 1, 1)
 
     def test_from_dict_malformed_timestamp_falls_back_to_epoch(self) -> None:
         # A malformed timestamp string is uncoercible and must fall back to the
