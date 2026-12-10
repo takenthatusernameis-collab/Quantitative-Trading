@@ -61,6 +61,42 @@ class TestMeanVarianceOptimizerConstruction:
         with pytest.raises(ValueError, match="target_return must be a number"):
             MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, target_return=True)
 
+    def test_bool_expected_return_raises(self) -> None:
+        with pytest.raises(TypeError, match="expected_returns\\[.AAPL.\\] must be a number"):
+            MeanVarianceOptimizer({"AAPL": True, "MSFT": 0.08}, COVARIANCE)  # type: ignore[dict-item]
+
+    def test_non_numeric_expected_return_raises(self) -> None:
+        with pytest.raises(TypeError, match="expected_returns\\[.AAPL.\\] must be a number"):
+            MeanVarianceOptimizer({"AAPL": "0.10", "MSFT": 0.08}, COVARIANCE)  # type: ignore[dict-item]
+
+    def test_non_finite_expected_return_raises(self) -> None:
+        with pytest.raises(ValueError, match="expected_returns\\[.AAPL.\\] must be finite"):
+            MeanVarianceOptimizer({"AAPL": float("inf"), "MSFT": 0.08}, COVARIANCE)
+
+    def test_bool_covariance_value_raises(self) -> None:
+        covariance_with_bool = {
+            "AAPL": {"AAPL": True, "MSFT": 0.01},  # type: ignore[dict-item]
+            "MSFT": {"AAPL": 0.01, "MSFT": 0.05},
+        }
+        with pytest.raises(TypeError, match="covariance\\[.AAPL.\\]\\[.AAPL.\\] must be a number"):
+            MeanVarianceOptimizer(EXPECTED_RETURNS, covariance_with_bool)  # type: ignore[arg-type]
+
+    def test_non_numeric_covariance_value_raises(self) -> None:
+        covariance_with_string = {
+            "AAPL": {"AAPL": "0.04", "MSFT": 0.01},  # type: ignore[dict-item]
+            "MSFT": {"AAPL": 0.01, "MSFT": 0.05},
+        }
+        with pytest.raises(TypeError, match="covariance\\[.AAPL.\\]\\[.AAPL.\\] must be a number"):
+            MeanVarianceOptimizer(EXPECTED_RETURNS, covariance_with_string)  # type: ignore[arg-type]
+
+    def test_non_finite_covariance_value_raises(self) -> None:
+        covariance_with_nan = {
+            "AAPL": {"AAPL": float("nan"), "MSFT": 0.01},
+            "MSFT": {"AAPL": 0.01, "MSFT": 0.05},
+        }
+        with pytest.raises(ValueError, match="covariance\\[.AAPL.\\]\\[.AAPL.\\] must be finite"):
+            MeanVarianceOptimizer(EXPECTED_RETURNS, covariance_with_nan)  # type: ignore[arg-type]
+
 
 class TestMeanVarianceOptimize:
     """Tests for MeanVarianceOptimizer.optimize."""

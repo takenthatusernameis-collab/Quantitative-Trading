@@ -12,6 +12,7 @@ the caller to install ``scipy`` when it is missing.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -184,6 +185,24 @@ class MeanVarianceOptimizer:
             isinstance(target_return, bool) or not isinstance(target_return, (int, float))
         ):
             raise ValueError(f"target_return must be a number (got {target_return!r})")
+
+        for symbol, value in expected_returns.items():
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError(f"expected_returns[{symbol!r}] must be a number (got {value!r})")
+            if not math.isfinite(value):
+                raise ValueError(f"expected_returns[{symbol!r}] must be finite (got {value!r})")
+        for row_symbol, row in covariance.items():
+            for col_symbol, value in row.items():
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise TypeError(
+                        f"covariance[{row_symbol!r}][{col_symbol!r}] must be a number "
+                        f"(got {value!r})"
+                    )
+                if not math.isfinite(value):
+                    raise ValueError(
+                        f"covariance[{row_symbol!r}][{col_symbol!r}] must be finite "
+                        f"(got {value!r})"
+                    )
 
         self.expected_returns = dict(expected_returns)
         self.covariance = {k: dict(v) for k, v in covariance.items()}

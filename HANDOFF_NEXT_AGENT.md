@@ -1,3 +1,29 @@
+## Session 2026-12-09 (16th) — COMPLETED (handoff to next agent)
+
+### What changed
+- Closed the bool hole in `quant_trading/portfolio/mean_variance.py::MeanVarianceOptimizer.__init__` (library API, complementing the session 15th CLI fix): `expected_returns` values and `covariance` entries now reject `bool` (TypeError), non-numeric values (TypeError), and non-finite values (ValueError), consistent with the existing `risk_aversion`/`target_return` bool checks (mean_variance.py:179-186) and the `examples/cli.py` convention. Added `import math`. Diff: `quant_trading/portfolio/mean_variance.py` +19/-0.
+- Added 6 regression tests in `tests/test_mean_variance.py::TestMeanVarianceOptimizerConstruction`: `test_bool_expected_return_raises`, `test_non_numeric_expected_return_raises`, `test_non_finite_expected_return_raises`, `test_bool_covariance_value_raises`, `test_non_numeric_covariance_value_raises`, `test_non_finite_covariance_value_raises` (mirroring `test_bool_risk_aversion_raises`/`test_bool_target_return_raises`).
+- Diff: `quant_trading/portfolio/mean_variance.py` +19, `tests/test_mean_variance.py` +36. No other files touched.
+
+### Verified
+- Repro before fix: `MeanVarianceOptimizer({"AAPL": True, ...})` silently optimized to expected_return 1.0; after fix raises TypeError. Same for covariance `True` → volatility 1.0, now raises TypeError.
+- `tests/test_mean_variance.py`: 24 passed (was 18, +6 new).
+- `tests/test_cli.py::TestMeanVarianceCli`: 25 passed (unchanged; CLI guard still holds).
+- `tests/test_repository_integrity.py`: 52 passed.
+- `ruff check`, `black --check`, `mypy` on both touched files: all clean. `git diff --check`: clean.
+
+### Remains unresolved
+- Alpha Vantage tests require an API key (config `alphavantage_api_key: null`); none available.
+- Coverage tooling limitation on Python 3.14 (numpy vs coverage C tracer) unchanged; 3 provably unreachable lines in `quant_trading/strategies/examples.py` (9862, 9889, 10994) remain no-action.
+- Working tree has uncommitted changes in `quant_trading/portfolio/mean_variance.py` and `tests/test_mean_variance.py`.
+
+### Approaches that failed
+- None.
+
+### Next task
+Precise next task: confirm release readiness and close. Run the full non-network suite (`pytest -q -m "not slow and not network"`; prior sessions recorded ~9600 passed), plus quality gates (`ruff check quant_trading/ examples/`, `black --check quant_trading/ examples/`, `mypy quant_trading/ examples/`, `pytest --doctest-modules quant_trading/`) to verify the tree is green, confirm `git status` clean (commit the two changed files if release tagging is desired), and close. No bounded code fix remains — the bool hole is now closed in both the CLI and the library API. Optional follow-ups: (a) add an Alpha Vantage API key and run `pytest -m network`, (b) feature work (additional data providers).
+
+---
 ## Session 2026-12-09 (15th) — COMPLETED (handoff to next agent)
 
 ### What changed
