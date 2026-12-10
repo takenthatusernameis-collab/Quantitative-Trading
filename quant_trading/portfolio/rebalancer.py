@@ -521,8 +521,9 @@ class Rebalancer:
 
         Raises:
             ValueError: If ``frequency`` is not recognized, ``rebalance_threshold``
-                is not in ``[0, 1]``, or ``target_allocation`` contains
-                non-numeric, boolean, or non-finite values.
+                is boolean, non-numeric, or not in ``[0, 1]``, or
+                ``target_allocation`` contains non-numeric, boolean, or
+                non-finite values.
 
         """
         self.portfolio = portfolio
@@ -547,10 +548,14 @@ class Rebalancer:
                     )
         self.target_allocation = target
 
-        if not (0.0 <= rebalance_threshold <= 1.0):
+        if (
+            isinstance(rebalance_threshold, bool)
+            or not isinstance(rebalance_threshold, (int, float))
+            or not (0.0 <= rebalance_threshold <= 1.0)
+        ):
             raise ValueError(
                 f"invalid rebalance_threshold: the value must be in the range [0, 1] "
-                f"(got {rebalance_threshold})"
+                f"(got {rebalance_threshold!r})"
             )
         self.rebalance_threshold = rebalance_threshold
 
@@ -1580,16 +1585,26 @@ class Rebalancer:
             target_allocation = {}
         cleaned = {}
         for k, v in target_allocation.items():
-            try:
-                val = float(v)
-            except (TypeError, ValueError):
+            if isinstance(v, bool):
                 val = 0.0
+            else:
+                try:
+                    val = float(v)
+                except (TypeError, ValueError):
+                    val = 0.0
             if not isfinite(val):
                 val = 0.0
             cleaned[str(k)] = val
         target_allocation = cleaned
 
-        rebalance_threshold = float(data.get("rebalance_threshold", 0.05))
+        raw_threshold = data.get("rebalance_threshold", 0.05)
+        if isinstance(raw_threshold, bool):
+            rebalance_threshold = 0.05
+        else:
+            try:
+                rebalance_threshold = float(raw_threshold)
+            except (TypeError, ValueError):
+                rebalance_threshold = 0.05
         if not isfinite(rebalance_threshold) or not (0.0 <= rebalance_threshold <= 1.0):
             rebalance_threshold = 0.05
 

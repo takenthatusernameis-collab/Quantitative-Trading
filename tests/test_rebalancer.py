@@ -332,6 +332,20 @@ class TestRebalancer:
             Rebalancer(self.portfolio, rebalance_threshold=-0.1)
         with pytest.raises(ValueError, match="invalid rebalance_threshold"):
             Rebalancer(self.portfolio, rebalance_threshold=1.5)
+        with pytest.raises(ValueError, match="invalid rebalance_threshold"):
+            Rebalancer(self.portfolio, rebalance_threshold=True)
+        with pytest.raises(ValueError, match="invalid rebalance_threshold"):
+            Rebalancer(self.portfolio, rebalance_threshold=False)
+        with pytest.raises(ValueError, match="invalid rebalance_threshold"):
+            Rebalancer(
+                self.portfolio,
+                rebalance_threshold=cast("float", "0.5"),
+            )
+        with pytest.raises(ValueError, match="invalid rebalance_threshold"):
+            Rebalancer(
+                self.portfolio,
+                rebalance_threshold=cast("float", None),
+            )
 
     def test_resolve_sell_quantity_uses_holding_price(self) -> None:
         """_resolve_sell_quantity uses holding.current_price when price is None."""
@@ -763,6 +777,30 @@ class TestRebalancerSerialization:
         }
         restored = Rebalancer.from_dict(data, portfolio)
         assert restored.target_allocation == {"AAPL": 0.0, "MSFT": 0.0, "GOOGL": 0.0}
+
+    @pytest.mark.parametrize(
+        "threshold",
+        ["abc", None, [], {}, True, False, float("nan"), float("inf")],
+    )
+    def test_from_dict_sanitizes_invalid_threshold(self, threshold: object) -> None:
+        """from_dict defaults an unconvertible/bool threshold to 0.05 instead of raising."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        data = {"rebalance_threshold": threshold}
+        restored = Rebalancer.from_dict(data, portfolio)
+        assert restored.rebalance_threshold == 0.05
+
+    def test_from_dict_accepts_numeric_string_threshold(self) -> None:
+        """from_dict keeps the lenient float() handling of numeric-string thresholds."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        restored = Rebalancer.from_dict({"rebalance_threshold": "0.5"}, portfolio)
+        assert restored.rebalance_threshold == 0.5
+
+    def test_from_dict_bool_target_allocation_values_sanitize_to_zero(self) -> None:
+        """from_dict sanitizes bool allocation weights to 0.0, not 1.0/0.0-as-number."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        data = {"target_allocation": {"AAPL": True, "MSFT": False}}
+        restored = Rebalancer.from_dict(data, portfolio)
+        assert restored.target_allocation == {"AAPL": 0.0, "MSFT": 0.0}
 
     def test_from_dict_last_rebalance_as_datetime(self) -> None:
         """from_dict preserves datetime objects for last_rebalance."""
