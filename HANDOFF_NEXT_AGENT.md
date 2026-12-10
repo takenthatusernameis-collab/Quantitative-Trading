@@ -1,3 +1,31 @@
+## Session 2026-12-10 (21st) — COMPLETED (handoff to next agent)
+
+### What changed
+- Verified the 20th handoff's assigned task was already implemented in HEAD (`5cfa153`: `WalkForwardResult.from_dict` rejects non-bool `anchored` with `TypeError`, plus `TestWalkForwardResultFromDictAnchored`); probed `"no"`/`0`/`1`/`None`/`0.0`/`[]`/`{}` raise and `True`/`False`/missing-key pass. Cleaned it up rather than reimplementing: removed the unreachable `"anchored" not in data` branch (the `data.get("anchored", True)` default is already a bool, so that branch could never fire and would have been a coverage gap), replaced it with a single `isinstance(..., bool)` check and comment in `quant_trading/optimization/walk_forward.py`, and added the missing `Raises:` docstring section (integrity-suite convention).
+- Tests (`tests/test_walk_forward.py`): moved the mid-file `WalkForwardResult` import to the top import block, expanded the non-bool parametrize (`"false"`, `[]`, `{}` added), added a class docstring and module-docstring update, and added `test_lenient_windows_and_combined_handling_preserved` (garbage `windows`/`combined_test_result` still skipped/`None` with `anchored=False`).
+- Diff vs HEAD: `quant_trading/optimization/walk_forward.py` +6/-10 net in `from_dict` region, `tests/test_walk_forward.py` +9/-3 net. No other files touched (plus this handoff).
+
+### Verified
+- Post-cleanup probe: `"no"`/`0`/`1`/`None` → `TypeError: anchored must be a bool, got …`; `True`/`False` accepted; missing key defaults `True`; lenient garbage windows/combined preserved; `to_dict`/`from_dict` round-trip with `anchored=False` preserved.
+- `tests/test_walk_forward.py tests/test_from_dict_robustness.py tests/test_serialization_roundtrip.py tests/test_repository_integrity.py`: **219 passed**.
+- Doctests for `walk_forward.py`: 16 passed (`-o addopts=''`).
+- `ruff check`, `black --check`, `mypy` on both touched files: clean. `git diff --check`: clean.
+- Full non-network suite NOT re-run this session (change confined to one `from_dict` branch + tests; robustness/serialization/integrity suites cover the contract).
+- Note: one self-inflicted edit mistake during this session (module-docstring replacement hit the identically-worded class docstring, causing an `IndentationError` on first run) was detected by the test run and fixed before any passing claim; final runs above are clean.
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys; none configured.
+- 3 unreachable defensive lines in `quant_trading/strategies/examples.py` (9862, 9889, 10994); documented as requiring no action.
+- `CheckResult.from_dict` still silently coerces non-bool `passed` (see Next task) — the only remaining `bool(...get(...))` site in `quant_trading/` per grep this session.
+- Other `from_dict` sites use documented lenient/sanitizing semantics — do not blanket-tighten them; only fix demonstrated silent misreporting.
+
+### Approaches that failed
+- None (other than the transient self-inflicted docstring edit error noted above, caught immediately by pytest collection).
+
+### Next task
+Precise next task: probe-first fix for the same silent-coercion class in `CheckResult.from_dict` (`quant_trading/risk/limits.py:788`, `passed=bool(data.get("passed", True))`). Evidence this session: `CheckResult.from_dict({"passed": "no"}).passed` is `True`, `"false"`→`True`, `0`→`False`, `None`→`False`, `nan`/`inf`→`True` — i.e. an explicitly failed risk check can be misreported as passed, which is worse than the `anchored` case because `passed` is a safety gate. If confirmed, reject non-bool `passed` with `TypeError` (consistent with `anchored`/`success`/`long_only`), while preserving the missing-key default `True` and the documented lenient handling of `violations`/`timestamp`. Required test updates: `tests/test_limits.py::TestCheckResultSerializationHardening.test_from_dict_sanitizes_non_finite_numeric_fields` (lines 1170-1176) currently asserts `nan`/`inf` → `True` and must be changed to expect `TypeError`; add parametrized non-bool cases (`"no"`, `0`, `1`, `None`, `nan`) in `tests/test_limits.py`. Add a `Raises:` section to the `from_dict` docstring. Verify with `tests/test_limits.py`, `tests/test_from_dict_robustness.py`, `tests/test_serialization_roundtrip.py`, `tests/test_risk_manager.py`, integrity tests, and ruff/black/mypy on touched files. Watch for any production callers passing non-bool `passed` (none expected; `to_dict` emits a real bool). Optional afterwards: (a) Alpha Vantage `pytest -m network` with an API key, (b) additional data providers (Twelve Data, IEX Cloud, Alpaca).
+
+---
 ## Session 2026-12-10 (20th) — COMPLETED (handoff to next agent)
 
 ### What changed

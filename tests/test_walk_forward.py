@@ -1,4 +1,4 @@
-"""Tests for input validation in WalkForwardOptimizer.__init__."""
+"""Tests for WalkForwardOptimizer validation and WalkForwardResult.from_dict."""
 
 from typing import Any, cast
 
@@ -9,7 +9,7 @@ from quant_trading.optimization.base import (
     ParameterSpace,
     maximize_sharpe,
 )
-from quant_trading.optimization.walk_forward import WalkForwardOptimizer
+from quant_trading.optimization.walk_forward import WalkForwardOptimizer, WalkForwardResult
 
 
 def _minimal_kwargs() -> dict[str, Any]:
@@ -174,11 +174,10 @@ class TestWalkForwardInitValidation:
         assert optimizer.slippage == 0.0
 
 
-from quant_trading.optimization.walk_forward import WalkForwardResult
-
-
 class TestWalkForwardResultFromDictAnchored:
-    @pytest.mark.parametrize("value", ["no", 0, 1, None, 0.5])
+    """Regression tests for ``WalkForwardResult.from_dict`` ``anchored`` handling."""
+
+    @pytest.mark.parametrize("value", ["no", "false", 0, 1, None, 0.5, [], {}])
     def test_non_bool_anchored_raises(self, value: Any) -> None:
         with pytest.raises(TypeError, match="anchored must be a bool"):
             WalkForwardResult.from_dict({"anchored": value})
@@ -189,3 +188,11 @@ class TestWalkForwardResultFromDictAnchored:
     def test_bool_anchored_accepted(self) -> None:
         assert WalkForwardResult.from_dict({"anchored": False}).anchored is False
         assert WalkForwardResult.from_dict({"anchored": True}).anchored is True
+
+    def test_lenient_windows_and_combined_handling_preserved(self) -> None:
+        result = WalkForwardResult.from_dict(
+            {"windows": ["garbage", 42], "combined_test_result": "x", "anchored": False}
+        )
+        assert result.windows == []
+        assert result.combined_test_result is None
+        assert result.anchored is False

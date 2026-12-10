@@ -332,6 +332,9 @@ class WalkForwardResult:
         unrecognizable ``combined_test_result`` falls back to ``None``.
         Missing keys default to an empty window list and ``anchored=True``.
 
+        Raises:
+            TypeError: If ``anchored`` is present and is not a bool.
+
         Examples:
             >>> from datetime import datetime
             >>> from quant_trading.optimization.walk_forward import WalkForwardResult, WalkForwardWindow
@@ -383,16 +386,12 @@ class WalkForwardResult:
             combined = BacktestResult.from_dict(combined)
         elif combined is not None and not isinstance(combined, BacktestResult):
             combined = None
-        raw_anchored = data.get("anchored", True)
-        if isinstance(raw_anchored, bool):
-            anchored = raw_anchored
-        else:
-            # Distinguish missing key (default True) from an explicit non-bool
-            # value, which is a silent-coercion hazard (bool("no") is True).
-            if "anchored" not in data:
-                anchored = True
-            else:
-                raise TypeError(f"anchored must be a bool, got {type(raw_anchored).__name__}")
+        # ``bool("no")`` is True, so an explicit non-bool ``anchored`` must be
+        # rejected rather than silently coerced; a missing key defaults to True
+        # via the ``data.get`` default and passes this check.
+        anchored = data.get("anchored", True)
+        if not isinstance(anchored, bool):
+            raise TypeError(f"anchored must be a bool, got {type(anchored).__name__}")
         return cls(
             windows=windows,
             combined_test_result=combined,
