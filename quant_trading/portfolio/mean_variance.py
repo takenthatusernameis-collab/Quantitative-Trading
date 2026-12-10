@@ -13,6 +13,7 @@ the caller to install ``scipy`` when it is missing.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -173,6 +174,12 @@ class MeanVarianceOptimizer:
         long_only: bool = True,
         target_return: float | None = None,
     ) -> None:
+        if not isinstance(expected_returns, Mapping):
+            raise TypeError(
+                f"expected_returns must be a mapping (got {type(expected_returns).__name__})"
+            )
+        if not isinstance(covariance, Mapping):
+            raise TypeError(f"covariance must be a mapping (got {type(covariance).__name__})")
         if not expected_returns:
             raise ValueError("expected_returns must not be empty")
         if not covariance:
@@ -196,6 +203,10 @@ class MeanVarianceOptimizer:
             if not math.isfinite(value):
                 raise ValueError(f"expected_returns[{symbol!r}] must be finite (got {value!r})")
         for row_symbol, row in covariance.items():
+            if not isinstance(row, Mapping):
+                raise TypeError(
+                    f"covariance[{row_symbol!r}] must be a mapping " f"(got {type(row).__name__})"
+                )
             for col_symbol, value in row.items():
                 if isinstance(value, bool) or not isinstance(value, (int, float)):
                     raise TypeError(
