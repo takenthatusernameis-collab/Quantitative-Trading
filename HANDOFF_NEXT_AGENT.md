@@ -1,3 +1,30 @@
+## Session 2026-12-10 (20th) — COMPLETED (handoff to next agent)
+
+### What changed
+- Verified the prior handoff's assigned task was already implemented in HEAD (`3997a3c`: `MeanVarianceOptimizer.__init__` rejects non-bool `long_only` with `TypeError`, plus `test_non_bool_long_only_raises`); probed `"no"`/1/0/None raise and True/False pass. Not reimplemented.
+- Executed the prior handoff's optional follow-up (a): hardened `MeanVarianceResult.from_dict` in `quant_trading/portfolio/mean_variance.py`. It previously silently coerced `expected_return=True`→1.0, `"0.1"`→0.1, `success="no"`→True, `message=123`→"123", accepted inf/nan numerics, and passed weights values (bool/str) through unchecked. It now raises `TypeError` for non-mapping `data`/`weights`, non-str weight keys, bool/string/None numeric fields (incl. weight values), non-bool `success`, and non-str `message`; raises `ValueError` for non-finite numerics — consistent with `MeanVarianceOptimizer.__init__`. Missing keys still fall back to defaults, extra keys are ignored, and int numerics (e.g. from YAML/JSON) are still accepted as floats. Added a `Raises:` section to the docstring.
+- Added `TestMeanVarianceResultFromDict` (37 cases) in `tests/test_mean_variance.py`: round-trip/int acceptance, missing-key defaults, non-numeric/non-finite parametrized over all three numeric fields, weight value/key/mapping validation, non-bool `success`, non-str `message`, non-mapping `data`.
+- Diff: `quant_trading/portfolio/mean_variance.py` +46/-6, `tests/test_mean_variance.py` +84. No other files touched (plus this handoff).
+
+### Verified
+- Post-fix probe: bool/str expected_return, inf variance, `"no"` success, int message, bool weight, non-mapping weights all raise TypeError/ValueError as above; valid payload and `{}` defaults unchanged.
+- `tests/test_mean_variance.py tests/test_from_dict_robustness.py tests/test_serialization_roundtrip.py`: **164 passed** (was 127 combined baseline, +37 new).
+- `tests/test_cli.py::TestMeanVarianceCli tests/test_repository_integrity.py`: 77 passed. Doctests for `mean_variance.py`: 7 passed.
+- `ruff check`, `black --check`, `mypy` on both touched files: clean. `git diff --check`: clean.
+- Full non-network suite NOT re-run this session (change is confined to one `from_dict` with no production callers; robustness+serialization suites cover the contract for all dataclasses).
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys; none configured.
+- 3 unreachable defensive lines in `quant_trading/strategies/examples.py` (9862, 9889, 10994); documented as requiring no action.
+- Other `from_dict` sites use documented lenient/sanitizing semantics (e.g. `CheckResult` sanitizes to 0.0/epoch, `Rebalancer.from_dict` falls back to defaults) — do not blanket-tighten them; only fix demonstrated silent misreporting (see Next task).
+
+### Approaches that failed
+- None.
+
+### Next task
+Precise next task: probe-first fix for the same silent-coercion class in `WalkForwardResult.from_dict` (`quant_trading/optimization/walk_forward.py:389`, `anchored=bool(data.get("anchored", True))`). Evidence this session: `WalkForwardResult.from_dict({"anchored": "no"}).anchored` is `True`, `0`→False, `None`→False (missing key correctly defaults True). If confirmed, reject non-bool `anchored` with `TypeError` (consistent with the `long_only`/`success` checks), while preserving the method's documented lenient handling of `windows`/`combined_test_result` and the missing-key default `True`. Add regression tests in `tests/test_walk_forward.py`; verify with `tests/test_walk_forward.py`, `tests/test_from_dict_robustness.py`, `tests/test_serialization_roundtrip.py`, integrity tests, and ruff/black/mypy on touched files. Watch docstring conventions (integrity suite enforces Args/Raises/Examples sections). Optional afterwards: (a) Alpha Vantage `pytest -m network` with an API key, (b) additional data providers (Twelve Data, IEX Cloud, Alpaca).
+
+---
 ## Session 2026-12-10 (19th) — COMPLETED (handoff to next agent)
 
 ### What changed

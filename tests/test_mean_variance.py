@@ -129,6 +129,90 @@ class TestMeanVarianceOptimizerConstruction:
             MeanVarianceOptimizer(EXPECTED_RETURNS, covariance_with_non_mapping_row)  # type: ignore[arg-type]
 
 
+class TestMeanVarianceResultFromDict:
+    """Tests for MeanVarianceResult.from_dict validation."""
+
+    @staticmethod
+    def _payload(**overrides: object) -> dict:
+        data: dict[str, object] = {
+            "weights": {"AAPL": 0.6, "MSFT": 0.4},
+            "expected_return": 0.108,
+            "expected_variance": 0.02,
+            "expected_volatility": 0.1414,
+            "success": True,
+            "message": "ok",
+        }
+        data.update(overrides)
+        return data
+
+    def test_round_trip_and_int_numbers_accepted(self) -> None:
+        result = MeanVarianceResult.from_dict(
+            self._payload(weights={"AAPL": 1}, expected_return=1, extra="ignored")
+        )
+        assert result.weights == {"AAPL": 1.0}
+        assert result.expected_return == 1.0
+        assert result.success is True
+        assert result.message == "ok"
+
+    def test_missing_keys_fall_back_to_defaults(self) -> None:
+        result = MeanVarianceResult.from_dict({})
+        assert result == MeanVarianceResult(
+            weights={},
+            expected_return=0.0,
+            expected_variance=0.0,
+            expected_volatility=0.0,
+            success=False,
+            message="",
+        )
+
+    @pytest.mark.parametrize(
+        "field", ["expected_return", "expected_variance", "expected_volatility"]
+    )
+    @pytest.mark.parametrize("value", [True, False, "0.1", None])
+    def test_non_numeric_fields_raise_type_error(self, field: str, value: object) -> None:
+        with pytest.raises(TypeError, match=f"{field} must be a number"):
+            MeanVarianceResult.from_dict(self._payload(**{field: value}))
+
+    @pytest.mark.parametrize(
+        "field", ["expected_return", "expected_variance", "expected_volatility"]
+    )
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_non_finite_fields_raise_value_error(self, field: str, value: float) -> None:
+        with pytest.raises(ValueError, match=f"{field} must be finite"):
+            MeanVarianceResult.from_dict(self._payload(**{field: value}))
+
+    @pytest.mark.parametrize("value", [True, "0.6", None])
+    def test_non_numeric_weight_raises_type_error(self, value: object) -> None:
+        with pytest.raises(TypeError, match=r"weights\[.AAPL.\] must be a number"):
+            MeanVarianceResult.from_dict(self._payload(weights={"AAPL": value}))
+
+    def test_non_finite_weight_raises_value_error(self) -> None:
+        with pytest.raises(ValueError, match=r"weights\[.AAPL.\] must be finite"):
+            MeanVarianceResult.from_dict(self._payload(weights={"AAPL": float("inf")}))
+
+    def test_non_mapping_weights_raises_type_error(self) -> None:
+        with pytest.raises(TypeError, match="weights must be a mapping"):
+            MeanVarianceResult.from_dict(self._payload(weights="AAPL"))
+
+    def test_non_str_weight_key_raises_type_error(self) -> None:
+        with pytest.raises(TypeError, match="weights keys must be str"):
+            MeanVarianceResult.from_dict(self._payload(weights={1: 0.5}))
+
+    @pytest.mark.parametrize("value", ["no", 1, 0, None])
+    def test_non_bool_success_raises_type_error(self, value: object) -> None:
+        with pytest.raises(TypeError, match="success must be a bool"):
+            MeanVarianceResult.from_dict(self._payload(success=value))
+
+    @pytest.mark.parametrize("value", [123, None, True])
+    def test_non_str_message_raises_type_error(self, value: object) -> None:
+        with pytest.raises(TypeError, match="message must be a str"):
+            MeanVarianceResult.from_dict(self._payload(message=value))
+
+    def test_non_mapping_data_raises_type_error(self) -> None:
+        with pytest.raises(TypeError, match="data must be a mapping"):
+            MeanVarianceResult.from_dict("not a dict")  # type: ignore[arg-type]
+
+
 class TestMeanVarianceOptimize:
     """Tests for MeanVarianceOptimizer.optimize."""
 

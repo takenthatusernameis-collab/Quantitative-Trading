@@ -95,6 +95,11 @@ class MeanVarianceResult:
         Returns:
             A reconstructed :class:`MeanVarianceResult`.
 
+        Raises:
+            TypeError: If ``data`` or a present field has the wrong type
+                (including bool/strings where numbers are expected).
+            ValueError: If a numeric field is non-finite.
+
         Examples:
             >>> from quant_trading.portfolio.mean_variance import MeanVarianceResult
             >>> result = MeanVarianceResult(
@@ -110,13 +115,42 @@ class MeanVarianceResult:
             True
 
         """
+        if not isinstance(data, Mapping):
+            raise TypeError(f"data must be a mapping (got {type(data).__name__})")
+
+        def _number(field: str, value: Any) -> float:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError(f"{field} must be a number (got {value!r})")
+            if not math.isfinite(value):
+                raise ValueError(f"{field} must be finite (got {value!r})")
+            return float(value)
+
+        raw_weights = data.get("weights", {})
+        if not isinstance(raw_weights, Mapping):
+            raise TypeError(f"weights must be a mapping (got {type(raw_weights).__name__})")
+        weights: dict[str, float] = {}
+        for symbol, value in raw_weights.items():
+            if not isinstance(symbol, str):
+                raise TypeError(f"weights keys must be str (got {type(symbol).__name__})")
+            weights[symbol] = _number(f"weights[{symbol!r}]", value)
+
+        success = data.get("success", False)
+        if not isinstance(success, bool):
+            raise TypeError(f"success must be a bool (got {type(success).__name__})")
+
+        message = data.get("message", "")
+        if not isinstance(message, str):
+            raise TypeError(f"message must be a str (got {type(message).__name__})")
+
         return cls(
-            weights=dict(data.get("weights", {})),
-            expected_return=float(data.get("expected_return", 0.0)),
-            expected_variance=float(data.get("expected_variance", 0.0)),
-            expected_volatility=float(data.get("expected_volatility", 0.0)),
-            success=bool(data.get("success", False)),
-            message=str(data.get("message", "")),
+            weights=weights,
+            expected_return=_number("expected_return", data.get("expected_return", 0.0)),
+            expected_variance=_number("expected_variance", data.get("expected_variance", 0.0)),
+            expected_volatility=_number(
+                "expected_volatility", data.get("expected_volatility", 0.0)
+            ),
+            success=success,
+            message=message,
         )
 
 
