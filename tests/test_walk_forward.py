@@ -172,3 +172,20 @@ class TestWalkForwardInitValidation:
         assert optimizer.periods_per_year == 1
         assert optimizer.commission == 0.0
         assert optimizer.slippage == 0.0
+
+
+from quant_trading.optimization.walk_forward import WalkForwardResult
+
+
+class TestWalkForwardResultFromDictAnchored:
+    @pytest.mark.parametrize("value", ["no", 0, 1, None, 0.5])
+    def test_non_bool_anchored_raises(self, value: Any) -> None:
+        with pytest.raises(TypeError, match="anchored must be a bool"):
+            WalkForwardResult.from_dict({"anchored": value})
+
+    def test_missing_anchored_defaults_true(self) -> None:
+        assert WalkForwardResult.from_dict({}).anchored is True
+
+    def test_bool_anchored_accepted(self) -> None:
+        assert WalkForwardResult.from_dict({"anchored": False}).anchored is False
+        assert WalkForwardResult.from_dict({"anchored": True}).anchored is True

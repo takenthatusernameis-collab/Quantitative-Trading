@@ -383,10 +383,20 @@ class WalkForwardResult:
             combined = BacktestResult.from_dict(combined)
         elif combined is not None and not isinstance(combined, BacktestResult):
             combined = None
+        raw_anchored = data.get("anchored", True)
+        if isinstance(raw_anchored, bool):
+            anchored = raw_anchored
+        else:
+            # Distinguish missing key (default True) from an explicit non-bool
+            # value, which is a silent-coercion hazard (bool("no") is True).
+            if "anchored" not in data:
+                anchored = True
+            else:
+                raise TypeError(f"anchored must be a bool, got {type(raw_anchored).__name__}")
         return cls(
             windows=windows,
             combined_test_result=combined,
-            anchored=bool(data.get("anchored", True)),
+            anchored=anchored,
         )
 
     def to_dataframe(self) -> pd.DataFrame:
