@@ -745,7 +745,6 @@ def _test_parallel_recovery() -> (
     import pandas as pd
 
     from quant_trading.optimization.base import ParameterGrid, ParameterSpace
-    from quant_trading.optimization.grid_search import GridSearch
     from quant_trading.strategies.base import Signal, Strategy
 
     class DummyStrategy(Strategy):
