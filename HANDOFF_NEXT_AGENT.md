@@ -1,18 +1,19 @@
-## Session 2026-12-10 (17th) — COMPLETED (handoff to next agent)
+## Session 2026-12-10 (18th) — COMPLETED (handoff to next agent)
 
 ### What changed
-- Closed the remaining scalar non-finite hole in `quant_trading/portfolio/mean_variance.py::MeanVarianceOptimizer.__init__` (complementing session 16th, which fixed dict values but missed the scalars): `risk_aversion` and `target_return` now reject `nan`/`inf`/`-inf` with `ValueError` ("must be finite") immediately after the existing numeric/bool checks, before the non-negative check / assignment. The CLI already rejected these (`examples/cli.py:1425-1432`); the library now matches it. Diff: +4 lines.
-- Added 2 parametrized regression tests (6 cases: nan/inf/-inf × both scalars) in `tests/test_mean_variance.py::TestMeanVarianceOptimizerConstruction`: `test_non_finite_risk_aversion_raises`, `test_non_finite_target_return_raises`. Diff: +10 lines.
-- Also completed session 16th's assigned verification: ran the full non-network suite and broad quality gates (below).
+- Added 3 regression tests in `tests/test_mean_variance.py::TestMeanVarianceOptimizerConstruction` for the structural mapping validation already present in `quant_trading/portfolio/mean_variance.py::MeanVarianceOptimizer.__init__` (lines 177-186, 205-209; pre-existing, not added this session): `test_non_mapping_expected_returns_raises` (list → `TypeError: expected_returns must be a mapping`), `test_non_mapping_covariance_raises` (string → `TypeError: covariance must be a mapping`), `test_non_mapping_covariance_row_raises` (non-dict row value → `TypeError: covariance['AAPL'] must be a mapping`). Production code already raised `TypeError` (not opaque `AttributeError`) for all three probe cases; verified by direct probe before writing tests. Diff: `tests/test_mean_variance.py` +16 lines.
 
 ### Verified
-- Repro before fix: `risk_aversion=float("nan")`/`inf` and `target_return=nan`/`inf` were accepted at construction, then `optimize()` failed late with an opaque SciPy `RuntimeError: ... Inequality constraints incompatible` (plus RuntimeWarnings). After fix all raise `ValueError: ... must be finite` at construction; valid values still accepted.
-- `tests/test_mean_variance.py tests/test_repository_integrity.py`: 82 passed. `tests/test_cli.py::TestMeanVarianceCli`: 25 passed. Doctests in `mean_variance.py`: 7 passed.
-- Full non-network suite `pytest -q -m "not slow and not network"`: **9439 passed, 187 skipped, 188 deselected, 0 failures** in 244.7s (counts differ from session 14th's 9609/3-skipped due to this env's optional-dependency skips; 0 failures either way).
-- `ruff check quant_trading/ examples/`: clean. `black --check quant_trading/ examples/`: 119 files unchanged. `mypy quant_trading/ examples/`: clean (119 files). `git diff --check`: clean.
+- Probes: `MeanVarianceOptimizer(["AAPL"], cov)`, `MeanVarianceOptimizer(er, "x")`, `MeanVarianceOptimizer(er, {"AAPL": "not_a_dict"})` all raise clear `TypeError` (not `AttributeError`).
+- `tests/test_mean_variance.py`: 33 passed (was 30, +3 new).
+- `tests/test_mean_variance.py tests/test_cli.py::TestMeanVarianceCli tests/test_repository_integrity.py`: 110 passed, 0 failures.
+- `--doctest-modules quant_trading/portfolio/mean_variance.py`: 7 passed.
+- `python -m ruff check quant_trading/portfolio/mean_variance.py tests/test_mean_variance.py`: clean. `python -m black --check`: 2 files unchanged. `python -m mypy`: no issues.
 
 ### Remains unresolved
-- Probed but intentionally NOT fixed (out of this session's bounded scope): (a) structural validation — non-mapping `expected_returns`/`covariance`/covariance-row raise opaque `AttributeError: ... object has no attribute 'items'`; (b) `long_only="no"` is silently coerced via `bool(long_only)` to `True`; (c) `MeanVarianceResult.from_dict` coerces `expected_return=True`→1.0 and `"0.1"`→0.1 via `float(...)`. See Next task for the chosen one.
+- (a) structural validation — NOW FIXED (tests added; production validation pre-existed).
+- (b) `long_only="no"` is silently coerced via `bool(long_only)` to `True` (see Next task).
+- (c) `MeanVarianceResult.from_dict` coerces `expected_return=True`→1.0 and `"0.1"`→0.1 via `float(...)`.
 - Alpha Vantage tests require an API key (config `alphavantage_api_key: null`); none available.
 - Coverage tooling limitation on Python 3.14 (numpy vs coverage C tracer) unchanged; 3 provably unreachable lines in `quant_trading/strategies/examples.py` (9862, 9889, 10994) remain no-action.
 
@@ -20,9 +21,10 @@
 - None.
 
 ### Next task
-Precise next task: add structural mapping validation to `MeanVarianceOptimizer.__init__` — reject non-mapping `expected_returns`, non-mapping `covariance`, and non-mapping covariance rows with a clear `TypeError` (mirroring the CLI's mapping checks in `examples/cli.py::run_mean_variance` and this constructor's existing TypeError-for-wrong-type convention for dict values), instead of the current opaque `AttributeError` from `.items()` (probe evidence: `MeanVarianceOptimizer(["AAPL"], cov)`, `MeanVarianceOptimizer(er, {"AAPL": 0.04})`, and `MeanVarianceOptimizer(er, "x")` all raise `AttributeError`). Add regression tests in `tests/test_mean_variance.py::TestMeanVarianceOptimizerConstruction` for each of the three cases; verify with `tests/test_mean_variance.py`, `tests/test_cli.py::TestMeanVarianceCli`, integrity tests, and ruff/black/mypy on touched files. Watch repo docstring conventions (integrity suite enforces Args/Examples sections) if docstrings are touched. Otherwise the project remains release-ready; optional follow-ups after that: (a) `long_only` bool-type check, (b) `MeanVarianceResult.from_dict` bool/string coercion, (c) Alpha Vantage `pytest -m network` with an API key.
+Precise next task: add a `long_only` bool/type check to `MeanVarianceOptimizer.__init__` — reject non-bool `long_only` values (e.g. `long_only="no"` silently becomes `True` via `bool(long_only)`) with a `TypeError`, consistent with the existing `risk_aversion`/`target_return` bool checks (mean_variance.py:187-188). Add a regression test `test_bool_long_only_raises` (or similar) in `tests/test_mean_variance.py::TestMeanVarianceOptimizerConstruction`; verify with `tests/test_mean_variance.py`, `tests/test_cli.py::TestMeanVarianceCli`, integrity tests, and ruff/black/mypy on touched files. Otherwise the project remains release-ready; optional follow-ups after that: (a) `MeanVarianceResult.from_dict` bool/string coercion, (b) Alpha Vantage `pytest -m network` with an API key.
 
 ---
+## Session 2026-12-10 (17th) — COMPLETED (handoff to next agent)
 ## Session 2026-12-09 (16th) — COMPLETED (handoff to next agent)
 
 ### What changed

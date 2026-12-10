@@ -107,6 +107,22 @@ class TestMeanVarianceOptimizerConstruction:
         with pytest.raises(ValueError, match="covariance\\[.AAPL.\\]\\[.AAPL.\\] must be finite"):
             MeanVarianceOptimizer(EXPECTED_RETURNS, covariance_with_nan)  # type: ignore[arg-type]
 
+    def test_non_mapping_expected_returns_raises(self) -> None:
+        with pytest.raises(TypeError, match="expected_returns must be a mapping"):
+            MeanVarianceOptimizer(["AAPL", "MSFT"], COVARIANCE)  # type: ignore[arg-type]
+
+    def test_non_mapping_covariance_raises(self) -> None:
+        with pytest.raises(TypeError, match="covariance must be a mapping"):
+            MeanVarianceOptimizer(EXPECTED_RETURNS, "x")  # type: ignore[arg-type]
+
+    def test_non_mapping_covariance_row_raises(self) -> None:
+        covariance_with_non_mapping_row: dict[str, object] = {
+            "AAPL": "not a dict",  # type: ignore[dict-item]
+            "MSFT": {"AAPL": 0.01, "MSFT": 0.05},
+        }
+        with pytest.raises(TypeError, match="covariance\\[.AAPL.\\] must be a mapping"):
+            MeanVarianceOptimizer(EXPECTED_RETURNS, covariance_with_non_mapping_row)  # type: ignore[arg-type]
+
 
 class TestMeanVarianceOptimize:
     """Tests for MeanVarianceOptimizer.optimize."""
