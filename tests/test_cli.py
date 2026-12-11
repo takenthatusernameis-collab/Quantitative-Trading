@@ -1322,6 +1322,68 @@ class TestInitConfig:
             missing == []
         ), "create_param_grid references range flags missing from the parser: " + ", ".join(missing)
 
+    def test_create_param_grid_uses_every_parser_range_flag(self) -> None:
+        """Every ``--*-range`` flag on the parser must be consumed by
+        ``create_param_grid`` (the reverse direction of the test above).
+
+        An orphaned range flag is silently ignored: the strategy falls
+        through to the constructor-default grid in ``create_param_grid``'s
+        ``else`` branch instead of searching the user-supplied range.
+        ``_validate_range_arguments`` only checks that the value parses, so
+        it cannot catch this.
+        """
+        import ast
+        import inspect
+
+        from examples.cli import _create_parser, create_param_grid
+
+        parser = _create_parser()
+        parser_ranges = {
+            action.dest for action in parser._actions if action.dest.endswith("_range")
+        }
+
+        tree = ast.parse(inspect.getsource(create_param_grid))
+        consumed = {
+            node.attr
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "args"
+        }
+        orphans = sorted(parser_ranges - consumed)
+        assert (
+            orphans == []
+        ), "parser --*-range flags never consumed by create_param_grid: " + ", ".join(orphans)
+
+    def test_create_param_grid_vwma_envelope_uses_range_flags(self) -> None:
+        """``--vwma-env-*-range`` must drive the ``vwma_envelope`` search space."""
+        from examples.cli import create_param_grid
+
+        args = argparse.Namespace(
+            strategy="vwma_envelope",
+            vwma_env_period_range="10,40,5",
+            vwma_env_percentage_range="1.0,5.0,0.5",
+        )
+        grid = create_param_grid(args)
+
+        assert set(grid.spaces) == {"period", "percentage"}
+        period_space = grid.spaces["period"]
+        assert period_space.min_val == 10.0
+        assert period_space.max_val == 40.0
+        assert period_space.step == 5.0
+        assert period_space.param_type == int
+        percentage_space = grid.spaces["percentage"]
+        assert percentage_space.min_val == 1.0
+        assert percentage_space.max_val == 5.0
+        assert percentage_space.step == 0.5
+        assert percentage_space.param_type == float
+
+        combos = grid.generate_combinations()
+        # 40 / 5.0 are only reachable via the supplied ranges, not the
+        # constructor-default grid (period 19-21, percentage 1.875-3.125).
+        assert 40 in {c["period"] for c in combos}
+        assert 5.0 in {c["percentage"] for c in combos}
+
     def test_main_optimize_calls_run_optimization(self) -> None:
         with patch("examples.cli.run_optimization") as mock_opt:
             mock_opt.return_value = 0
@@ -2550,6 +2612,8 @@ class TestCreateConfig:
             "kama_slow_period_range": "20,50,5",
             "vwap_bands_period_range": "10,40,5",
             "vwap_bands_std_dev_range": "1.5,3.0,0.5",
+            "vwma_env_period_range": "10,40,5",
+            "vwma_env_percentage_range": "1.0,5.0,0.5",
         }
         registry = get_registry()
         empty = []

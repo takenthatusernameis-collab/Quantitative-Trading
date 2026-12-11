@@ -442,3 +442,32 @@ None. No implementation task was found because the repo is release-ready; nothin
 
 ### Next task (one, bounded)
 None — repo release-ready and all bounded tasks are complete. The repo can be committed with `git add -A && git commit` (message e.g. "chore: verify release-ready baseline; no code changes") but **do not commit unless explicitly asked**. If further work is desired, there is no blocking task; the network-test API-key gap is pre-existing and out of scope.
+
+
+## Session 2026-12-11 (45th) — COMPLETED (handoff to next agent)
+
+### Task executed (self-selected; 44th-session handoff left no bounded task — breaking the re-verify-only loop with an audit)
+Audited CLI parser destinations against consumption in `examples/cli.py` (all 158 actions; apparent orphans `rsi_oversold`/`tenkan_period`/etc. are consumed via the `strategy_param_map` `getattr` loop in `create_strategy`, and `version` is an argparse version action). Found one real defect class: `--vwma-env-period-range` (default `10,40,5`, `examples/cli.py:749`) and `--vwma-env-percentage-range` (default `1.0,5.0,0.5`, `:755`) were parsed and validated by `_validate_range_arguments` but never consumed — `create_param_grid` had no `vwma_envelope` branch, so `--strategy vwma_envelope --optimize` silently fell through to `_default_param_grid` (period 19/20/21, percentage 1.875/2.5/3.125) regardless of the supplied ranges. Reproduced pre-fix via the real parser: two different range pairs produced byte-identical grids. AST enumeration confirms these were the only 2 orphaned `*_range` dests out of 36 parser ranges.
+
+### What changed
+- `examples/cli.py`: new `vwma_envelope` branch in `create_param_grid` (after `vwap_bands`, mirroring it) — `period` (`param_type=int`) from `args.vwma_env_period_range`, `percentage` (`param_type=float`) from `args.vwma_env_percentage_range`; param names match `create_strategy`'s `strategy_param_map` entry for `vwma_envelope`.
+- `tests/test_cli.py`: new `test_create_param_grid_uses_every_parser_range_flag` (AST-derived: every parser dest ending `_range` must appear as an `args.*` attribute in `create_param_grid` source — the reverse direction of the existing hardcoded grid->parser test) and `test_create_param_grid_vwma_envelope_uses_range_flags` (spaces min/max/step/types + combos reach 40/5.0, unreachable via the default grid); added the 2 vwma defaults to `test_create_param_grid_every_strategy_has_search_space`'s hand-built `range_defaults`.
+- This handoff entry. No `quant_trading/` library code changed.
+
+### Verified (all run this session, after the changes)
+- Negative control (tests before fix): both new tests **failed** — orphan list exactly `[vwma_env_percentage_range, vwma_env_period_range]`; behavioural test got `min_val=None` (default-grid `values=[19,20,21]`).
+- `pytest tests/test_cli.py -q`: **414 passed, 3 deselected** (412 prior + 2 new).
+- `pytest tests/test_repository_integrity.py tests/test_optimization.py tests/test_strategy_vwma_envelope.py examples/cli.py --doctest-modules -q`: **545 passed**.
+- Behavioural spot-check via real parser: defaults now yield period 10–40 step 5 / percentage 1.0–5.0 step 0.5; custom `99,100,1`/`9.0,10.0,0.5` yields a different grid (previously identical).
+- `ruff check quant_trading/ examples/ benchmarks/ tests/`: all checks passed. `black --check` same scope: 257 files unchanged. `mypy` same scope: success, no issues in 257 source files. `git diff --check`: clean; diff is additions-only (2 files, +84 lines before this handoff).
+- Full default suite not re-run after this session's changes (last full run: 43rd session, 9842 passed). Expected now: **9844 passed, 16 skipped, 188 deselected**.
+
+### Failed approaches
+First post-fix focused run failed 1 pre-existing test (`test_create_param_grid_every_strategy_has_search_space`, `AttributeError: vwma_env_period_range`): its hand-built `Namespace` lacked the new branch's attrs because the branch previously didn't exist. Fixed by adding the 2 vwma defaults to its `range_defaults` dict (above) — no production-code workaround (e.g. `getattr` fallback) was added, keeping the branch consistent with all sibling branches.
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys; none configured. (Pre-existing, out of scope; 188 deselected by default marker.)
+- Changes are uncommitted (2 files + this handoff). Do not commit unless explicitly asked.
+
+### Next task (one, bounded)
+Make the forward direction derived, like the reverse guard added this session: `test_parser_accepts_every_range_flag_create_param_grid_references` (`tests/test_cli.py:1276`) uses a hardcoded list of 29 range flags, but the parser defines 36 `*_range` dests — the list is missing `kama-{period,fast-period,slow-period}-range`, `vwap-bands-{period,std-dev}-range`, and (now consumed) `vwma-env-{period,percentage}-range`, so a future grid->parser drift for those strategies would pass silently. Task: replace the hardcoded list with the AST-derived consumed set from `create_param_grid` (reuse the collection logic in `test_create_param_grid_uses_every_parser_range_flag`) intersected with `*_range`, and assert exact equality with the parser's `*_range` dests (36) — merging the two tests if that reads cleaner. Keep both failure messages distinct (missing-from-parser vs orphaned-on-parser). Verify with `pytest tests/test_cli.py -k range -q` plus a negative control (temporarily break one consumed range in `examples/cli.py`, confirm the guard fails, restore). Do not change `examples/cli.py` behaviour for this task.

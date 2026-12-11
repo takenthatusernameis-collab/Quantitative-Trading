@@ -2430,6 +2430,26 @@ def create_param_grid(args: argparse.Namespace) -> "ParameterGrid":
             )
         )
 
+    elif args.strategy == "vwma_envelope":
+        period_min, period_max, period_step = parse_range(args.vwma_env_period_range)
+        percentage_min, percentage_max, percentage_step = parse_range(
+            args.vwma_env_percentage_range
+        )
+        grid.add(
+            ParameterSpace(
+                "period", min_val=period_min, max_val=period_max, step=period_step, param_type=int
+            )
+        )
+        grid.add(
+            ParameterSpace(
+                "percentage",
+                min_val=percentage_min,
+                max_val=percentage_max,
+                step=percentage_step,
+                param_type=float,
+            )
+        )
+
     elif args.strategy == "anchored_vwap":
         # The anchor date is a string, so the search space enumerates a few
         # candidate anchors (the default full-history behaviour is anchor_date
