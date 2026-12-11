@@ -471,3 +471,28 @@ First post-fix focused run failed 1 pre-existing test (`test_create_param_grid_e
 
 ### Next task (one, bounded)
 Make the forward direction derived, like the reverse guard added this session: `test_parser_accepts_every_range_flag_create_param_grid_references` (`tests/test_cli.py:1276`) uses a hardcoded list of 29 range flags, but the parser defines 36 `*_range` dests — the list is missing `kama-{period,fast-period,slow-period}-range`, `vwap-bands-{period,std-dev}-range`, and (now consumed) `vwma-env-{period,percentage}-range`, so a future grid->parser drift for those strategies would pass silently. Task: replace the hardcoded list with the AST-derived consumed set from `create_param_grid` (reuse the collection logic in `test_create_param_grid_uses_every_parser_range_flag`) intersected with `*_range`, and assert exact equality with the parser's `*_range` dests (36) — merging the two tests if that reads cleaner. Keep both failure messages distinct (missing-from-parser vs orphaned-on-parser). Verify with `pytest tests/test_cli.py -k range -q` plus a negative control (temporarily break one consumed range in `examples/cli.py`, confirm the guard fails, restore). Do not change `examples/cli.py` behaviour for this task.
+
+
+## Session 2026-12-11 (46th) — COMPLETED (handoff to next agent)
+
+### Task executed (from 45th-session handoff)
+Made the forward range-flag guard derived instead of hardcoded: merged `test_parser_accepts_every_range_flag_create_param_grid_references` (hardcoded 29 flags) and `test_create_param_grid_uses_every_parser_range_flag` (reverse AST guard) into one derived test `test_create_param_grid_consumes_exactly_the_parser_range_flags` in `tests/test_cli.py`. It collects the `args.*_range` attributes read by `create_param_grid` via AST (filtered to `*_range`) and asserts exact equality with the parser's `*_range` dests, keeping both failure messages distinct (missing-from-parser vs orphaned-on-parser). No `examples/cli.py` behaviour changed.
+
+### What changed
+- `tests/test_cli.py`: replaced the hardcoded forward list and the separate reverse AST test with a single derived bidirectional guard (one test replaces two; net −29 lines). `examples/cli.py` untouched.
+
+### Verified (all run this session, after the change)
+- Negative control: temporarily replaced `args.vwma_env_period_range` with a non-`*_range` attribute in `examples/cli.py`; the guard failed with exactly `orphan: vwma_env_period_range`; restored via `git checkout examples/cli.py`.
+- `pytest tests/test_cli.py -k range -q`: **14 passed**.
+- `pytest tests/test_cli.py -q`: **413 passed, 3 deselected** (net −1 vs prior 414; two tests merged into one).
+- `python -m pytest -q` (full default suite, incl. `benchmarks/` and `examples/` doctests): **9843 passed, 16 skipped, 188 deselected** — fully green, no regressions.
+- `ruff check tests/test_cli.py`, `black --check tests/test_cli.py`, `mypy tests/test_cli.py`: all clean. `git diff --check`: clean.
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys; none configured. (Pre-existing, out of scope; 188 deselected by the default `not slow and not network` marker.)
+
+### Failed approaches
+None.
+
+### Next task (one, bounded)
+None — repo is release-ready and fully green. Can be committed with `git add -A && git commit` (message e.g. "test(cli): derive range-flag guard from create_param_grid instead of hardcoded list") but **do not commit unless explicitly asked**. If further work is desired, there is no blocking task; the network-test API-key gap is pre-existing and out of scope.

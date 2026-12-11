@@ -1273,64 +1273,19 @@ class TestInitConfig:
         with pytest.raises(ValueError, match="minimum.*greater than the maximum"):
             parse_range("20,5,5")
 
-    def test_parser_accepts_every_range_flag_create_param_grid_references(self) -> None:
-        """Every ``--*-range`` attribute read by ``create_param_grid`` must exist
-        on the live parser, otherwise ``--optimize`` crashes for that strategy.
-        """
-        from examples.cli import _create_parser
+    def test_create_param_grid_consumes_exactly_the_parser_range_flags(self) -> None:
+        """``create_param_grid`` must consume exactly the parser's ``--*-range``
+        flags, in both directions.
 
-        parser = _create_parser()
-        parser_flags: set[str] = set()
-        for action in parser._actions:
-            for option in action.option_strings:
-                if option.startswith("--"):
-                    parser_flags.add(option.lstrip("-"))
-
-        range_flags = [
-            "ma-fast-range",
-            "ma-slow-range",
-            "rsi-period-range",
-            "rsi-oversold-range",
-            "rsi-overbought-range",
-            "bb-period-range",
-            "bb-std-range",
-            "macd-fast-range",
-            "macd-slow-range",
-            "macd-signal-range",
-            "st-period-range",
-            "st-multiplier-range",
-            "dc-period-range",
-            "dc-exit-period-range",
-            "aroon-period-range",
-            "kc-ema-period-range",
-            "kc-atr-period-range",
-            "kc-multiplier-range",
-            "stoch-k-period-range",
-            "stoch-d-period-range",
-            "stoch-oversold-range",
-            "stoch-overbought-range",
-            "ichimoku-tenkan-period-range",
-            "ichimoku-kijun-period-range",
-            "ichimoku-senkou-b-period-range",
-            "sar-step-range",
-            "sar-max-step-range",
-            "atr-period-range",
-            "atr-multiplier-range",
-        ]
-        missing = sorted(flag for flag in range_flags if flag not in parser_flags)
-        assert (
-            missing == []
-        ), "create_param_grid references range flags missing from the parser: " + ", ".join(missing)
-
-    def test_create_param_grid_uses_every_parser_range_flag(self) -> None:
-        """Every ``--*-range`` flag on the parser must be consumed by
-        ``create_param_grid`` (the reverse direction of the test above).
-
-        An orphaned range flag is silently ignored: the strategy falls
-        through to the constructor-default grid in ``create_param_grid``'s
-        ``else`` branch instead of searching the user-supplied range.
-        ``_validate_range_arguments`` only checks that the value parses, so
-        it cannot catch this.
+        Forward direction: every ``args.*_range`` attribute read by
+        ``create_param_grid`` must exist on the live parser, otherwise
+        ``--optimize`` crashes for that strategy with an attribute error.
+        Reverse direction: every ``--*-range`` flag on the parser must be
+        consumed by ``create_param_grid``; an orphaned range flag is silently
+        ignored and the strategy falls through to the constructor-default grid
+        instead of searching the user-supplied range.
+        ``_validate_range_arguments`` only checks that the value parses, so it
+        cannot catch this.
         """
         import ast
         import inspect
@@ -1349,11 +1304,24 @@ class TestInitConfig:
             if isinstance(node, ast.Attribute)
             and isinstance(node.value, ast.Name)
             and node.value.id == "args"
+            and node.attr.endswith("_range")
         }
+
+        missing_from_parser = sorted(consumed - parser_ranges)
+        assert (
+            not missing_from_parser
+        ), "create_param_grid references range flags missing from the parser: " + ", ".join(
+            missing_from_parser
+        )
+
         orphans = sorted(parser_ranges - consumed)
         assert (
-            orphans == []
+            not orphans
         ), "parser --*-range flags never consumed by create_param_grid: " + ", ".join(orphans)
+
+        assert consumed == parser_ranges, (
+            "create_param_grid consumed range flags and parser --*-range flags " "must be identical"
+        )
 
     def test_create_param_grid_vwma_envelope_uses_range_flags(self) -> None:
         """``--vwma-env-*-range`` must drive the ``vwma_envelope`` search space."""
