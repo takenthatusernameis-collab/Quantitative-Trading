@@ -741,6 +741,95 @@ def test_cli_providers_constructible_from_config(tmp_path: Path) -> None:
     assert not offenders, "config factory out of sync with CLI providers:\n" + "\n".join(offenders)
 
 
+def test_cli_api_key_env_var_fallback_and_precedence(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """API-key env vars must work as claimed, with flag > env > config precedence.
+
+    Every ``--<provider>-key`` help string claims "(or set <PREFIX>_API_KEY
+    env var)". That claim was false for all four keys: nothing read the
+    variables, so a key supplied only via the environment was silently
+    ignored. ``create_config`` now falls back to the env var when the flag
+    is absent; this pins the full precedence (explicit flag beats env var
+    beats config-file value), the help-string claim, an empty env var being
+    treated as unset (it must not blank out a config-file key), and the
+    config-file value surviving when neither flag nor env var is set. The
+    cases are derived from the ``DataConfig`` ``*_api_key`` fields, so a
+    future key field is covered automatically. Ambient env vars are cleared
+    via ``monkeypatch`` so the test is hermetic.
+    """
+    from dataclasses import fields
+
+    import yaml
+
+    from examples.cli import _create_parser, create_config
+    from quant_trading.config.settings import Config, DataConfig
+
+    parser = _create_parser()
+    actions = {option: action for action in parser._actions for option in action.option_strings}
+    key_fields = [f for f in fields(DataConfig) if f.name.endswith("_api_key")]
+    assert key_fields, "DataConfig has no *_api_key fields to pin"
+    suffix = "_api_key"
+    env_var_of = {f.name: f"{f.name[: -len(suffix)].upper()}_API_KEY" for f in key_fields}
+    offenders: list[str] = []
+    for field in key_fields:
+        prefix = field.name[: -len(suffix)]
+        env_var = env_var_of[field.name]
+        flag = f"--{prefix}-key"
+        for other_env_var in env_var_of.values():
+            monkeypatch.delenv(other_env_var, raising=False)
+        action = actions.get(flag)
+        if action is None or env_var not in (action.help or ""):
+            offenders.append(
+                f"{field.name}: {flag} help does not claim the {env_var} env var "
+                f"(help={getattr(action, 'help', None)!r})"
+            )
+        yaml_data = Config().to_dict()
+        yaml_data["data"][field.name] = "yaml-key"
+        yaml_path = tmp_path / f"{prefix}.yaml"
+        yaml_path.write_text(yaml.dump(yaml_data), encoding="utf-8")
+
+        def value_for(argv: list[str], *, field_name: str = field.name) -> object:
+            return getattr(create_config(parser.parse_args(argv)).data, field_name)
+
+        monkeypatch.setenv(env_var, "env-key")
+        cases = [
+            ("env var used when flag absent", [], "env-key"),
+            ("flag beats env var", [flag, "flag-key"], "flag-key"),
+            ("env var beats config file", ["--config", str(yaml_path)], "env-key"),
+            (
+                "flag beats env var and config file",
+                ["--config", str(yaml_path), flag, "flag-key"],
+                "flag-key",
+            ),
+        ]
+        for label, argv, expected in cases:
+            got = value_for(argv)
+            if got != expected:
+                offenders.append(f"{field.name}: {label}: expected {expected!r}, got {got!r}")
+        monkeypatch.setenv(env_var, "")
+        got = value_for(["--config", str(yaml_path)])
+        if got != "yaml-key":
+            offenders.append(
+                f"{field.name}: empty env var must not override config file: "
+                f"expected 'yaml-key', got {got!r}"
+            )
+        monkeypatch.delenv(env_var, raising=False)
+        got = value_for(["--config", str(yaml_path)])
+        if got != "yaml-key":
+            offenders.append(
+                f"{field.name}: config file value kept when flag/env absent: "
+                f"expected 'yaml-key', got {got!r}"
+            )
+        got = value_for([])
+        if got is not None:
+            offenders.append(
+                f"{field.name}: default kept when flag/env/config absent: "
+                f"expected None, got {got!r}"
+            )
+    assert not offenders, "CLI API-key env-var handling out of sync:\n" + "\n".join(offenders)
+
+
 def test_class_docstring_is_first_statement() -> None:
     """A class docstring must be the first statement in the class body.
 

@@ -365,3 +365,31 @@ First draft of the new tests failed the repo's own integrity subprocess guards (
 
 ### Next task (one, bounded)
 Reconcile the API-key **env-var** help claim with behaviour. Evidence: `--alphavantage-key`/`--tiingo-key` help text says "(or set ALPHAVANTAGE_API_KEY/TIINGO_API_KEY env var)" (`examples/cli.py` ~485/491), but nothing reads those variables — `grep environ|getenv` over `quant_trading/data/` and `examples/cli.py` returns no matches in the key path (the new `--polygon-key`/`--finnhub-key` flags therefore deliberately omit the claim). Task: implement the fallback in `create_config` for all four `*_api_key` fields (`ALPHAVANTAGE_API_KEY`, `POLYGON_API_KEY`, `FINNHUB_API_KEY`, `TIINGO_API_KEY`) with precedence explicit-flag > env var > config-file/default, add the env claim to the polygon/finnhub help strings, and pin it with `monkeypatch.setenv` tests (env used when flag absent; flag beats env; env beats YAML value). Extend `test_cli_provider_choices_and_key_flags_match_providers` or add a sibling test in `tests/test_repository_integrity.py` for the env direction. If implementing env support is judged undesirable, the acceptable alternative is deleting the env claim from both help strings — but do not leave code and help disagreeing.
+
+## Session 2026-12-11 (42nd) — COMPLETED (handoff to next agent)
+
+### Task executed (from 41st-session handoff)
+Reconciled the API-key env-var help claim with behaviour. Provenance note: commit `1ef2f51` (immediately before this session, no handoff entry) had already added the env fallback in `create_config` and the env claim to the `--polygon-key`/`--finnhub-key` help strings, but with no test pinning it and one defect: an empty env var (`FOO_API_KEY=`) overrode the config-file key with `""`. This session completed the task: fixed the empty-var defect, unified the `alphavantage_key` access on the `getattr(args, ..., None)` pattern the other three keys already used (hand-built `Namespace` doubles without the attr no longer raise `AttributeError`), and added the durable pinning test.
+
+### What changed
+- `examples/cli.py` (`create_config`, ~2003): all four keys now use `elif os.environ.get("<PREFIX>_API_KEY"):` (truthy) with `os.environ[...]` assignment, under a comment stating precedence flag > env > config-file/default and empty-env-is-unset. No behaviour change for non-empty values vs `1ef2f51`.
+- `tests/test_repository_integrity.py`: new `test_cli_api_key_env_var_fallback_and_precedence` — derived from `DataConfig` `*_api_key` fields (covers future key fields), hermetic via `monkeypatch` (clears all four env vars first, restores after), pins per key: help string claims its env var; env used when flag absent; flag beats env; env beats YAML; flag beats env+YAML; empty env does not blank the YAML key; YAML kept with neither flag nor env; default `None` with nothing set.
+- This handoff entry. No library (`quant_trading/`) code changed.
+
+### Verified (all run this session, after the changes)
+- Negative controls (cli.py swapped via `git show`, restored after): against `HEAD` (`1ef2f51`) the new test fails with exactly the 4 empty-env offenders; against `HEAD~1` it fails with 10 offenders (4× env-absent + 4× env-beats-YAML + 2× missing help claim for polygon/finnhub); against this session's cli.py it passes.
+- `pytest tests/test_repository_integrity.py -q`: **56 passed** (includes the whole-tree ruff/black/mypy subprocess guards).
+- `pytest tests/test_cli.py -q`: **412 passed, 3 deselected**.
+- Hermeticity: `ALPHAVANTAGE_API_KEY=ambient POLYGON_API_KEY=ambient pytest -k "api_key_env or key_flags"`: **2 passed**.
+- `pytest examples/cli.py --doctest-modules -q`: **14 passed**. `ruff check` / `black --check` / `mypy` on both changed files: clean. `git diff --check`: clean.
+- Full default suite not re-run after this session's changes (last full run: 39th session, 9838 passed). Expected now: 9838 + 1 (40th guard) + 2 (41st) + 1 (this session) = **9842 passed, 16 skipped, 188 deselected**.
+
+### Failed approaches
+First test draft tripped ruff `B023` (loop-variable closure in the nested `value_for` helper); fixed by binding `field_name: str = field.name` as a keyword default. No other failures.
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys; none configured. (Pre-existing, out of scope; 188 deselected by default marker.) Note the env fallback is CLI-layer only: library provider constructors do not read env vars, and no docstring claims they do (verified by grep this session).
+- Changes are uncommitted (2 files + this handoff). Do not commit unless explicitly asked.
+
+### Next task (one, bounded)
+Re-run the full default suite after the 40th–42nd-session changes: `python -m pytest -q` (expect **9842 passed, 16 skipped, 188 deselected**; ~8–12 min). If green, the repo is release-ready and can be committed with a message like "fix(cli): honour API-key env vars with flag>env>config precedence; pin with integrity test" — do not commit unless explicitly asked.

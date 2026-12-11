@@ -2000,25 +2000,27 @@ def create_config(args: argparse.Namespace) -> Config:
     if getattr(args, "synthetic_seed", None) is not None:
         config.data.synthetic_seed = args.synthetic_seed
 
-    if args.alphavantage_key is not None:
+    # API keys: explicit flag beats env var beats config file/default. An
+    # empty env var is treated as unset so it cannot blank out a config key.
+    if getattr(args, "alphavantage_key", None) is not None:
         config.data.alphavantage_api_key = args.alphavantage_key
-    elif os.environ.get("ALPHAVANTAGE_API_KEY") is not None:
-        config.data.alphavantage_api_key = os.environ.get("ALPHAVANTAGE_API_KEY")
+    elif os.environ.get("ALPHAVANTAGE_API_KEY"):
+        config.data.alphavantage_api_key = os.environ["ALPHAVANTAGE_API_KEY"]
 
     if getattr(args, "tiingo_key", None) is not None:
         config.data.tiingo_api_key = args.tiingo_key
-    elif os.environ.get("TIINGO_API_KEY") is not None:
-        config.data.tiingo_api_key = os.environ.get("TIINGO_API_KEY")
+    elif os.environ.get("TIINGO_API_KEY"):
+        config.data.tiingo_api_key = os.environ["TIINGO_API_KEY"]
 
     if getattr(args, "polygon_key", None) is not None:
         config.data.polygon_api_key = args.polygon_key
-    elif os.environ.get("POLYGON_API_KEY") is not None:
-        config.data.polygon_api_key = os.environ.get("POLYGON_API_KEY")
+    elif os.environ.get("POLYGON_API_KEY"):
+        config.data.polygon_api_key = os.environ["POLYGON_API_KEY"]
 
     if getattr(args, "finnhub_key", None) is not None:
         config.data.finnhub_api_key = args.finnhub_key
-    elif os.environ.get("FINNHUB_API_KEY") is not None:
-        config.data.finnhub_api_key = os.environ.get("FINNHUB_API_KEY")
+    elif os.environ.get("FINNHUB_API_KEY"):
+        config.data.finnhub_api_key = os.environ["FINNHUB_API_KEY"]
 
     if args.risk_free_rate is not None:
         config.backtest.risk_free_rate = args.risk_free_rate
