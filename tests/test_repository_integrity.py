@@ -543,8 +543,8 @@ def _cli_provider_entries(tree: ast.Module) -> dict[str, str]:
     return entries
 
 
-def _data_provider_class_names() -> set[str]:
-    """Return the names of every concrete ``*Provider`` class in the data package.
+def _data_provider_classes() -> dict[str, type]:
+    """Return every concrete ``*Provider`` class in the data package, by name.
 
     Modules are discovered with ``pkgutil.iter_modules`` rather than a
     hardcoded module list, so a provider added in a new module under
@@ -556,7 +556,7 @@ def _data_provider_class_names() -> set[str]:
     import quant_trading.data as data_pkg
     from quant_trading.data.providers import DataProvider
 
-    names: set[str] = set()
+    classes: dict[str, type] = {}
     for module_info in pkgutil.iter_modules(data_pkg.__path__):
         module = importlib.import_module(f"quant_trading.data.{module_info.name}")
         for name in dir(module):
@@ -568,8 +568,13 @@ def _data_provider_class_names() -> set[str]:
                 and issubclass(obj, DataProvider)
                 and obj.__module__.startswith("quant_trading.data")
             ):
-                names.add(name)
-    return names
+                classes[name] = obj
+    return classes
+
+
+def _data_provider_class_names() -> set[str]:
+    """Return the names of every concrete ``*Provider`` class in the data package."""
+    return set(_data_provider_classes())
 
 
 def test_cli_provider_entries_match_data_providers() -> None:
@@ -641,6 +646,99 @@ def test_data_providers_all_wired_into_cli() -> None:
             "remove the exemption(s)"
         )
     assert not offenders, "data providers out of sync with the CLI:\n" + "\n".join(offenders)
+
+
+def test_cli_provider_choices_and_key_flags_match_providers() -> None:
+    """The ``--provider`` choices and ``--<provider>-key`` flags must cover ``PROVIDERS``.
+
+    ``test_data_providers_all_wired_into_cli`` only pins the provider classes
+    against the ``PROVIDERS`` map. That map is what ``--list-providers``
+    prints, but a stale hardcoded ``choices`` list on the ``--provider``
+    argument silently made ``polygon``/``finnhub``/``tiingo`` unselectable
+    from the CLI (argparse rejects them as invalid choices) even though
+    ``create_data_manager_from_config`` handles all of them. Likewise every
+    ``DataConfig`` ``*_api_key`` field needs a ``--<prefix>-key`` flag wired
+    through ``create_config``; ``polygon`` and ``finnhub`` had none, so their
+    keys could only be supplied via a config file.
+    """
+    from dataclasses import fields
+
+    from examples.cli import PROVIDERS, _create_parser, create_config
+    from quant_trading.config.settings import DataConfig
+
+    parser = _create_parser()
+    actions = {option: action for action in parser._actions for option in action.option_strings}
+    offenders: list[str] = []
+    provider_action = actions.get("--provider")
+    choices = list(provider_action.choices or []) if provider_action is not None else []
+    if choices != list(PROVIDERS):
+        offenders.append(
+            f"--provider choices {choices} != PROVIDERS keys {list(PROVIDERS)}; "
+            "derive the choices from PROVIDERS so a new provider cannot be "
+            "listed by --list-providers yet rejected by --provider"
+        )
+    for field in fields(DataConfig):
+        if not field.name.endswith("_api_key"):
+            continue
+        prefix = field.name[: -len("_api_key")]
+        flag = f"--{prefix}-key"
+        if flag not in actions:
+            offenders.append(
+                f"{field.name}: no {flag} CLI flag; add it next to the other "
+                "provider key flags and wire it in create_config"
+            )
+            continue
+        args = parser.parse_args([flag, "test-key"])
+        config = create_config(args)
+        if getattr(config.data, field.name) != "test-key":
+            offenders.append(
+                f"{flag}: create_config did not set DataConfig.{field.name} "
+                f"(got {getattr(config.data, field.name)!r})"
+            )
+    assert not offenders, "CLI provider flags out of sync:\n" + "\n".join(offenders)
+
+
+def test_cli_providers_constructible_from_config(tmp_path: Path) -> None:
+    """Every ``PROVIDERS`` key must build the named class via the config factory.
+
+    Extends ``test_data_providers_all_wired_into_cli`` (library -> CLI map)
+    to the last hop the CLI actually uses: ``create_data_manager_from_config``
+    must have a branch for every ``--provider`` value, returning an instance
+    of the class the ``PROVIDERS`` map names (the synthetic entry is a
+    ``SyntheticDataProvider`` subclass, so ``isinstance`` is the check). All
+    four ``*_api_key`` fields are populated so no branch can fail merely for
+    a missing key; construction is offline (cache lands in ``tmp_path``).
+    """
+    from examples.cli import PROVIDERS
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    classes = _data_provider_classes()
+    offenders: list[str] = []
+    for key, (cls_name, _description) in PROVIDERS.items():
+        config = DataConfig(
+            provider=key,
+            cache_dir=str(tmp_path),
+            alphavantage_api_key="test-key",
+            polygon_api_key="test-key",
+            finnhub_api_key="test-key",
+            tiingo_api_key="test-key",
+        )
+        try:
+            manager = create_data_manager_from_config(config)
+        except Exception as exc:  # noqa: BLE001 - construction failure is the reported failure
+            offenders.append(f"{key}: create_data_manager_from_config raised {exc!r}")
+            continue
+        if len(manager.providers) != 1:
+            offenders.append(f"{key}: expected exactly one provider, got {manager.providers!r}")
+            continue
+        expected = classes.get(cls_name)
+        if expected is None or not isinstance(manager.providers[0], expected):
+            offenders.append(
+                f"{key}: factory returned {type(manager.providers[0]).__name__}, "
+                f"expected an instance of {cls_name}"
+            )
+    assert not offenders, "config factory out of sync with CLI providers:\n" + "\n".join(offenders)
 
 
 def test_class_docstring_is_first_statement() -> None:

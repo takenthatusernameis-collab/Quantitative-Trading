@@ -841,6 +841,10 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
       configured API key and cache directory.
     * ``"polygon"`` - a :class:`PolygonProvider` with the configured API key
       and cache directory.
+    * ``"finnhub"`` - a :class:`FinnhubProvider` with the configured API key
+      and cache directory.
+    * ``"tiingo"`` - a :class:`TiingoProvider` with the configured API key
+      and cache directory.
 
     Args:
         config: :class:`DataConfig` instance with provider settings.

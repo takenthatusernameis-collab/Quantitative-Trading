@@ -329,3 +329,39 @@ None this session. Note the 38th session's earlier `config.yaml` audit conclusio
 
 ### Next task (one, bounded)
 Audit the one remaining un-guarded direction of provider wiring: `test_cli_provider_entries_match_data_providers` (in `tests/test_repository_integrity.py`) only checks CLI `PROVIDERS` entries -> provider classes exist, not the reverse. Evidence gathered this session: the sole `*Provider` class not in `examples/cli.py` `PROVIDERS` is `FileDataProvider` (`quant_trading/data/file_provider.py:223`), which requires a `data_dir` argument and has no `DataConfig` field, so its CLI omission appears intentional. Task: add a reverse-direction guard with an explicit, documented allowlist (`FileDataProvider` — requires `data_dir`, not config-selectable) so a *new* provider class cannot be added without CLI wiring or an explicit exemption; do **not** wire `FileDataProvider` into the CLI. If the allowlist proves controversial, record the decision in the test instead of changing CLI behaviour.
+
+## Session 2026-12-11 (40th) — COMPLETED in commit b6aac0a (no handoff entry was written; verified by the 41st session)
+
+### Task executed (from 39th-session handoff)
+Added the reverse-direction provider guard: `_data_provider_class_names()` now discovers concrete `*Provider` classes via `pkgutil.iter_modules` over `quant_trading.data` (instead of a hardcoded module list), `test_data_providers_all_wired_into_cli` requires every discovered class to appear in the CLI `PROVIDERS` map or in `CLI_PROVIDER_EXEMPTIONS` (`FileDataProvider` only, with the `data_dir` rationale), and stale exemptions fail the test. Verified this session: both provider tests pass; discovery finds exactly 7 classes (6 wired + `FileDataProvider`).
+
+## Session 2026-12-11 (41st) — COMPLETED (handoff to next agent)
+
+### Task executed (self-selected; completed the wiring chain the 40th guard left open)
+Auditing past `PROVIDERS` exposed a live defect: the CLI `--provider` argument had hardcoded `choices=["yfinance", "alphavantage", "synthetic"]`, so `polygon`/`finnhub`/`tiingo` — all listed by `--list-providers`, handled by `create_data_manager_from_config`, and (for tiingo) given a `--tiingo-key` flag — were rejected by argparse as invalid choices. Reproduced pre-fix: `python3 -m examples.cli --provider tiingo` -> `invalid choice: 'tiingo'`. Also missing: no `--polygon-key`/`--finnhub-key` flags (their keys were config-file-only), and the `create_data_manager_from_config` docstring listed only synthetic/yfinance/alphavantage/polygon.
+
+### What changed
+- `examples/cli.py`: `--provider` choices now derived as `list(PROVIDERS)`; added `--polygon-key` and `--finnhub-key` arguments; `create_config` wires both via the existing `getattr(args, ..., None)` pattern (so hand-built `argparse.Namespace` test doubles without the new attrs keep working).
+- `quant_trading/data/providers.py`: factory docstring gains the missing `finnhub` and `tiingo` bullets. No behaviour change.
+- `tests/test_repository_integrity.py`: `_data_provider_class_names()` refactored onto a new `_data_provider_classes()` returning `dict[str, type]`; new `test_cli_provider_choices_and_key_flags_match_providers` (choices == `PROVIDERS` keys, and every `DataConfig` `*_api_key` field has a working `--<prefix>-key` flag exercised through the real parser + `create_config`); new `test_cli_providers_constructible_from_config` (every `PROVIDERS` key constructs its named class via `create_data_manager_from_config` with all four keys set, cache in `tmp_path`).
+- This handoff entry.
+
+### Verified (all run this session, after the changes)
+- Negative control (tests added before the fix): new choices/key-flags test **failed** listing exactly the 3 drifts (stale choices; no `--polygon-key`; no `--finnhub-key`); the factory test already passed pre-fix, confirming the factory branches were complete and only the CLI surface lagged.
+- `pytest tests/test_repository_integrity.py -k provider -q`: **4 passed**.
+- `pytest tests/test_repository_integrity.py tests/test_data_providers.py quant_trading/data/providers.py --doctest-modules -q`: **126 passed** (includes the integrity file's own whole-repo ruff/black/mypy subprocess guards).
+- `pytest tests/test_cli.py -q`: **412 passed, 3 deselected**.
+- `pytest examples/cli.py quant_trading/data/providers.py tests/test_packaging.py tests/test_config.py --doctest-modules -q`: **305 passed, 1 deselected**.
+- Behavioural spot-check: `--provider tiingo --list-providers` now parses; parser+`create_config` round-trips polygon/finnhub/tiingo keys correctly.
+- `ruff check` / `black --check` (257 files unchanged) / `mypy` (257 files): clean. `git diff --check`: clean.
+- Full default suite **not** re-run after this session's changes (last full run: 39th session, 9838 passed). Expected now: 9838 + 1 (40th guard) + 2 (this session) = **9841 passed, 16 skipped, 188 deselected**.
+
+### Failed approaches
+First draft of the new tests failed the repo's own integrity subprocess guards (ruff `BLE001` blind `except`, mypy `list(... | None)`, black formatting); fixed with the in-file `# noqa: BLE001` precedent, `choices or []`, and a black run. No other failures.
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys; none configured. (Pre-existing, out of scope; 188 deselected by default marker.)
+- Changes are uncommitted (3 files + this handoff). Do not commit unless explicitly asked.
+
+### Next task (one, bounded)
+Reconcile the API-key **env-var** help claim with behaviour. Evidence: `--alphavantage-key`/`--tiingo-key` help text says "(or set ALPHAVANTAGE_API_KEY/TIINGO_API_KEY env var)" (`examples/cli.py` ~485/491), but nothing reads those variables — `grep environ|getenv` over `quant_trading/data/` and `examples/cli.py` returns no matches in the key path (the new `--polygon-key`/`--finnhub-key` flags therefore deliberately omit the claim). Task: implement the fallback in `create_config` for all four `*_api_key` fields (`ALPHAVANTAGE_API_KEY`, `POLYGON_API_KEY`, `FINNHUB_API_KEY`, `TIINGO_API_KEY`) with precedence explicit-flag > env var > config-file/default, add the env claim to the polygon/finnhub help strings, and pin it with `monkeypatch.setenv` tests (env used when flag absent; flag beats env; env beats YAML value). Extend `test_cli_provider_choices_and_key_flags_match_providers` or add a sibling test in `tests/test_repository_integrity.py` for the env direction. If implementing env support is judged undesirable, the acceptable alternative is deleting the env claim from both help strings — but do not leave code and help disagreeing.

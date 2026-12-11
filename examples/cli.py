@@ -437,7 +437,7 @@ def _create_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--provider",
-        choices=["yfinance", "alphavantage", "synthetic"],
+        choices=list(PROVIDERS),
         default=None,
         help="Data provider to use",
     )
@@ -489,6 +489,18 @@ def _create_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help="Tiingo API key (or set TIINGO_API_KEY env var)",
+    )
+    parser.add_argument(
+        "--polygon-key",
+        type=str,
+        default=None,
+        help="Polygon.io API key",
+    )
+    parser.add_argument(
+        "--finnhub-key",
+        type=str,
+        default=None,
+        help="Finnhub API key",
     )
     parser.add_argument(
         "--cache-dir",
@@ -1993,6 +2005,12 @@ def create_config(args: argparse.Namespace) -> Config:
 
     if getattr(args, "tiingo_key", None) is not None:
         config.data.tiingo_api_key = args.tiingo_key
+
+    if getattr(args, "polygon_key", None) is not None:
+        config.data.polygon_api_key = args.polygon_key
+
+    if getattr(args, "finnhub_key", None) is not None:
+        config.data.finnhub_api_key = args.finnhub_key
 
     if args.risk_free_rate is not None:
         config.backtest.risk_free_rate = args.risk_free_rate
