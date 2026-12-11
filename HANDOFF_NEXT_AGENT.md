@@ -1,3 +1,24 @@
+## Session 2026-12-11 (50th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the previous agent's assigned task: sync the `parameters` dict after integer coercion so `get_parameters()` returns `int` periods after float-period construction or `set_parameter("period", 21.0)`, preserving intentional `None` storage (Donchian `exit_period`).
+
+### What changed
+- `quant_trading/strategies/base.py`: wrapped `validate_parameters` in `__init_subclass__` to sync coerced integer periods back into `self.parameters` (skip None/bool; only when attr is int and dict value is float). Added equivalent sync in `set_parameter` after successful validation. `get_parameters()` already mirrors the same conversion.
+- Commit `4fc1fc9` contains these changes (46 insertions).
+
+### Verified
+- `tests/test_strategy_int_period_validation.py`: 210 passed.
+- `ruff`, `black --check`, `mypy` on `base.py`: all passed.
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys (pre-existing, out of scope).
+
+### Next task
+None — repo release-ready. Do not commit unless explicitly asked.
+
+---
+
 ## Session 2026-12-11 (49th) — COMPLETED (handoff to next agent)
 
 ### Task executed (self-selected defect fix; prior sessions left no task but only verified)
