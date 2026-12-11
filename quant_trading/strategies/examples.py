@@ -1,6 +1,7 @@
 """Example trading strategies."""
 
 import math
+import numbers
 from typing import Any, cast
 
 import numpy as np
@@ -84,7 +85,11 @@ def _validate_init_param(value: Any, name: str, predicate: Any, message: str) ->
 
     Rejects booleans, non-numeric values, and non-finite numbers, then applies
     ``predicate``. Bool is rejected even though it is a subclass of int, so
-    ``True``/``False`` are never silently coerced to ``1``/``0``.
+    ``True``/``False`` are never silently coerced to ``1``/``0``. Any
+    ``numbers.Real`` is accepted, so numpy scalars (``np.int64``, ``np.float32``,
+    ...) behave like their Python counterparts; a bare
+    ``isinstance(value, (int, float))`` check would reject numpy integers,
+    which are not Python ``int`` subclasses.
 
     Args:
         value: The raw parameter value.
@@ -98,6 +103,7 @@ def _validate_init_param(value: Any, name: str, predicate: Any, message: str) ->
 
     Examples:
         >>> _validate_init_param(30, "oversold", lambda v: 0 < v < 100, "the value must be between 0 and 100")
+        >>> _validate_init_param(np.int64(30), "oversold", lambda v: 0 < v < 100, "the value must be between 0 and 100")
         >>> _validate_init_param(True, "oversold", lambda v: 0 < v < 100, "the value must be between 0 and 100")
         Traceback (most recent call last):
             ...
@@ -109,7 +115,7 @@ def _validate_init_param(value: Any, name: str, predicate: Any, message: str) ->
     """
     if (
         isinstance(value, bool)
-        or not isinstance(value, (int, float))
+        or not isinstance(value, numbers.Real)
         or not math.isfinite(value)
         or not predicate(value)
     ):
@@ -145,6 +151,10 @@ def _validate_int_init_param(value: Any, name: str, predicate: Any, message: str
         14
         >>> _validate_int_init_param(14.0, "period", lambda v: v > 0, "the value must be positive")
         14
+        >>> _validate_int_init_param(np.int64(14), "period", lambda v: v > 0, "the value must be positive")
+        14
+        >>> _validate_int_init_param(np.float32(14.0), "period", lambda v: v > 0, "the value must be positive")
+        14
         >>> _validate_int_init_param(14.5, "period", lambda v: v > 0, "the value must be positive")
         Traceback (most recent call last):
             ...
@@ -156,14 +166,16 @@ def _validate_int_init_param(value: Any, name: str, predicate: Any, message: str
     """
     if (
         isinstance(value, bool)
-        or not isinstance(value, (int, float))
+        or not isinstance(value, numbers.Real)
         or not math.isfinite(value)
         or not predicate(value)
     ):
         raise ValueError(f"invalid {name}: {message} (got {value})")
-    if int(value) != value:
+    # int() has no overload accepting numbers.Real statically, hence the cast.
+    int_value = int(cast(Any, value))
+    if int_value != value:
         raise ValueError(f"invalid {name}: the value must be an integer (got {value})")
-    return int(value)
+    return int_value
 
 
 class MovingAverageCrossover(Strategy):

@@ -9,15 +9,19 @@ pandas requires an integer rolling window.
 """
 
 import inspect
+from fractions import Fraction
 
+import numpy as np
 import pandas as pd
 import pytest
 
+from quant_trading.strategies.base import Strategy
 from quant_trading.strategies.examples import (
     BollingerBandsStrategy,
     DonchianChannelStrategy,
     MovingAverageCrossover,
     RSIStrategy,
+    _validate_init_param,
     _validate_int_init_param,
 )
 from quant_trading.strategies.factory import list_strategies
@@ -114,6 +118,152 @@ class TestIntPeriodValidationAcrossStrategies:
         strategy.set_parameter("period", 21.0)
         assert strategy.period == 21
         assert isinstance(strategy.period, int)
+
+    @pytest.mark.parametrize("case", PERIOD_CASES, ids=_case_ids)
+    def test_parameters_dict_synced_after_float_construction(
+        self, case: tuple[str, type, str, int]
+    ) -> None:
+        _key, cls, param_name, default = case
+        strategy = cls(**{param_name: float(default)})
+        # The parameters dict (and get_parameters()) must agree with the
+        # coerced int attribute, not keep the raw float.
+        assert strategy.parameters[param_name] == default
+        assert type(strategy.parameters[param_name]) is int
+        assert type(strategy.get_parameters()[param_name]) is int
+
+    @pytest.mark.parametrize("case", PERIOD_CASES, ids=_case_ids)
+    def test_parameters_dict_synced_after_set_parameter(
+        self, case: tuple[str, type, str, int]
+    ) -> None:
+        _key, cls, param_name, default = case
+        strategy = cls()
+        strategy.set_parameter(param_name, float(default))
+        assert strategy.parameters[param_name] == default
+        assert type(strategy.parameters[param_name]) is int
+        assert type(strategy.get_parameters()[param_name]) is int
+
+    def test_donchian_optional_exit_period_none_preserved_in_dict(self) -> None:
+        strategy = DonchianChannelStrategy(period=20.0)  # type: ignore[arg-type]
+        assert strategy.parameters["period"] == 20
+        assert type(strategy.parameters["period"]) is int
+        # exit_period=None in the dict is intentional storage meaning
+        # "fall back to period"; syncing must not overwrite it with the
+        # attribute value (which defaults to the entry period).
+        assert strategy.parameters["exit_period"] is None
+        assert strategy.get_parameters()["exit_period"] is None
+        assert strategy.exit_period == 20
+        strategy.set_parameter("period", 25.0)
+        assert strategy.parameters["period"] == 25
+        assert type(strategy.parameters["period"]) is int
+        assert strategy.parameters["exit_period"] is None
+
+    def test_donchian_exit_period_synced_when_given(self) -> None:
+        strategy = DonchianChannelStrategy(period=20, exit_period=10.0)  # type: ignore[arg-type]
+        assert strategy.parameters["exit_period"] == 10
+        assert type(strategy.parameters["exit_period"]) is int
+        assert type(strategy.get_parameters()["exit_period"]) is int
+
+
+class TestParametersDictSyncForCustomStrategies:
+    """The base-class wrapping syncs any subclass that coerces in validate."""
+
+    def test_custom_strategy_coercion_synced_to_dict(self) -> None:
+        class CoercingStrategy(Strategy):
+            def __init__(self, period: float = 14.0) -> None:
+                super().__init__("Coercing", {"period": period})
+                self.period = period
+
+            def validate_parameters(self) -> None:
+                self.period = int(self.period)
+
+            def generate_signals(self, data: dict[str, pd.DataFrame]) -> list:
+                return []
+
+        strategy = CoercingStrategy(period=14.0)
+        strategy.validate_parameters()
+        assert strategy.period == 14
+        assert strategy.parameters["period"] == 14
+        assert type(strategy.parameters["period"]) is int
+        strategy.set_parameter("period", 21.0)
+        assert strategy.parameters["period"] == 21
+        assert type(strategy.parameters["period"]) is int
+        assert type(strategy.get_parameters()["period"]) is int
+
+
+class TestNumpyScalarParameters:
+    """Numpy scalars are valid numeric parameters, like Python scalars.
+
+    Numpy integers are not Python ``int`` subclasses (and ``np.float32`` is
+    not a ``float`` subclass), so an ``isinstance(value, (int, float))``
+    check rejected them while accepting ``np.float64`` purely by accident
+    of its type hierarchy -- even though pandas happily uses ``np.int64``
+    as a rolling window.
+    """
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            np.int64(14),
+            np.int32(14),
+            np.uint64(14),
+            np.float16(14.0),
+            np.float32(14.0),
+            np.float64(14.0),
+        ],
+    )
+    def test_numpy_integer_valued_period_accepted_and_coerced(self, value: object) -> None:
+        strategy = RSIStrategy(period=value)  # type: ignore[arg-type]
+        assert strategy.period == 14
+        assert type(strategy.period) is int
+        assert strategy.parameters["period"] == 14
+        assert type(strategy.parameters["period"]) is int
+        assert type(strategy.get_parameters()["period"]) is int
+
+    def test_numpy_period_via_set_parameter(self) -> None:
+        strategy = RSIStrategy(period=14)
+        strategy.set_parameter("period", np.int64(21))
+        assert strategy.period == 21
+        assert type(strategy.period) is int
+        assert type(strategy.parameters["period"]) is int
+
+    def test_numpy_fractional_period_rejected(self) -> None:
+        with pytest.raises(ValueError, match="invalid period: the value must be an integer"):
+            RSIStrategy(period=np.float32(14.5))  # type: ignore[arg-type]
+
+    def test_numpy_integer_float_parameter_accepted(self) -> None:
+        strategy = RSIStrategy(oversold=np.int64(25))  # type: ignore[arg-type]
+        assert strategy.oversold == 25
+        strategy = RSIStrategy(oversold=np.float32(25.0))  # type: ignore[arg-type]
+        assert strategy.oversold == 25
+
+    def test_numpy_bool_period_rejected(self) -> None:
+        with pytest.raises(ValueError, match=r"invalid period: the value must be positive"):
+            RSIStrategy(period=np.bool_(True))  # type: ignore[arg-type]
+
+    def test_fraction_period_accepted_only_when_integral(self) -> None:
+        strategy = RSIStrategy(period=Fraction(14, 1))  # type: ignore[arg-type]
+        assert strategy.period == 14
+        assert type(strategy.period) is int
+        assert type(strategy.parameters["period"]) is int
+        with pytest.raises(ValueError, match="invalid period: the value must be an integer"):
+            RSIStrategy(period=Fraction(29, 2))  # type: ignore[arg-type]
+
+    def test_helpers_accept_numpy_scalars(self) -> None:
+        assert (
+            _validate_int_init_param(
+                np.int64(14), "period", lambda v: v > 0, "the value must be positive"
+            )
+            == 14
+        )
+        _validate_init_param(
+            np.int32(30), "oversold", lambda v: 0 < v < 100, "the value must be between 0 and 100"
+        )
+        _validate_init_param(
+            np.float32(30.0),
+            "oversold",
+            lambda v: 0 < v < 100,
+            "the value must be between 0 and 100",
+        )
 
 
 class TestValidateIntInitParam:

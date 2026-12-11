@@ -1,6 +1,7 @@
 """Base strategy classes and interfaces."""
 
 import math
+import numbers
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -375,7 +376,8 @@ class Strategy(ABC):
                     if (
                         isinstance(attr, int)
                         and not isinstance(attr, bool)
-                        and isinstance(value, float)
+                        and isinstance(value, numbers.Real)
+                        and not isinstance(value, int)
                     ):
                         self.parameters[key] = attr
 
@@ -455,7 +457,8 @@ class Strategy(ABC):
                 if (
                     isinstance(attr, int)
                     and not isinstance(attr, bool)
-                    and isinstance(value, float)
+                    and isinstance(value, numbers.Real)
+                    and not isinstance(value, int)
                 ):
                     result[key] = attr
         return result
@@ -520,7 +523,8 @@ class Strategy(ABC):
                 if (
                     isinstance(attr, int)
                     and not isinstance(attr, bool)
-                    and isinstance(self.parameters[key], float)
+                    and isinstance(self.parameters[key], numbers.Real)
+                    and not isinstance(self.parameters[key], int)
                 ):
                     self.parameters[key] = attr
 
