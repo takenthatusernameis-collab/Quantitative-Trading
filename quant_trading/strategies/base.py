@@ -360,6 +360,26 @@ class Strategy(ABC):
         super().__init_subclass__(**kwargs)
         if cls.description is None and cls.__doc__:
             cls.description = cls.__doc__.strip().splitlines()[0].rstrip(".")
+        original_validate = cls.validate_parameters
+
+        def _wrapped(self: Any) -> None:
+            original_validate(self)
+            # Sync coerced integer periods back into the parameters dict,
+            # preserving intentional None storage (e.g. Donchian exit_period).
+            for key in list(self.parameters):
+                value = self.parameters[key]
+                if value is None or isinstance(value, bool):
+                    continue
+                if hasattr(self, key):
+                    attr = getattr(self, key)
+                    if (
+                        isinstance(attr, int)
+                        and not isinstance(attr, bool)
+                        and isinstance(value, float)
+                    ):
+                        self.parameters[key] = attr
+
+        cls.validate_parameters = _wrapped  # type: ignore[assignment]
 
     def __init__(self, name: str, parameters: dict[str, Any] | None = None) -> None:
         """Initialize the strategy.
@@ -425,7 +445,20 @@ class Strategy(ABC):
             Shallow copy of the parameters dictionary.
 
         """
-        return self.parameters.copy()
+        result = self.parameters.copy()
+        for key in list(result):
+            value = result[key]
+            if value is None or isinstance(value, bool):
+                continue
+            if hasattr(self, key):
+                attr = getattr(self, key)
+                if (
+                    isinstance(attr, int)
+                    and not isinstance(attr, bool)
+                    and isinstance(value, float)
+                ):
+                    result[key] = attr
+        return result
 
     def set_parameter(self, key: str, value: Any) -> None:
         """Set a strategy parameter with validation and rollback.
@@ -479,6 +512,17 @@ class Strategy(ABC):
                 else:
                     delattr(self, key)
             raise
+        else:
+            # Sync coerced integer periods back into the parameters dict
+            # (preserving intentional None storage, e.g. Donchian exit_period).
+            if key in self.parameters and self.parameters[key] is not None and hasattr(self, key):
+                attr = getattr(self, key)
+                if (
+                    isinstance(attr, int)
+                    and not isinstance(attr, bool)
+                    and isinstance(self.parameters[key], float)
+                ):
+                    self.parameters[key] = attr
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> "Strategy":
