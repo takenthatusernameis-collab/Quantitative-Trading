@@ -543,20 +543,38 @@ def _cli_provider_entries(tree: ast.Module) -> dict[str, str]:
     return entries
 
 
-def test_cli_provider_entries_match_data_providers() -> None:
-    import quant_trading.data.finnhub_provider as finnhub_mod
-    import quant_trading.data.polygon_provider as polygon_mod
-    import quant_trading.data.providers as providers_mod
-    import quant_trading.data.synthetic as synthetic_mod
-    import quant_trading.data.tiingo_provider as tiingo_mod
-    import quant_trading.data.yfinance_provider as yf_mod
+def _data_provider_class_names() -> set[str]:
+    """Return the names of every concrete ``*Provider`` class in the data package.
 
-    available = {
-        name
-        for mod in (polygon_mod, providers_mod, synthetic_mod, yf_mod, finnhub_mod, tiingo_mod)
-        for name in dir(mod)
-        if name.endswith("Provider") and name != "DataProvider"
-    }
+    Modules are discovered with ``pkgutil.iter_modules`` rather than a
+    hardcoded module list, so a provider added in a new module under
+    ``quant_trading/data/`` is found without updating this helper. Only
+    classes actually defined in that package count: re-exported names and
+    imported foreign classes are excluded via ``__module__``, and the
+    abstract ``DataProvider`` base itself is excluded by name.
+    """
+    import quant_trading.data as data_pkg
+    from quant_trading.data.providers import DataProvider
+
+    names: set[str] = set()
+    for module_info in pkgutil.iter_modules(data_pkg.__path__):
+        module = importlib.import_module(f"quant_trading.data.{module_info.name}")
+        for name in dir(module):
+            if not name.endswith("Provider") or name == "DataProvider":
+                continue
+            obj = getattr(module, name)
+            if (
+                inspect.isclass(obj)
+                and issubclass(obj, DataProvider)
+                and obj.__module__.startswith("quant_trading.data")
+            ):
+                names.add(name)
+    return names
+
+
+def test_cli_provider_entries_match_data_providers() -> None:
+    """Every class named in the CLI ``PROVIDERS`` map must exist as a provider."""
+    available = _data_provider_class_names()
     cli_path = REPO_ROOT / "examples" / "cli.py"
     tree = _parse(cli_path)
     entries = _cli_provider_entries(tree)
@@ -565,7 +583,64 @@ def test_cli_provider_entries_match_data_providers() -> None:
     for key, cls_name in entries.items():
         if cls_name not in available:
             offenders.append(f"{key}: {cls_name} not found in data providers")
-    assert not offenders, "CLI providers out of sync:\\n" + "\\n".join(offenders)
+    assert not offenders, "CLI providers out of sync:\n" + "\n".join(offenders)
+
+
+# Provider classes intentionally not wired into the CLI ``PROVIDERS`` map,
+# with the reason the CLI cannot construct them. An entry here is a claim
+# that needs re-checking if the provider's constructor or ``DataConfig``
+# changes: ``test_data_providers_all_wired_into_cli`` fails on stale
+# entries (provider gone, or provider now wired into the CLI).
+CLI_PROVIDER_EXEMPTIONS: dict[str, str] = {
+    "FileDataProvider": (
+        "requires a data_dir argument and DataConfig has no data_dir field "
+        "to supply it, so create_data_manager_from_config cannot build it"
+    ),
+}
+
+
+def test_data_providers_all_wired_into_cli() -> None:
+    """Every data provider class must be selectable from the CLI ``PROVIDERS`` map.
+
+    This is the reverse direction of
+    ``test_cli_provider_entries_match_data_providers`` (which checks that
+    every CLI entry names a real provider class). Without it, a new
+    ``*Provider`` class could be added to the library and silently never
+    reach the CLI. The only exemption is ``FileDataProvider`` (see
+    ``CLI_PROVIDER_EXEMPTIONS``): it requires ``data_dir``, which
+    ``DataConfig`` cannot supply, so it stays a library-only provider and
+    is deliberately not wired into the CLI.
+    """
+    available = _data_provider_class_names()
+    cli_path = REPO_ROOT / "examples" / "cli.py"
+    tree = _parse(cli_path)
+    entries = _cli_provider_entries(tree)
+    assert entries, "could not parse PROVIDERS from examples/cli.py"
+    rel = cli_path.relative_to(REPO_ROOT)
+    wired = set(entries.values())
+    exempt = set(CLI_PROVIDER_EXEMPTIONS)
+    offenders: list[str] = []
+    unwired = sorted(available - wired - exempt)
+    if unwired:
+        offenders.append(
+            f"{rel}: provider classes not wired into PROVIDERS: {unwired}; "
+            "add each to PROVIDERS in examples/cli.py (and to "
+            "create_data_manager_from_config), or record a justified "
+            "exemption in CLI_PROVIDER_EXEMPTIONS"
+        )
+    stale = sorted(exempt - available)
+    if stale:
+        offenders.append(
+            f"CLI_PROVIDER_EXEMPTIONS lists providers that no longer exist: {stale}; "
+            "remove the stale exemption(s)"
+        )
+    now_wired = sorted(exempt & wired)
+    if now_wired:
+        offenders.append(
+            f"CLI_PROVIDER_EXEMPTIONS lists providers now wired into PROVIDERS: {now_wired}; "
+            "remove the exemption(s)"
+        )
+    assert not offenders, "data providers out of sync with the CLI:\n" + "\n".join(offenders)
 
 
 def test_class_docstring_is_first_statement() -> None:
