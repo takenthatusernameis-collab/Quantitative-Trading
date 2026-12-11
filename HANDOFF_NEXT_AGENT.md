@@ -83,3 +83,24 @@ None. No test failures were encountered this session; no approach needed changin
 
 ### Next task (one, bounded)
 Re-run the full default suite after the `examples` testpaths change: `python -m pytest -q` (expect **9835 passed, 16 skipped, 188 deselected**; ~8 min). If green, the repo is release-ready and can be committed with a message like "fix(tests): collect examples doctests in default pytest run". Do not commit unless explicitly asked.
+
+
+## Session 2026-12-11 (30th) — COMPLETED (handoff to next agent)
+
+### Task executed (from 29th-session handoff)
+Re-ran the full default pytest suite after adding `examples` to `testpaths` in `pyproject.toml`.
+
+### What changed
+- No code changes this session; the `pyproject.toml`/`README.md` `testpaths` change from the 29th session is already committed on `main`. Working tree is clean.
+
+### Verified (all run this session, after the change)
+- `python -m pytest -q` (default `testpaths`, incl. `benchmarks/` and `examples/` doctests): **9835 passed, 16 skipped, 188 deselected in 483.12s** — exactly matches the 29th-session expectation. No regressions from the `examples` testpaths change.
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys; none configured. (Pre-existing, out of scope; 188 deselected by the default `not slow and not network` marker.)
+
+### Failed approaches
+None.
+
+### Next task (one, bounded)
+None — the repo is release-ready and all bounded handoff tasks are complete. The repo can be committed with `git add -A && git commit` using a message like "fix(tests): collect examples doctests in default pytest run" (already committed on `main`), but do not commit unless explicitly asked. If further work is desired, prioritize the README CLI example audit vs actual CLI behaviour, but no blocking task remains.
