@@ -211,7 +211,8 @@ strategy = Strategy.from_config({
 ## Running Tests
 
 ```bash
-# Full suite: unit tests plus the doctests embedded in quant_trading/
+# Full suite: unit tests plus the doctests embedded in quant_trading/,
+# benchmarks/, and examples/ (testpaths in pyproject.toml)
 pytest -v
 ```
 

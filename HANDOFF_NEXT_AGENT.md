@@ -52,3 +52,34 @@ Fixed a docs-vs-code defect in `benchmarks/strategy_benchmarks.py`: the `format_
 Re-run the full test suite to confirm no regression from adding `benchmarks` to `testpaths`:
   `pytest tests/ -q -m "not slow and not network"` (expect ~9190 passed; ~8 min).
 If green, the repo is release-ready and can be committed: `git add -A && git commit` with a message like "fix(benchmarks): align format_results doctest with output; add benchmarks to pytest testpaths". Do not commit unless explicitly asked.
+
+
+## Session 2026-12-11 (29th) — COMPLETED (handoff to next agent)
+
+### Task executed (from 28th-session handoff)
+Re-ran the full test suite to confirm no regression from adding `benchmarks` to `testpaths`. Ran the superset `python -m pytest -q` (default `testpaths`, not just `pytest tests/`, so `benchmarks/` doctests were actually exercised): **9816 passed, 15 skipped, 188 deselected in 487.57s**. No failures; the 28th-session change is confirmed green.
+
+### Further bounded improvement (same silent-skip class as the 28th fix)
+Audited the remaining Python trees for doctests not collected by the default run: `examples/` held 20 doctests (19 passed, 1 intentional `+SKIP`) that were silently skipped, including `examples/cli.py` — the shipped `quant-trading` console entry point (`pyproject.toml` `[project.scripts]`). Added `examples` to `testpaths` so they are collected by default, mirroring the `benchmarks` fix; also corrected the README "Running Tests" comment, which claimed doctests were only in `quant_trading/`.
+
+### What changed
+- `pyproject.toml`: `testpaths = ["tests", "quant_trading", "benchmarks", "examples"]`.
+- `README.md`: Running Tests comment now states doctests are collected from `quant_trading/`, `benchmarks/`, and `examples/`.
+- This handoff. No library code changed.
+
+### Verified (all run this session)
+- `python -m pytest -q` (pre-change config, incl. `benchmarks/`): **9816 passed, 15 skipped, 188 deselected** (487.57s).
+- `python -m pytest --doctest-modules examples/ -q`: **19 passed, 1 skipped** (`+SKIP`) in 0.76s — all `run_*.py` scripts import safely under `--doctest-modules`.
+- After the `testpaths` change: `pytest --collect-only -q` → **9851/10039 collected** (exactly +20 examples doctests vs 9831/10019).
+- `pytest examples/ benchmarks/ tests/test_repository_integrity.py tests/test_readme.py -q`: **96 passed, 1 skipped**.
+- `ruff check quant_trading/ examples/ benchmarks/ tests/`: all checks passed. `black --check` same scope: 257 files unchanged. `mypy quant_trading/ examples/ benchmarks/`: no issues in 122 source files. `git diff --check`: clean.
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys; none configured. (Pre-existing, out of scope; 188 deselected by the default `not slow and not network` marker.)
+- The full default suite has not yet been re-run *after* adding `examples` to `testpaths` (only the focused 96-test run above). Collection diff is exactly the +20 doctests verified in isolation, so risk is low, but the full run is the remaining confirmation.
+
+### Failed approaches
+None. No test failures were encountered this session; no approach needed changing.
+
+### Next task (one, bounded)
+Re-run the full default suite after the `examples` testpaths change: `python -m pytest -q` (expect **9835 passed, 16 skipped, 188 deselected**; ~8 min). If green, the repo is release-ready and can be committed with a message like "fix(tests): collect examples doctests in default pytest run". Do not commit unless explicitly asked.

@@ -58,7 +58,7 @@ include = ["quant_trading*", "examples*"]
 quant_trading = ["py.typed"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "quant_trading", "benchmarks"]
+testpaths = ["tests", "quant_trading", "benchmarks", "examples"]
 addopts = "--doctest-modules -m \"not slow and not network\""
 markers = [
     "slow: marks tests as slow (smoke/subprocess); deselect with -m \"not slow\"",
