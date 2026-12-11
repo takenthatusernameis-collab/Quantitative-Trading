@@ -255,9 +255,9 @@ def format_results(results: Sequence[BenchmarkResult]) -> str:
     Examples:
         >>> result = BenchmarkResult("rsi", "RSI", 10, 3, 0.01, 0.001, 0.0012, 4)
         >>> print(format_results([result]))
-        key                  name                                     calls    best_ms    mean_ms  signals
-        ------------------------------------------------------------------------------------------------
-        rsi                  RSI                                         10     1.0000     1.2000        4
+        key                  name                              calls    best_ms    mean_ms  signals
+        -------------------------------------------------------------------------------------------
+        rsi                  RSI                                  10     1.0000     1.2000        4
     """
     header = f"{'key':<20} {'name':<32} {'calls':>6} {'best_ms':>10} {'mean_ms':>10} {'signals':>8}"
     lines = [header, "-" * len(header)]
