@@ -54,6 +54,43 @@ class TestPackageVersion:
         ), f"Expected MAJOR.MINOR.PATCH version, got: {quant_trading.__version__!r}"
 
 
+class TestRequirementsFile:
+    """``requirements.txt`` must mirror the declared dependencies.
+
+    The README install path is ``pip install -r requirements.txt``, so a
+    dependency added to ``pyproject.toml`` but not to ``requirements.txt``
+    (or a loosened specifier such as ``black>=23`` vs ``black>=26,<27``)
+    silently gives README users a different environment than the ``dev``
+    extra. Pin the two files to the same core+dev specifiers.
+    """
+
+    @staticmethod
+    def _normalize(spec: str) -> str:
+        import re
+
+        name = re.split(r"[<>=!~ ]", spec.strip(), maxsplit=1)[0]
+        return name.lower().replace("_", "-")
+
+    def test_requirements_mirror_pyproject_core_and_dev(self) -> None:
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        declared = {
+            self._normalize(spec): spec.strip()
+            for spec in (
+                list(pyproject["project"]["dependencies"])
+                + list(pyproject["project"]["optional-dependencies"]["dev"])
+            )
+        }
+        from_requirements: dict[str, str] = {}
+        for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            normalized = self._normalize(line)
+            assert normalized not in from_requirements, f"duplicate requirement: {line}"
+            from_requirements[normalized] = line
+        assert from_requirements == declared
+
+
 class TestConsoleScript:
     """The documented ``quant-trading`` console script must resolve to the CLI.
 

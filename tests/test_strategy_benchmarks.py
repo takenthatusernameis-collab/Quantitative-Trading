@@ -292,5 +292,23 @@ class TestBenchmarkHarness:
             assert exit_code == 1
 
 
+class TestCommittedBaseline:
+    """The committed ``baseline.json`` must cover every primary strategy.
+
+    ``baseline.json`` is the reference file for
+    ``python -m benchmarks.strategy_benchmarks --baseline baseline.json``;
+    when a new strategy becomes a primary key, a stale baseline silently
+    reports it as "no baseline available". Guard the key coverage (not the
+    machine-dependent timings) so the artifact cannot drift again.
+    """
+
+    def test_baseline_covers_all_primary_keys_in_order(self) -> None:
+        baseline_path = Path(__file__).resolve().parent.parent / "baseline.json"
+        results = load_results(baseline_path)
+        keys = [result.key for result in results]
+        assert len(keys) == len(set(keys)), "duplicate keys in baseline.json"
+        assert keys == list(get_registry().primary_keys())
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

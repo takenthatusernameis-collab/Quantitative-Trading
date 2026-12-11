@@ -244,6 +244,38 @@ None. No implementation task was found because the repo is release-ready; nothin
 None — repo release-ready and all bounded tasks are complete. The repo can be committed with `git add -A && git commit` (message e.g. "chore: verify release-ready baseline; no code changes") but **do not commit unless explicitly asked**. If further work is desired, there is no blocking task; the network-test API-key gap is pre-existing and out of scope.
 
 
+## Session 2026-12-11 (38th) — COMPLETED (handoff to next agent)
+
+### Task executed (self-selected; 31st–37th sessions only re-verified a release-ready baseline)
+Audited the committed artifacts against their generators/sources of truth and found two stale-artifact drifts, fixed both with durable guards:
+
+1. **`baseline.json` covered only 61 of 63 primary strategies** — `anchored_vwap` and `chande_kroll` (the two newest primaries) were missing, so `--baseline baseline.json` reported them as "no baseline available". Regenerated **only the two missing entries** at the file's existing parameters (`days=252`, default symbols, `seed=42`, `number=50`, `repeat=5`, via `run_all_benchmarks(keys=...)`) and inserted them in `primary_keys()` order; `git diff` is exactly +20 lines with all 61 pre-existing entries byte-identical.
+2. **`requirements.txt` (the README install path) drifted from `pyproject.toml`** — missing dev deps `pandas-stubs`, `types-requests`, `types-PyYAML`, `scikit-optimize`, `matplotlib`, and a looser `black>=23.0.0` vs declared `black>=26.0.0,<27`. Synced `requirements.txt` to mirror core+dev specifiers exactly (bottom comment now notes the two extras overlap); negative check against `HEAD:requirements.txt` confirms old file ≠ declared (5 missing + 1 spec diff).
+
+### What changed
+- `baseline.json`: +2 entries (`anchored_vwap`, `chande_kroll`), 63 total, primary order.
+- `requirements.txt`: +5 dev deps, `black` spec aligned to `>=26.0.0,<27`.
+- `tests/test_packaging.py`: new `TestRequirementsFile` — normalized requirements dict must equal pyproject core+dev exactly (catches missing/duplicate/spec-drift).
+- `tests/test_strategy_benchmarks.py`: new `TestCommittedBaseline` — `baseline.json` keys must equal `get_registry().primary_keys()` in order, no duplicates (timings intentionally unguarded: machine-dependent).
+- This handoff entry. No library code changed.
+
+### Verified (all run this session)
+- `pytest tests/test_packaging.py tests/test_strategy_benchmarks.py -q`: **30 passed, 1 deselected** (slow wheel test). The 2 new guard tests pass individually.
+- `pytest tests/test_repository_integrity.py tests/test_readme.py -q`: **69 passed**.
+- `ruff check` / `black --check` / `mypy` on both changed test files: clean. `git diff --check`: clean.
+- Baseline smoke: `load_results("baseline.json")` = 63 keys == primary order; `compare_results` on the 2 new keys shows no "no baseline available" messages.
+- Also audited `config.yaml` vs `Config().to_dict()` defaults: **no drift** (no change needed).
+
+### Failed approaches
+None. (Negative checks were run against `HEAD:` versions of both artifacts to prove the new guards would have failed before the fix.)
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys; none configured. (Pre-existing, out of scope; 188 deselected by default marker.)
+- Full default suite not yet re-run after this session's changes (last full run: 30th session, 9835 passed, before these changes).
+
+### Next task (one, bounded)
+Re-run the full default suite after the 38th-session changes: `python -m pytest -q` (expect **9837 passed, 16 skipped, 188 deselected** = prior 9835 + 2 new guards; ~8 min). If green, commit with message e.g. "fix(repo): sync requirements.txt and baseline.json with sources of truth; add drift guards" — do not commit unless explicitly asked. If further drift hunting is desired, audit other committed generated artifacts the same way (generator output vs committed file), but no other drift was found this session.
+
 ## Session 2026-12-11 (37th) — COMPLETED (handoff to next agent)
 
 ### Task executed (self-selected; no prior assignment remained)

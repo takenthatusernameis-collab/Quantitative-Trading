@@ -9,14 +9,19 @@ requests>=2.31.0
 pytest>=7.0.0
 pytest-cov>=4.0.0
 hypothesis>=6.0.0
-black>=23.0.0
+black>=26.0.0,<27
 ruff>=0.1.0
 mypy>=1.0.0
+pandas-stubs>=3.0.0
+types-requests>=2.31.0
+types-PyYAML>=6.0
+scikit-optimize>=0.10.0
+matplotlib>=3.7.0
 
 # Optional: for Jupyter notebooks
 # jupyter>=1.0.0
 # ipykernel>=6.0.0
 
-# Optional extras (declared in pyproject.toml):
+# Optional extras (declared in pyproject.toml; also included in dev above):
 #   pip install quant-trading[reporting]   # matplotlib>=3.7.0
 #   pip install quant-trading[bayesian]    # scikit-optimize>=0.10.0

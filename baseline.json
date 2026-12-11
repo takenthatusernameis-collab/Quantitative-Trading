@@ -241,6 +241,16 @@
       "signal_count": 0
     },
     {
+      "key": "anchored_vwap",
+      "name": "Anchored_VWAP",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.05296818900001199,
+      "per_call_best": 0.0010593637800002398,
+      "per_call_mean": 0.001086445212000399,
+      "signal_count": 0
+    },
+    {
       "key": "vwap_bands",
       "name": "VWAP_Bands",
       "number": 50,
@@ -449,6 +459,16 @@
       "per_call_best": 0.0027135960399755276,
       "per_call_mean": 0.0027441253720025998,
       "signal_count": 2
+    },
+    {
+      "key": "chande_kroll",
+      "name": "Chande_Kroll_Stop",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.14880647900008626,
+      "per_call_best": 0.002976129580001725,
+      "per_call_mean": 0.00300205671599997,
+      "signal_count": 0
     },
     {
       "key": "elder_ray",
