@@ -116,6 +116,56 @@ def _validate_init_param(value: Any, name: str, predicate: Any, message: str) ->
         raise ValueError(f"invalid {name}: {message} (got {value})")
 
 
+def _validate_int_init_param(value: Any, name: str, predicate: Any, message: str) -> int:
+    """Validate an integer strategy parameter at construction time.
+
+    Applies the same checks as :func:`_validate_init_param`, then additionally
+    rejects fractional values and coerces integer-valued floats to ``int``.
+    Period parameters are used as rolling-window sizes, and pandas requires
+    an integer window, so a fractional (or float-typed) period that passed
+    the range predicate alone would otherwise crash later in
+    ``generate_signals``. This matches the convention used for integer
+    parameters elsewhere in the framework (e.g. ``periods_per_year``).
+
+    Args:
+        value: The raw parameter value.
+        name: Parameter name, used in the error message.
+        predicate: Callable accepting a number and returning ``True`` when valid.
+        message: Requirement fragment included in the error message.
+
+    Returns:
+        The validated value as an ``int``.
+
+    Raises:
+        ValueError: When ``value`` is a boolean, non-numeric, non-finite,
+            fails ``predicate``, or is fractional.
+
+    Examples:
+        >>> _validate_int_init_param(14, "period", lambda v: v > 0, "the value must be positive")
+        14
+        >>> _validate_int_init_param(14.0, "period", lambda v: v > 0, "the value must be positive")
+        14
+        >>> _validate_int_init_param(14.5, "period", lambda v: v > 0, "the value must be positive")
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid period: the value must be an integer (got 14.5)
+        >>> _validate_int_init_param(True, "period", lambda v: v > 0, "the value must be positive")
+        Traceback (most recent call last):
+            ...
+        ValueError: invalid period: the value must be positive (got True)
+    """
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or not predicate(value)
+    ):
+        raise ValueError(f"invalid {name}: {message} (got {value})")
+    if int(value) != value:
+        raise ValueError(f"invalid {name}: the value must be an integer (got {value})")
+    return int(value)
+
+
 class MovingAverageCrossover(Strategy):
     """Moving Average Crossover Strategy.
 
@@ -167,13 +217,13 @@ class MovingAverageCrossover(Strategy):
                 or if ``fast_period`` is not less than ``slow_period``.
 
         """
-        _validate_init_param(
+        self.fast_period = _validate_int_init_param(
             self.fast_period,
             "fast_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.slow_period = _validate_int_init_param(
             self.slow_period,
             "slow_period",
             lambda v: v > 0,
@@ -394,13 +444,13 @@ class VolumeWeightedMovingAverageCrossover(Strategy):
                 or if ``fast_period`` is not less than ``slow_period``.
 
         """
-        _validate_init_param(
+        self.fast_period = _validate_int_init_param(
             self.fast_period,
             "fast_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.slow_period = _validate_int_init_param(
             self.slow_period,
             "slow_period",
             lambda v: v > 0,
@@ -564,7 +614,7 @@ class VWMAEnvelopeStrategy(Strategy):
                 positive and finite.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -725,7 +775,7 @@ class RSIStrategy(Strategy):
                 ``(0, 100)``, or ``oversold`` is not less than ``overbought``.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -974,7 +1024,7 @@ class BollingerBandsStrategy(Strategy):
             ValueError: If ``period`` or ``std_dev`` is non-positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -1179,7 +1229,7 @@ class BollingerPercentBStrategy(Strategy):
                 ``[0, 1]``.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -1344,7 +1394,7 @@ class SuperTrendStrategy(Strategy):
             ValueError: If ``period`` or ``multiplier`` is non-positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -1598,19 +1648,19 @@ class MACDStrategy(Strategy):
                 is non-positive, or if ``fast_period`` is not less than ``slow_period``.
 
         """
-        _validate_init_param(
+        self.fast_period = _validate_int_init_param(
             self.fast_period,
             "fast_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.slow_period = _validate_int_init_param(
             self.slow_period,
             "slow_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.signal_period = _validate_int_init_param(
             self.signal_period,
             "signal_period",
             lambda v: v > 0,
@@ -1861,19 +1911,19 @@ class MACDHistogramStrategy(Strategy):
                 is non-positive, or if ``fast_period`` is not less than ``slow_period``.
 
         """
-        _validate_init_param(
+        self.fast_period = _validate_int_init_param(
             self.fast_period,
             "fast_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.slow_period = _validate_int_init_param(
             self.slow_period,
             "slow_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.signal_period = _validate_int_init_param(
             self.signal_period,
             "signal_period",
             lambda v: v > 0,
@@ -2049,13 +2099,13 @@ class DonchianChannelStrategy(Strategy):
             ValueError: If ``period`` or ``exit_period`` is non-positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.exit_period = _validate_int_init_param(
             self.exit_period,
             "exit_period",
             lambda v: v > 0,
@@ -2333,7 +2383,7 @@ class AroonStrategy(Strategy):
             ValueError: If any parameter is invalid.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -2535,13 +2585,13 @@ class KeltnerChannelStrategy(Strategy):
             ValueError: If any parameter is invalid.
 
         """
-        _validate_init_param(
+        self.ema_period = _validate_int_init_param(
             self.ema_period,
             "ema_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.atr_period = _validate_int_init_param(
             self.atr_period,
             "atr_period",
             lambda v: v > 0,
@@ -2797,13 +2847,13 @@ class StochasticOscillatorStrategy(Strategy):
             ValueError: If any parameter is invalid.
 
         """
-        _validate_init_param(
+        self.k_period = _validate_int_init_param(
             self.k_period,
             "k_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.d_period = _validate_int_init_param(
             self.d_period,
             "d_period",
             lambda v: v > 0,
@@ -3017,19 +3067,19 @@ class IchimokuCloudStrategy(Strategy):
             ValueError: If any parameter is invalid.
 
         """
-        _validate_init_param(
+        self.tenkan_period = _validate_int_init_param(
             self.tenkan_period,
             "tenkan_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.kijun_period = _validate_int_init_param(
             self.kijun_period,
             "kijun_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.senkou_b_period = _validate_int_init_param(
             self.senkou_b_period,
             "senkou_b_period",
             lambda v: v > 0,
@@ -3512,7 +3562,7 @@ class VWAPBandsStrategy(Strategy):
             ValueError: If ``period`` or ``std_dev`` is non-positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -3947,13 +3997,13 @@ class EMACrossover(Strategy):
     def validate_parameters(self) -> None:
         """Validate strategy parameters."""
 
-        _validate_init_param(
+        self.fast_period = _validate_int_init_param(
             self.fast_period,
             "fast_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.slow_period = _validate_int_init_param(
             self.slow_period,
             "slow_period",
             lambda v: v > 0,
@@ -4101,7 +4151,7 @@ class MomentumStrategy(Strategy):
             ValueError: If period is non-positive or threshold is negative.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -4234,7 +4284,7 @@ class AverageTrueRangeStrategy(Strategy):
             ValueError: If ``period`` or ``atr_multiplier`` is not positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -4456,7 +4506,7 @@ class ADXStrategy(Strategy):
                 strictly between 0 and 100.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -4648,7 +4698,7 @@ class CCIStrategy(Strategy):
         self.validate_parameters()
 
     def validate_parameters(self) -> None:
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -4765,7 +4815,7 @@ class WilliamsRStrategy(Strategy):
         self.validate_parameters()
 
     def validate_parameters(self) -> None:
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -4906,7 +4956,7 @@ class OBVStrategy(Strategy):
             ValueError: If ``signal_period`` is non-positive.
 
         """
-        _validate_init_param(
+        self.signal_period = _validate_int_init_param(
             self.signal_period,
             "signal_period",
             lambda v: v > 0,
@@ -5083,7 +5133,7 @@ class ChaikinMoneyFlowStrategy(Strategy):
             ValueError: If ``period`` is non-positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -5234,7 +5284,7 @@ class ForceIndexStrategy(Strategy):
         Raises:
             ValueError: If ``period`` is non-positive.
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -5381,7 +5431,7 @@ class MoneyFlowIndexStrategy(Strategy):
         Raises:
             ValueError: If ``period`` is non-positive.
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -5518,7 +5568,7 @@ class ElderRayStrategy(Strategy):
         self.validate_parameters()
 
     def validate_parameters(self) -> None:
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -5611,7 +5661,7 @@ class RateOfChangeStrategy(Strategy):
         self.validate_parameters()
 
     def validate_parameters(self) -> None:
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda value: value > 0,
@@ -5725,7 +5775,7 @@ class VolumeRateOfChangeStrategy(Strategy):
         Raises:
             ValueError: If ``period`` is not a positive finite number.
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda value: value > 0,
@@ -5867,7 +5917,7 @@ class ChandeMomentumOscillatorStrategy(Strategy):
                     ValueError: If ``period`` is non-positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -6026,13 +6076,13 @@ class VolumeOscillatorStrategy(Strategy):
                 or if ``fast_period`` is not less than ``slow_period``.
 
         """
-        _validate_init_param(
+        self.fast_period = _validate_int_init_param(
             self.fast_period,
             "fast_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.slow_period = _validate_int_init_param(
             self.slow_period,
             "slow_period",
             lambda v: v > 0,
@@ -6195,13 +6245,13 @@ class VolumePriceTrendStrategy(Strategy):
                 or if ``fast_period`` is not less than ``slow_period``.
 
         """
-        _validate_init_param(
+        self.fast_period = _validate_int_init_param(
             self.fast_period,
             "fast_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.slow_period = _validate_int_init_param(
             self.slow_period,
             "slow_period",
             lambda v: v > 0,
@@ -6412,13 +6462,13 @@ class KlingerOscillatorStrategy(Strategy):
                 or if ``fast_period`` is not less than ``slow_period``.
 
         """
-        _validate_init_param(
+        self.fast_period = _validate_int_init_param(
             self.fast_period,
             "fast_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.slow_period = _validate_int_init_param(
             self.slow_period,
             "slow_period",
             lambda v: v > 0,
@@ -6623,7 +6673,7 @@ class HullMovingAverageStrategy(Strategy):
             ValueError: If ``period`` is less than 2.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v >= 2,
@@ -6797,13 +6847,13 @@ class ChaikinOscillatorStrategy(Strategy):
                 or if ``fast_period`` is not less than ``slow_period``.
 
         """
-        _validate_init_param(
+        self.fast_period = _validate_int_init_param(
             self.fast_period,
             "fast_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.slow_period = _validate_int_init_param(
             self.slow_period,
             "slow_period",
             lambda v: v > 0,
@@ -6936,7 +6986,7 @@ class EaseOfMovementStrategy(Strategy):
             ValueError: If ``period`` is non-positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -7074,13 +7124,13 @@ class AwesomeOscillatorStrategy(Strategy):
                 or if ``short_period`` is not less than ``long_period``.
 
         """
-        _validate_init_param(
+        self.short_period = _validate_int_init_param(
             self.short_period,
             "short_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.long_period = _validate_int_init_param(
             self.long_period,
             "long_period",
             lambda v: v > 0,
@@ -7199,7 +7249,7 @@ class VortexStrategy(Strategy):
             ValueError: If ``period`` is non-positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -7360,7 +7410,7 @@ class TrixStrategy(Strategy):
             ValueError: If ``period`` is non-positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -7469,19 +7519,19 @@ class UltimateOscillatorStrategy(Strategy):
                 not less than ``slow_period``.
 
         """
-        _validate_init_param(
+        self.short_period = _validate_int_init_param(
             self.short_period,
             "short_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.medium_period = _validate_int_init_param(
             self.medium_period,
             "medium_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.long_period = _validate_int_init_param(
             self.long_period,
             "long_period",
             lambda v: v > 0,
@@ -7618,19 +7668,19 @@ class PercentagePriceOscillatorStrategy(Strategy):
                 not less than ``slow_period``.
 
         """
-        _validate_init_param(
+        self.fast_period = _validate_int_init_param(
             self.fast_period,
             "fast_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.slow_period = _validate_int_init_param(
             self.slow_period,
             "slow_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.signal_period = _validate_int_init_param(
             self.signal_period,
             "signal_period",
             lambda v: v > 0,
@@ -7815,19 +7865,19 @@ class PercentageVolumeOscillatorStrategy(Strategy):
                 ``slow_period``.
 
         """
-        _validate_init_param(
+        self.fast_period = _validate_int_init_param(
             self.fast_period,
             "fast_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.slow_period = _validate_int_init_param(
             self.slow_period,
             "slow_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.signal_period = _validate_int_init_param(
             self.signal_period,
             "signal_period",
             lambda v: v > 0,
@@ -7986,7 +8036,7 @@ class DetrendedPriceOscillatorStrategy(Strategy):
         self.validate_parameters()
 
     def validate_parameters(self) -> None:
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -8112,13 +8162,13 @@ class StochasticMomentumIndexStrategy(Strategy):
             ValueError: If ``k_period`` or ``signal_period`` is non-positive.
 
         """
-        _validate_init_param(
+        self.k_period = _validate_int_init_param(
             self.k_period,
             "k_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.signal_period = _validate_int_init_param(
             self.signal_period,
             "signal_period",
             lambda v: v > 0,
@@ -8273,7 +8323,7 @@ class AccumulationDistributionStrategy(Strategy):
             ValueError: If ``signal_period`` is non-positive.
 
         """
-        _validate_init_param(
+        self.signal_period = _validate_int_init_param(
             self.signal_period,
             "signal_period",
             lambda v: v > 0,
@@ -8413,7 +8463,7 @@ class NegativeVolumeIndexStrategy(Strategy):
             ValueError: If ``period`` is non-positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -8522,7 +8572,7 @@ class PositiveVolumeIndexStrategy(Strategy):
         self.validate_parameters()
 
     def validate_parameters(self) -> None:
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -8653,25 +8703,25 @@ class StochRSIStrategy(Strategy):
         self.validate_parameters()
 
     def validate_parameters(self) -> None:
-        _validate_init_param(
+        self.rsi_period = _validate_int_init_param(
             self.rsi_period,
             "rsi_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.stoch_period = _validate_int_init_param(
             self.stoch_period,
             "stoch_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.k_period = _validate_int_init_param(
             self.k_period,
             "k_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.d_period = _validate_int_init_param(
             self.d_period,
             "d_period",
             lambda v: v > 0,
@@ -8837,7 +8887,7 @@ class ChoppinessIndexStrategy(Strategy):
         self.validate_parameters()
 
     def validate_parameters(self) -> None:
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -9016,7 +9066,7 @@ class MovingAverageEnvelopeStrategy(Strategy):
                 positive and finite.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -9156,7 +9206,7 @@ class FisherTransformStrategy(Strategy):
             ValueError: If ``period`` is not positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -9328,7 +9378,7 @@ class KSTStrategy(Strategy):
             ValueError: If ``signal_period`` is not positive.
 
         """
-        _validate_init_param(
+        self.signal_period = _validate_int_init_param(
             self.signal_period,
             "signal_period",
             lambda v: v > 0,
@@ -9503,19 +9553,19 @@ class TrueStrengthIndexStrategy(Strategy):
             ValueError: If any period is not positive.
 
         """
-        _validate_init_param(
+        self.long_period = _validate_int_init_param(
             self.long_period,
             "long_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.short_period = _validate_int_init_param(
             self.short_period,
             "short_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.signal_period = _validate_int_init_param(
             self.signal_period,
             "signal_period",
             lambda v: v > 0,
@@ -9714,7 +9764,7 @@ class LinearRegressionChannelStrategy(Strategy):
                 positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -9966,7 +10016,7 @@ class RelativeVigorIndexStrategy(Strategy):
             ValueError: If ``period`` is not positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -10154,19 +10204,19 @@ class CoppockCurveStrategy(Strategy):
         self.validate_parameters()
 
     def validate_parameters(self) -> None:
-        _validate_init_param(
+        self.long_period = _validate_int_init_param(
             self.long_period,
             "long_period",
             lambda value: value > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.short_period = _validate_int_init_param(
             self.short_period,
             "short_period",
             lambda value: value > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.wma_period = _validate_int_init_param(
             self.wma_period,
             "wma_period",
             lambda value: value > 0,
@@ -10303,19 +10353,19 @@ class KAMA(Strategy):
 
     def validate_parameters(self) -> None:
         """Validate strategy parameters."""
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.fast_period = _validate_int_init_param(
             self.fast_period,
             "fast_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.slow_period = _validate_int_init_param(
             self.slow_period,
             "slow_period",
             lambda v: v > 0,
@@ -10522,7 +10572,7 @@ class BollingerBandWidthStrategy(Strategy):
                 ``high_threshold``.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
@@ -10709,13 +10759,13 @@ class ChaikinVolatilityStrategy(Strategy):
             ValueError: If ``period`` or ``change_period`` is non-positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.change_period = _validate_int_init_param(
             self.change_period,
             "change_period",
             lambda v: v > 0,
@@ -10882,19 +10932,19 @@ class ConnorsRSIStrategy(Strategy):
                 ``(0, 100)``, or ``oversold`` is not less than ``overbought``.
 
         """
-        _validate_init_param(
+        self.rsi_period = _validate_int_init_param(
             self.rsi_period,
             "rsi_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.streak_period = _validate_int_init_param(
             self.streak_period,
             "streak_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.rank_period = _validate_int_init_param(
             self.rank_period,
             "rank_period",
             lambda v: v > 0,
@@ -11164,19 +11214,19 @@ class ChandeKrollStopStrategy(Strategy):
                 strictly positive.
 
         """
-        _validate_init_param(
+        self.period = _validate_int_init_param(
             self.period,
             "period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.smooth_period = _validate_int_init_param(
             self.smooth_period,
             "smooth_period",
             lambda v: v > 0,
             "the value must be positive",
         )
-        _validate_init_param(
+        self.atr_period = _validate_int_init_param(
             self.atr_period,
             "atr_period",
             lambda v: v > 0,

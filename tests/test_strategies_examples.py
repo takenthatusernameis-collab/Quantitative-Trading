@@ -3769,18 +3769,27 @@ class TestEMACrossoverStrategy:
         with pytest.raises(ValueError, match="invalid slow_period: the value must be positive"):
             EMACrossover(slow_period=None)  # type: ignore
 
-    def test_validate_parameters_accepts_finite_float_periods(self) -> None:
-        """Finite float periods are accepted, matching the framework convention.
+    def test_validate_parameters_rejects_fractional_float_periods(self) -> None:
+        """Fractional float periods are rejected at construction.
 
-        ``_validate_init_param`` rejects booleans, non-numeric values, and
-        non-finite numbers, but accepts finite floats (the same convention used
-        by ``DataConfig`` float seeds and ``RiskManager`` finite-negative rates).
-        pandas ``ewm`` accepts float spans, so a finite float period is a valid
-        lookback window.
+        Period parameters are typed ``int`` and used as lookback windows, so
+        they follow the same convention as integer parameters elsewhere in
+        the framework (e.g. ``periods_per_year``): a fractional value raises
+        ``ValueError`` immediately instead of crashing later in
+        ``generate_signals``.
         """
-        s = EMACrossover(fast_period=5.5, slow_period=26.5)  # type: ignore
-        assert s.fast_period == 5.5
-        assert s.slow_period == 26.5
+        with pytest.raises(ValueError, match="invalid fast_period: the value must be an integer"):
+            EMACrossover(fast_period=5.5, slow_period=26)  # type: ignore
+        with pytest.raises(ValueError, match="invalid slow_period: the value must be an integer"):
+            EMACrossover(fast_period=5, slow_period=26.5)  # type: ignore
+
+    def test_validate_parameters_coerces_integer_valued_float_periods(self) -> None:
+        """Integer-valued float periods are coerced to ``int``."""
+        s = EMACrossover(fast_period=5.0, slow_period=26.0)  # type: ignore
+        assert s.fast_period == 5
+        assert s.slow_period == 26
+        assert isinstance(s.fast_period, int)
+        assert isinstance(s.slow_period, int)
 
     def test_generate_signals_insufficient_data(self) -> None:
         """Test generate_signals with insufficient data."""
