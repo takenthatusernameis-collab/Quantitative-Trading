@@ -91,6 +91,28 @@ class TestRequirementsFile:
         assert from_requirements == declared
 
 
+class TestCommittedConfigFile:
+    """Committed ``config.yaml`` must mirror ``Config().to_dict()`` defaults.
+
+    ``config.yaml`` at the repo root is the file the CLI
+    (``--init-config``/``--config config.yaml``) and README examples point
+    users at. It is generated-equivalent to ``Config().to_yaml()`` output,
+    so drift between the two (e.g. a ``DataConfig`` field such as
+    ``tiingo_api_key`` added to the code but not to the committed YAML)
+    means users following the shipped example never see the new setting.
+    Pin the parsed committed file to the live defaults so the drift fails
+    fast instead of shipping silently.
+    """
+
+    def test_config_yaml_matches_config_defaults(self) -> None:
+        import yaml
+
+        from quant_trading.config.settings import Config
+
+        committed = yaml.safe_load((ROOT / "config.yaml").read_text(encoding="utf-8"))
+        assert committed == Config().to_dict()
+
+
 class TestConsoleScript:
     """The documented ``quant-trading`` console script must resolve to the CLI.
 

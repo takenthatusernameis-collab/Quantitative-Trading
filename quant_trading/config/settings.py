@@ -140,6 +140,8 @@ class DataConfig:
             is set to ``"polygon"``.
         finnhub_api_key: Optional Finnhub API key, used when the provider
             is set to ``"finnhub"``.
+        tiingo_api_key: Optional Tiingo API key, used when the provider
+            is set to ``"tiingo"``.
 
     Examples:
         >>> from quant_trading.config.settings import DataConfig
@@ -232,8 +234,9 @@ class DataConfig:
         Returns:
             Dictionary with keys ``provider``, ``cache_dir``,
             ``default_interval``, ``default_period``, ``offline``,
-            ``synthetic_days``, ``synthetic_seed``, and
-            ``alphavantage_api_key``.
+            ``synthetic_days``, ``synthetic_seed``, ``synthetic_end_date``,
+            and the ``*_api_key`` fields (``alphavantage_api_key``,
+            ``polygon_api_key``, ``finnhub_api_key``, ``tiingo_api_key``).
 
         Examples:
             >>> from quant_trading.config.settings import DataConfig

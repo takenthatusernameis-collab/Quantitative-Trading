@@ -302,3 +302,30 @@ None. No implementation task was found because the repo is release-ready; nothin
 
 ### Next task (one, bounded)
 None — repo release-ready and all bounded tasks are complete. The repo can be committed with `git add -A && git commit` (message e.g. "chore: verify release-ready baseline; no code changes") but **do not commit unless explicitly asked**. If further work is desired, there is no blocking task; the network-test API-key gap is pre-existing and out of scope.
+
+## Session 2026-12-11 (39th) — COMPLETED (handoff to next agent)
+
+### Task executed (from 38th-session handoff, extended with a found drift)
+Ran the full default suite requested by the 38th session, and in the same session completed its suggested committed-artifact audit for the one artifact it had claimed but not actually pinned: `config.yaml` vs `Config().to_dict()` **did drift** (correcting the 38th session's "no drift" note) — `data.tiingo_api_key: null` (`quant_trading/config/settings.py:164`, emitted by `DataConfig.to_dict()`, consumed via `config.data.tiingo_api_key` in the CLI/provider factory) was missing from the committed YAML. Fixed it in place and made the check durable so the next field addition cannot drift silently again. Also fixed the stale `DataConfig` docstrings, which listed the API-key fields without `tiingo_api_key` (class Attributes) and stopped at `alphavantage_api_key` (`to_dict` Returns).
+
+### What changed
+- `config.yaml`: +1 line `tiingo_api_key: null` under `data:` (after `finnhub_api_key`); parsed YAML now equals `Config().to_dict()` exactly.
+- `quant_trading/config/settings.py`: `DataConfig` docstring gains the `tiingo_api_key` attribute; `to_dict` Returns now lists `synthetic_end_date` and all four `*_api_key` fields. No code/behaviour change.
+- `tests/test_packaging.py`: new `TestCommittedConfigFile::test_config_yaml_matches_config_defaults` — parsed committed `config.yaml` must equal `Config().to_dict()` (mirrors the `TestRequirementsFile`/`TestCommittedBaseline` drift-guard pattern from the 38th session).
+- This handoff entry.
+
+### Verified (all run this session, after the changes)
+- Negative control: `git show HEAD:config.yaml` parsed != `Config().to_dict()` (missing only `data.tiingo_api_key`), so the new guard would have failed before this fix; after the fix parsed == defaults and `Config.from_yaml("config.yaml").to_dict()` round-trips equal.
+- `pytest tests/test_packaging.py tests/test_strategy_benchmarks.py tests/test_config.py quant_trading/config/settings.py --doctest-modules -q`: **313 passed, 1 deselected**.
+- `python3 -m pytest -q` (full default suite, incl. the 38th-session `benchmarks`/`requirements.txt`/`baseline.json` changes): **9838 passed, 16 skipped, 188 deselected in 703.07s** — exactly the expected 9835 (30th-session baseline) + 2 (38th-session guards) + 1 (this session's guard). This completes the 38th session's assigned re-run.
+- `ruff check quant_trading/ examples/ benchmarks/ tests/`: all checks passed. `black --check` same scope: 257 files unchanged. `mypy` same scope: success, no issues in 257 source files. `git diff --check`: clean.
+
+### Failed approaches
+None this session. Note the 38th session's earlier `config.yaml` audit conclusion ("no drift") was wrong because it was not backed by an executable guard; this session's fix is pinned by `TestCommittedConfigFile` so the claim is now mechanically enforced.
+
+### Remains unresolved
+- Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys; none configured. (Pre-existing, out of scope; 188 deselected by the default `not slow and not network` marker.)
+- Changes are uncommitted (3 files + this handoff). Do not commit unless explicitly asked.
+
+### Next task (one, bounded)
+Audit the one remaining un-guarded direction of provider wiring: `test_cli_provider_entries_match_data_providers` (in `tests/test_repository_integrity.py`) only checks CLI `PROVIDERS` entries -> provider classes exist, not the reverse. Evidence gathered this session: the sole `*Provider` class not in `examples/cli.py` `PROVIDERS` is `FileDataProvider` (`quant_trading/data/file_provider.py:223`), which requires a `data_dir` argument and has no `DataConfig` field, so its CLI omission appears intentional. Task: add a reverse-direction guard with an explicit, documented allowlist (`FileDataProvider` — requires `data_dir`, not config-selectable) so a *new* provider class cannot be added without CLI wiring or an explicit exemption; do **not** wire `FileDataProvider` into the CLI. If the allowlist proves controversial, record the decision in the test instead of changing CLI behaviour.
