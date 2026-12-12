@@ -219,6 +219,13 @@ class RebalanceAction:
     def to_dict(self) -> dict[str, Any]:
         """Convert the rebalance action to a plain dictionary.
 
+        The stored ``quantity`` is coerced through :func:`_coerce_finite_float`
+        at serialization time so that a post-construction mutation to an
+        unusable value (bool, non-``Real``, non-finite, oversized, or negative)
+        emits plain ``0.0`` and finite non-negative numpy/Fraction/int mutations
+        emit a plain ``float`` with the mutated value. The stored field is not
+        mutated.
+
         Returns:
             Dictionary with keys ``symbol``, ``action``, ``quantity``,
             ``reason``, and ``timestamp`` (as ISO-8601 string).
@@ -238,10 +245,12 @@ class RebalanceAction:
             '2026-01-01T12:00:00'
 
         """
+        q = _coerce_finite_float(self.quantity)
+        quantity = q if q is not None and q >= 0 else 0.0
         return {
             "symbol": self.symbol,
             "action": self.action,
-            "quantity": self.quantity,
+            "quantity": quantity,
             "reason": self.reason,
             "timestamp": _iso(self.timestamp),
         }
@@ -1053,7 +1062,8 @@ class Rebalancer:
             if action.action not in ("buy", "sell", "hold"):
                 raise ValueError(f"Unknown rebalance action: {action.action!r}")
 
-            quantity = abs(action.quantity)
+            q = _coerce_finite_float(action.quantity)
+            quantity = q if q is not None and q >= 0 else 0.0
             price = self._resolve_execution_price(action.symbol, prices)
             position_before = self._position_of(action.symbol)
             cash_before = self.portfolio.cash
@@ -1075,7 +1085,7 @@ class Rebalancer:
                 RebalanceExecution(
                     symbol=action.symbol,
                     action=action.action,
-                    requested_quantity=abs(action.quantity),
+                    requested_quantity=quantity,
                     executed_quantity=abs(position_after - position_before),
                     price=price,
                     cash_effect=self.portfolio.cash - cash_before,

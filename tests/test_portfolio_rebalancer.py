@@ -173,6 +173,201 @@ class TestRebalanceActionPlainTypeCoercion:
         assert restored.quantity == 0.0
 
 
+class TestRebalanceActionPostMutationCoercion:
+    """Post-construction mutation is sanitized on serialization and execution.
+
+    ``to_dict`` coerces the raw mutated ``quantity`` through
+    :func:`_coerce_finite_float` (unusable → plain ``0.0``; finite
+    numpy/Fraction/int → plain ``float`` equal to the mutated value) without
+    mutating the stored field. ``execute_actions`` computes the trade quantity
+    once through the same helper and reuses it for both the trade and
+    ``requested_quantity`` (replacing the former ``abs()``), so a negative
+    mutation executes as ``0.0`` (mirroring the constructor contract) rather
+    than as its absolute value.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        np.bool_(False),
+        Decimal(100),
+        "100",
+        "not-a-number",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+    )
+
+    @staticmethod
+    def _make() -> RebalanceAction:
+        return RebalanceAction(
+            symbol="AAPL", action="buy", quantity=10.0, reason="target_allocation"
+        )
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_quantity_serializes_zero(self, bad: object) -> None:
+        """to_dict emits plain 0.0 for a bad quantity and plain float elsewhere."""
+        action = self._make()
+        action.quantity = bad  # type: ignore[assignment]
+        data = action.to_dict()
+        assert data["quantity"] == 0.0
+        assert type(data["quantity"]) is float
+        json.dumps(data)
+        assert action.quantity is bad  # stored field unchanged
+
+    @pytest.mark.parametrize(
+        "mutated,expected",
+        [
+            (np.int64(10), 10.0),
+            (Fraction(10, 1), 10.0),
+            (10, 10.0),
+            (np.float32(10.5), 10.5),
+            (np.float64(10.5), 10.5),
+            (Fraction(21, 2), 10.5),
+        ],
+    )
+    def test_to_dict_finite_mutation_preserves_value_as_plain_float(
+        self, mutated: object, expected: float
+    ) -> None:
+        """Finite mutations serialize as plain floats equal to the value."""
+        action = self._make()
+        action.quantity = mutated  # type: ignore[assignment]
+        data = action.to_dict()
+        assert data["quantity"] == expected
+        assert type(data["quantity"]) is float
+        json.dumps(data)
+        assert action.quantity is mutated  # stored field unchanged
+
+    def test_to_dict_negative_mutation_serializes_zero(self) -> None:
+        """A negative finite mutation serializes as 0.0 (mirrors constructor)."""
+        action = self._make()
+        action.quantity = -5.0  # type: ignore[assignment]
+        data = action.to_dict()
+        assert data["quantity"] == 0.0
+        assert type(data["quantity"]) is float
+        json.dumps(data)
+        assert action.quantity == -5.0  # stored field unchanged
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_execute_actions_unusable_quantity_no_leak(self, bad: object) -> None:
+        """execute_actions with a bad-mutated quantity produces no trade and no leak."""
+        from quant_trading.portfolio.portfolio import Portfolio
+
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        rebalancer = Rebalancer(portfolio)
+        action = self._make()
+        action.quantity = bad  # type: ignore[assignment]
+        executions = rebalancer.execute_actions([action], prices={"AAPL": 150.0})
+        assert len(executions) == 1
+        exec_ = executions[0]
+        assert exec_.requested_quantity == 0.0
+        assert exec_.executed_quantity == 0.0
+        assert exec_.cash_effect == 0.0
+        assert exec_.price == 150.0
+        assert type(exec_.requested_quantity) is float
+        assert type(exec_.executed_quantity) is float
+        assert type(exec_.cash_effect) is float
+        # Portfolio unchanged
+        assert portfolio.cash == 100000.0
+        assert "AAPL" not in portfolio.holdings
+
+    @pytest.mark.parametrize(
+        "mutated,expected_qty",
+        [
+            (np.int64(10), 10.0),
+            (Fraction(10, 1), 10.0),
+            (10, 10.0),
+            (np.float32(10.5), 10.5),
+            (np.float64(10.5), 10.5),
+            (Fraction(21, 2), 10.5),
+        ],
+    )
+    def test_execute_actions_finite_mutation_trades_correctly(
+        self, mutated: object, expected_qty: float
+    ) -> None:
+        """Finite mutations trade with the mutated value as plain float."""
+        from quant_trading.portfolio.portfolio import Portfolio
+
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        rebalancer = Rebalancer(portfolio)
+        action = self._make()
+        action.quantity = mutated  # type: ignore[assignment]
+        executions = rebalancer.execute_actions([action], prices={"AAPL": 100.0})
+        assert len(executions) == 1
+        exec_ = executions[0]
+        assert exec_.requested_quantity == expected_qty
+        assert exec_.executed_quantity == expected_qty
+        assert exec_.cash_effect == pytest.approx(-expected_qty * 100.0)
+        assert exec_.price == 100.0
+        assert type(exec_.requested_quantity) is float
+        assert type(exec_.executed_quantity) is float
+        assert type(exec_.cash_effect) is float
+        # Portfolio updated correctly
+        assert portfolio.holdings["AAPL"].quantity == expected_qty
+
+    def test_execute_actions_negative_mutation_no_trade(self) -> None:
+        """A negative mutation executes as 0.0 (mirrors constructor contract)."""
+        from quant_trading.portfolio.portfolio import Portfolio
+
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        rebalancer = Rebalancer(portfolio)
+        action = self._make()
+        action.quantity = -5.0  # type: ignore[assignment]
+        executions = rebalancer.execute_actions([action], prices={"AAPL": 100.0})
+        assert len(executions) == 1
+        exec_ = executions[0]
+        assert exec_.requested_quantity == 0.0
+        assert exec_.executed_quantity == 0.0
+        assert exec_.cash_effect == 0.0
+        assert portfolio.cash == 100000.0
+        assert "AAPL" not in portfolio.holdings
+
+    def test_execute_actions_sell_with_bad_mutation(self) -> None:
+        """A bad mutation on a sell action produces no trade."""
+        from quant_trading.portfolio.portfolio import Portfolio
+
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100.0, 100.0)
+        rebalancer = Rebalancer(portfolio)
+        action = RebalanceAction(
+            symbol="AAPL", action="sell", quantity=50.0, reason="target_allocation"
+        )
+        action.quantity = "not-a-number"  # type: ignore[assignment]
+        executions = rebalancer.execute_actions([action], prices={"AAPL": 150.0})
+        assert len(executions) == 1
+        exec_ = executions[0]
+        assert exec_.requested_quantity == 0.0
+        assert exec_.executed_quantity == 0.0
+        assert exec_.cash_effect == 0.0
+        # Portfolio unchanged
+        assert portfolio.holdings["AAPL"].quantity == 100.0
+
+    def test_execute_actions_sell_finite_mutation(self) -> None:
+        """A finite mutation on a sell action trades correctly."""
+        from quant_trading.portfolio.portfolio import Portfolio
+
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100.0, 100.0)
+        rebalancer = Rebalancer(portfolio)
+        action = RebalanceAction(
+            symbol="AAPL", action="sell", quantity=50.0, reason="target_allocation"
+        )
+        action.quantity = np.int64(30)  # type: ignore[assignment]
+        executions = rebalancer.execute_actions([action], prices={"AAPL": 150.0})
+        assert len(executions) == 1
+        exec_ = executions[0]
+        assert exec_.requested_quantity == 30.0
+        assert exec_.executed_quantity == 30.0
+        assert exec_.cash_effect == pytest.approx(30.0 * 150.0)
+        assert portfolio.holdings["AAPL"].quantity == 70.0
+
+
 class TestRebalanceActionSerialization:
     """Tests for RebalanceAction.to_dict / from_dict round-trips."""
 
