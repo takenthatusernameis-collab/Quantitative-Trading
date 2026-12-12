@@ -817,62 +817,141 @@ class MonteCarloSimulator:
         # rejected because bool is a subclass of int and would otherwise pass
         # isinstance(x, (int, float)); the same convention used by
         # BaseOptimizer.__init__ and the config/data validation chains.
-        if (
-            isinstance(n_simulations, bool)
-            or not isinstance(n_simulations, numbers.Real)
-            or not math.isfinite(n_simulations)
-            or n_simulations < 1
-        ):
-            raise ValueError(
+
+        # n_simulations: check int first (skip finite check for plain int),
+        # then validate/coerce non-int Real with OverflowError handling
+        if isinstance(n_simulations, bool) or not isinstance(n_simulations, numbers.Real):
+            raise ValueError(  # noqa: TRY004
                 f"invalid n_simulations: the value must be at least 1 and finite "
                 f"(got {n_simulations})"
             )
-        if (
-            isinstance(confidence_level, bool)
-            or not isinstance(confidence_level, numbers.Real)
-            or not math.isfinite(confidence_level)
-            or not (0.0 < confidence_level < 1.0)
-        ):
+        if not isinstance(n_simulations, int):
+            try:
+                if not math.isfinite(n_simulations):
+                    raise ValueError(
+                        f"invalid n_simulations: the value must be at least 1 and finite "
+                        f"(got {n_simulations})"
+                    )
+                if n_simulations < 1:
+                    raise ValueError(
+                        f"invalid n_simulations: the value must be at least 1 and finite "
+                        f"(got {n_simulations})"
+                    )
+            except OverflowError:
+                raise ValueError(
+                    f"invalid n_simulations: the value must be at least 1 and finite "
+                    f"(got {n_simulations})"
+                ) from None
+            if n_simulations != int(n_simulations):
+                raise ValueError(
+                    f"invalid n_simulations: the value must be an integer (got {n_simulations})"
+                )
+            n_simulations = int(n_simulations)
+        else:
+            if n_simulations < 1:
+                raise ValueError(
+                    f"invalid n_simulations: the value must be at least 1 and finite "
+                    f"(got {n_simulations})"
+                )
+
+        # confidence_level: split guard from finite/range check, coerce to float
+        if isinstance(confidence_level, bool) or not isinstance(confidence_level, numbers.Real):
+            raise ValueError(  # noqa: TRY004
+                f"invalid confidence_level: the value must be in the range (0, 1) "
+                f"(got {confidence_level})"
+            )
+        try:
+            if not math.isfinite(confidence_level):
+                raise ValueError(
+                    f"invalid confidence_level: the value must be in the range (0, 1) "
+                    f"(got {confidence_level})"
+                )
+            if not (0.0 < confidence_level < 1.0):
+                raise ValueError(
+                    f"invalid confidence_level: the value must be in the range (0, 1) "
+                    f"(got {confidence_level})"
+                )
+        except OverflowError:
+            raise ValueError(
+                f"invalid confidence_level: the value must be in the range (0, 1) "
+                f"(got {confidence_level})"
+            ) from None
+        coerced_confidence = float(confidence_level)
+        if not (0.0 < coerced_confidence < 1.0):
             raise ValueError(
                 f"invalid confidence_level: the value must be in the range (0, 1) "
                 f"(got {confidence_level})"
             )
-        if (
-            isinstance(periods_per_year, bool)
-            or not isinstance(periods_per_year, numbers.Real)
-            or not math.isfinite(periods_per_year)
-            or periods_per_year < 1
-        ):
-            raise ValueError(
+        confidence_level = coerced_confidence
+
+        # periods_per_year: check int first (skip finite check for plain int),
+        # then validate/coerce non-int Real with OverflowError handling
+        if isinstance(periods_per_year, bool) or not isinstance(periods_per_year, numbers.Real):
+            raise ValueError(  # noqa: TRY004
                 f"invalid periods_per_year: the value must be at least 1 and finite "
                 f"(got {periods_per_year})"
             )
         if not isinstance(periods_per_year, int):
+            try:
+                if not math.isfinite(periods_per_year):
+                    raise ValueError(
+                        f"invalid periods_per_year: the value must be at least 1 and finite "
+                        f"(got {periods_per_year})"
+                    )
+                if periods_per_year < 1:
+                    raise ValueError(
+                        f"invalid periods_per_year: the value must be at least 1 and finite "
+                        f"(got {periods_per_year})"
+                    )
+            except OverflowError:
+                raise ValueError(
+                    f"invalid periods_per_year: the value must be at least 1 and finite "
+                    f"(got {periods_per_year})"
+                ) from None
             if periods_per_year != int(periods_per_year):
                 raise ValueError(
                     f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
                 )
             periods_per_year = int(periods_per_year)
-        if (
-            isinstance(risk_free_rate, bool)
-            or not isinstance(risk_free_rate, numbers.Real)
-            or not math.isfinite(risk_free_rate)
-        ):
-            raise ValueError(
+        else:
+            if periods_per_year < 1:
+                raise ValueError(
+                    f"invalid periods_per_year: the value must be at least 1 and finite "
+                    f"(got {periods_per_year})"
+                )
+
+        # risk_free_rate: split guard from finite check, coerce to float
+        if isinstance(risk_free_rate, bool) or not isinstance(risk_free_rate, numbers.Real):
+            raise ValueError(  # noqa: TRY004
                 f"invalid risk_free_rate: the value must be finite " f"(got {risk_free_rate})"
             )
-        if (
-            isinstance(n_jobs, bool)
-            or not isinstance(n_jobs, numbers.Real)
-            or not math.isfinite(n_jobs)
-        ):
-            raise ValueError(f"invalid n_jobs: the value must be a finite number (got {n_jobs})")
-        # ``n_jobs`` is the worker count of a ProcessPoolExecutor, which requires
-        # an integer. A fractional float (e.g. 2.5) would otherwise be accepted
-        # here and crash in the parallel runner with an opaque ``TypeError``.
-        # Reject fractional floats with a clear message and coerce an
-        # integer-valued float (e.g. 2.0) to ``int`` so it works as expected.
+        try:
+            if not math.isfinite(risk_free_rate):
+                raise ValueError(
+                    f"invalid risk_free_rate: the value must be finite " f"(got {risk_free_rate})"
+                )
+        except OverflowError:
+            raise ValueError(
+                f"invalid risk_free_rate: the value must be finite " f"(got {risk_free_rate})"
+            ) from None
+        risk_free_rate = float(risk_free_rate)
+
+        # n_jobs: check int first (skip finite check for plain int),
+        # then validate/coerce non-int Real with OverflowError handling
+        if isinstance(n_jobs, bool) or not isinstance(n_jobs, numbers.Real):
+            raise ValueError(  # noqa: TRY004
+                f"invalid n_jobs: the value must be a finite number (got {n_jobs})"
+            )
         if not isinstance(n_jobs, int):
+            try:
+                if not math.isfinite(n_jobs):
+                    raise ValueError(
+                        f"invalid n_jobs: the value must be a finite number (got {n_jobs})"
+                    )
+            except OverflowError:
+                raise ValueError(
+                    f"invalid n_jobs: the value must be a finite number (got {n_jobs})"
+                ) from None
             if n_jobs != int(n_jobs):
                 raise ValueError(f"invalid n_jobs: the value must be an integer (got {n_jobs})")
             n_jobs = int(n_jobs)
@@ -889,14 +968,6 @@ class MonteCarloSimulator:
                 f"invalid random_state: the value must be a non-negative integer "
                 f"or None (got {random_state})"
             )
-
-        # ``n_simulations`` drives ``range(n_simulations)`` and must be an int.
-        if not isinstance(n_simulations, int):
-            if n_simulations != int(n_simulations):
-                raise ValueError(
-                    f"invalid n_simulations: the value must be an integer (got {n_simulations})"
-                )
-            n_simulations = int(n_simulations)
 
         # All validation passed; now assign.
         self.n_simulations = n_simulations

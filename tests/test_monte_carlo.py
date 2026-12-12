@@ -1264,3 +1264,341 @@ def test_finite_helper() -> None:
     assert _finite("bad") == 0.0
     assert _finite(None) == 0.0
     assert _finite("nan") == 0.0
+
+
+class TestMonteCarloSimulatorPlainTypeCoercion:
+    """MonteCarloSimulator coerces validated numerics to plain ``int``/``float``.
+
+    ``__init__`` historically validated ``numbers.Real`` inputs without
+    coercing ``confidence_level``, ``risk_free_rate``, ``n_simulations``,
+    ``periods_per_year``, and ``n_jobs``, so ``np.float32``/``Fraction``
+    values stayed in the fields and broke ``json.dumps``; an oversized
+    ``Real`` (e.g. ``Fraction(10**400, 1)``) leaked ``OverflowError`` from
+    ``math.isfinite`` instead of the documented ``ValueError``. Its raising
+    contract is preserved (unlike ``Holding``'s sanitizing contract).
+
+    ``random_state`` is left as the smallest-change behaviour: ``np.int64``
+    is accepted and stored as ``int64`` (not coerced to plain ``int``), and
+    ``Fraction`` is rejected (not ``numbers.Integral``).
+    """
+
+    def _simulator(self, **overrides: Any) -> MonteCarloSimulator:
+        kwargs: dict[str, Any] = {
+            "n_simulations": 100,
+            "confidence_level": 0.95,
+            "random_state": 42,
+            "periods_per_year": 252,
+            "risk_free_rate": 0.02,
+            "n_jobs": 1,
+        }
+        kwargs.update(overrides)
+        return MonteCarloSimulator(**kwargs)
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (np.float32(0.5), 0.5),
+            (np.float64(0.95), 0.95),
+            (np.float16(0.5), 0.5),
+            (Fraction(19, 20), 0.95),
+            (Fraction(1, 2), 0.5),
+            (0.5, 0.5),
+        ],
+    )
+    def test_confidence_level_coerced_to_plain_float(self, value: Any, expected: float) -> None:
+        sim = self._simulator(confidence_level=value)
+        assert type(sim.confidence_level) is float
+        assert sim.confidence_level == pytest.approx(expected)
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (np.float32(0.02), 0.02),
+            (np.float64(0.05), 0.05),
+            (Fraction(1, 50), 0.02),
+            (Fraction(5, 100), 0.05),
+            (0.02, 0.02),
+        ],
+    )
+    def test_risk_free_rate_coerced_to_plain_float(self, value: Any, expected: float) -> None:
+        sim = self._simulator(risk_free_rate=value)
+        assert type(sim.risk_free_rate) is float
+        assert sim.risk_free_rate == pytest.approx(expected)
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (np.int64(100), 100),
+            (np.int32(100), 100),
+            (np.uint64(100), 100),
+            (np.float32(100.0), 100),
+            (np.float64(100.0), 100),
+            (Fraction(100, 1), 100),
+            (100.0, 100),
+            (100, 100),
+        ],
+    )
+    def test_n_simulations_coerced_to_plain_int(self, value: Any, expected: int) -> None:
+        sim = self._simulator(n_simulations=value)
+        assert type(sim.n_simulations) is int
+        assert sim.n_simulations == expected
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (np.int64(252), 252),
+            (np.int32(252), 252),
+            (np.uint64(252), 252),
+            (np.float32(252.0), 252),
+            (np.float64(252.0), 252),
+            (Fraction(252, 1), 252),
+            (252.0, 252),
+            (252, 252),
+        ],
+    )
+    def test_periods_per_year_coerced_to_plain_int(self, value: Any, expected: int) -> None:
+        sim = self._simulator(periods_per_year=value)
+        assert type(sim.periods_per_year) is int
+        assert sim.periods_per_year == expected
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (np.int64(2), 2),
+            (np.int32(2), 2),
+            (np.uint64(2), 2),
+            (np.float32(2.0), 2),
+            (np.float64(2.0), 2),
+            (Fraction(2, 1), 2),
+            (2.0, 2),
+            (2, 2),
+        ],
+    )
+    def test_n_jobs_coerced_to_plain_int(self, value: Any, expected: int) -> None:
+        sim = self._simulator(n_jobs=value)
+        assert type(sim.n_jobs) is int
+        assert sim.n_jobs == expected
+
+    def test_all_fields_plain_types(self) -> None:
+        sim = self._simulator(
+            n_simulations=np.int64(7),
+            confidence_level=Fraction(19, 20),
+            periods_per_year=np.int64(252),
+            risk_free_rate=np.float32(0.02),
+            n_jobs=np.int64(2),
+        )
+        assert type(sim.n_simulations) is int
+        assert type(sim.confidence_level) is float
+        assert type(sim.periods_per_year) is int
+        assert type(sim.risk_free_rate) is float
+        assert type(sim.n_jobs) is int
+
+    @pytest.mark.parametrize(
+        "value",
+        [Fraction(10**400, 1), Fraction(-(10**400), 1)],
+    )
+    def test_oversized_fraction_n_simulations_raises_finite_value_error(self, value: Any) -> None:
+        with pytest.raises(
+            ValueError, match="invalid n_simulations: the value must be at least 1 and finite"
+        ):
+            self._simulator(n_simulations=value)
+
+    @pytest.mark.parametrize(
+        "value",
+        [Fraction(10**400, 1), Fraction(-(10**400), 1)],
+    )
+    def test_oversized_fraction_confidence_level_raises_finite_value_error(
+        self, value: Any
+    ) -> None:
+        with pytest.raises(
+            ValueError, match="invalid confidence_level: the value must be in the range \\(0, 1\\)"
+        ):
+            self._simulator(confidence_level=value)
+
+    @pytest.mark.parametrize(
+        "value",
+        [Fraction(10**400, 1), Fraction(-(10**400), 1)],
+    )
+    def test_oversized_fraction_periods_per_year_raises_finite_value_error(
+        self, value: Any
+    ) -> None:
+        with pytest.raises(
+            ValueError, match="invalid periods_per_year: the value must be at least 1 and finite"
+        ):
+            self._simulator(periods_per_year=value)
+
+    @pytest.mark.parametrize(
+        "value",
+        [Fraction(10**400, 1), Fraction(-(10**400), 1)],
+    )
+    def test_oversized_fraction_risk_free_rate_raises_finite_value_error(self, value: Any) -> None:
+        with pytest.raises(ValueError, match="invalid risk_free_rate: the value must be finite"):
+            self._simulator(risk_free_rate=value)
+
+    @pytest.mark.parametrize(
+        "value",
+        [Fraction(10**400, 1), Fraction(-(10**400), 1)],
+    )
+    def test_oversized_fraction_n_jobs_raises_finite_value_error(self, value: Any) -> None:
+        with pytest.raises(ValueError, match="invalid n_jobs: the value must be a finite number"):
+            self._simulator(n_jobs=value)
+
+    def test_oversized_confidence_level_tiny_fraction_raises_range_after_coercion(self) -> None:
+        """Tiny fraction passes pre-check but coerces to 0.0, then fails post-coercion range check."""
+        with pytest.raises(
+            ValueError, match=r"invalid confidence_level: the value must be in the range \(0, 1\)"
+        ):
+            self._simulator(confidence_level=Fraction(1, 10**400))
+
+    def test_oversized_confidence_level_near_one_fraction_raises_range_after_coercion(self) -> None:
+        """Near-1 fraction passes pre-check but coerces to 1.0, then fails post-coercion range check."""
+        with pytest.raises(
+            ValueError, match=r"invalid confidence_level: the value must be in the range \(0, 1\)"
+        ):
+            self._simulator(confidence_level=Fraction(10**400 - 1, 10**400))
+
+    @pytest.mark.parametrize(
+        "field,value",
+        [
+            ("confidence_level", Decimal("0.95")),
+            ("confidence_level", True),
+            ("confidence_level", False),
+            ("confidence_level", np.bool_(True)),
+            ("confidence_level", "0.95"),
+            ("confidence_level", None),
+            ("risk_free_rate", Decimal("0.02")),
+            ("risk_free_rate", True),
+            ("risk_free_rate", False),
+            ("risk_free_rate", np.bool_(True)),
+            ("risk_free_rate", "0.02"),
+            ("risk_free_rate", None),
+            ("n_simulations", Decimal(100)),
+            ("n_simulations", True),
+            ("n_simulations", False),
+            ("n_simulations", np.bool_(True)),
+            ("n_simulations", "100"),
+            ("n_simulations", None),
+            ("periods_per_year", Decimal(252)),
+            ("periods_per_year", True),
+            ("periods_per_year", False),
+            ("periods_per_year", np.bool_(True)),
+            ("periods_per_year", "252"),
+            ("periods_per_year", None),
+            ("n_jobs", Decimal(2)),
+            ("n_jobs", True),
+            ("n_jobs", False),
+            ("n_jobs", np.bool_(True)),
+            ("n_jobs", "2"),
+            ("n_jobs", None),
+        ],
+    )
+    def test_rejects_bool_decimal_str_none(self, field: str, value: Any) -> None:
+        with pytest.raises(ValueError, match=f"invalid {field}"):
+            self._simulator(**{field: value})
+
+    @pytest.mark.parametrize(
+        "field,value",
+        [
+            ("n_simulations", 100.5),
+            ("n_simulations", np.float32(100.5)),
+            ("n_simulations", Fraction(201, 2)),
+            ("periods_per_year", 252.5),
+            ("periods_per_year", np.float32(252.5)),
+            ("periods_per_year", Fraction(505, 2)),
+            ("n_jobs", 2.5),
+            ("n_jobs", np.float32(2.5)),
+            ("n_jobs", Fraction(5, 2)),
+        ],
+    )
+    def test_rejects_fractional_int_fields(self, field: str, value: Any) -> None:
+        with pytest.raises(ValueError, match="must be an integer"):
+            self._simulator(**{field: value})
+
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_rejects_non_finite_n_simulations(self, value: float) -> None:
+        with pytest.raises(ValueError, match="must be at least 1 and finite"):
+            self._simulator(n_simulations=value)
+
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_rejects_non_finite_risk_free_rate(self, value: float) -> None:
+        with pytest.raises(ValueError, match="must be finite"):
+            self._simulator(risk_free_rate=value)
+
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_rejects_non_finite_periods_per_year(self, value: float) -> None:
+        with pytest.raises(ValueError, match="must be at least 1 and finite"):
+            self._simulator(periods_per_year=value)
+
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_rejects_non_finite_n_jobs(self, value: float) -> None:
+        with pytest.raises(ValueError, match="must be a finite number"):
+            self._simulator(n_jobs=value)
+
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), 0.0, 1.0, 1.5, -0.5])
+    def test_rejects_out_of_range_confidence_level(self, value: Any) -> None:
+        with pytest.raises(ValueError, match="invalid confidence_level"):
+            self._simulator(confidence_level=value)
+
+    def test_random_state_numpy_int64_stored_as_int64_smallest_change(self) -> None:
+        """Smallest-change decision: np.int64 random_state is accepted and stored as int64."""
+        sim = self._simulator(random_state=np.int64(7))
+        assert type(sim.random_state) is np.int64
+        assert sim.random_state == 7
+
+    def test_random_state_fraction_rejected(self) -> None:
+        """Fraction random_state is rejected (not numbers.Integral)."""
+        with pytest.raises(ValueError, match="invalid random_state"):
+            self._simulator(random_state=Fraction(7, 1))
+
+    def test_plain_int_oversized_n_simulations_accepted_as_plain_int(self) -> None:
+        """Deliberate smallest-change decision: plain-int branch skips finite check."""
+        sim = self._simulator(n_simulations=10**400)
+        assert type(sim.n_simulations) is int
+        assert sim.n_simulations == 10**400
+
+    def test_simulator_run_produces_plain_types_in_result(self) -> None:
+        """Integration: simulator.run() produces MonteCarloResult with plain types."""
+        from datetime import datetime
+
+        import numpy as np
+        import pandas as pd
+
+        from quant_trading.backtest.engine import BacktestResult
+        from quant_trading.backtest.metrics import calculate_backtest_metrics
+
+        rng = np.random.default_rng(0)
+        returns = rng.normal(loc=0.0008, scale=0.01, size=59)
+        equity = 100000.0 * np.cumprod(1 + returns)
+        equity = np.concatenate([[100000.0], equity])
+        equity_series = pd.Series(equity)
+        metrics = calculate_backtest_metrics(equity_series)
+        result = BacktestResult(
+            equity_curve=equity_series,
+            trades=pd.DataFrame(),
+            positions={},
+            metrics=metrics,
+            start_date=datetime(2024, 1, 1),
+            end_date=datetime(2024, 3, 1),
+            initial_capital=100000.0,
+            final_value=float(equity_series.iloc[-1]),
+            total_return=float(equity_series.iloc[-1] - equity_series.iloc[0]),
+            total_return_pct=float((equity_series.iloc[-1] / equity_series.iloc[0] - 1) * 100),
+        )
+
+        sim = MonteCarloSimulator(
+            n_simulations=np.int64(10),
+            confidence_level=np.float32(0.95),
+            random_state=42,
+            periods_per_year=np.int64(252),
+            risk_free_rate=np.float32(0.02),
+            n_jobs=np.int64(1),
+        )
+        mc = sim.run(result, method="bootstrap")
+
+        # MonteCarloResult should have plain types (already tested in its own test class)
+        assert type(mc.n_simulations) is int
+        assert type(mc.confidence_level) is float
+        # The result should be JSON serializable
+        import json
+
+        json.dumps(mc.to_dict())  # should not raise
