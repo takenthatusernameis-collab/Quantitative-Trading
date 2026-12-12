@@ -100,13 +100,14 @@ def _validate_init_param(value: Any, name: str, predicate: Any, message: str) ->
             ...
         ValueError: invalid max_size: the value must be finite (got 0.1)
     """
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, numbers.Real)
-        or not math.isfinite(value)
-        or not predicate(value)
-    ):
-        raise ValueError(f"invalid {name}: {message} (got {value})")
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
+        raise ValueError(f"invalid {name}: {message} (got {value})")  # noqa: TRY004
+    try:
+        invalid = not math.isfinite(value) or not predicate(value)
+    except OverflowError:
+        invalid = True
+    if invalid:
+        raise ValueError(f"invalid {name}: {message} (got {value})") from None
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -263,6 +264,13 @@ class PositionLimit:
         _validate_init_param(
             self.take_profit_pct, "take_profit_pct", lambda v: True, "the value must be finite"
         )
+        for field_name in (
+            "max_size",
+            "max_value",
+            "stop_loss_pct",
+            "take_profit_pct",
+        ):
+            setattr(self, field_name, float(getattr(self, field_name)))
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the position limits to a plain dictionary.
