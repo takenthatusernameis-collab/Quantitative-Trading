@@ -265,6 +265,12 @@ class Holding:
     def to_dict(self) -> dict[str, Any]:
         """Serialize holding to a dictionary.
 
+        Numeric fields are coerced through ``_coerce_finite_float`` at
+        serialization time (after direct attribute mutation, an unusable
+        value serializes as plain ``0.0`` and a finite numpy/Fraction value
+        as a plain ``float`` equal to its pre-mutation value) without
+        mutating the stored fields, mirroring the read-path contract.
+
         Examples:
             >>> from quant_trading.portfolio.portfolio import Holding
             >>> holding = Holding(symbol="AAPL", quantity=100, avg_cost=100.0, current_price=150.0)
@@ -272,12 +278,17 @@ class Holding:
             15000.0
 
         """
+
+        def _plain(value: Any) -> float:
+            coerced = _coerce_finite_float(value)
+            return coerced if coerced is not None else 0.0
+
         return {
             "symbol": self.symbol,
-            "quantity": self.quantity,
-            "avg_cost": self.avg_cost,
-            "current_price": self.current_price,
-            "market_value": self.market_value,
+            "quantity": _plain(self.quantity),
+            "avg_cost": _plain(self.avg_cost),
+            "current_price": _plain(self.current_price),
+            "market_value": _plain(self.market_value),
         }
 
     @classmethod
@@ -936,6 +947,14 @@ class Portfolio:
     def to_dict(self) -> dict[str, Any]:
         """Serialize portfolio to a dictionary.
 
+        Numeric fields (``cash``/``total_value``/``initial_capital`` and,
+        via :meth:`Holding.to_dict`, each holding's numeric fields) are
+        coerced through ``_coerce_finite_float`` at serialization time
+        (after direct attribute mutation, an unusable value serializes as
+        plain ``0.0`` and a finite numpy/Fraction value as a plain
+        ``float`` equal to its pre-mutation value) without mutating the
+        stored fields, mirroring the read-path contract.
+
         Examples:
             >>> from quant_trading.portfolio.portfolio import Portfolio
             >>> portfolio = Portfolio(cash=50000.0, initial_capital=50000.0)
@@ -943,6 +962,11 @@ class Portfolio:
             50000.0
 
         """
+
+        def _plain(value: Any) -> float:
+            coerced = _coerce_finite_float(value)
+            return coerced if coerced is not None else 0.0
+
         last_rebalance_serialized: str | Any | None = None
         if self.last_rebalance is not None:
             if hasattr(self.last_rebalance, "isoformat"):
@@ -950,10 +974,10 @@ class Portfolio:
             else:
                 last_rebalance_serialized = self.last_rebalance
         return {
-            "cash": self.cash,
+            "cash": _plain(self.cash),
             "holdings": {sym: h.to_dict() for sym, h in self.holdings.items()},
-            "total_value": self.total_value,
-            "initial_capital": self.initial_capital,
+            "total_value": _plain(self.total_value),
+            "initial_capital": _plain(self.initial_capital),
             "last_rebalance": last_rebalance_serialized,
         }
 

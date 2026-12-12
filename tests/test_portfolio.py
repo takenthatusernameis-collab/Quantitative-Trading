@@ -2008,3 +2008,273 @@ class TestPortfolioPostMutationCoercion:
         assert summary["pnl"] == 0.0
         assert summary["pnl_pct"] == 0.0
         json.dumps(summary)
+
+
+class TestToDictPostMutationCoercion:
+    """``to_dict`` coerces mutated numeric fields without mutating them.
+
+    After direct attribute mutation of a holding's
+    ``quantity``/``avg_cost``/``current_price``/``market_value`` or a
+    portfolio's ``cash``/``total_value``/``initial_capital`` fields,
+    ``to_dict`` (``Holding`` directly and nested via ``Portfolio``)
+    serializes each numeric field through ``_coerce_finite_float`` at
+    serialization time: an unusable value (oversized, bool/``np.bool_``,
+    ``Decimal``, ``str``, ``None``, list, NaN/inf) becomes plain ``0.0``,
+    a finite numpy/Fraction/int value becomes a plain ``float`` equal to
+    the mutated value, and the stored fields are left raw (identity
+    asserts). The resulting dicts are ``json.dumps``-able and round-trip
+    through the unchanged lenient ``from_dict`` paths (which re-derive
+    ``Holding.market_value`` as ``quantity * current_price`` and
+    ``Portfolio.total_value`` as ``cash + holdings value``, and infer a
+    zero restored ``initial_capital`` from cash). Constructed (plain)
+    state serializes exactly as before.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(1000),
+        "1000",
+        None,
+        [1000],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+    )
+    HOLDING_FIELDS = ("quantity", "avg_cost", "current_price", "market_value")
+    PORTFOLIO_FIELDS = ("cash", "total_value", "initial_capital")
+
+    @staticmethod
+    def _holding() -> Holding:
+        return Holding(symbol="AAPL", quantity=100, avg_cost=100.0, current_price=150.0)
+
+    @staticmethod
+    def _portfolio() -> Portfolio:
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        return portfolio
+
+    @staticmethod
+    def _assert_holding_dict_plain(data: dict) -> None:
+        for field in ("quantity", "avg_cost", "current_price", "market_value"):
+            assert type(data[field]) is float
+
+    @staticmethod
+    def _assert_portfolio_dict_plain(data: dict) -> None:
+        for field in ("cash", "total_value", "initial_capital"):
+            assert type(data[field]) is float
+        for holding_data in data["holdings"].values():
+            for field in ("quantity", "avg_cost", "current_price", "market_value"):
+                assert type(holding_data[field]) is float
+
+    def test_constructed_state_serializes_unchanged(self) -> None:
+        """Plain constructed state produces exactly the pre-fix dicts."""
+        holding = self._holding()
+        assert holding.to_dict() == {
+            "symbol": "AAPL",
+            "quantity": 100.0,
+            "avg_cost": 100.0,
+            "current_price": 150.0,
+            "market_value": 15000.0,
+        }
+        portfolio = self._portfolio()
+        assert portfolio.to_dict() == {
+            "cash": 90000.0,
+            "holdings": {
+                "AAPL": {
+                    "symbol": "AAPL",
+                    "quantity": 100.0,
+                    "avg_cost": 100.0,
+                    "current_price": 100.0,
+                    "market_value": 10000.0,
+                }
+            },
+            "total_value": 100000.0,
+            "initial_capital": 100000.0,
+            "last_rebalance": None,
+        }
+        json.dumps(portfolio.to_dict())
+
+    @pytest.mark.parametrize("field", HOLDING_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_holding_bad_mutation_serializes_zero_without_mutating(
+        self, field: str, bad: object
+    ) -> None:
+        """Unusable mutated holding field -> plain 0.0, stored field raw."""
+        holding = self._holding()
+        setattr(holding, field, bad)
+        data = holding.to_dict()
+        assert getattr(holding, field) is bad
+        self._assert_holding_dict_plain(data)
+        assert data[field] == 0.0
+        expected = {
+            "symbol": "AAPL",
+            "quantity": 100.0,
+            "avg_cost": 100.0,
+            "current_price": 150.0,
+            "market_value": 15000.0,
+        }
+        expected[field] = 0.0
+        assert data == expected
+        json.dumps(data)
+        restored = Holding.from_dict(data)
+        if field == "market_value":
+            # from_dict re-derives market value from quantity * current_price.
+            assert restored.market_value == 15000.0
+        else:
+            assert getattr(restored, field) == 0.0
+
+    @pytest.mark.parametrize(
+        "field,value,expected",
+        [
+            ("quantity", np.int64(100), 100.0),
+            ("quantity", Fraction(100, 1), 100.0),
+            ("quantity", np.int64(50), 50.0),
+            ("avg_cost", np.float64(100.0), 100.0),
+            ("avg_cost", Fraction(100, 1), 100.0),
+            ("current_price", np.float32(150.0), 150.0),
+            ("current_price", np.float64(150.0), 150.0),
+            ("market_value", np.int64(15000), 15000.0),
+            ("market_value", Fraction(15000, 1), 15000.0),
+            ("market_value", np.float64(15000.0), 15000.0),
+            ("market_value", 15000, 15000.0),
+        ],
+    )
+    def test_holding_finite_mutation_serializes_plain_without_mutating(
+        self, field: str, value: object, expected: float
+    ) -> None:
+        """Finite mutated holding field -> plain float, stored field raw."""
+        holding = self._holding()
+        setattr(holding, field, value)
+        data = holding.to_dict()
+        assert getattr(holding, field) is value
+        self._assert_holding_dict_plain(data)
+        assert type(data[field]) is float
+        assert data[field] == expected
+        json.dumps(data)
+        restored = Holding.from_dict(data)
+        if field != "market_value":
+            assert getattr(restored, field) == expected
+
+    @pytest.mark.parametrize("field", PORTFOLIO_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_portfolio_bad_mutation_serializes_zero_without_mutating(
+        self, field: str, bad: object
+    ) -> None:
+        """Unusable mutated portfolio field -> plain 0.0, stored field raw."""
+        portfolio = self._portfolio()
+        setattr(portfolio, field, bad)
+        data = portfolio.to_dict()
+        assert getattr(portfolio, field) is bad
+        self._assert_portfolio_dict_plain(data)
+        assert data[field] == 0.0
+        expected = {
+            "cash": 90000.0,
+            "total_value": 100000.0,
+            "initial_capital": 100000.0,
+        }
+        expected[field] = 0.0
+        for other, value in expected.items():
+            assert data[other] == value
+        assert data["holdings"]["AAPL"]["quantity"] == 100.0
+        assert data["holdings"]["AAPL"]["market_value"] == 10000.0
+        json.dumps(data)
+        restored = Portfolio.from_dict(data)
+        if field == "cash":
+            assert restored.cash == 0.0
+            assert restored.total_value == 10000.0
+            assert restored.initial_capital == 100000.0
+        elif field == "total_value":
+            # from_dict recomputes total_value as cash plus holdings value.
+            assert restored.total_value == 100000.0
+            assert restored.cash == 90000.0
+        else:
+            # A zero restored initial_capital is inferred from cash.
+            assert restored.initial_capital == 90000.0
+            assert restored.cash == 90000.0
+            assert restored.total_value == 100000.0
+        assert restored.holdings["AAPL"].market_value == 10000.0
+
+    @pytest.mark.parametrize(
+        "field,value,expected",
+        [
+            ("cash", np.int64(90000), 90000.0),
+            ("cash", Fraction(12345, 1), 12345.0),
+            ("cash", np.float64(90000.0), 90000.0),
+            ("cash", np.float32(90000.0), 90000.0),
+            ("total_value", np.int64(100000), 100000.0),
+            ("total_value", Fraction(77777, 1), 77777.0),
+            ("total_value", np.float64(100000.0), 100000.0),
+            ("initial_capital", np.float64(100000.0), 100000.0),
+            ("initial_capital", np.int64(12345), 12345.0),
+            ("initial_capital", Fraction(100000, 1), 100000.0),
+        ],
+    )
+    def test_portfolio_finite_mutation_serializes_plain_without_mutating(
+        self, field: str, value: object, expected: float
+    ) -> None:
+        """Finite mutated portfolio field -> plain float, stored field raw."""
+        portfolio = self._portfolio()
+        setattr(portfolio, field, value)
+        data = portfolio.to_dict()
+        assert getattr(portfolio, field) is value
+        self._assert_portfolio_dict_plain(data)
+        assert type(data[field]) is float
+        assert data[field] == expected
+        json.dumps(data)
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_nested_holding_bad_mutation_serializes_zero(self, bad: object) -> None:
+        """A bad mutated nested holding field serializes 0.0 via Portfolio."""
+        portfolio = self._portfolio()
+        holding = portfolio.holdings["AAPL"]
+        holding.quantity = bad  # type: ignore[assignment]
+        data = portfolio.to_dict()
+        assert holding.quantity is bad
+        self._assert_portfolio_dict_plain(data)
+        assert data["holdings"]["AAPL"]["quantity"] == 0.0
+        assert data["cash"] == 90000.0
+        assert data["total_value"] == 100000.0
+        json.dumps(data)
+        restored = Portfolio.from_dict(data)
+        assert restored.holdings["AAPL"].quantity == 0.0
+        assert restored.holdings["AAPL"].market_value == 0.0
+
+    def test_mixed_good_and_bad_holdings_serialize_independently(self) -> None:
+        """A bad field on one holding does not affect the other holding."""
+        portfolio = self._portfolio()
+        portfolio.add_holding("MSFT", 10, 100.0)
+        msft = portfolio.holdings["MSFT"]
+        msft.avg_cost = Decimal(100)  # type: ignore[assignment]
+        msft.current_price = np.float64(120.0)  # type: ignore[assignment]
+        data = portfolio.to_dict()
+        self._assert_portfolio_dict_plain(data)
+        assert data["holdings"]["MSFT"]["avg_cost"] == 0.0
+        assert data["holdings"]["MSFT"]["current_price"] == 120.0
+        assert data["holdings"]["MSFT"]["quantity"] == 10.0
+        assert data["holdings"]["AAPL"] == {
+            "symbol": "AAPL",
+            "quantity": 100.0,
+            "avg_cost": 100.0,
+            "current_price": 100.0,
+            "market_value": 10000.0,
+        }
+        assert msft.avg_cost == Decimal(100)
+        assert type(msft.current_price) is np.float64
+        json.dumps(data)
+
+    def test_last_rebalance_serialization_preserved_with_bad_cash(self) -> None:
+        """last_rebalance ISO serialization is unchanged by numeric coercion."""
+        portfolio = self._portfolio()
+        portfolio.last_rebalance = datetime(2024, 1, 15, 9, 30)
+        bad = np.int64(5)
+        portfolio.cash = bad  # type: ignore[assignment]
+        data = portfolio.to_dict()
+        assert portfolio.cash is bad
+        assert data["cash"] == 5.0
+        assert data["last_rebalance"] == "2024-01-15T09:30:00"
+        json.dumps(data)
