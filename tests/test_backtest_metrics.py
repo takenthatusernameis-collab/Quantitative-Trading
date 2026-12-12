@@ -1,7 +1,10 @@
 """Tests for backtest metrics calculation."""
 
+import json
 import warnings
 from datetime import datetime
+from decimal import Decimal
+from fractions import Fraction
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
@@ -982,3 +985,123 @@ class TestBacktestMetricsNonFiniteInputs:
         assert metrics.avg_loss == pytest.approx(-5.0)
         assert metrics.largest_win == pytest.approx(10.0)
         assert metrics.largest_loss == pytest.approx(-5.0)
+
+
+class TestBacktestMetricsPlainTypeCoercion:
+    """Fields must be stored as plain ``int``/``float``, not numpy/Fraction."""
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (np.int64(2), 2.0),
+            (np.int32(2), 2.0),
+            (np.float32(1.5), 1.5),
+            (np.float16(1.5), 1.5),
+            (np.uint64(3), 3.0),
+            (Fraction(3, 2), 1.5),
+            (2, 2.0),
+        ],
+    )
+    def test_float_fields_coerced_to_plain_float(self, value, expected):
+        metrics = BacktestMetrics(sharpe_ratio=value)
+        assert metrics.sharpe_ratio == expected
+        assert type(metrics.sharpe_ratio) is float
+
+    @pytest.mark.parametrize("value", [np.int64(3), np.int32(3), np.uint64(3), np.uint32(3)])
+    def test_int_fields_coerced_to_plain_int(self, value):
+        metrics = BacktestMetrics(
+            num_trades=value,
+            num_winning_trades=value,
+            num_losing_trades=value,
+        )
+        for field_value in (
+            metrics.num_trades,
+            metrics.num_winning_trades,
+            metrics.num_losing_trades,
+        ):
+            assert field_value == 3
+            assert type(field_value) is int
+
+    def test_all_fields_plain_and_json_serializable(self):
+        metrics = BacktestMetrics(
+            total_return=np.int64(1000),
+            sharpe_ratio=np.float32(1.5),
+            win_rate=Fraction(1, 2),
+            profit_factor=np.int64(2),
+            num_trades=np.uint64(3),
+        )
+        for value in metrics.to_dict().values():
+            assert type(value) in (int, float)
+        restored = BacktestMetrics.from_dict(json.loads(json.dumps(metrics.to_dict())))
+        assert restored == metrics
+
+    def test_calculate_backtest_metrics_returns_plain_types(self):
+        metrics = calculate_backtest_metrics(
+            pd.Series([100000, 105000, 110000]),
+            trades=pd.DataFrame({"pnl": [1000, -500]}),
+        )
+        for value in metrics.to_dict().values():
+            assert type(value) in (int, float)
+        json.dumps(metrics.to_dict())
+
+    def test_from_dict_coerces_numpy_scalars(self):
+        metrics = BacktestMetrics.from_dict(
+            {"sharpe_ratio": np.float32(1.5), "num_trades": np.int64(3)}
+        )
+        assert type(metrics.sharpe_ratio) is float
+        assert type(metrics.num_trades) is int
+
+    @pytest.mark.parametrize(
+        "field,value",
+        [
+            ("sharpe_ratio", 10**400),
+            ("sharpe_ratio", -(10**400)),
+            ("sharpe_ratio", Fraction(10**400, 1)),
+            ("total_return", 10**400),
+            ("win_rate", Fraction(10**400, 1)),
+        ],
+    )
+    def test_oversized_real_raises_value_error_not_overflow(self, field, value):
+        with pytest.raises(ValueError, match="must be finite"):
+            BacktestMetrics(**{field: value})
+
+    def test_oversized_real_via_from_dict_raises_value_error(self):
+        with pytest.raises(ValueError, match="must be finite"):
+            BacktestMetrics.from_dict({"sharpe_ratio": Fraction(10**400, 1)})
+
+    @pytest.mark.parametrize("value", [Decimal("1.5"), Decimal("NaN"), Decimal("Infinity")])
+    def test_decimal_float_fields_stay_rejected(self, value):
+        with pytest.raises(ValueError, match="must be a number"):
+            BacktestMetrics(sharpe_ratio=value)
+
+    def test_decimal_int_fields_stay_rejected(self):
+        with pytest.raises(ValueError, match="must be an integer"):
+            BacktestMetrics(num_trades=Decimal(3))
+
+    @pytest.mark.parametrize(
+        "field,value",
+        [
+            ("sharpe_ratio", np.bool_(True)),
+            ("num_trades", np.bool_(True)),
+            ("num_trades", True),
+            ("num_trades", 1.5),
+            ("num_trades", np.float32(1.5)),
+            ("sharpe_ratio", "1.5"),
+            ("sharpe_ratio", None),
+            ("sharpe_ratio", float("nan")),
+            ("sharpe_ratio", float("inf")),
+        ],
+    )
+    def test_invalid_types_still_rejected(self, field, value):
+        with pytest.raises(ValueError, match=f"invalid {field}"):
+            BacktestMetrics(**{field: value})
+
+    def test_range_checks_run_on_coerced_values(self):
+        with pytest.raises(ValueError, match=r"invalid win_rate: the value must be in \[0, 1\]"):
+            BacktestMetrics(win_rate=np.float32(1.5))
+        with pytest.raises(
+            ValueError, match="invalid profit_factor: the value must be non-negative"
+        ):
+            BacktestMetrics(profit_factor=np.int64(-1))
+        with pytest.raises(ValueError, match="invalid num_trades: the value must be non-negative"):
+            BacktestMetrics(num_trades=np.int64(-1))

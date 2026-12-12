@@ -9,6 +9,7 @@ inputs (including integral numpy scalars) to ``int``; float-typed validators
 return a ``float``.
 """
 
+import json
 from fractions import Fraction
 
 import numpy as np
@@ -16,6 +17,7 @@ import pytest
 
 from quant_trading.backtest.analysis import _finite as _backtest_analysis_fin
 from quant_trading.backtest.engine import BacktestConfig, BacktestResult, Trade
+from quant_trading.backtest.metrics import BacktestMetrics
 from quant_trading.backtest.metrics import _finite as _backtest_metrics_fin
 from quant_trading.backtest.report import _finite as _backtest_report_fin
 from quant_trading.backtest.trade_analysis import _finite as _backtest_trade_analysis_fin
@@ -411,3 +413,26 @@ class TestConfigConstructorNumpyScalars:
         assert isinstance(sim.n_simulations, int)
         with pytest.raises(ValueError, match="must be an integer"):
             MonteCarloSimulator(n_simulations=np.float64(50.5))
+
+
+class TestBacktestMetricsPlainTypeCoercion:
+    """``BacktestMetrics`` stores plain ``int``/``float`` and JSON-serializes."""
+
+    def test_numpy_and_fraction_fields_coerced(self) -> None:
+        metrics = BacktestMetrics(
+            sharpe_ratio=np.int64(2),
+            total_return=np.float32(1000.0),
+            win_rate=Fraction(1, 2),
+            num_trades=np.uint64(3),
+        )
+        assert type(metrics.sharpe_ratio) is float
+        assert type(metrics.total_return) is float
+        assert type(metrics.win_rate) is float
+        assert type(metrics.num_trades) is int
+        assert all(type(value) in (int, float) for value in metrics.to_dict().values())
+        json.dumps(metrics.to_dict())
+
+    @pytest.mark.parametrize("value", [10**400, Fraction(10**400, 1)])
+    def test_oversized_real_raises_value_error(self, value) -> None:
+        with pytest.raises(ValueError, match="must be finite"):
+            BacktestMetrics(sharpe_ratio=value)

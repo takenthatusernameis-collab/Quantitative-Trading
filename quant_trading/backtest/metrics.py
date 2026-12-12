@@ -233,6 +233,7 @@ class BacktestMetrics:
                 raise ValueError(
                     f"invalid {field_name}: the value must be non-negative (got {value})"
                 )
+            setattr(self, field_name, int(value))
 
         # Float fields: must be finite numbers, not bool
         float_fields = (
@@ -271,8 +272,17 @@ class BacktestMetrics:
                 raise ValueError(  # noqa: TRY004
                     f"invalid {field_name}: the value must be a number (got {value!r})"
                 )
-            if not math.isfinite(value):
-                raise ValueError(f"invalid {field_name}: the value must be finite (got {value})")
+            try:
+                if not math.isfinite(value):
+                    raise ValueError(
+                        f"invalid {field_name}: the value must be finite (got {value})"
+                    )
+                coerced = float(value)
+            except OverflowError:
+                raise ValueError(
+                    f"invalid {field_name}: the value must be finite (got {value})"
+                ) from None
+            setattr(self, field_name, coerced)
 
         # win_rate must be in [0, 1]
         if not (0.0 <= self.win_rate <= 1.0):
@@ -474,7 +484,7 @@ def calculate_backtest_metrics(
 
     equity_curve = equity_curve.replace([np.inf, -np.inf], np.nan).dropna()
     if len(equity_curve) < 2:
-        return metrics
+        return BacktestMetrics(**metrics.to_dict())
 
     initial_value = equity_curve.iloc[0]
     final_value = equity_curve.iloc[-1]
@@ -567,7 +577,10 @@ def calculate_backtest_metrics(
         gross_loss = abs(losing["pnl"].sum()) if len(losing) > 0 else 0
         metrics.profit_factor = gross_profit / gross_loss if gross_loss > 0 else 0
 
-    return metrics
+    # Assignments above bypass __post_init__ and may store numpy/pandas
+    # scalars; rebuild through the constructor so every field is coerced
+    # to its declared plain int/float type (and revalidated).
+    return BacktestMetrics(**metrics.to_dict())
 
 
 __all__ = [
