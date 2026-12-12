@@ -1,7 +1,11 @@
 """Tests for the portfolio data structures."""
 
+import json
 from datetime import datetime
+from decimal import Decimal
+from fractions import Fraction
 
+import numpy as np
 import pytest
 
 from quant_trading.portfolio.portfolio import Holding, Portfolio
@@ -994,3 +998,239 @@ class TestPortfolioNonFiniteSanitization:
         portfolio.cash = float("inf")
         portfolio.update_prices({})
         assert portfolio.total_value == 0.0
+
+
+class TestHoldingPlainTypeCoercion:
+    """Direct construction coerces finite Real fields to plain float.
+
+    The sanitize-to-0.0 contract is preserved (never raises): booleans,
+    non-Real values (Decimal/str/None/...), non-finite values, and oversized
+    reals all become plain ``0.0``. ``Holding.from_dict`` keeps its own
+    lenient ``_finite`` conversion (numeric strings/Decimals) before
+    construction, so that path is pinned separately below.
+    """
+
+    @staticmethod
+    def _assert_all_plain_float(holding: Holding) -> None:
+        assert type(holding.quantity) is float
+        assert type(holding.avg_cost) is float
+        assert type(holding.current_price) is float
+        assert type(holding.market_value) is float
+
+    def test_numpy_and_fraction_fields_coerce_to_plain_float(self) -> None:
+        """numpy/Fraction inputs are stored as plain floats, market value derived."""
+        holding = Holding(
+            symbol="AAPL",
+            quantity=np.int64(2),
+            avg_cost=np.float32(100.0),
+            current_price=Fraction(150, 1),
+        )
+        self._assert_all_plain_float(holding)
+        assert holding.quantity == 2.0
+        assert holding.avg_cost == 100.0
+        assert holding.current_price == 150.0
+        assert holding.market_value == 300.0
+
+    def test_int_fields_coerce_to_plain_float(self) -> None:
+        """Plain int inputs are stored as plain floats."""
+        holding = Holding(symbol="AAPL", quantity=2, avg_cost=100, current_price=150)
+        self._assert_all_plain_float(holding)
+        assert (holding.quantity, holding.avg_cost, holding.current_price) == (2.0, 100.0, 150.0)
+        assert holding.market_value == 300.0
+
+    def test_json_serializable_and_round_trip(self) -> None:
+        """to_dict of a numpy-typed holding dumps to JSON and round-trips."""
+        holding = Holding(
+            symbol="AAPL",
+            quantity=np.int64(100),
+            avg_cost=np.float32(100.0),
+            current_price=Fraction(150, 1),
+        )
+        payload = json.dumps(holding.to_dict())
+        restored = Holding.from_dict(json.loads(payload))
+        self._assert_all_plain_float(restored)
+        assert restored == holding
+
+    def test_short_and_zero_quantity_preserved(self) -> None:
+        """Short market value stays negative; zero quantity yields 0.0."""
+        short = Holding(symbol="AAPL", quantity=-100, avg_cost=100.0, current_price=150.0)
+        self._assert_all_plain_float(short)
+        assert short.market_value == -15000.0
+        flat = Holding(symbol="AAPL", quantity=0, avg_cost=100.0, current_price=150.0)
+        self._assert_all_plain_float(flat)
+        assert flat.market_value == 0.0
+
+    @pytest.mark.parametrize("oversized", [10**400, -(10**400), Fraction(10**400, 1)])
+    def test_oversized_quantity_sanitizes_to_zero(self, oversized: object) -> None:
+        """An oversized quantity becomes plain 0.0 instead of OverflowError."""
+        holding = Holding(
+            symbol="AAPL", quantity=oversized, avg_cost=100.0, current_price=150.0  # type: ignore[arg-type]
+        )
+        self._assert_all_plain_float(holding)
+        assert holding.quantity == 0.0
+        assert holding.market_value == 0.0
+        assert holding.current_price == 150.0
+
+    @pytest.mark.parametrize("oversized", [10**400, -(10**400), Fraction(10**400, 1)])
+    def test_oversized_avg_cost_sanitizes_to_zero(self, oversized: object) -> None:
+        """An oversized avg_cost becomes plain 0.0; market value is unaffected."""
+        holding = Holding(
+            symbol="AAPL", quantity=2.0, avg_cost=oversized, current_price=150.0  # type: ignore[arg-type]
+        )
+        self._assert_all_plain_float(holding)
+        assert holding.avg_cost == 0.0
+        assert holding.market_value == 300.0
+
+    @pytest.mark.parametrize("oversized", [10**400, -(10**400), Fraction(10**400, 1)])
+    def test_oversized_current_price_sanitizes_to_zero(self, oversized: object) -> None:
+        """An oversized current_price becomes plain 0.0 and zeroes market value."""
+        holding = Holding(
+            symbol="AAPL", quantity=2.0, avg_cost=100.0, current_price=oversized  # type: ignore[arg-type]
+        )
+        self._assert_all_plain_float(holding)
+        assert holding.current_price == 0.0
+        assert holding.market_value == 0.0
+
+    @pytest.mark.parametrize("field", ["quantity", "avg_cost", "current_price"])
+    @pytest.mark.parametrize("bad", [True, False, np.bool_(True), np.bool_(False)])
+    def test_bool_fields_sanitize_to_zero(self, field: str, bad: object) -> None:
+        """bool/np.bool_ inputs sanitize to 0.0 (mirroring the _finite precedent)."""
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "quantity": 2.0,
+            "avg_cost": 100.0,
+            "current_price": 150.0,
+        }
+        kwargs[field] = bad
+        holding = Holding(**kwargs)  # type: ignore[arg-type]
+        self._assert_all_plain_float(holding)
+        assert getattr(holding, field) == 0.0
+
+    @pytest.mark.parametrize("field", ["quantity", "avg_cost", "current_price"])
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            Decimal(2),
+            Decimal(100),
+            "2",
+            "100",
+            "not-a-number",
+            None,
+            [1],
+        ],
+    )
+    def test_non_real_fields_sanitize_to_zero(self, field: str, bad: object) -> None:
+        """Decimal/str/None/list inputs sanitize to 0.0 instead of leaking TypeError."""
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "quantity": 2.0,
+            "avg_cost": 100.0,
+            "current_price": 150.0,
+        }
+        kwargs[field] = bad
+        holding = Holding(**kwargs)  # type: ignore[arg-type]
+        self._assert_all_plain_float(holding)
+        assert getattr(holding, field) == 0.0
+        json.dumps(holding.to_dict())
+
+    @pytest.mark.parametrize("field", ["quantity", "avg_cost", "current_price"])
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf")])
+    def test_non_finite_fields_sanitize_to_zero(self, field: str, bad: float) -> None:
+        """NaN/inf inputs still sanitize to plain 0.0 (doctest behavior preserved)."""
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "quantity": 2.0,
+            "avg_cost": 100.0,
+            "current_price": 150.0,
+        }
+        kwargs[field] = bad
+        holding = Holding(**kwargs)  # type: ignore[arg-type]
+        self._assert_all_plain_float(holding)
+        assert getattr(holding, field) == 0.0
+
+    def test_finite_huge_market_value_overflow_sanitizes_to_zero(self) -> None:
+        """qty*price overflowing to inf sanitizes market_value to plain 0.0."""
+        holding = Holding(symbol="AAPL", quantity=1e308, avg_cost=100.0, current_price=1e308)
+        self._assert_all_plain_float(holding)
+        assert holding.market_value == 0.0
+        json.dumps(holding.to_dict())
+
+    def test_from_dict_still_converts_numeric_strings_and_decimal(self) -> None:
+        """from_dict's lenient _finite conversion is unchanged (unlike direct ctor)."""
+        restored = Holding.from_dict(
+            {
+                "symbol": "AAPL",
+                "quantity": "2",
+                "avg_cost": Decimal(100),
+                "current_price": Fraction(150, 1),
+            }
+        )
+        self._assert_all_plain_float(restored)
+        assert (restored.quantity, restored.avg_cost, restored.current_price) == (
+            2.0,
+            100.0,
+            150.0,
+        )
+        assert restored.market_value == 300.0
+
+    def test_from_dict_bool_still_sanitizes_to_zero(self) -> None:
+        """from_dict bool inputs sanitize to 0.0, matching direct construction."""
+        restored = Holding.from_dict(
+            {"symbol": "AAPL", "quantity": True, "avg_cost": 100.0, "current_price": 150.0}
+        )
+        assert restored.quantity == 0.0
+        assert restored.market_value == 0.0
+
+    @pytest.mark.parametrize("price", [np.float32(120.0), np.int64(120), Fraction(120, 1), 120])
+    def test_update_price_coerces_to_plain_float(self, price: object) -> None:
+        """update_price stores a plain float price and market value."""
+        holding = Holding(symbol="AAPL", quantity=2, avg_cost=100.0, current_price=150.0)
+        holding.update_price(price)  # type: ignore[arg-type]
+        self._assert_all_plain_float(holding)
+        assert holding.current_price == 120.0
+        assert holding.market_value == 240.0
+        json.dumps(holding.to_dict())
+
+    @pytest.mark.parametrize(
+        "price",
+        [
+            float("nan"),
+            float("inf"),
+            -float("inf"),
+            10**400,
+            Fraction(10**400, 1),
+            True,
+            np.bool_(True),
+            Decimal(120),
+            "120",
+            None,
+        ],
+    )
+    def test_update_price_invalid_keeps_current_price_and_zeroes_value(self, price: object) -> None:
+        """update_price with an unusable price keeps current_price, zeroes value."""
+        holding = Holding(symbol="AAPL", quantity=2, avg_cost=100.0, current_price=150.0)
+        holding.update_price(price)  # type: ignore[arg-type]
+        assert holding.current_price == 150.0
+        assert type(holding.current_price) is float
+        assert holding.market_value == 0.0
+        assert type(holding.market_value) is float
+
+    def test_update_price_huge_product_sanitizes_to_zero(self) -> None:
+        """update_price with a finite but huge product zeroes inf market value."""
+        holding = Holding(symbol="AAPL", quantity=1e308, avg_cost=100.0, current_price=100.0)
+        holding.update_price(1e308)
+        assert holding.current_price == 1e308
+        assert holding.market_value == 0.0
+
+    def test_pnl_fields_are_plain_float(self) -> None:
+        """Unrealized PnL/PnL% from coerced fields are plain floats."""
+        holding = Holding(
+            symbol="AAPL",
+            quantity=np.int64(100),
+            avg_cost=np.float32(100.0),
+            current_price=np.float32(150.0),
+        )
+        assert type(holding.unrealized_pnl) is float
+        assert holding.unrealized_pnl == 5000.0
+        assert type(holding.unrealized_pnl_pct) is float
+        assert holding.unrealized_pnl_pct == pytest.approx(0.5)

@@ -38,6 +38,23 @@ import numpy as np
 from quant_trading.strategies.base import Position
 
 
+def _coerce_finite_float(value: Any) -> float | None:
+    """Return ``value`` as a plain ``float`` if it is a finite non-bool Real.
+
+    Booleans (including ``np.bool_``), non-``Real`` values (``Decimal``,
+    ``str``, ``None``, ...), non-finite values, and oversized reals whose
+    ``float()`` conversion overflows all return ``None`` so callers can
+    sanitize them to ``0.0`` instead of leaking ``TypeError``/``OverflowError``.
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        return None
+    try:
+        result = float(value)
+    except OverflowError:
+        return None
+    return result if isfinite(result) else None
+
+
 @dataclass
 class Holding:
     """Represents a holding in the portfolio.
@@ -97,6 +114,12 @@ class Holding:
         market value and keeps the ``0.0`` default. Non-finite inputs are
         sanitized to 0.0 to prevent NaN/inf propagation.
 
+        Finite ``numbers.Real`` inputs are coerced to plain ``float`` so the
+        stored fields (and the derived market value) stay JSON-serializable
+        for numpy/Fraction/int inputs. Booleans, non-``Real`` values
+        (``Decimal``, ``str``, ``None``, ...), non-finite values, and
+        oversized reals are sanitized to ``0.0`` rather than raising.
+
         Examples:
             >>> from quant_trading.portfolio.portfolio import Holding
             >>> h = Holding(symbol="AAPL", quantity=100, avg_cost=100.0, current_price=150.0)
@@ -114,16 +137,26 @@ class Holding:
             >>> h = Holding(symbol="AAPL", quantity=100, current_price=float("inf"))
             >>> h.current_price, h.market_value
             (0.0, 0.0)
+            >>> h = Holding(symbol="AAPL", quantity=100, avg_cost=100, current_price=150)
+            >>> h.quantity, h.avg_cost, h.current_price
+            (100.0, 100.0, 150.0)
+            >>> h = Holding(symbol="AAPL", quantity=True, current_price=150.0)
+            >>> h.quantity, h.market_value
+            (0.0, 0.0)
+            >>> h = Holding(symbol="AAPL", quantity=10**400, current_price=150.0)
+            >>> h.quantity, h.market_value
+            (0.0, 0.0)
 
         """
-        if not isfinite(self.quantity):
-            self.quantity = 0.0
-        if not isfinite(self.avg_cost):
-            self.avg_cost = 0.0
-        if not isfinite(self.current_price):
-            self.current_price = 0.0
-        if self.quantity != 0 and isfinite(self.quantity) and isfinite(self.current_price):
-            self.market_value = self.quantity * self.current_price
+        quantity = _coerce_finite_float(self.quantity)
+        self.quantity = quantity if quantity is not None else 0.0
+        avg_cost = _coerce_finite_float(self.avg_cost)
+        self.avg_cost = avg_cost if avg_cost is not None else 0.0
+        current_price = _coerce_finite_float(self.current_price)
+        self.current_price = current_price if current_price is not None else 0.0
+        if self.quantity != 0:
+            market_value = self.quantity * self.current_price
+            self.market_value = market_value if isfinite(market_value) else 0.0
         else:
             self.market_value = 0.0
 
@@ -187,9 +220,12 @@ class Holding:
             (120.0, 12000.0)
 
         """
-        if isfinite(price) and isfinite(self.quantity):
-            self.current_price = price
-            self.market_value = self.quantity * price
+        coerced_price = _coerce_finite_float(price)
+        coerced_quantity = _coerce_finite_float(self.quantity)
+        if coerced_price is not None and coerced_quantity is not None:
+            self.current_price = coerced_price
+            market_value = coerced_quantity * coerced_price
+            self.market_value = market_value if isfinite(market_value) else 0.0
         else:
             self.market_value = 0.0
 
@@ -204,7 +240,7 @@ class Holding:
             >>> holding = Holding(symbol="AAPL", quantity=100, avg_cost=100.0, current_price=150.0)
             >>> position = holding.to_position()
             >>> position.symbol, position.quantity, position.avg_price
-            ('AAPL', 100, 100.0)
+            ('AAPL', 100.0, 100.0)
 
         """
         return Position(
@@ -376,7 +412,7 @@ class Portfolio:
             >>> portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
             >>> portfolio.add_holding("AAPL", 100, 100.0)
             >>> portfolio.get_position("AAPL").quantity
-            100
+            100.0
             >>> portfolio.get_position("MSFT") is None
             True
 
@@ -472,7 +508,7 @@ class Portfolio:
             >>> portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
             >>> portfolio.add_holding("AAPL", 100, 100.0)
             >>> portfolio.holdings["AAPL"].quantity
-            100
+            100.0
             >>> portfolio.cash
             90000.0
 
@@ -573,7 +609,7 @@ class Portfolio:
             >>> portfolio.remove_holding("AAPL", 50, 110.0)
             5500.0
             >>> portfolio.holdings["AAPL"].quantity
-            50
+            50.0
             >>> portfolio.remove_holding("MSFT", 10, 10.0)
             0.0
             >>> portfolio.remove_holding("AAPL", 0, 999.0)
