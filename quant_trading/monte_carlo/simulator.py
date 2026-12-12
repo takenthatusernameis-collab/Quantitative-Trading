@@ -376,14 +376,19 @@ class MonteCarloResult:
                 f"invalid n_simulations: the value must be an integer (got {self.n_simulations!r})"
             )
         if not isinstance(self.n_simulations, int):
-            if not math.isfinite(self.n_simulations):
+            try:
+                if not math.isfinite(self.n_simulations):
+                    raise ValueError(
+                        f"invalid n_simulations: the value must be finite (got {self.n_simulations})"
+                    )
+                if self.n_simulations != int(self.n_simulations):
+                    raise ValueError(
+                        f"invalid n_simulations: the value must be an integer (got {self.n_simulations})"
+                    )
+            except OverflowError:
                 raise ValueError(
                     f"invalid n_simulations: the value must be finite (got {self.n_simulations})"
-                )
-            if self.n_simulations != int(self.n_simulations):
-                raise ValueError(
-                    f"invalid n_simulations: the value must be an integer (got {self.n_simulations})"
-                )
+                ) from None
             self.n_simulations = int(self.n_simulations)
         if self.n_simulations < 0:
             raise ValueError(
@@ -399,6 +404,12 @@ class MonteCarloResult:
             raise ValueError(
                 f"invalid confidence_level: the value must be in (0, 1) (got {self.confidence_level})"
             )
+        coerced_confidence = float(self.confidence_level)
+        if not (0 < coerced_confidence < 1):
+            raise ValueError(
+                f"invalid confidence_level: the value must be in (0, 1) (got {self.confidence_level})"
+            )
+        self.confidence_level = coerced_confidence
 
     def _ensure_simulations(self) -> None:
         """Raise if no simulation results are available for statistics.

@@ -3,8 +3,11 @@
 import json
 from concurrent.futures import Future
 from datetime import datetime
+from decimal import Decimal
+from fractions import Fraction
 from typing import Any, cast
 
+import numpy as np
 import pandas as pd
 import pytest
 from typing_extensions import Self
@@ -669,6 +672,167 @@ def test_monte_carlo_risk_free_rate_parametric_method() -> None:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestMonteCarloResultPlainTypeCoercion:
+    """MonteCarloResult coerces validated numerics to plain ``int``/``float``.
+
+    ``__post_init__`` historically validated ``numbers.Real`` inputs without
+    coercing ``confidence_level``, so ``np.float32``/``Fraction`` values stayed
+    in the ``float`` field and broke ``json.dumps(to_dict())``; an oversized
+    ``Fraction`` ``n_simulations`` leaked ``OverflowError`` from
+    ``math.isfinite`` instead of the documented ``ValueError``. Its raising
+    contract is preserved (unlike ``Holding``'s sanitizing contract).
+    """
+
+    def _result(self, **overrides: Any) -> MonteCarloResult:
+        kwargs: dict[str, Any] = {
+            "simulations": [],
+            "original_metrics": BacktestMetrics(),
+            "n_simulations": 100,
+            "confidence_level": 0.95,
+            "start_time": datetime(2024, 1, 1),
+            "end_time": datetime(2024, 1, 2),
+        }
+        kwargs.update(overrides)
+        return MonteCarloResult(**kwargs)
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (np.float32(0.5), 0.5),
+            (np.float64(0.95), 0.95),
+            (np.float16(0.5), 0.5),
+            (Fraction(19, 20), 0.95),
+            (Fraction(1, 2), 0.5),
+            (0.5, 0.5),
+        ],
+    )
+    def test_confidence_level_coerced_to_plain_float(self, value: Any, expected: float) -> None:
+        mc = self._result(confidence_level=value)
+        assert type(mc.confidence_level) is float
+        assert mc.confidence_level == expected
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (np.int64(100), 100),
+            (np.int32(100), 100),
+            (np.uint64(100), 100),
+            (np.float32(100.0), 100),
+            (np.float64(100.0), 100),
+            (Fraction(100, 1), 100),
+            (100.0, 100),
+            (100, 100),
+        ],
+    )
+    def test_n_simulations_coerced_to_plain_int(self, value: Any, expected: int) -> None:
+        mc = self._result(n_simulations=value)
+        assert type(mc.n_simulations) is int
+        assert mc.n_simulations == expected
+
+    def test_all_fields_plain_and_json_round_trip(self) -> None:
+        mc = self._result(
+            n_simulations=np.int64(7),
+            confidence_level=Fraction(19, 20),
+        )
+        assert type(mc.n_simulations) is int
+        assert type(mc.confidence_level) is float
+        data = mc.to_dict()
+        assert type(data["n_simulations"]) is int
+        assert type(data["confidence_level"]) is float
+        decoded = json.loads(json.dumps(data))
+        reconstructed = MonteCarloResult.from_dict(decoded)
+        assert type(reconstructed.n_simulations) is int
+        assert type(reconstructed.confidence_level) is float
+        assert reconstructed.n_simulations == 7
+        assert reconstructed.confidence_level == 0.95
+
+    def test_from_dict_coerces_numpy_and_fraction(self) -> None:
+        mc = MonteCarloResult.from_dict(
+            {"n_simulations": np.int64(3), "confidence_level": np.float32(0.5)}
+        )
+        assert type(mc.n_simulations) is int
+        assert mc.n_simulations == 3
+        assert type(mc.confidence_level) is float
+        assert mc.confidence_level == 0.5
+        json.dumps(mc.to_dict())
+
+    def test_plain_int_oversized_n_simulations_accepted_as_plain_int(self) -> None:
+        # Deliberate smallest-change decision: the plain-int branch skips the
+        # finite check, so an oversized Python int is stored as-is (already
+        # plain int). Rejecting it would be a separate behaviour change.
+        mc = self._result(n_simulations=10**400)
+        assert type(mc.n_simulations) is int
+        assert mc.n_simulations == 10**400
+
+    @pytest.mark.parametrize(
+        "value",
+        [Fraction(10**400, 1), Fraction(-(10**400), 1)],
+    )
+    def test_oversized_fraction_n_simulations_raises_finite_value_error(self, value: Any) -> None:
+        with pytest.raises(ValueError, match="invalid n_simulations: the value must be finite"):
+            self._result(n_simulations=value)
+
+    def test_oversized_fraction_n_simulations_via_from_dict_raises_finite(self) -> None:
+        with pytest.raises(ValueError, match="must be finite"):
+            MonteCarloResult.from_dict({"n_simulations": Fraction(10**400, 1)})
+
+    @pytest.mark.parametrize(
+        "value",
+        [10**400, -(10**400), Fraction(10**400, 1), Fraction(1, 10**400)],
+    )
+    def test_confidence_level_out_of_range_after_coercion(self, value: Any) -> None:
+        # Oversized values fail the pre-coercion range comparison; tiny or
+        # near-1 fractions pass it but would coerce to 0.0/1.0, so the
+        # post-coercion range recheck rejects them with the same message.
+        with pytest.raises(
+            ValueError, match=r"invalid confidence_level: the value must be in \(0, 1\)"
+        ):
+            self._result(confidence_level=value)
+
+    @pytest.mark.parametrize(
+        "field,value",
+        [
+            ("confidence_level", Decimal("0.95")),
+            ("confidence_level", True),
+            ("confidence_level", False),
+            ("confidence_level", np.bool_(True)),
+            ("confidence_level", "0.95"),
+            ("confidence_level", None),
+            ("n_simulations", Decimal(100)),
+            ("n_simulations", True),
+            ("n_simulations", False),
+            ("n_simulations", np.bool_(True)),
+            ("n_simulations", "100"),
+            ("n_simulations", None),
+        ],
+    )
+    def test_rejects_bool_decimal_str_none(self, field: str, value: Any) -> None:
+        with pytest.raises(ValueError, match=f"invalid {field}"):
+            self._result(**{field: value})
+
+    @pytest.mark.parametrize(
+        "value",
+        [100.5, np.float32(100.5), Fraction(201, 2)],
+    )
+    def test_rejects_fractional_n_simulations(self, value: Any) -> None:
+        with pytest.raises(ValueError, match="must be an integer"):
+            self._result(n_simulations=value)
+
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_rejects_non_finite_n_simulations(self, value: float) -> None:
+        with pytest.raises(ValueError, match="must be finite"):
+            self._result(n_simulations=value)
+
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), 0.0, 1.0, 1.5, -0.5])
+    def test_rejects_out_of_range_confidence_level(self, value: Any) -> None:
+        with pytest.raises(ValueError, match="invalid confidence_level"):
+            self._result(confidence_level=value)
+
+    def test_rejects_negative_n_simulations(self) -> None:
+        with pytest.raises(ValueError, match="must be non-negative"):
+            self._result(n_simulations=np.int64(-1))
 
 
 class TestMonteCarloResultSerialization:
