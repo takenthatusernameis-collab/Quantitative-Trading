@@ -130,7 +130,7 @@ def _validate_non_negative_int(value: Any, param_name: str = "n") -> int:
         raise ValueError(
             f"invalid {param_name}: the value must be a non-negative integer (got {value})"
         )
-    return value
+    return int(value)
 
 
 def _validate_rng(rng: Any | None) -> Any:

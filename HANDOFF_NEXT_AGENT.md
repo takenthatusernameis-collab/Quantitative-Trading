@@ -1,3 +1,31 @@
+## Session 2026-12-12 (53rd) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the remainder of the 51st session's assigned task: apply `numbers.Real` acceptance to the remaining framework validators that reject numpy integers. The source conversion had already landed in HEAD commit `ee80d80` (blank-message control commit), but two gaps remained: (a) `_validate_non_negative_int` accepted numpy integer scalars without coercing them to the declared `int` return, and (b) no numpy-scalar tests existed for the touched framework validators.
+
+### What changed
+- `quant_trading/optimization/base.py`: `_validate_non_negative_int` now returns `int(value)`, coercing numpy integer scalars (`np.int64`/`np.int32`/`np.uint64`) to Python `int`, matching its `-> int` contract.
+- `tests/test_framework_numpy_scalar_acceptance.py` (new, 30 tests): covers `_validate_periods_per_year` (manager + metrics copies), `_validate_confidence` (metrics + manager), `_validate_risk_free_rate`, `_validate_non_negative_int`, all 11 importable `_finite` copies (risk/limits, config/settings, utils/formatting, monte_carlo, optimization/base, optimization/sensitivity, portfolio/rebalancer, backtest analysis/metrics/report/trade_analysis), `_validate_percentile`, synthetic day/seed validators, `PortfolioLimit.max_positions`, `_validate_init_param` (limits), `BacktestConfig` (engine + config), `RegimeDetector`, `MonteCarloSimulator`. Includes `np.float16` cases.
+
+### Verified (this session)
+- New test file: **30 passed**.
+- New file + `test_risk_manager.py`, `test_risk_metrics.py`, `test_limits.py`, `test_config.py`: **1338 passed**.
+- `test_backtest_engine.py`, `test_backtest_metrics.py`, `test_backtest_analysis.py`: **401 passed**.
+- `test_optimization.py`, `test_optimization_input_validation.py`: **392 passed, 133 skipped**.
+- Doctests: `quant_trading/optimization/base.py` (26 passed), risk manager/metrics/limits modules (93 passed).
+- `black --check` over `quant_trading/ examples/ benchmarks/ tests/`: 259 files unchanged. `ruff check` on the changed files: passed.
+
+### Remains unresolved
+- All 14 `_finite` copies (11 module-level + 3 nested in `RiskAttribution`/`PortfolioRisk`/`RiskMetrics`) accept `np.bool_` via the `float()` fallback (e.g., `RiskAttribution.from_dict({"portfolio_var": np.bool_(True)}).portfolio_var == 1.0`), while the framework convention rejects `np.bool_`. Pre-existing; deliberately left unchanged to keep this task minimal.
+- `mypy 2.4.1` (installed in this env) reports ~231 pre-existing "has-type" errors (tool-version mismatch vs mypy 1.x); not usable as a gate.
+- `test_mean_variance.py` requires scipy (not installed); Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys.
+
+### Failed approaches
+- None.
+
+### Next task (one, bounded)
+Reject `np.bool_` in all 14 `_finite` copies so it falls back to `default` like Python `bool`: add an `np.bool_` guard to the 11 module-level `_finite` functions (`quant_trading/risk/limits.py`, `quant_trading/config/settings.py`, `quant_trading/utils/formatting.py`, `quant_trading/monte_carlo/simulator.py`, `quant_trading/optimization/base.py`, `quant_trading/optimization/sensitivity.py`, `quant_trading/portfolio/rebalancer.py`, `quant_trading/backtest/analysis.py`, `quant_trading/backtest/metrics.py`, `quant_trading/backtest/report.py`, `quant_trading/backtest/trade_analysis.py`) and restructure the 3 nested copies in `quant_trading/risk/manager.py` (`RiskAttribution`, `PortfolioRisk`) and `quant_trading/risk/metrics.py` (`RiskMetrics`) to mirror the module-level early bool/`np.bool_` guard. Extend `tests/test_framework_numpy_scalar_acceptance.py` to assert `_finite(np.bool_(True)) == 0.0` for every copy and `RiskAttribution.from_dict({"portfolio_var": np.bool_(True)}).portfolio_var == 0.0`.
+
 ## Session 2026-12-12 (52nd) — COMPLETED (handoff to next agent)
 
 ### Task executed
