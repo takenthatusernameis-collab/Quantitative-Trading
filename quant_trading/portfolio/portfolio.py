@@ -415,12 +415,32 @@ class Portfolio:
         else:
             self.total_value = total_value
 
+    def _refresh_total_value(self) -> None:
+        """Recompute ``total_value`` as cash plus holdings value.
+
+        After direct attribute mutation, the raw ``cash`` is sanitized
+        through the module contract: a finite non-bool ``Real`` is stored
+        as a plain ``float``, and any other value (bool, non-``Real``,
+        non-finite, oversized) becomes ``0.0`` with a ``0.0`` total --
+        mirroring the constructor. A derived total that overflows to a
+        non-finite value falls back to the (finite) cash balance.
+        """
+        cash = _coerce_finite_float(self.cash)
+        if cash is None:
+            self.cash = 0.0
+            self.total_value = 0.0
+            return
+        self.cash = cash
+        derived = _coerce_finite_float(cash + self.get_holdings_value())
+        self.total_value = derived if derived is not None else cash
+
     def get_holdings_value(self) -> float:
         """Calculate total value of all holdings.
 
         Returns:
             Sum of market values across every holding in the portfolio.
-            Non-finite market values are ignored.
+            Unusable market values (non-finite, bool, non-``Real``, or
+            oversized after direct mutation) are ignored.
 
         Examples:
             >>> from quant_trading.portfolio.portfolio import Portfolio
@@ -430,7 +450,12 @@ class Portfolio:
             10000.0
 
         """
-        return sum(h.market_value for h in self.holdings.values() if isfinite(h.market_value))
+        total = 0.0
+        for holding in self.holdings.values():
+            market_value = _coerce_finite_float(holding.market_value)
+            if market_value is not None:
+                total += market_value
+        return total
 
     def get_position(self, symbol: str) -> Position | None:
         """Get a single holding as a Position object.
@@ -461,7 +486,8 @@ class Portfolio:
             symbol: Symbol of the holding to look up.
 
         Returns:
-            Market value of the holding, or 0.0 when the symbol is absent.
+            Market value of the holding, or 0.0 when the symbol is absent
+            or its market value is unusable after direct mutation.
 
         Examples:
             >>> from quant_trading.portfolio.portfolio import Portfolio
@@ -474,7 +500,10 @@ class Portfolio:
 
         """
         holding = self.holdings.get(symbol)
-        return holding.market_value if holding else 0.0
+        if holding is None:
+            return 0.0
+        value = _coerce_finite_float(holding.market_value)
+        return value if value is not None else 0.0
 
     def get_position_pct(self, symbol: str) -> float:
         """Get position as percentage of portfolio.
@@ -484,7 +513,8 @@ class Portfolio:
 
         Returns:
             Position market value divided by total portfolio value, or 0.0
-            when total value is non-positive.
+            when total value is non-positive or unusable after direct
+            mutation, or when the position value is unusable.
 
         Examples:
             >>> from quant_trading.portfolio.portfolio import Portfolio
@@ -495,12 +525,12 @@ class Portfolio:
             0.1176
 
         """
-        if self.total_value <= 0 or not isfinite(self.total_value):
+        total_value = _coerce_finite_float(self.total_value)
+        if total_value is None or total_value <= 0:
             return 0.0
         value = self.get_position_value(symbol)
-        if not isfinite(value):
-            return 0.0
-        return value / self.total_value
+        pct = value / total_value
+        return pct if isfinite(pct) else 0.0
 
     def add_holding(
         self,
@@ -536,7 +566,10 @@ class Portfolio:
         Finite ``numbers.Real`` trade inputs are coerced to plain ``float``;
         a bool, non-``Real`` (``Decimal``, ``str``, ...), non-finite, or
         oversized quantity/price/commission/slippage is unusable and takes
-        the same no-op path as a zero or non-finite trade.
+        the same no-op path as a zero or non-finite trade. After direct
+        attribute mutation, ``cash`` is likewise sanitized in place
+        (unusable values become ``0.0``) before cash accounting and the
+        total-value refresh.
 
         Returns:
             None.
@@ -565,9 +598,7 @@ class Portfolio:
             or coerced_slippage is None
         ):
             # A zero-sized or unusable trade must not create a position.
-            self.total_value = self.cash + self.get_holdings_value()
-            if not isfinite(self.total_value):
-                self.total_value = 0.0 if not isfinite(self.cash) else self.cash
+            self._refresh_total_value()
             return
         quantity = coerced_quantity
         price = coerced_price
@@ -626,6 +657,8 @@ class Portfolio:
                 holding.quantity = remaining
                 holding.update_price(price)
 
+        coerced_cash = _coerce_finite_float(self.cash)
+        self.cash = coerced_cash if coerced_cash is not None else 0.0
         if executed > 0:
             # A buy debits cash, fees included.
             self.cash -= executed * price * (1 + commission + slippage)
@@ -633,9 +666,7 @@ class Portfolio:
             # A sell credits cash, fees deducted.
             self.cash += abs(executed) * price * (1 - commission - slippage)
 
-        self.total_value = self.cash + self.get_holdings_value()
-        if not isfinite(self.total_value):
-            self.total_value = 0.0 if not isfinite(self.cash) else self.cash
+        self._refresh_total_value()
 
     def remove_holding(
         self,
@@ -720,10 +751,10 @@ class Portfolio:
             holding.quantity = remaining_quantity
             holding.update_price(price)
 
+        coerced_cash = _coerce_finite_float(self.cash)
+        self.cash = coerced_cash if coerced_cash is not None else 0.0
         self.cash += cash_effect
-        self.total_value = self.cash + self.get_holdings_value()
-        if not isfinite(self.total_value):
-            self.total_value = 0.0 if not isfinite(self.cash) else self.cash
+        self._refresh_total_value()
         return cash_effect
 
     def update_prices(self, prices: dict[str, float]) -> None:
@@ -748,9 +779,7 @@ class Portfolio:
         for symbol, price in prices.items():
             if symbol in self.holdings:
                 self.holdings[symbol].update_price(price)
-        self.total_value = self.cash + self.get_holdings_value()
-        if not isfinite(self.total_value):
-            self.total_value = 0.0 if not isfinite(self.cash) else self.cash
+        self._refresh_total_value()
 
     def get_positions(self) -> dict[str, Position]:
         """Get all positions as Position objects.
@@ -779,8 +808,9 @@ class Portfolio:
 
         Returns:
             Symbol-keyed market-value fractions of total portfolio value, or
-            an empty dictionary when total value is non-positive or non-finite.
-            Holdings with non-finite market values are excluded.
+            an empty dictionary when total value is non-positive or unusable
+            after direct mutation. Holdings with unusable market values are
+            excluded.
 
         Examples:
             >>> from quant_trading.portfolio.portfolio import Portfolio
@@ -790,19 +820,20 @@ class Portfolio:
             {'AAPL': 0.1}
 
         """
-        if self.total_value <= 0 or not isfinite(self.total_value):
+        total_value = _coerce_finite_float(self.total_value)
+        if total_value is None or total_value <= 0:
             return {}
-        if use_absolute:
-            return {
-                sym: abs(h.market_value) / self.total_value
-                for sym, h in self.holdings.items()
-                if isfinite(h.market_value)
-            }
-        return {
-            sym: h.market_value / self.total_value
-            for sym, h in self.holdings.items()
-            if isfinite(h.market_value)
-        }
+        allocation: dict[str, float] = {}
+        for symbol, holding in self.holdings.items():
+            market_value = _coerce_finite_float(holding.market_value)
+            if market_value is None:
+                continue
+            fraction = (
+                abs(market_value) / total_value if use_absolute else market_value / total_value
+            )
+            if isfinite(fraction):
+                allocation[symbol] = fraction
+        return allocation
 
     def get_net_allocation(self) -> dict[str, float]:
         """Get net allocation (signed weights; shorts are negative).
@@ -873,23 +904,33 @@ class Portfolio:
             1
 
         """
-        total_value = self.total_value if isfinite(self.total_value) else 0.0
-        cash = self.cash if isfinite(self.cash) else 0.0
-        holdings_value = self.get_holdings_value()
+        coerced_total = _coerce_finite_float(self.total_value)
+        total_value = coerced_total if coerced_total is not None else 0.0
+        coerced_cash = _coerce_finite_float(self.cash)
+        cash = coerced_cash if coerced_cash is not None else 0.0
+        coerced_initial = _coerce_finite_float(self.initial_capital)
+        initial_capital = coerced_initial if coerced_initial is not None else 0.0
+        coerced_holdings = _coerce_finite_float(self.get_holdings_value())
+        holdings_value = coerced_holdings if coerced_holdings is not None else 0.0
+        if coerced_initial is None:
+            pnl = 0.0
+            pnl_pct: float = 0
+        else:
+            raw_pnl = total_value - initial_capital
+            pnl = raw_pnl if isfinite(raw_pnl) else 0.0
+            if initial_capital > 0:
+                raw_pct = raw_pnl / initial_capital
+                pnl_pct = raw_pct if isfinite(raw_pct) else 0.0
+            else:
+                pnl_pct = 0
         return {
             "total_value": total_value,
             "cash": cash,
             "holdings_value": holdings_value,
             "num_positions": len(self.holdings),
             "allocation": self.get_allocation(),
-            "pnl": total_value - self.initial_capital if isfinite(self.initial_capital) else 0.0,
-            "pnl_pct": (
-                (total_value - self.initial_capital) / self.initial_capital
-                if self.initial_capital > 0
-                and isfinite(self.initial_capital)
-                and isfinite(total_value)
-                else 0
-            ),
+            "pnl": pnl,
+            "pnl_pct": pnl_pct,
         }
 
     def to_dict(self) -> dict[str, Any]:

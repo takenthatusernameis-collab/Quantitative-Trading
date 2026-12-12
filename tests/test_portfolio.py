@@ -1743,3 +1743,268 @@ class TestPortfolioPlainTypeCoercion:
         assert portfolio.initial_capital == 0.0
         assert portfolio.holdings == {}
         json.dumps(portfolio.to_dict())
+
+
+class TestPortfolioPostMutationCoercion:
+    """Recompute/read paths coerce mutated fields instead of leaking.
+
+    After direct attribute mutation of ``cash``/``total_value``/
+    ``initial_capital``/``holding.market_value``: mutating operations
+    (``add_holding``/``remove_holding`` cash accounting,
+    ``update_prices``) sanitize ``cash`` in place (unusable -> plain
+    ``0.0``) and refresh ``total_value`` (unusable cash -> ``0.0``
+    total, an overflowing derived total -> cash fallback); read paths
+    (``get_holdings_value``/``get_position_value``/``get_position_pct``/
+    ``get_allocation``/``summary``) coerce locally without mutating the
+    stored fields (unusable total -> ``0.0``/``{}``, unusable market
+    value ignored, unusable initial capital -> ``pnl``/``pnl_pct``
+    ``0.0``/``0``). Finite numpy/Fraction mutations yield plain-float
+    results. These are the behaviours previously pinned only for plain
+    ``inf`` cash mutations.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(1000),
+        "1000",
+        None,
+        [1000],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+    )
+
+    @staticmethod
+    def _base() -> Portfolio:
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        return portfolio
+
+    @staticmethod
+    def _assert_cash_total_plain(portfolio: Portfolio) -> None:
+        assert type(portfolio.cash) is float
+        assert type(portfolio.total_value) is float
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_mutated_bad_cash_update_prices_sanitizes(self, bad: object) -> None:
+        """update_prices with unusable mutated cash zeroes cash and total."""
+        portfolio = self._base()
+        portfolio.cash = bad  # type: ignore[assignment]
+        portfolio.update_prices({})
+        self._assert_cash_total_plain(portfolio)
+        assert portfolio.cash == 0.0
+        assert portfolio.total_value == 0.0
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_mutated_bad_cash_add_noop_sanitizes(self, bad: object) -> None:
+        """A zero-quantity add with unusable mutated cash zeroes cash/total."""
+        portfolio = self._base()
+        portfolio.cash = bad  # type: ignore[assignment]
+        portfolio.add_holding("AAPL", 0, 100.0)
+        self._assert_cash_total_plain(portfolio)
+        assert portfolio.cash == 0.0
+        assert portfolio.total_value == 0.0
+        assert portfolio.holdings["AAPL"].quantity == 100.0
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_mutated_bad_cash_add_trade_uses_zero_base(self, bad: object) -> None:
+        """A traded add with unusable mutated cash accounts from a 0.0 base."""
+        portfolio = self._base()
+        portfolio.cash = bad  # type: ignore[assignment]
+        portfolio.add_holding("MSFT", 10, 100.0)
+        self._assert_cash_total_plain(portfolio)
+        assert portfolio.cash == -1000.0
+        assert portfolio.total_value == 10000.0
+        assert portfolio.holdings["MSFT"].market_value == 1000.0
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_mutated_bad_cash_remove_uses_zero_base(self, bad: object) -> None:
+        """A removal with unusable mutated cash credits a 0.0 base."""
+        portfolio = self._base()
+        portfolio.cash = bad  # type: ignore[assignment]
+        effect = portfolio.remove_holding("AAPL", 50, 110.0)
+        self._assert_cash_total_plain(portfolio)
+        assert type(effect) is float
+        assert effect == 5500.0
+        assert portfolio.cash == 5500.0
+        assert portfolio.total_value == 11000.0
+
+    @pytest.mark.parametrize(
+        "value", [np.float64(12345.0), np.float32(12345.0), np.int64(12345), Fraction(12345, 1)]
+    )
+    def test_mutated_finite_cash_coerces_to_plain(self, value: object) -> None:
+        """Finite numpy/Fraction mutated cash is stored plain by mutating ops."""
+        portfolio = self._base()
+        portfolio.cash = value  # type: ignore[assignment]
+        portfolio.update_prices({"AAPL": 120.0})
+        self._assert_cash_total_plain(portfolio)
+        assert portfolio.cash == 12345.0
+        assert portfolio.total_value == 24345.0
+
+        traded = self._base()
+        traded.cash = value  # type: ignore[assignment]
+        traded.add_holding("MSFT", 10, 100.0)
+        self._assert_cash_total_plain(traded)
+        assert traded.cash == 11345.0
+        assert traded.total_value == 22345.0
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_mutated_bad_cash_summary_reports_zero_without_mutating(self, bad: object) -> None:
+        """summary with unusable mutated cash reports 0.0 and leaves cash raw."""
+        portfolio = self._base()
+        portfolio.cash = bad  # type: ignore[assignment]
+        summary = portfolio.summary()
+        assert portfolio.cash is bad
+        assert type(summary["cash"]) is float
+        assert summary["cash"] == 0.0
+        assert summary["total_value"] == 100000.0
+        assert summary["holdings_value"] == 10000.0
+        assert summary["pnl"] == 0.0
+        assert summary["pnl_pct"] == 0.0
+        json.dumps(summary)
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_mutated_bad_total_value_reads_fall_back(self, bad: object) -> None:
+        """Unusable mutated total_value -> pct 0.0, allocation {}, summary 0.0."""
+        portfolio = self._base()
+        portfolio.total_value = bad  # type: ignore[assignment]
+        assert portfolio.get_position_pct("AAPL") == 0.0
+        assert portfolio.get_allocation() == {}
+        assert portfolio.get_allocation(use_absolute=True) == {}
+        assert portfolio.get_net_allocation() == {}
+        assert portfolio.get_gross_allocation() == {}
+        assert portfolio.total_value is bad
+        summary = portfolio.summary()
+        assert type(summary["total_value"]) is float
+        assert summary["total_value"] == 0.0
+        assert summary["allocation"] == {}
+        assert summary["pnl"] == -100000.0
+        assert summary["pnl_pct"] == -1.0
+        json.dumps(summary)
+
+    @pytest.mark.parametrize(
+        "value",
+        [np.float64(100000.0), np.float32(100000.0), np.int64(100000), Fraction(100000, 1)],
+    )
+    def test_mutated_finite_total_value_coerces_in_reads(self, value: object) -> None:
+        """Finite numpy/Fraction mutated total_value yields plain-float reads."""
+        portfolio = self._base()
+        portfolio.total_value = value  # type: ignore[assignment]
+        pct = portfolio.get_position_pct("AAPL")
+        assert type(pct) is float
+        assert pct == pytest.approx(0.1)
+        allocation = portfolio.get_allocation()
+        assert type(allocation["AAPL"]) is float
+        assert allocation["AAPL"] == pytest.approx(0.1)
+        summary = portfolio.summary()
+        assert type(summary["total_value"]) is float
+        assert summary["total_value"] == 100000.0
+        assert summary["pnl"] == 0.0
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_mutated_bad_market_value_is_ignored(self, bad: object) -> None:
+        """Unusable mutated market_value -> 0.0 value, 0.0 pct, excluded."""
+        portfolio = self._base()
+        portfolio.holdings["AAPL"].market_value = bad  # type: ignore[assignment]
+        holdings_value = portfolio.get_holdings_value()
+        assert type(holdings_value) is float
+        assert holdings_value == 0.0
+        assert portfolio.get_position_value("AAPL") == 0.0
+        assert portfolio.get_position_pct("AAPL") == 0.0
+        assert portfolio.get_allocation() == {}
+        summary = portfolio.summary()
+        assert summary["holdings_value"] == 0.0
+        assert summary["allocation"] == {}
+        json.dumps(summary)
+
+    @pytest.mark.parametrize(
+        "value", [np.float64(12345.0), np.float32(12345.0), np.int64(12345), Fraction(12345, 1)]
+    )
+    def test_mutated_finite_market_value_coerces_in_reads(self, value: object) -> None:
+        """Finite numpy/Fraction mutated market_value yields plain-float reads."""
+        portfolio = self._base()
+        portfolio.holdings["AAPL"].market_value = value  # type: ignore[assignment]
+        holdings_value = portfolio.get_holdings_value()
+        assert type(holdings_value) is float
+        assert holdings_value == 12345.0
+        position_value = portfolio.get_position_value("AAPL")
+        assert type(position_value) is float
+        assert position_value == 12345.0
+        pct = portfolio.get_position_pct("AAPL")
+        assert type(pct) is float
+        assert pct == pytest.approx(0.12345)
+        assert portfolio.get_allocation()["AAPL"] == pytest.approx(0.12345)
+
+    def test_mutated_bad_market_value_ignored_among_good_holdings(self) -> None:
+        """A bad market value is skipped while good holdings still sum."""
+        portfolio = self._base()
+        portfolio.add_holding("MSFT", 10, 100.0)
+        portfolio.holdings["MSFT"].market_value = "not-a-number"  # type: ignore[assignment]
+        assert portfolio.get_holdings_value() == 10000.0
+        assert portfolio.get_allocation()["AAPL"] == pytest.approx(0.1)
+
+    def test_add_noop_refresh_ignores_bad_market_value(self) -> None:
+        """The no-op refresh recomputes total from cash plus usable values only."""
+        portfolio = self._base()
+        portfolio.holdings["AAPL"].market_value = 10**400  # type: ignore[assignment]
+        portfolio.add_holding("AAPL", 0, 100.0)
+        self._assert_cash_total_plain(portfolio)
+        assert portfolio.cash == 90000.0
+        assert portfolio.total_value == 90000.0
+
+    def test_refresh_derived_overflow_falls_back_to_cash(self) -> None:
+        """An overflowing derived total falls back to the finite mutated cash."""
+        portfolio = self._base()
+        portfolio.cash = 1e308
+        portfolio.holdings["AAPL"].market_value = 1e308
+        portfolio.update_prices({})
+        self._assert_cash_total_plain(portfolio)
+        assert portfolio.cash == 1e308
+        assert portfolio.total_value == 1e308
+
+    def test_pct_and_allocation_overflow_sanitize(self) -> None:
+        """A pct/allocation division overflowing to inf reports 0.0/excluded."""
+        portfolio = self._base()
+        portfolio.total_value = 1e-308
+        portfolio.holdings["AAPL"].market_value = 1e308
+        assert portfolio.get_position_pct("AAPL") == 0.0
+        assert portfolio.get_allocation() == {}
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_mutated_bad_initial_capital_summary_pnl_zero(self, bad: object) -> None:
+        """Unusable mutated initial_capital -> summary pnl/pnl_pct are 0."""
+        portfolio = self._base()
+        portfolio.initial_capital = bad  # type: ignore[assignment]
+        summary = portfolio.summary()
+        assert portfolio.initial_capital is bad
+        assert summary["pnl"] == 0.0
+        assert summary["pnl_pct"] == 0
+        assert summary["total_value"] == 100000.0
+        assert summary["cash"] == 90000.0
+        json.dumps(summary)
+
+    @pytest.mark.parametrize("value", [np.float64(12345.0), np.int64(12345), Fraction(12345, 1)])
+    def test_mutated_finite_initial_capital_summary_plain(self, value: object) -> None:
+        """Finite numpy/Fraction mutated initial capital yields plain pnl."""
+        portfolio = self._base()
+        portfolio.initial_capital = value  # type: ignore[assignment]
+        summary = portfolio.summary()
+        assert type(summary["pnl"]) is float
+        assert summary["pnl"] == 87655.0
+        assert type(summary["pnl_pct"]) is float
+        assert summary["pnl_pct"] == pytest.approx(87655.0 / 12345.0)
+
+    def test_summary_pnl_overflow_sanitizes_to_zero(self) -> None:
+        """A summary pnl overflowing to inf sanitizes pnl/pnl_pct to 0.0."""
+        portfolio = self._base()
+        portfolio.total_value = 1e308
+        portfolio.initial_capital = -1e308
+        summary = portfolio.summary()
+        assert summary["pnl"] == 0.0
+        assert summary["pnl_pct"] == 0.0
+        json.dumps(summary)
