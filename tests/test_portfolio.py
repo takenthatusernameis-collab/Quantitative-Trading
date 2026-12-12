@@ -1234,3 +1234,403 @@ class TestHoldingPlainTypeCoercion:
         assert holding.unrealized_pnl == 5000.0
         assert type(holding.unrealized_pnl_pct) is float
         assert holding.unrealized_pnl_pct == pytest.approx(0.5)
+
+
+class TestPortfolioPlainTypeCoercion:
+    """Direct construction/trades coerce finite Real fields to plain float.
+
+    The sanitize contract is preserved (never raises): booleans, non-``Real``
+    values (``Decimal``/``str``/``None``/...), non-finite values, and
+    oversized reals sanitize to ``0.0`` in the constructor and ``reset``,
+    and are no-ops in ``add_holding``/``remove_holding``.
+    ``Portfolio.from_dict`` keeps its own lenient ``_finite`` conversion
+    (numeric strings/Decimals) before construction.
+    """
+
+    @staticmethod
+    def _assert_portfolio_plain(portfolio: Portfolio) -> None:
+        assert type(portfolio.cash) is float
+        assert type(portfolio.initial_capital) is float
+        assert type(portfolio.total_value) is float
+
+    @staticmethod
+    def _assert_holding_plain(holding: Holding) -> None:
+        assert type(holding.quantity) is float
+        assert type(holding.avg_cost) is float
+        assert type(holding.current_price) is float
+        assert type(holding.market_value) is float
+
+    def test_constructor_coerces_numpy_and_fraction_fields(self) -> None:
+        """numpy/Fraction cash and capital are stored as plain floats."""
+        portfolio = Portfolio(
+            cash=np.int64(100000),
+            initial_capital=Fraction(100000, 1),
+            total_value=np.float32(100000.0),
+        )
+        self._assert_portfolio_plain(portfolio)
+        assert portfolio.cash == 100000.0
+        assert portfolio.initial_capital == 100000.0
+        assert portfolio.total_value == 100000.0
+
+    def test_constructor_int_cash_infers_plain_initial_capital(self) -> None:
+        """An int cash balance infers a plain float initial capital."""
+        portfolio = Portfolio(cash=100000)
+        self._assert_portfolio_plain(portfolio)
+        assert (portfolio.cash, portfolio.initial_capital, portfolio.total_value) == (
+            100000.0,
+            100000.0,
+            100000.0,
+        )
+
+    def test_constructor_derived_total_value_with_holdings_is_plain(self) -> None:
+        """A derived total value includes holding market value as plain float."""
+        holding = Holding(
+            symbol="AAPL",
+            quantity=np.int64(100),
+            avg_cost=np.int64(100),
+            current_price=Fraction(150, 1),
+        )
+        portfolio = Portfolio(cash=np.int64(1000), holdings={"AAPL": holding})
+        self._assert_portfolio_plain(portfolio)
+        assert portfolio.total_value == 16000.0
+
+    @pytest.mark.parametrize("field", ["cash", "initial_capital", "total_value"])
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            10**400,
+            -(10**400),
+            Fraction(10**400, 1),
+            True,
+            False,
+            np.bool_(True),
+            Decimal(1000),
+            "1000",
+            "not-a-number",
+            None,
+            [1000],
+            float("nan"),
+            float("inf"),
+            -float("inf"),
+        ],
+    )
+    def test_constructor_unusable_fields_sanitize(self, field: str, bad: object) -> None:
+        """Oversized/bool/Decimal/str/None/non-finite fields sanitize, never raise.
+
+        Unusable cash/initial become 0.0 (initial then inferred from a
+        positive cash balance); an unusable explicit total_value falls back
+        to the cash balance, preserving the non-finite total behavior.
+        Numeric strings are not parsed by direct construction.
+        """
+        kwargs: dict[str, object] = {
+            "cash": 1000.0,
+            "initial_capital": 1000.0,
+            "total_value": 1000.0,
+        }
+        kwargs[field] = bad
+        portfolio = Portfolio(**kwargs)  # type: ignore[arg-type]
+        self._assert_portfolio_plain(portfolio)
+        if field == "cash":
+            assert portfolio.cash == 0.0
+            assert portfolio.initial_capital == 1000.0
+            assert portfolio.total_value == 1000.0
+        elif field == "initial_capital":
+            assert portfolio.cash == 1000.0
+            assert portfolio.initial_capital == 1000.0
+            assert portfolio.total_value == 1000.0
+        else:
+            assert portfolio.cash == 1000.0
+            assert portfolio.initial_capital == 1000.0
+            assert portfolio.total_value == 1000.0
+        json.dumps(portfolio.to_dict())
+
+    def test_json_serializable_and_round_trip(self) -> None:
+        """to_dict of a numpy-typed portfolio dumps to JSON and round-trips."""
+        portfolio = Portfolio(cash=np.int64(100000), initial_capital=Fraction(100000, 1))
+        portfolio.add_holding("AAPL", np.int64(100), np.float32(100.0))
+        self._assert_portfolio_plain(portfolio)
+        self._assert_holding_plain(portfolio.holdings["AAPL"])
+        payload = json.dumps(portfolio.to_dict())
+        restored = Portfolio.from_dict(json.loads(payload))
+        self._assert_portfolio_plain(restored)
+        self._assert_holding_plain(restored.holdings["AAPL"])
+        assert restored.cash == portfolio.cash
+        assert restored.initial_capital == portfolio.initial_capital
+        assert restored.total_value == portfolio.total_value
+        assert restored.holdings["AAPL"].quantity == 100.0
+
+    def test_from_dict_still_converts_numeric_strings_and_decimal(self) -> None:
+        """from_dict's lenient _finite conversion is unchanged (unlike direct ctor)."""
+        restored = Portfolio.from_dict({"cash": "90000", "initial_capital": Decimal(90000)})
+        self._assert_portfolio_plain(restored)
+        assert restored.cash == 90000.0
+        assert restored.initial_capital == 90000.0
+        assert restored.total_value == 90000.0
+
+    def test_add_holding_new_long_coerces_and_capitalizes_fees(self) -> None:
+        """A new long from numpy/Fraction inputs stores plain floats, fees included."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding(
+            "AAPL",
+            np.int64(100),
+            np.float32(100.0),
+            commission=Fraction(1, 1000),
+            slippage=np.float64(0.0005),
+        )
+        self._assert_portfolio_plain(portfolio)
+        holding = portfolio.holdings["AAPL"]
+        self._assert_holding_plain(holding)
+        assert holding.quantity == 100.0
+        assert holding.avg_cost == pytest.approx(100.0 * (1 + 0.001 + 0.0005))
+        assert holding.current_price == 100.0
+        assert holding.market_value == 10000.0
+        assert portfolio.cash == pytest.approx(100000.0 - 100 * 100.0 * 1.0015)
+        assert portfolio.total_value == pytest.approx(portfolio.cash + 10000.0)
+        json.dumps(portfolio.to_dict())
+
+    def test_add_holding_new_short_coerces(self) -> None:
+        """A new short from numpy/Fraction inputs stores plain floats."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", np.int64(-100), Fraction(100, 1))
+        self._assert_portfolio_plain(portfolio)
+        holding = portfolio.holdings["AAPL"]
+        self._assert_holding_plain(holding)
+        assert holding.quantity == -100.0
+        assert holding.avg_cost == 100.0
+        assert holding.market_value == -10000.0
+        assert portfolio.cash == 110000.0
+
+    def test_add_holding_existing_long_coerces(self) -> None:
+        """Adding to a long coerces quantity/avg_cost/cash/total to plain floats."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        portfolio.add_holding("AAPL", np.int64(50), np.float32(120.0))
+        self._assert_portfolio_plain(portfolio)
+        holding = portfolio.holdings["AAPL"]
+        self._assert_holding_plain(holding)
+        assert holding.quantity == 150.0
+        assert holding.avg_cost == pytest.approx((10000.0 + 6000.0) / 150)
+        assert holding.current_price == 120.0
+        assert holding.market_value == 18000.0
+        assert portfolio.cash == 84000.0
+
+    def test_add_holding_existing_short_coerces(self) -> None:
+        """Adding to a short coerces quantity/avg_cost/cash/total to plain floats."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", -100, 100.0)
+        portfolio.add_holding("AAPL", np.int64(-50), Fraction(120, 1))
+        self._assert_portfolio_plain(portfolio)
+        holding = portfolio.holdings["AAPL"]
+        self._assert_holding_plain(holding)
+        assert holding.quantity == -150.0
+        assert holding.avg_cost == pytest.approx((10000.0 + 6000.0) / 150)
+        assert holding.market_value == -18000.0
+        assert portfolio.cash == 116000.0
+
+    def test_add_holding_reducing_long_coerces(self) -> None:
+        """Reducing a long coerces the remaining quantity and cash to plain floats."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        portfolio.add_holding("AAPL", np.float64(-40), Fraction(110, 1))
+        self._assert_portfolio_plain(portfolio)
+        holding = portfolio.holdings["AAPL"]
+        self._assert_holding_plain(holding)
+        assert holding.quantity == 60.0
+        assert holding.avg_cost == 100.0
+        assert holding.current_price == 110.0
+        assert holding.market_value == 6600.0
+        assert portfolio.cash == 94400.0
+
+    def test_add_holding_reducing_short_coerces(self) -> None:
+        """Buying back a short via add_holding coerces to plain floats."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", -100, 100.0)
+        portfolio.add_holding("AAPL", np.int64(40), np.float32(90.0))
+        self._assert_portfolio_plain(portfolio)
+        holding = portfolio.holdings["AAPL"]
+        self._assert_holding_plain(holding)
+        assert holding.quantity == -60.0
+        assert holding.avg_cost == 100.0
+        assert portfolio.cash == pytest.approx(100000.0 + 10000.0 - 3600.0)
+
+    @pytest.mark.parametrize("field", ["quantity", "price", "commission", "slippage"])
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            10**400,
+            Fraction(10**400, 1),
+            True,
+            np.bool_(True),
+            Decimal(100),
+            "100",
+            None,
+            float("nan"),
+            float("inf"),
+        ],
+    )
+    def test_add_holding_unusable_input_is_noop(self, field: str, bad: object) -> None:
+        """An unusable trade input creates no position and never raises.
+
+        In particular a bool quantity (previously passed the guard and
+        created a zero-quantity holding while moving cash) is a no-op.
+        """
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "quantity": 10,
+            "price": 100.0,
+            "commission": 0.0,
+            "slippage": 0.0,
+        }
+        kwargs[field] = bad
+        portfolio.add_holding(**kwargs)  # type: ignore[arg-type]
+        self._assert_portfolio_plain(portfolio)
+        assert "AAPL" not in portfolio.holdings
+        assert portfolio.cash == 100000.0
+        assert portfolio.total_value == 100000.0
+
+    def test_add_holding_unusable_input_leaves_existing_position(self) -> None:
+        """An unusable add to an existing position does not mutate it."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        portfolio.add_holding("AAPL", Fraction(10**400, 1), 120.0)  # type: ignore[arg-type]
+        self._assert_portfolio_plain(portfolio)
+        holding = portfolio.holdings["AAPL"]
+        self._assert_holding_plain(holding)
+        assert holding.quantity == 100.0
+        assert holding.avg_cost == 100.0
+        assert holding.current_price == 100.0
+        assert portfolio.cash == 90000.0
+
+    def test_remove_holding_long_coerces(self) -> None:
+        """Removing from a long coerces cash_effect, quantity, and cash."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        effect = portfolio.remove_holding(
+            "AAPL", np.int64(50), np.float32(110.0), commission=Fraction(1, 100)
+        )
+        self._assert_portfolio_plain(portfolio)
+        holding = portfolio.holdings["AAPL"]
+        self._assert_holding_plain(holding)
+        assert type(effect) is float
+        assert effect == pytest.approx(5500.0 * 0.99)
+        assert holding.quantity == 50.0
+        assert holding.avg_cost == 100.0
+        assert holding.current_price == 110.0
+        assert holding.market_value == 5500.0
+        assert portfolio.cash == pytest.approx(90000.0 + 5500.0 * 0.99)
+        json.dumps(portfolio.to_dict())
+
+    def test_remove_holding_short_cover_coerces(self) -> None:
+        """Covering a short coerces the (negative) cash effect and quantity."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", -100, 100.0)
+        effect = portfolio.remove_holding("AAPL", np.int64(40), Fraction(90, 1))
+        self._assert_portfolio_plain(portfolio)
+        holding = portfolio.holdings["AAPL"]
+        self._assert_holding_plain(holding)
+        assert type(effect) is float
+        assert effect == -3600.0
+        assert holding.quantity == -60.0
+        assert holding.avg_cost == 100.0
+        assert portfolio.cash == pytest.approx(110000.0 - 3600.0)
+
+    def test_remove_holding_full_coerces_and_deletes(self) -> None:
+        """A capped full removal deletes the holding with a plain cash effect."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        effect = portfolio.remove_holding("AAPL", np.int64(1000), np.float32(110.0))
+        self._assert_portfolio_plain(portfolio)
+        assert type(effect) is float
+        assert effect == 11000.0
+        assert "AAPL" not in portfolio.holdings
+        assert portfolio.cash == 101000.0
+
+    @pytest.mark.parametrize("field", ["quantity", "price", "commission", "slippage"])
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            10**400,
+            Fraction(10**400, 1),
+            True,
+            np.bool_(True),
+            Decimal(100),
+            "100",
+            None,
+            float("nan"),
+            float("inf"),
+        ],
+    )
+    def test_remove_holding_unusable_input_is_noop(self, field: str, bad: object) -> None:
+        """An unusable removal input returns 0.0 and does not mutate the portfolio."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "quantity": 50,
+            "price": 110.0,
+            "commission": 0.0,
+            "slippage": 0.0,
+        }
+        kwargs[field] = bad
+        effect = portfolio.remove_holding(**kwargs)  # type: ignore[arg-type]
+        self._assert_portfolio_plain(portfolio)
+        holding = portfolio.holdings["AAPL"]
+        self._assert_holding_plain(holding)
+        assert type(effect) is float
+        assert effect == 0.0
+        assert holding.quantity == 100.0
+        assert holding.avg_cost == 100.0
+        assert holding.current_price == 100.0
+        assert portfolio.cash == 90000.0
+        assert portfolio.total_value == 100000.0
+
+    def test_remove_holding_missing_symbol_with_unusable_inputs(self) -> None:
+        """A missing symbol returns 0.0 even for oversized/str inputs."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        effect = portfolio.remove_holding("MSFT", 10**400, "110")  # type: ignore[arg-type]
+        assert type(effect) is float
+        assert effect == 0.0
+        assert portfolio.cash == 100000.0
+
+    @pytest.mark.parametrize(
+        "capital", [np.int64(200000), Fraction(200000, 1), 200000, np.float32(200000.0)]
+    )
+    def test_reset_coerces_to_plain_float(self, capital: object) -> None:
+        """reset with numpy/Fraction/int capital stores plain floats everywhere."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        portfolio.reset(capital)  # type: ignore[arg-type]
+        self._assert_portfolio_plain(portfolio)
+        assert portfolio.cash == 200000.0
+        assert portfolio.total_value == 200000.0
+        assert portfolio.initial_capital == 200000.0
+        assert portfolio.holdings == {}
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            10**400,
+            -(10**400),
+            Fraction(10**400, 1),
+            True,
+            np.bool_(True),
+            Decimal(200000),
+            "200000",
+            None,
+            [200000],
+            float("nan"),
+            float("inf"),
+        ],
+    )
+    def test_reset_unusable_capital_sanitizes_to_zero(self, bad: object) -> None:
+        """reset with an unusable capital sanitizes to plain 0.0, never raises."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        portfolio.reset(bad)  # type: ignore[arg-type]
+        self._assert_portfolio_plain(portfolio)
+        assert portfolio.cash == 0.0
+        assert portfolio.total_value == 0.0
+        assert portfolio.initial_capital == 0.0
+        assert portfolio.holdings == {}
+        json.dumps(portfolio.to_dict())

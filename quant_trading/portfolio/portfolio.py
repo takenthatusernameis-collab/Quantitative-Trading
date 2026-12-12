@@ -351,6 +351,17 @@ class Portfolio:
     def __post_init__(self) -> None:
         """Derive initial capital and total value when not explicitly provided.
 
+        Finite ``numbers.Real`` inputs are coerced to plain ``float`` so the
+        stored fields stay JSON-serializable for numpy/Fraction/int inputs.
+        Booleans, non-``Real`` values (``Decimal``, ``str``, ``None``, ...),
+        non-finite values, and oversized reals are sanitized rather than
+        raising, preserving the existing sanitize-to-``0.0`` contract:
+        unusable ``cash``/``initial_capital`` become ``0.0`` (with the usual
+        inference of initial capital from a positive cash balance), a finite
+        explicit ``total_value`` is kept as a plain float, a zero
+        ``total_value`` is derived from cash plus holdings, and an unusable
+        explicit ``total_value`` falls back to the cash balance.
+
         Examples:
             >>> from quant_trading.portfolio.portfolio import Portfolio
             >>> p = Portfolio(cash=100000.0)
@@ -364,22 +375,34 @@ class Portfolio:
             >>> p = Portfolio(cash=float("nan"), initial_capital=float("inf"))
             >>> p.cash, p.initial_capital, p.total_value
             (0.0, 0.0, 0.0)
+            >>> p = Portfolio(cash=100000, initial_capital=100000)
+            >>> p.cash, p.initial_capital, p.total_value
+            (100000.0, 100000.0, 100000.0)
+            >>> p = Portfolio(cash=True)
+            >>> p.cash, p.total_value
+            (0.0, 0.0)
+            >>> p = Portfolio(cash=10**400)
+            >>> p.cash, p.total_value
+            (0.0, 0.0)
 
         """
-        if not isfinite(self.cash):
-            self.cash = 0.0
-        if not isfinite(self.initial_capital):
-            self.initial_capital = 0.0
+        cash = _coerce_finite_float(self.cash)
+        self.cash = cash if cash is not None else 0.0
+        initial_capital = _coerce_finite_float(self.initial_capital)
+        self.initial_capital = initial_capital if initial_capital is not None else 0.0
         if self.initial_capital == 0 and self.cash == 0:
             self.initial_capital = 0.0
         elif self.initial_capital == 0 and self.cash > 0:
             self.initial_capital = self.cash
-        if self.total_value == 0:
-            self.total_value = self.cash + self.get_holdings_value()
-        if not isfinite(self.total_value):
-            self.total_value = 0.0 if not isfinite(self.cash) else self.cash
-        if not isfinite(self.total_value):
-            self.total_value = 0.0  # pragma: no cover
+        total_value = _coerce_finite_float(self.total_value)
+        if total_value is None:
+            self.total_value = self.cash
+        elif total_value == 0:
+            derived = self.cash + self.get_holdings_value()
+            coerced_derived = _coerce_finite_float(derived)
+            self.total_value = coerced_derived if coerced_derived is not None else self.cash
+        else:
+            self.total_value = total_value
 
     def get_holdings_value(self) -> float:
         """Calculate total value of all holdings.
@@ -499,6 +522,10 @@ class Portfolio:
         can never open or flip a position, and a fully offset position is
         removed from the portfolio instead of being left behind with a zero
         quantity. A zero quantity is a no-op and never creates a position.
+        Finite ``numbers.Real`` trade inputs are coerced to plain ``float``;
+        a bool, non-``Real`` (``Decimal``, ``str``, ...), non-finite, or
+        oversized quantity/price/commission/slippage is unusable and takes
+        the same no-op path as a zero or non-finite trade.
 
         Returns:
             None.
@@ -515,20 +542,40 @@ class Portfolio:
         """
         holding = self.holdings.get(symbol)
 
+        coerced_quantity = _coerce_finite_float(quantity)
+        coerced_price = _coerce_finite_float(price)
+        coerced_commission = _coerce_finite_float(commission)
+        coerced_slippage = _coerce_finite_float(slippage)
         if (
-            quantity == 0
-            or not isfinite(quantity)
-            or not isfinite(price)
-            or not isfinite(commission)
-            or not isfinite(slippage)
+            coerced_quantity is None
+            or coerced_quantity == 0
+            or coerced_price is None
+            or coerced_commission is None
+            or coerced_slippage is None
         ):
-            # A zero-sized or non-finite trade must not create a position.
+            # A zero-sized or unusable trade must not create a position.
             self.total_value = self.cash + self.get_holdings_value()
             if not isfinite(self.total_value):
                 self.total_value = 0.0 if not isfinite(self.cash) else self.cash
             return
+        quantity = coerced_quantity
+        price = coerced_price
+        commission = coerced_commission
+        slippage = coerced_slippage
 
-        if holding is None or holding.quantity == 0:
+        existing_quantity = 0.0
+        existing_avg_cost = 0.0
+        if holding is not None:
+            coerced_existing_quantity = _coerce_finite_float(holding.quantity)
+            existing_quantity = (
+                coerced_existing_quantity if coerced_existing_quantity is not None else 0.0
+            )
+            coerced_existing_avg_cost = _coerce_finite_float(holding.avg_cost)
+            existing_avg_cost = (
+                coerced_existing_avg_cost if coerced_existing_avg_cost is not None else 0.0
+            )
+
+        if holding is None or existing_quantity == 0:
             # Open a new position, replacing a stale zero-quantity entry.
             entry_price = price * (1 + commission + slippage) if quantity > 0 else price
             self.holdings[symbol] = Holding(
@@ -539,18 +586,18 @@ class Portfolio:
                 market_value=quantity * price,
             )
             executed = quantity
-        elif (holding.quantity > 0) == (quantity > 0):
+        elif (existing_quantity > 0) == (quantity > 0):
             # Add to the open position and average its cost basis.
             if quantity > 0:
-                total_qty = holding.quantity + quantity
+                total_qty = existing_quantity + quantity
                 holding.avg_cost = (
-                    holding.avg_cost * holding.quantity
+                    existing_avg_cost * existing_quantity
                     + price * (1 + commission + slippage) * quantity
                 ) / total_qty
             else:
-                total_qty = holding.quantity + quantity
+                total_qty = existing_quantity + quantity
                 holding.avg_cost = (
-                    holding.avg_cost * abs(holding.quantity) + price * abs(quantity)
+                    existing_avg_cost * abs(existing_quantity) + price * abs(quantity)
                 ) / abs(total_qty)
             holding.quantity = total_qty
             holding.update_price(price)
@@ -559,9 +606,9 @@ class Portfolio:
             # Reduce the open position. The executed quantity is capped at the
             # size of the position, so a reduction can never open or flip a
             # position, and the remaining basis is left untouched.
-            size = min(abs(quantity), abs(holding.quantity))
-            executed = -copysign(size, holding.quantity)
-            remaining = holding.quantity + executed
+            size = min(abs(quantity), abs(existing_quantity))
+            executed = -copysign(size, existing_quantity)
+            remaining = existing_quantity + executed
             if remaining == 0:
                 del self.holdings[symbol]
             else:
@@ -621,31 +668,45 @@ class Portfolio:
         holding = self.holdings.get(symbol)
         if holding is None:
             return 0.0
+        coerced_quantity = _coerce_finite_float(quantity)
+        coerced_price = _coerce_finite_float(price)
+        coerced_commission = _coerce_finite_float(commission)
+        coerced_slippage = _coerce_finite_float(slippage)
         if (
-            quantity == 0
-            or not isfinite(quantity)
-            or not isfinite(price)
-            or not isfinite(commission)
-            or not isfinite(slippage)
+            coerced_quantity is None
+            or coerced_quantity == 0
+            or coerced_price is None
+            or coerced_commission is None
+            or coerced_slippage is None
         ):
-            # A zero-sized or non-finite quantity, price, commission, or
+            # A zero-sized or unusable quantity, price, commission, or
             # slippage must not mutate the portfolio (mirrors add_holding).
             return 0.0
+        quantity = coerced_quantity
+        price = coerced_price
+        commission = coerced_commission
+        slippage = coerced_slippage
 
-        size = min(abs(quantity), abs(holding.quantity))
+        coerced_existing_quantity = _coerce_finite_float(holding.quantity)
+        existing_quantity = (
+            coerced_existing_quantity if coerced_existing_quantity is not None else 0.0
+        )
+
+        size = min(abs(quantity), abs(existing_quantity))
         gross = size * price
-        if holding.quantity > 0:
+        if existing_quantity > 0:
             # Selling a long position credits cash.
-            holding.quantity -= size
+            remaining_quantity = existing_quantity - size
             cash_effect = gross * (1 - commission - slippage)
         else:
             # Covering a short position costs cash.
-            holding.quantity += size
+            remaining_quantity = existing_quantity + size
             cash_effect = -gross * (1 + commission + slippage)
 
-        if holding.quantity == 0:
+        if remaining_quantity == 0:
             del self.holdings[symbol]
         else:
+            holding.quantity = remaining_quantity
             holding.update_price(price)
 
         self.cash += cash_effect
@@ -777,8 +838,8 @@ class Portfolio:
             (200000.0, 200000.0, 0)
 
         """
-        if not isfinite(capital):
-            capital = 0.0
+        coerced_capital = _coerce_finite_float(capital)
+        capital = coerced_capital if coerced_capital is not None else 0.0
         self.cash = capital
         self.holdings = {}
         self.total_value = capital
