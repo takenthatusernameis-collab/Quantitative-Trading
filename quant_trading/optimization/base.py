@@ -72,11 +72,15 @@ def _finite(value: Any, default: float = 0.0) -> float:
     # True/False to be treated as 1.0/0.0
     if isinstance(value, (bool, np.bool_)):
         return default
-    if isinstance(value, numbers.Real) and math.isfinite(value):
-        return float(value)
+    if isinstance(value, numbers.Real):
+        try:
+            if math.isfinite(value):
+                return float(value)
+        except OverflowError:
+            return default
     try:
         result = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     return result if math.isfinite(result) else default
 
@@ -564,15 +568,20 @@ def _finite_or_zero(value: float | None) -> float:
         2.0
         >>> _finite_or_zero(True)
         0.0
+        >>> _finite_or_zero(10**400)
+        0.0
 
     """
     if isinstance(value, (bool, np.bool_)):
         return 0.0
     if value is None:
         return 0.0
-    if not math.isfinite(value):
+    try:
+        if not math.isfinite(value):
+            return 0.0
+        return float(value)
+    except OverflowError:
         return 0.0
-    return float(value)
 
 
 def maximize_sharpe(result: BacktestResult) -> float:

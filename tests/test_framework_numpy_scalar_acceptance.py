@@ -9,6 +9,8 @@ inputs (including integral numpy scalars) to ``int``; float-typed validators
 return a ``float``.
 """
 
+from fractions import Fraction
+
 import numpy as np
 import pytest
 
@@ -200,6 +202,14 @@ class TestFiniteHelpers:
             assert func(np.bool_(True), default=99.0) == 99.0
             assert func(np.bool_(False), default=99.0) == 99.0
 
+    def test_oversized_real_falls_back_to_default_across_copies(self) -> None:
+        """Oversized ``Real`` values fall back instead of raising ``OverflowError``."""
+        for func in FINITE_FUNCS:
+            for value in (10**400, -(10**400), Fraction(10**400, 1)):
+                assert func(value) == 0.0
+                assert func(value, default=99.0) == 99.0
+            assert func("3.14") == 3.14
+
 
 class TestNestedFiniteHelpers:
     """Nested ``_finite`` copies in ``from_dict`` reject bool and ``np.bool_``."""
@@ -269,6 +279,20 @@ class TestNestedFiniteHelpers:
         assert restored.initial_capital == 0.0
         restored = BacktestResult.from_dict({"initial_capital": 2.5})
         assert restored.initial_capital == 2.5
+
+    def test_nested_helpers_fall_back_for_oversized_real(self) -> None:
+        """Nested ``_finite`` copies sanitize oversized values to ``0.0``."""
+        oversized = (10**400, Fraction(10**400, 1))
+        for value in oversized:
+            assert RiskAttribution.from_dict({"portfolio_var": value}).portfolio_var == 0.0
+            assert PortfolioRisk.from_dict({"total_market_value": value}).total_market_value == 0.0
+            assert RiskMetrics.from_dict({"var_95": value}).var_95 == 0.0
+            assert Holding.from_dict({"symbol": "AAPL", "quantity": value}).quantity == 0.0
+            assert Portfolio.from_dict({"cash": value, "holdings": {}}).cash == 0.0
+            trade = Trade.from_dict({"quantity": value, "price": value})
+            assert trade.quantity == 0.0
+            assert trade.price == 0.0
+            assert BacktestResult.from_dict({"initial_capital": value}).initial_capital == 0.0
 
 
 class TestPercentileValidator:

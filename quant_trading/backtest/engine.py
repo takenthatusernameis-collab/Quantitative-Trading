@@ -308,11 +308,15 @@ class Trade:
         def _finite(value: Any, default: Any = 0.0) -> Any:
             if isinstance(value, (bool, np.bool_)):
                 return default
-            if isinstance(value, numbers.Real) and math.isfinite(value):
-                return value
+            if isinstance(value, numbers.Real):
+                try:
+                    if math.isfinite(value):
+                        return value
+                except OverflowError:
+                    return default
             try:
                 result = float(value)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return default
             return result if math.isfinite(result) else default
 
@@ -778,7 +782,7 @@ class BacktestResult:
                 return default
             try:
                 result = float(value)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return default
             return result if math.isfinite(result) else default
 

@@ -6294,13 +6294,18 @@ class TestFiniteOrZero:
             assert type(result) is float
             assert result == 0.0
 
-    def test_finite_or_zero_oversized_int_raises_overflow_error(self) -> None:
+    def test_finite_or_zero_oversized_real_maps_to_zero(self) -> None:
+        from fractions import Fraction
+
         from quant_trading.optimization.base import _finite_or_zero
 
-        # Pre-existing behaviour at the math.isfinite check; float()
-        # coercion after it introduces no new failure class.
-        with pytest.raises(OverflowError):
-            _finite_or_zero(10**400)
+        # Oversized Real values overflow float conversion at the
+        # math.isfinite check / float() coercion; they fall back to 0.0
+        # rather than raising OverflowError.
+        for value in [10**400, -(10**400), Fraction(10**400, 1)]:
+            result = _finite_or_zero(value)
+            assert type(result) is float
+            assert result == 0.0
 
 
 class TestGridSearchParallelRecoveryDemo:

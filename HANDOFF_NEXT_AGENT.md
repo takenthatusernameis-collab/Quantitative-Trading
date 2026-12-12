@@ -1,3 +1,36 @@
+## Session 2026-12-12 (57th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 56th session's assigned next task: make every `_finite` helper (and `_finite_or_zero`) fall back to its `default`/`0.0` for oversized `Real` inputs instead of raising `OverflowError`.
+
+### What changed
+- All 20 `_finite` copies — 13 module-level (`risk/limits.py`, `config/settings.py`, `utils/formatting.py`, `monte_carlo/simulator.py`, `optimization/base.py`, `optimization/sensitivity.py`, `portfolio/rebalancer.py`, `backtest/analysis.py`, `backtest/metrics.py`, `backtest/report.py`, `backtest/trade_analysis.py`, `regime/detector.py`, `strategies/base.py`) and 7 nested (`risk/manager.py` x2, `risk/metrics.py`, `portfolio/portfolio.py` x2, `backtest/engine.py` x2) — plus `_finite_or_zero` in `optimization/base.py` (17 files): the `numbers.Real` branch is now guarded (`if isinstance(value, numbers.Real): try: if isfinite(value): return ... except OverflowError: return default`, preserving the `isfinite` vs `math.isfinite` spelling and `Trade.from_dict`'s return-`value`-unchanged semantics), and every `float()` fallback's except clause gained `OverflowError` (`except (TypeError, ValueError, OverflowError)`), covering the no-Real-branch `BacktestResult.from_dict` copy too. `_finite_or_zero` wraps its `math.isfinite`/`float()` body in `try/except OverflowError: return 0.0` (bool/`np.bool_` guard still first; `TypeError` for `str`/`list` preserved, out of its `float | None` signature); added `_finite_or_zero(10**400) -> 0.0` doctest.
+- `tests/test_optimization.py`: `test_finite_or_zero_oversized_int_raises_overflow_error` replaced by `test_finite_or_zero_oversized_real_maps_to_zero` (`10**400`, `-(10**400)`, `Fraction(10**400, 1)` → plain `float` `0.0`).
+- `tests/test_framework_numpy_scalar_acceptance.py`: new `TestFiniteHelpers.test_oversized_real_falls_back_to_default_across_copies` (all 13 module-level copies, sentinel `default=99.0`, plus `"3.14"` preserved) and `TestNestedFiniteHelpers.test_nested_helpers_fall_back_for_oversized_real` (all 7 nested copies via `from_dict` with `10**400`/`Fraction(10**400, 1)`).
+
+### Verified (this session)
+- Before fix: `_finite(10**400, default=7.0)`, `_finite(Fraction(10**400, 1))`, `_finite_or_zero(10**400)`, and `Trade`/`BacktestResult`/`RiskAttribution.from_dict` with oversized fields all raised `OverflowError`. After fix all fall back (`99.0`/`0.0` sentinel), while `"3.14" -> 3.14`, `Decimal("1.5") -> 1.5`, `Decimal("1e400")`/`"1e400"`/`[1]`/non-finite/bool/`np.bool_` → default, and normal numeric/numpy/Fraction values are unchanged; `_finite_or_zero("1.5")`/`[1]` still raise `TypeError`.
+- AST probe: all 21 helpers (20 `_finite` + `_finite_or_zero`) contain `OverflowError` handling; 19 Real branches rewritten, 20 except clauses extended.
+- `test_framework_numpy_scalar_acceptance.py` + `TestFiniteOrZero`: **48 passed**.
+- `tests/test_optimization.py` + `tests/test_edge_case_invariants.py`: **357 passed, 133 skipped**.
+- Risk/config/portfolio/serialization batch (`test_risk_manager`, `test_risk_metrics`, `test_risk_attribution`, `test_limits`, `test_config`, `test_config_yaml_update_robustness`, `test_portfolio`, `test_portfolio_invariants`, `test_serialization_roundtrip`): **1684 passed**.
+- Backtest/monte/regime/rebalancer batch (`test_backtest_engine`, `test_backtest_metrics`, `test_backtest_analysis`, `test_backtest_report`, `test_trade_analysis`, `test_from_dict_robustness`, `test_monte_carlo`, `test_regime`, `test_portfolio_rebalancer`, `test_rebalancer`): **1082 passed, 58 skipped**.
+- Doctests of all 17 touched modules: **323 passed, 4 skipped**. `ruff check` on `quant_trading/` + both touched test files and `black --check` on all 19 touched files: passed.
+- Full suite (`pytest -q`, ~700s) not rerun this session.
+
+### Failed approaches
+- None.
+
+### Remains unresolved
+- `BacktestMetrics` (`quant_trading/backtest/metrics.py:209` `__post_init__`) validates but does not coerce: probed this session — `BacktestMetrics(sharpe_ratio=np.int64(2)).sharpe_ratio` stays `np.int64`, `np.float32` stays `np.float32`, `num_trades=np.int64(3)` stays `np.int64`, and `json.dumps(metrics.to_dict())` raises `TypeError: Object of type int64/float32 is not JSON serializable` for each; `BacktestMetrics(sharpe_ratio=10**400)` and the `Fraction` equivalent raise `OverflowError` from `math.isfinite` instead of the documented `ValueError: must be finite`. See next task. (Other dataclasses sharing the validate-only pattern were not inventoried this session.)
+- `_finite_or_zero` still raises `TypeError` for `str`/`list` inputs — deliberate, out of its `float | None` signature.
+- `mypy 2.4.1` in this env reports ~231 pre-existing "has-type" errors (tool-version mismatch vs mypy 1.x); not usable as a gate.
+- `test_mean_variance.py` requires scipy (not installed); Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys.
+- Working tree holds this session's changes uncommitted; do not commit unless explicitly asked.
+
+### Next task (one, bounded)
+Coerce `BacktestMetrics` fields to their declared plain types in `__post_init__` (`quant_trading/backtest/metrics.py:209-285`): `setattr(self, field_name, int(value))` for the `numbers.Integral` fields (`num_trades`, `num_winning_trades`, `num_losing_trades`) and `setattr(self, field_name, float(value))` for all 28 float fields, after the existing type/range checks (keep bool/Python-bool rejection and all error messages; run the `win_rate` `[0, 1]` and `profit_factor >= 0` checks on the coerced values), and convert the `OverflowError` from `math.isfinite(value)`/`float(value)` for oversized `Real` inputs (`10**400`, `Fraction(10**400, 1)`) into the existing `ValueError: invalid <field>: the value must be finite (got ...)` so construction never leaks `OverflowError`. Evidence: probes above — non-`float`/`int` numerics currently pass through unchanged despite the `float`/`int` annotations (`metrics.py:163-207`), breaking `json.dumps(to_dict())`. Constraints: preserve rejection of bool/str/`None`/NaN/inf and all `from_dict` behavior (it funnels through the constructor); decide `Decimal`/`Fraction` handling explicitly (both are `Real`/`finite`-checkable — `Fraction` should coerce, `Decimal` is not `Real` and stays rejected unless deliberately changed). Add tests in `tests/test_backtest_metrics.py` (plus `test_framework_numpy_scalar_acceptance.py` if fitting) asserting `type(...) is float`/`is int`, `json.dumps(metrics.to_dict())` succeeds for numpy-typed inputs, and oversized values raise `ValueError` matching "must be finite"; rerun `test_backtest_metrics.py`, `test_backtest_engine.py`, `test_framework_numpy_scalar_acceptance.py`, `test_optimization.py`, `test_edge_case_invariants.py`, and doctests of `backtest/metrics.py`.
+
 ## Session 2026-12-12 (56th) — COMPLETED (handoff to next agent)
 
 ### Task executed

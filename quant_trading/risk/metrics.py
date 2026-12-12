@@ -306,11 +306,15 @@ class RiskMetrics:
         def _finite(value: Any, default: float = 0.0) -> float:
             if isinstance(value, (bool, np.bool_)):
                 return default
-            if isinstance(value, numbers.Real) and math.isfinite(value):
-                return float(value)
+            if isinstance(value, numbers.Real):
+                try:
+                    if math.isfinite(value):
+                        return float(value)
+                except OverflowError:
+                    return default
             try:
                 result = float(value)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return default
             return result if math.isfinite(result) else default
 
