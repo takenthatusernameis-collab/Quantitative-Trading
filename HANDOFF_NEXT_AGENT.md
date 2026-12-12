@@ -1,3 +1,29 @@
+## Session 2026-12-12 (65th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 64th session's assigned next task: coerce plain types in the `Holding.unrealized_pnl` / `Holding.unrealized_pnl_pct` properties after direct attribute mutation (`quant_trading/portfolio/portfolio.py:164-220`), preserving the sanitize-to-`0.0` contract (never raise; do not switch to raising, and do not mutate the holding's fields inside the getters).
+
+### What changed
+- `Holding.unrealized_pnl` and `Holding.unrealized_pnl_pct`: the raw `self.quantity`/`self.avg_cost`/`self.current_price` are now coerced through the module's existing `_coerce_finite_float` helper at the top of both properties. If any coerced field is `None` (bool/`np.bool_`, non-`Real`, non-finite, oversized) or the coerced quantity/avg_cost is `0`, return `0.0`; otherwise compute with the plain floats (`quantity * (current_price - avg_cost)`; `copysign(1.0, quantity) * (current_price - avg_cost) / avg_cost` with the sign taken from the coerced quantity) and sanitize a non-finite computed result to `0.0`. Docstring notes added. The holding's fields are not mutated inside the getters.
+
+### Verified (this session)
+- Fresh probes: mutating `quantity`/`avg_cost`/`current_price` to `np.int64`/`np.float64`/`np.float32`/`Fraction` values yields plain-`float` results with pre-mutation values (pnl `5000.0`, pct `0.5`; short mirror invariant `pnl=-5000.0`, `pct=-0.5` preserved); mutating any field to bool/`np.bool_`/`Decimal`/`str`/`None`/`list`/oversized (`10**400`, `Fraction(10**400, 1)`)/NaN/inf reports `0.0` for both properties (no `OverflowError`/`TypeError` leak); zero quantity/avg_cost still report `0.0`; `quantity=1e308, current_price=1e308` (avg_cost=100) gives `unrealized_pnl == 0.0` (inf sanitized) and pct `1e306`; `avg_cost=1e-308` gives pct overflow → `0.0` with pnl `15000.0`; `to_position` on a holding with `quantity=10**400` no longer raises and the position's `unrealized_pnl` is `0.0` (raw mutated values still passed to `Position` — that plain-typing is the separate `Position` slice).
+- New tests: `TestHoldingUnrealizedPnlMutationCoercion` **27 passed**. Prescribed batch (`test_portfolio.py`, `test_portfolio_invariants.py`, `test_holding_pnl_invariants.py`, `test_cost_accounting_invariants.py`, `test_framework_numpy_scalar_acceptance.py`): **586 passed**. Doctests of `portfolio/portfolio.py`: **26 passed**. `ruff check` and `black --check` on both touched files: passed.
+- Full suite (`pytest -q`, ~700s) not rerun this session.
+
+### Failed approaches
+- None outright. An early draft of the field/value parametrization incorrectly expected `unrealized_pnl == 5000.0` for a `current_price` mutation to `100.0`; corrected to per-field value pairs (each chosen to preserve the base values).
+
+### Remains unresolved
+- Post-mutation `Portfolio` fields: the total-recompute paths in `add_holding` (no-op and final), `remove_holding` (final), `update_prices`, `get_holdings_value`, `summary`, `get_position_pct`, and `get_allocation` still call `isfinite` on the raw `self.cash`/`self.total_value`/`holding.market_value`, so mutating those attributes to oversized/`str`/`bool` values after construction still leaks `OverflowError`/`TypeError` (mutating to plain `inf` is handled and pinned by existing tests). Constructed/traded state is plain after this change; this only affects direct post-construction mutation.
+- `Signal` (`strategies/base.py:214ff`), `Position`, and `RebalanceAction` slices (undecided contracts, separate slices).
+- Plain-int oversized acceptance is inconsistent across the framework by deliberate smallest-change decisions in individual slices; unifying is a separate contract decision.
+- `mypy 2.4.1` reports ~231 pre-existing "has-type" errors (tool-version mismatch); not usable as a gate.
+- `test_mean_variance.py` requires scipy (not installed); Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys.
+
+### Next task (one, bounded)
+Post-mutation `Portfolio` recompute paths: sanitize the raw `self.cash`/`self.total_value`/`holding.market_value` values through the module's `_coerce_finite_float` helper in the total-recompute paths (add_holding no-op and final, remove_holding final, update_prices, get_holdings_value, summary, get_position_pct, get_allocation) so mutating those attributes to oversized/`str`/bool/NaN values after construction uses the existing fallback behaviour (unusable → cash fallback / 0.0 semantics) instead of leaking `OverflowError`/`TypeError`. Constructed/traded state is already plain. Add tests mirroring the existing post-mutation Portfolio probes; rerun the prescribed portfolio batch and `ruff`/`black`.
+
 ## Session 2026-12-12 (64th) — COMPLETED (handoff to next agent)
 
 ### Task executed

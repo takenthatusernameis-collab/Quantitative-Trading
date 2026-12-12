@@ -164,6 +164,10 @@ class Holding:
     def unrealized_pnl(self) -> float:
         """Unrealized profit and loss for this holding.
 
+        After direct attribute mutation, ``quantity``/``avg_cost``/``current_price``
+        are coerced through the module sanitize contract (unusable values report
+        ``0.0``), and a non-finite computed PnL is sanitized to ``0.0``.
+
         Examples:
             >>> from quant_trading.portfolio.portfolio import Holding
             >>> holding = Holding(symbol="AAPL", quantity=100, avg_cost=100.0, current_price=150.0)
@@ -171,13 +175,15 @@ class Holding:
             5000.0
 
         """
-        if self.quantity == 0 or self.avg_cost == 0:
+        quantity = _coerce_finite_float(self.quantity)
+        avg_cost = _coerce_finite_float(self.avg_cost)
+        current_price = _coerce_finite_float(self.current_price)
+        if quantity is None or avg_cost is None or current_price is None:
             return 0.0
-        if not (
-            isfinite(self.quantity) and isfinite(self.avg_cost) and isfinite(self.current_price)
-        ):
+        if quantity == 0 or avg_cost == 0:
             return 0.0
-        return self.quantity * (self.current_price - self.avg_cost)
+        pnl = quantity * (current_price - avg_cost)
+        return pnl if isfinite(pnl) else 0.0
 
     @property
     def unrealized_pnl_pct(self) -> float:
@@ -187,6 +193,9 @@ class Holding:
         short with the same prices are mirror images: their ``unrealized_pnl``
         and ``unrealized_pnl_pct`` are negations of each other. A
         zero-quantity holding (or one with a zero cost basis) reports 0.0.
+        After direct attribute mutation the fields are coerced through the
+        module sanitize contract (unusable values report ``0.0``), and a
+        non-finite computed percentage is sanitized to ``0.0``.
 
         The relation ``unrealized_pnl == abs(quantity) * abs(avg_cost) *
         unrealized_pnl_pct`` holds for every holding.
@@ -198,13 +207,15 @@ class Holding:
             0.5
 
         """
-        if self.quantity == 0 or self.avg_cost == 0:
+        quantity = _coerce_finite_float(self.quantity)
+        avg_cost = _coerce_finite_float(self.avg_cost)
+        current_price = _coerce_finite_float(self.current_price)
+        if quantity is None or avg_cost is None or current_price is None:
             return 0.0
-        if not (
-            isfinite(self.quantity) and isfinite(self.avg_cost) and isfinite(self.current_price)
-        ):
+        if quantity == 0 or avg_cost == 0:
             return 0.0
-        return copysign(1.0, self.quantity) * (self.current_price - self.avg_cost) / self.avg_cost
+        pct = copysign(1.0, quantity) * (current_price - avg_cost) / avg_cost
+        return pct if isfinite(pct) else 0.0
 
     def update_price(self, price: float) -> None:
         """Update current price and recalculate market value.

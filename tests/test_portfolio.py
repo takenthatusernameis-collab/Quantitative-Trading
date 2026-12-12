@@ -1236,6 +1236,115 @@ class TestHoldingPlainTypeCoercion:
         assert holding.unrealized_pnl_pct == pytest.approx(0.5)
 
 
+class TestHoldingUnrealizedPnlMutationCoercion:
+    """Property reads coerce mutated fields to plain float without mutating them.
+
+    After direct attribute mutation, the ``unrealized_pnl``/``unrealized_pnl_pct``
+    properties coerce ``quantity``/``avg_cost``/``current_price`` through the
+    same sanitize contract: unusable fields report ``0.0``, usable numpy/Fraction
+    fields yield plain-float results with the pre-mutation values, and a
+    non-finite computed result is sanitized to ``0.0``.
+    """
+
+    @staticmethod
+    def _base() -> Holding:
+        return Holding(symbol="AAPL", quantity=100, avg_cost=100.0, current_price=150.0)
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("quantity", np.int64(100)),
+            ("quantity", np.float64(100.0)),
+            ("quantity", Fraction(100, 1)),
+            ("avg_cost", np.float32(100.0)),
+            ("avg_cost", np.float64(100.0)),
+            ("avg_cost", Fraction(100, 1)),
+            ("current_price", np.float32(150.0)),
+            ("current_price", np.float64(150.0)),
+            ("current_price", Fraction(150, 1)),
+        ],
+    )
+    def test_mutated_field_yields_plain_float_result(self, field: str, value: object) -> None:
+        """Mutating one field with a numpy/Fraction value keeps plain-float results."""
+        holding = self._base()
+        setattr(holding, field, value)  # type: ignore[attr-defined]
+        assert type(holding.unrealized_pnl) is float
+        assert type(holding.unrealized_pnl_pct) is float
+        assert holding.unrealized_pnl == 5000.0
+        assert holding.unrealized_pnl_pct == pytest.approx(0.5)
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            True,
+            False,
+            np.bool_(True),
+            np.bool_(False),
+            Decimal(2),
+            "2",
+            None,
+            [1],
+            10**400,
+            Fraction(10**400, 1),
+            float("nan"),
+            float("inf"),
+        ],
+    )
+    def test_mutated_bad_field_reports_zero(self, value: object) -> None:
+        """Mutating any field with an unusable value reports 0.0 for both properties."""
+        for field in ("quantity", "avg_cost", "current_price"):
+            holding = self._base()
+            setattr(holding, field, value)  # type: ignore[attr-defined]
+            assert holding.unrealized_pnl == 0.0, field
+            assert holding.unrealized_pnl_pct == 0.0, field
+
+    def test_mutated_zero_quantity_reports_zero(self) -> None:
+        """A zero-quantity mutation keeps the zero-report contract."""
+        holding = self._base()
+        holding.quantity = 0
+        assert holding.unrealized_pnl == 0.0
+        assert holding.unrealized_pnl_pct == 0.0
+
+    def test_mutated_zero_avg_cost_reports_zero(self) -> None:
+        """A zero-avg_cost mutation keeps the zero-report contract."""
+        holding = self._base()
+        holding.avg_cost = 0
+        assert holding.unrealized_pnl == 0.0
+        assert holding.unrealized_pnl_pct == 0.0
+
+    def test_mutated_huge_product_sanitizes_pnl_to_zero(self) -> None:
+        """An overflowing computed PnL sanitizes to 0.0 (pct stays finite)."""
+        holding = self._base()
+        holding.quantity = 1e308
+        holding.current_price = 1e308
+        assert holding.unrealized_pnl == 0.0
+        assert type(holding.unrealized_pnl_pct) is float
+        assert holding.unrealized_pnl_pct == pytest.approx(1e306)
+
+    def test_mutated_pct_overflow_sanitizes_to_zero(self) -> None:
+        """An overflowing computed PnL% sanitizes to 0.0 (PnL stays finite)."""
+        holding = self._base()
+        holding.avg_cost = 1e-308
+        assert holding.unrealized_pnl_pct == 0.0
+        assert type(holding.unrealized_pnl) is float
+        assert holding.unrealized_pnl == pytest.approx(15000.0)
+
+    def test_mutated_short_keeps_mirror_invariant(self) -> None:
+        """A short mutated to np.int64 keeps the mirror-image invariant."""
+        holding = Holding(symbol="AAPL", quantity=-100, avg_cost=100.0, current_price=150.0)
+        holding.quantity = np.int64(-100)
+        assert type(holding.unrealized_pnl) is float
+        assert holding.unrealized_pnl == -5000.0
+        assert holding.unrealized_pnl_pct == pytest.approx(-0.5)
+
+    def test_mutated_oversized_holding_to_position_no_raise(self) -> None:
+        """to_position on a holding with an oversized mutated quantity does not raise."""
+        holding = self._base()
+        holding.quantity = 10**400
+        position = holding.to_position()
+        assert position.unrealized_pnl == 0.0
+
+
 class TestPortfolioPlainTypeCoercion:
     """Direct construction/trades coerce finite Real fields to plain float.
 
