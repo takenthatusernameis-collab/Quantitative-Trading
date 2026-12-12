@@ -28,6 +28,7 @@ Examples:
 """
 
 import math
+import numbers
 import os
 import typing
 from dataclasses import dataclass, field, fields, is_dataclass
@@ -73,7 +74,7 @@ def _finite(value: Any, default: float = 0.0) -> float:
     # True/False to be treated as 1.0/0.0
     if isinstance(value, bool):
         return default
-    if isinstance(value, (int, float)) and math.isfinite(value):
+    if isinstance(value, numbers.Real) and math.isfinite(value):
         return float(value)
     try:
         result = float(value)
@@ -112,7 +113,7 @@ def _validate_init_param(value: Any, name: str, predicate: Any, message: str) ->
     """
     if (
         isinstance(value, bool)
-        or not isinstance(value, (int, float))
+        or not isinstance(value, numbers.Real)
         or not math.isfinite(value)
         or not predicate(value)
     ):
@@ -370,9 +371,9 @@ def _type_matches(expected_type: Any, value: Any) -> bool:
     if expected_type is bool:
         return isinstance(value, bool)
     if expected_type is int:
-        return isinstance(value, int) and not isinstance(value, bool)
+        return isinstance(value, numbers.Integral) and not isinstance(value, bool)
     if expected_type is float:
-        return isinstance(value, (int, float)) and not isinstance(value, bool)
+        return isinstance(value, numbers.Real) and not isinstance(value, bool)
     if expected_type is str:
         return isinstance(value, str)
     return True
@@ -489,7 +490,7 @@ class BacktestConfig:
             lambda v: v >= 1,
             "the value must be at least 1 and finite",
         )
-        if isinstance(self.periods_per_year, float):
+        if not isinstance(self.periods_per_year, int):
             if self.periods_per_year != int(self.periods_per_year):
                 raise ValueError(
                     f"invalid periods_per_year: the value must be an integer (got {self.periods_per_year})"

@@ -18,6 +18,7 @@ Examples:
 
 """
 
+import numbers
 from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from datetime import datetime
@@ -168,7 +169,7 @@ def _mock_evaluate_params_worker(
 
     """
     # Deterministic score based on parameter values for reproducibility
-    score = float(sum(v if isinstance(v, (int, float)) else 0 for v in params.values()))
+    score = float(sum(v if isinstance(v, numbers.Real) else 0 for v in params.values()))
     return params, score, None
 
 

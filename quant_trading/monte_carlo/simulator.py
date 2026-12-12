@@ -39,6 +39,7 @@ True
 """
 
 import math
+import numbers
 import os
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
@@ -89,7 +90,7 @@ def _finite(value: Any, default: float = 0.0) -> float:
     # True/False to be treated as 1.0/0.0
     if isinstance(value, bool):
         return default
-    if isinstance(value, (int, float)) and math.isfinite(value):
+    if isinstance(value, numbers.Real) and math.isfinite(value):
         return float(value)
     try:
         result = float(value)
@@ -164,7 +165,7 @@ def _validate_percentile(percentile: float) -> float:
     """
     if (
         isinstance(percentile, bool)
-        or not isinstance(percentile, (int, float))
+        or not isinstance(percentile, numbers.Real)
         or not math.isfinite(percentile)
         or not (0.0 <= percentile <= 100.0)
     ):
@@ -366,11 +367,11 @@ class MonteCarloResult:
                 ...
             ValueError: invalid confidence_level: the value must be in (0, 1) (got 1.5)
         """
-        if isinstance(self.n_simulations, bool) or not isinstance(self.n_simulations, (int, float)):
+        if isinstance(self.n_simulations, bool) or not isinstance(self.n_simulations, numbers.Real):
             raise ValueError(  # noqa: TRY004
                 f"invalid n_simulations: the value must be an integer (got {self.n_simulations!r})"
             )
-        if isinstance(self.n_simulations, float):
+        if not isinstance(self.n_simulations, int):
             if not math.isfinite(self.n_simulations):
                 raise ValueError(
                     f"invalid n_simulations: the value must be finite (got {self.n_simulations})"
@@ -385,7 +386,7 @@ class MonteCarloResult:
                 f"invalid n_simulations: the value must be non-negative (got {self.n_simulations})"
             )
         if isinstance(self.confidence_level, bool) or not isinstance(
-            self.confidence_level, (int, float)
+            self.confidence_level, numbers.Real
         ):
             raise ValueError(  # noqa: TRY004
                 f"invalid confidence_level: the value must be a number (got {self.confidence_level!r})"
@@ -803,7 +804,7 @@ class MonteCarloSimulator:
         # BaseOptimizer.__init__ and the config/data validation chains.
         if (
             isinstance(n_simulations, bool)
-            or not isinstance(n_simulations, (int, float))
+            or not isinstance(n_simulations, numbers.Real)
             or not math.isfinite(n_simulations)
             or n_simulations < 1
         ):
@@ -813,7 +814,7 @@ class MonteCarloSimulator:
             )
         if (
             isinstance(confidence_level, bool)
-            or not isinstance(confidence_level, (int, float))
+            or not isinstance(confidence_level, numbers.Real)
             or not math.isfinite(confidence_level)
             or not (0.0 < confidence_level < 1.0)
         ):
@@ -823,7 +824,7 @@ class MonteCarloSimulator:
             )
         if (
             isinstance(periods_per_year, bool)
-            or not isinstance(periods_per_year, (int, float))
+            or not isinstance(periods_per_year, numbers.Real)
             or not math.isfinite(periods_per_year)
             or periods_per_year < 1
         ):
@@ -831,7 +832,7 @@ class MonteCarloSimulator:
                 f"invalid periods_per_year: the value must be at least 1 and finite "
                 f"(got {periods_per_year})"
             )
-        if isinstance(periods_per_year, float):
+        if not isinstance(periods_per_year, int):
             if periods_per_year != int(periods_per_year):
                 raise ValueError(
                     f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
@@ -839,7 +840,7 @@ class MonteCarloSimulator:
             periods_per_year = int(periods_per_year)
         if (
             isinstance(risk_free_rate, bool)
-            or not isinstance(risk_free_rate, (int, float))
+            or not isinstance(risk_free_rate, numbers.Real)
             or not math.isfinite(risk_free_rate)
         ):
             raise ValueError(
@@ -847,7 +848,7 @@ class MonteCarloSimulator:
             )
         if (
             isinstance(n_jobs, bool)
-            or not isinstance(n_jobs, (int, float))
+            or not isinstance(n_jobs, numbers.Real)
             or not math.isfinite(n_jobs)
         ):
             raise ValueError(f"invalid n_jobs: the value must be a finite number (got {n_jobs})")
@@ -856,7 +857,7 @@ class MonteCarloSimulator:
         # here and crash in the parallel runner with an opaque ``TypeError``.
         # Reject fractional floats with a clear message and coerce an
         # integer-valued float (e.g. 2.0) to ``int`` so it works as expected.
-        if isinstance(n_jobs, float):
+        if not isinstance(n_jobs, int):
             if n_jobs != int(n_jobs):
                 raise ValueError(f"invalid n_jobs: the value must be an integer (got {n_jobs})")
             n_jobs = int(n_jobs)
@@ -865,7 +866,7 @@ class MonteCarloSimulator:
         n_jobs = max(n_jobs, 1)
 
         if random_state is not None and (
-            isinstance(random_state, bool) or not isinstance(random_state, int) or random_state < 0
+            isinstance(random_state, bool) or not isinstance(random_state, numbers.Integral) or random_state < 0
         ):
             raise ValueError(
                 f"invalid random_state: the value must be a non-negative integer "
@@ -873,7 +874,7 @@ class MonteCarloSimulator:
             )
 
         # ``n_simulations`` drives ``range(n_simulations)`` and must be an int.
-        if isinstance(n_simulations, float):
+        if not isinstance(n_simulations, int):
             if n_simulations != int(n_simulations):
                 raise ValueError(
                     f"invalid n_simulations: the value must be an integer (got {n_simulations})"

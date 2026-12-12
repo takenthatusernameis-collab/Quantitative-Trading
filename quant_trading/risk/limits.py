@@ -13,6 +13,7 @@ Examples:
 """
 
 import math
+import numbers
 from dataclasses import dataclass, field, fields
 from datetime import datetime
 from typing import Any
@@ -56,7 +57,7 @@ def _finite(value: Any, default: float = 0.0) -> float:
     # True/False to be treated as 1.0/0.0
     if isinstance(value, bool):
         return default
-    if isinstance(value, (int, float)) and math.isfinite(value):
+    if isinstance(value, numbers.Real) and math.isfinite(value):
         return float(value)
     try:
         result = float(value)
@@ -95,7 +96,7 @@ def _validate_init_param(value: Any, name: str, predicate: Any, message: str) ->
     """
     if (
         isinstance(value, bool)
-        or not isinstance(value, (int, float))
+        or not isinstance(value, numbers.Real)
         or not math.isfinite(value)
         or not predicate(value)
     ):
@@ -460,7 +461,7 @@ class PortfolioLimit:
             lambda v: v >= 0,
             "the value must be at least 0 and finite",
         )
-        if isinstance(self.max_positions, float):
+        if not isinstance(self.max_positions, int):
             if self.max_positions != int(self.max_positions):
                 raise ValueError(
                     f"invalid max_positions: the value must be an integer (got {self.max_positions})"

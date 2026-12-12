@@ -60,6 +60,7 @@ __all__ = [
 ]
 
 import math
+import numbers
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast
@@ -305,7 +306,7 @@ class Trade:
 
         def _finite(value: Any, default: Any = 0.0) -> Any:
             if (
-                isinstance(value, (int, float))
+                isinstance(value, numbers.Real)
                 and not isinstance(value, bool)
                 and math.isfinite(value)
             ):

@@ -19,6 +19,7 @@ Examples:
 """
 
 import math
+import numbers
 from dataclasses import dataclass
 from typing import Any
 
@@ -80,7 +81,7 @@ def _finite(value: Any, default: float = 0.0) -> float:
     # True/False to be treated as 1.0/0.0
     if isinstance(value, bool):
         return default
-    if isinstance(value, (int, float)) and math.isfinite(value):
+    if isinstance(value, numbers.Real) and math.isfinite(value):
         return float(value)
     try:
         result = float(value)
@@ -220,7 +221,7 @@ class BacktestMetrics:
         # Integer fields: must be non-negative ints, not bool
         for field_name in ("num_trades", "num_winning_trades", "num_losing_trades"):
             value = getattr(self, field_name)
-            if isinstance(value, bool) or not isinstance(value, int):
+            if isinstance(value, bool) or not isinstance(value, numbers.Integral):
                 raise ValueError(  # noqa: TRY004
                     f"invalid {field_name}: the value must be an integer (got {value!r})"
                 )
@@ -262,7 +263,7 @@ class BacktestMetrics:
         )
         for field_name in float_fields:
             value = getattr(self, field_name)
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
+            if isinstance(value, bool) or not isinstance(value, numbers.Real):
                 raise ValueError(  # noqa: TRY004
                     f"invalid {field_name}: the value must be a number (got {value!r})"
                 )

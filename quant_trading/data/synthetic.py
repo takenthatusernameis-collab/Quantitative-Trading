@@ -25,6 +25,7 @@ Examples:
 
 """
 
+import numbers
 from datetime import datetime
 
 import numpy as np
@@ -66,7 +67,7 @@ def _validate_synthetic_days(days: int) -> None:
         >>> _validate_synthetic_days(10)
         >>> _validate_synthetic_days(1)
     """
-    if isinstance(days, bool) or not isinstance(days, int) or days < 1:
+    if isinstance(days, bool) or not isinstance(days, numbers.Integral) or days < 1:
         raise ValueError(f"invalid days: the value must be an integer of at least 1 (got {days})")
 
 
@@ -100,7 +101,7 @@ def _validate_synthetic_seed(seed: int) -> None:
     MAX_SEED = 2**32 - 1
     if seed is None:
         return
-    if isinstance(seed, bool) or not isinstance(seed, int) or not (0 <= seed <= MAX_SEED):
+    if isinstance(seed, bool) or not isinstance(seed, numbers.Integral) or not (0 <= seed <= MAX_SEED):
         raise ValueError(
             f"invalid seed: the value must be an integer between 0 and {MAX_SEED} (got {seed})"
         )

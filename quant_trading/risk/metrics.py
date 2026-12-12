@@ -18,6 +18,7 @@ Examples:
 """
 
 import math
+import numbers
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -96,7 +97,7 @@ def _validate_confidence(confidence: float) -> float:
     """
     if (
         isinstance(confidence, bool)
-        or not isinstance(confidence, (int, float))
+        or not isinstance(confidence, numbers.Real)
         or not math.isfinite(confidence)
         or not (0.0 < confidence < 1.0)
     ):
@@ -139,7 +140,7 @@ def _validate_risk_free_rate(risk_free_rate: float) -> float:
     """
     if (
         isinstance(risk_free_rate, bool)
-        or not isinstance(risk_free_rate, (int, float))
+        or not isinstance(risk_free_rate, numbers.Real)
         or not math.isfinite(risk_free_rate)
     ):
         raise ValueError(
@@ -186,14 +187,14 @@ def _validate_periods_per_year(periods_per_year: float) -> int:
     """
     if (
         isinstance(periods_per_year, bool)
-        or not isinstance(periods_per_year, (int, float))
+        or not isinstance(periods_per_year, numbers.Real)
         or not math.isfinite(periods_per_year)
         or periods_per_year < 1
     ):
         raise ValueError(
             f"invalid periods_per_year: the value must be at least 1 " f"(got {periods_per_year})"
         )
-    if isinstance(periods_per_year, float):
+    if not isinstance(periods_per_year, int):
         if periods_per_year != int(periods_per_year):
             raise ValueError(
                 f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
@@ -304,7 +305,7 @@ class RiskMetrics:
 
         def _finite(value: Any, default: float = 0.0) -> float:
             if (
-                isinstance(value, (int, float))
+                isinstance(value, numbers.Real)
                 and not isinstance(value, bool)
                 and math.isfinite(value)
             ):
@@ -989,7 +990,7 @@ def calculate_omega_ratio(
     """
     if (
         isinstance(threshold, bool)
-        or not isinstance(threshold, (int, float))
+        or not isinstance(threshold, numbers.Real)
         or not math.isfinite(threshold)
     ):
         threshold = 0.0
@@ -1224,14 +1225,14 @@ def calculate_equal_risk_contribution_weights(
         return cast(pd.Series, pd.Series(1.0 / n, index=returns.columns))
     if (
         isinstance(max_iter, bool)
-        or not isinstance(max_iter, (int, float))
+        or not isinstance(max_iter, numbers.Real)
         or not math.isfinite(max_iter)
         or max_iter < 1
     ):
         raise ValueError(
             f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})"
         )
-    if isinstance(max_iter, float) and max_iter != int(max_iter):
+    if not isinstance(max_iter, int) and max_iter != int(max_iter):
         raise ValueError(f"invalid max_iter: the value must be an integer (got {max_iter})")
     max_iter = int(max_iter)
 
@@ -1312,14 +1313,14 @@ def calculate_risk_budget_weights(
         return cast(pd.Series, pd.Series(1.0 / n, index=returns.columns))
     if (
         isinstance(max_iter, bool)
-        or not isinstance(max_iter, (int, float))
+        or not isinstance(max_iter, numbers.Real)
         or not math.isfinite(max_iter)
         or max_iter < 1
     ):
         raise ValueError(
             f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})"
         )
-    if isinstance(max_iter, float) and max_iter != int(max_iter):
+    if not isinstance(max_iter, int) and max_iter != int(max_iter):
         raise ValueError(f"invalid max_iter: the value must be an integer (got {max_iter})")
     max_iter = int(max_iter)
 

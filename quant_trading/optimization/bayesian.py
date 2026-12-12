@@ -20,6 +20,7 @@ Examples:
 """
 
 import math
+import numbers
 from dataclasses import dataclass, fields
 from datetime import datetime
 from typing import Any
@@ -174,7 +175,7 @@ class BayesianOptimizerConfig:
         """
         if (
             isinstance(self.n_initial_points, bool)
-            or not isinstance(self.n_initial_points, (int, float))
+            or not isinstance(self.n_initial_points, numbers.Real)
             or not math.isfinite(self.n_initial_points)
             or self.n_initial_points < 0
         ):
@@ -184,7 +185,7 @@ class BayesianOptimizerConfig:
             )
         if (
             isinstance(self.n_calls, bool)
-            or not isinstance(self.n_calls, (int, float))
+            or not isinstance(self.n_calls, numbers.Real)
             or not math.isfinite(self.n_calls)
             or self.n_calls < 1
         ):
@@ -203,7 +204,7 @@ class BayesianOptimizerConfig:
             )
         if self.random_state is not None and (
             isinstance(self.random_state, bool)
-            or not isinstance(self.random_state, (int, float))
+            or not isinstance(self.random_state, numbers.Real)
             or not math.isfinite(self.random_state)
         ):
             raise ValueError(
@@ -212,7 +213,7 @@ class BayesianOptimizerConfig:
             )
         if (
             isinstance(self.noise, bool)
-            or not isinstance(self.noise, (int, float))
+            or not isinstance(self.noise, numbers.Real)
             or not math.isfinite(self.noise)
             or self.noise < 0
         ):
@@ -227,20 +228,20 @@ class BayesianOptimizerConfig:
         # instead of an opaque error deep inside skopt. This mirrors the
         # convention used by ``RandomSearch`` (``n_iter``/``random_state``) and
         # ``WalkForwardOptimizer`` (``n_windows``).
-        if isinstance(self.n_initial_points, float):
+        if not isinstance(self.n_initial_points, int):
             if self.n_initial_points != int(self.n_initial_points):
                 raise ValueError(
                     f"invalid n_initial_points: the value must be an integer "
                     f"(got {self.n_initial_points})"
                 )
             self.n_initial_points = int(self.n_initial_points)
-        if isinstance(self.n_calls, float):
+        if not isinstance(self.n_calls, int):
             if self.n_calls != int(self.n_calls):
                 raise ValueError(
                     f"invalid n_calls: the value must be an integer (got {self.n_calls})"
                 )
             self.n_calls = int(self.n_calls)
-        if self.random_state is not None and isinstance(self.random_state, float):
+        if self.random_state is not None and not isinstance(self.random_state, int):
             if self.random_state != int(self.random_state):
                 raise ValueError(
                     f"invalid random_state: the value must be an integer (got {self.random_state})"
@@ -444,7 +445,7 @@ class BayesianOptimizer(BaseOptimizer):
         # Validate BayesianOptimizer-specific parameters before assignment.
         if (
             isinstance(n_initial_points, bool)
-            or not isinstance(n_initial_points, (int, float))
+            or not isinstance(n_initial_points, numbers.Real)
             or not math.isfinite(n_initial_points)
             or n_initial_points < 0
         ):
@@ -454,7 +455,7 @@ class BayesianOptimizer(BaseOptimizer):
             )
         if (
             isinstance(n_calls, bool)
-            or not isinstance(n_calls, (int, float))
+            or not isinstance(n_calls, numbers.Real)
             or not math.isfinite(n_calls)
             or n_calls < 1
         ):
@@ -472,7 +473,7 @@ class BayesianOptimizer(BaseOptimizer):
             )
         if random_state is not None and (
             isinstance(random_state, bool)
-            or not isinstance(random_state, (int, float))
+            or not isinstance(random_state, numbers.Real)
             or not math.isfinite(random_state)
         ):
             raise ValueError(
@@ -480,7 +481,7 @@ class BayesianOptimizer(BaseOptimizer):
             )
         if (
             isinstance(noise, bool)
-            or not isinstance(noise, (int, float))
+            or not isinstance(noise, numbers.Real)
             or not math.isfinite(noise)
             or noise < 0
         ):
@@ -494,18 +495,18 @@ class BayesianOptimizer(BaseOptimizer):
         # a fractional float (e.g. 10.5) with a clear error instead of an
         # opaque error deep inside skopt (same convention as the config's
         # ``__post_init__`` and ``RandomSearch``).
-        if isinstance(n_initial_points, float):
+        if not isinstance(n_initial_points, int):
             if n_initial_points != int(n_initial_points):
                 raise ValueError(
                     f"invalid n_initial_points: the value must be an integer "
                     f"(got {n_initial_points})"
                 )
             n_initial_points = int(n_initial_points)
-        if isinstance(n_calls, float):
+        if not isinstance(n_calls, int):
             if n_calls != int(n_calls):
                 raise ValueError(f"invalid n_calls: the value must be an integer (got {n_calls})")
             n_calls = int(n_calls)
-        if random_state is not None and isinstance(random_state, float):
+        if random_state is not None and not isinstance(random_state, int):
             if random_state != int(random_state):
                 raise ValueError(
                     f"invalid random_state: the value must be an integer (got {random_state})"

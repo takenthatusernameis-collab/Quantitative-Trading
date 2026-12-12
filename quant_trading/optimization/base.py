@@ -21,6 +21,7 @@ Examples:
 from __future__ import annotations
 
 import math
+import numbers
 import os
 from abc import ABC, abstractmethod
 from collections.abc import Callable
@@ -71,7 +72,7 @@ def _finite(value: Any, default: float = 0.0) -> float:
     # True/False to be treated as 1.0/0.0
     if isinstance(value, bool):
         return default
-    if isinstance(value, (int, float)) and math.isfinite(value):
+    if isinstance(value, numbers.Real) and math.isfinite(value):
         return float(value)
     try:
         result = float(value)
@@ -121,7 +122,7 @@ def _validate_non_negative_int(value: Any, param_name: str = "n") -> int:
         TypeError: invalid n: the value must be a non-negative integer (got nan)
 
     """
-    if isinstance(value, bool) or not isinstance(value, int):
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
         raise TypeError(
             f"invalid {param_name}: the value must be a non-negative integer (got {value!r})"
         )
@@ -252,7 +253,7 @@ class ParameterSpace:
             value = getattr(self, attr)
             if value is None:
                 continue
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
+            if isinstance(value, bool) or not isinstance(value, numbers.Real):
                 raise ValueError(  # noqa: TRY004
                     f"invalid {attr}: must be a finite number (got {value})"
                 )
@@ -881,7 +882,7 @@ class OptimizationResult:
             ValueError: invalid best_score: the value must be a number (got not a number)
 
         """
-        if isinstance(self.best_score, bool) or not isinstance(self.best_score, (int, float)):
+        if isinstance(self.best_score, bool) or not isinstance(self.best_score, numbers.Real):
             raise ValueError(  # noqa: TRY004
                 f"invalid best_score: the value must be a number (got {self.best_score})"
             )
@@ -927,7 +928,7 @@ class OptimizationResult:
                 ``n``.
 
         """
-        if isinstance(n, bool) or not isinstance(n, int):
+        if isinstance(n, bool) or not isinstance(n, numbers.Integral):
             raise TypeError(f"invalid n: the value must be a non-negative integer (got {n!r})")
         if n < 0:
             raise ValueError(f"invalid n: the value must be a non-negative integer (got {n})")
@@ -1147,7 +1148,7 @@ class BaseOptimizer(ABC):
         # RiskManager and RegimeDetector patterns).
         if (
             isinstance(initial_capital, bool)
-            or not isinstance(initial_capital, (int, float))
+            or not isinstance(initial_capital, numbers.Real)
             or not math.isfinite(initial_capital)
             or initial_capital <= 0
         ):
@@ -1157,7 +1158,7 @@ class BaseOptimizer(ABC):
             )
         if (
             isinstance(periods_per_year, bool)
-            or not isinstance(periods_per_year, (int, float))
+            or not isinstance(periods_per_year, numbers.Real)
             or not math.isfinite(periods_per_year)
             or periods_per_year < 1
         ):
@@ -1172,7 +1173,7 @@ class BaseOptimizer(ABC):
         # fail silently with no clear message. Reject it here (and coerce an
         # integer-valued float such as ``252.0`` to ``int``) so the mistake
         # surfaces at construction, consistent with ``n_jobs`` below.
-        if isinstance(periods_per_year, float):
+        if not isinstance(periods_per_year, int):
             if periods_per_year != int(periods_per_year):
                 raise ValueError(
                     f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
@@ -1180,7 +1181,7 @@ class BaseOptimizer(ABC):
             periods_per_year = int(periods_per_year)
         if (
             isinstance(commission, bool)
-            or not isinstance(commission, (int, float))
+            or not isinstance(commission, numbers.Real)
             or not math.isfinite(commission)
             or not (0.0 <= commission <= 1.0)
         ):
@@ -1189,7 +1190,7 @@ class BaseOptimizer(ABC):
             )
         if (
             isinstance(slippage, bool)
-            or not isinstance(slippage, (int, float))
+            or not isinstance(slippage, numbers.Real)
             or not math.isfinite(slippage)
             or not (0.0 <= slippage <= 1.0)
         ):
@@ -1198,7 +1199,7 @@ class BaseOptimizer(ABC):
             )
         if (
             isinstance(n_jobs, bool)
-            or not isinstance(n_jobs, (int, float))
+            or not isinstance(n_jobs, numbers.Real)
             or not math.isfinite(n_jobs)
         ):
             raise ValueError(f"invalid n_jobs: the value must be a finite number (got {n_jobs})")
@@ -1208,7 +1209,7 @@ class BaseOptimizer(ABC):
         # ``TypeError: 'float' object cannot be interpreted as an integer``.
         # Reject fractional floats with a clear message and coerce an
         # integer-valued float (e.g. 2.0) to ``int`` so it works as expected.
-        if isinstance(n_jobs, float):
+        if not isinstance(n_jobs, int):
             if n_jobs != int(n_jobs):
                 raise ValueError(f"invalid n_jobs: the value must be an integer (got {n_jobs})")
             n_jobs = int(n_jobs)

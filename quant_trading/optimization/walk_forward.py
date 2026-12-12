@@ -21,6 +21,7 @@ Examples:
 # mypy: disable-error-code="no-any-return"
 
 import math
+import numbers
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -774,7 +775,7 @@ class WalkForwardOptimizer:
         # RiskManager and RegimeDetector patterns).
         if (
             isinstance(n_windows, bool)
-            or not isinstance(n_windows, (int, float))
+            or not isinstance(n_windows, numbers.Real)
             or not math.isfinite(n_windows)
             or n_windows < 1
         ):
@@ -786,7 +787,7 @@ class WalkForwardOptimizer:
         # integer-valued float (e.g. 5.0) by coercing it to ``int`` and reject
         # a fractional float (e.g. 5.5) with a clear error instead of an opaque
         # TypeError deep inside window generation.
-        if isinstance(n_windows, float):
+        if not isinstance(n_windows, int):
             if n_windows != int(n_windows):
                 raise ValueError(
                     f"invalid n_windows: the value must be an integer (got {n_windows})"
@@ -794,7 +795,7 @@ class WalkForwardOptimizer:
             n_windows = int(n_windows)
         if (
             isinstance(train_size, bool)
-            or not isinstance(train_size, (int, float))
+            or not isinstance(train_size, numbers.Real)
             or not math.isfinite(train_size)
             or not (0.0 < train_size <= 1.0)
         ):
@@ -807,7 +808,7 @@ class WalkForwardOptimizer:
             step_size_val = step_size
         if (
             isinstance(step_size_val, bool)
-            or not isinstance(step_size_val, (int, float))
+            or not isinstance(step_size_val, numbers.Real)
             or not math.isfinite(step_size_val)
             or not (0.0 < step_size_val <= 1.0)
         ):
@@ -817,7 +818,7 @@ class WalkForwardOptimizer:
             )
         if (
             isinstance(initial_capital, bool)
-            or not isinstance(initial_capital, (int, float))
+            or not isinstance(initial_capital, numbers.Real)
             or not math.isfinite(initial_capital)
             or initial_capital <= 0
         ):
@@ -827,7 +828,7 @@ class WalkForwardOptimizer:
             )
         if (
             isinstance(periods_per_year, bool)
-            or not isinstance(periods_per_year, (int, float))
+            or not isinstance(periods_per_year, numbers.Real)
             or not math.isfinite(periods_per_year)
             or periods_per_year < 1
         ):
@@ -842,7 +843,7 @@ class WalkForwardOptimizer:
         # fail silently with no clear message. Reject it here (and coerce an
         # integer-valued float such as ``252.0`` to ``int``) so the mistake
         # surfaces at construction, consistent with ``n_windows`` above.
-        if isinstance(periods_per_year, float):
+        if not isinstance(periods_per_year, int):
             if periods_per_year != int(periods_per_year):
                 raise ValueError(
                     f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
@@ -850,7 +851,7 @@ class WalkForwardOptimizer:
             periods_per_year = int(periods_per_year)
         if (
             isinstance(commission, bool)
-            or not isinstance(commission, (int, float))
+            or not isinstance(commission, numbers.Real)
             or not math.isfinite(commission)
             or not (0.0 <= commission <= 1.0)
         ):
@@ -859,7 +860,7 @@ class WalkForwardOptimizer:
             )
         if (
             isinstance(slippage, bool)
-            or not isinstance(slippage, (int, float))
+            or not isinstance(slippage, numbers.Real)
             or not math.isfinite(slippage)
             or not (0.0 <= slippage <= 1.0)
         ):
@@ -868,7 +869,7 @@ class WalkForwardOptimizer:
             )
         if (
             isinstance(risk_free_rate, bool)
-            or not isinstance(risk_free_rate, (int, float))
+            or not isinstance(risk_free_rate, numbers.Real)
             or not math.isfinite(risk_free_rate)
         ):
             raise ValueError(

@@ -37,6 +37,7 @@ Examples:
 """
 
 import math
+import numbers
 from dataclasses import dataclass, fields
 from typing import Any
 
@@ -89,7 +90,7 @@ def _finite(value: Any, default: float = 0.0) -> float:
     # True/False to be treated as 1.0/0.0
     if isinstance(value, bool):
         return default
-    if isinstance(value, (int, float)) and math.isfinite(value):
+    if isinstance(value, numbers.Real) and math.isfinite(value):
         return float(value)
     try:
         result = float(value)
@@ -205,7 +206,7 @@ class BacktestRegimeAnalysis:
             lambda v: v >= 1,
             "the value must be at least 1 and finite",
         )
-        if isinstance(self.window, float) and self.window != int(self.window):
+        if not isinstance(self.window, int) and self.window != int(self.window):
             raise ValueError(f"invalid window: the value must be an integer (got {self.window})")
         self.window = int(self.window)
         _validate_init_param(
@@ -226,7 +227,7 @@ class BacktestRegimeAnalysis:
             lambda v: v >= 1,
             "the value must be at least 1 and finite",
         )
-        if isinstance(self.periods_per_year, float):
+        if not isinstance(self.periods_per_year, int):
             if self.periods_per_year != int(self.periods_per_year):
                 raise ValueError(
                     f"invalid periods_per_year: the value must be an integer (got {self.periods_per_year})"

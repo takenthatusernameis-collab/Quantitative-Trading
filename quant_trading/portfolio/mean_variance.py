@@ -13,6 +13,7 @@ the caller to install ``scipy`` when it is missing.
 from __future__ import annotations
 
 import math
+import numbers
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -119,7 +120,7 @@ class MeanVarianceResult:
             raise TypeError(f"data must be a mapping (got {type(data).__name__})")
 
         def _number(field: str, value: Any) -> float:
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
+            if isinstance(value, bool) or not isinstance(value, numbers.Real):
                 raise TypeError(f"{field} must be a number (got {value!r})")
             if not math.isfinite(value):
                 raise ValueError(f"{field} must be finite (got {value!r})")
@@ -218,14 +219,14 @@ class MeanVarianceOptimizer:
             raise ValueError("expected_returns must not be empty")
         if not covariance:
             raise ValueError("covariance must not be empty")
-        if isinstance(risk_aversion, bool) or not isinstance(risk_aversion, (int, float)):
+        if isinstance(risk_aversion, bool) or not isinstance(risk_aversion, numbers.Real):
             raise TypeError(f"risk_aversion must be a number (got {risk_aversion!r})")
         if not math.isfinite(risk_aversion):
             raise ValueError(f"risk_aversion must be finite (got {risk_aversion!r})")
         if risk_aversion < 0:
             raise ValueError(f"risk_aversion must be non-negative (got {risk_aversion})")
         if target_return is not None and (
-            isinstance(target_return, bool) or not isinstance(target_return, (int, float))
+            isinstance(target_return, bool) or not isinstance(target_return, numbers.Real)
         ):
             raise ValueError(f"target_return must be a number (got {target_return!r})")
         if target_return is not None and not math.isfinite(target_return):
@@ -234,7 +235,7 @@ class MeanVarianceOptimizer:
             raise TypeError(f"long_only must be a bool (got {type(long_only).__name__})")
 
         for symbol, value in expected_returns.items():
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
+            if isinstance(value, bool) or not isinstance(value, numbers.Real):
                 raise TypeError(f"expected_returns[{symbol!r}] must be a number (got {value!r})")
             if not math.isfinite(value):
                 raise ValueError(f"expected_returns[{symbol!r}] must be finite (got {value!r})")
@@ -244,7 +245,7 @@ class MeanVarianceOptimizer:
                     f"covariance[{row_symbol!r}] must be a mapping " f"(got {type(row).__name__})"
                 )
             for col_symbol, value in row.items():
-                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                if isinstance(value, bool) or not isinstance(value, numbers.Real):
                     raise TypeError(
                         f"covariance[{row_symbol!r}][{col_symbol!r}] must be a number "
                         f"(got {value!r})"

@@ -27,6 +27,7 @@ Produce a serializable summary of portfolio state::
 
 """
 
+import numbers
 from dataclasses import dataclass, field
 from datetime import datetime
 from math import copysign, isfinite
@@ -253,7 +254,7 @@ class Holding:
         """
 
         def _finite(value: Any, default: float = 0.0) -> float:
-            if isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value):
+            if isinstance(value, numbers.Real) and not isinstance(value, bool) and isfinite(value):
                 return float(value)
             try:
                 result = float(value)
@@ -838,7 +839,7 @@ class Portfolio:
             last_rebalance = last_rebalance_raw
 
         def _finite(value: Any, default: float = 0.0) -> float:
-            if isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value):
+            if isinstance(value, numbers.Real) and not isinstance(value, bool) and isfinite(value):
                 return float(value)
             try:
                 result = float(value)

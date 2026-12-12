@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import io
 import math
+import numbers
 from collections.abc import Callable
 from dataclasses import dataclass, fields
 from datetime import datetime
@@ -68,7 +69,7 @@ def _finite(value: Any, default: float = 0.0) -> float:
     # True/False to be treated as 1.0/0.0
     if isinstance(value, bool):
         return default
-    if isinstance(value, (int, float)) and math.isfinite(value):
+    if isinstance(value, numbers.Real) and math.isfinite(value):
         return float(value)
     try:
         result = float(value)
@@ -148,7 +149,7 @@ class ReportConfig:
         """
         if (
             isinstance(self.dpi, bool)
-            or not isinstance(self.dpi, (int, float))
+            or not isinstance(self.dpi, numbers.Real)
             or not math.isfinite(self.dpi)
             or self.dpi < 1
         ):

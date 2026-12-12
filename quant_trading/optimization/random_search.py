@@ -18,6 +18,7 @@ Examples:
 
 """
 
+import numbers
 from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from datetime import datetime
@@ -176,7 +177,7 @@ def _mock_evaluate_params_worker(
 
     """
     # Deterministic score based on parameter values for reproducibility
-    score = float(sum(v if isinstance(v, (int, float)) else 0 for v in params.values()))
+    score = float(sum(v if isinstance(v, numbers.Real) else 0 for v in params.values()))
     return params, score, None
 
 
@@ -296,7 +297,7 @@ class RandomSearch(BaseOptimizer):
         )
         if (
             isinstance(n_iter, bool)
-            or not isinstance(n_iter, (int, float))
+            or not isinstance(n_iter, numbers.Real)
             or not np.isfinite(n_iter)
             or n_iter < 1
         ):
@@ -305,7 +306,7 @@ class RandomSearch(BaseOptimizer):
             )
         if random_state is not None and (
             isinstance(random_state, bool)
-            or not isinstance(random_state, (int, float))
+            or not isinstance(random_state, numbers.Real)
             or not np.isfinite(random_state)
         ):
             raise ValueError(
@@ -318,11 +319,11 @@ class RandomSearch(BaseOptimizer):
         # Accept an integer-valued float (e.g. 10.0) by coercing it to ``int``
         # and reject a fractional float (e.g. 10.5) with a clear error instead
         # of an opaque TypeError deep inside the numpy call.
-        if isinstance(n_iter, float):
+        if not isinstance(n_iter, int):
             if n_iter != int(n_iter):
                 raise ValueError(f"invalid n_iter: the value must be an integer (got {n_iter})")
             n_iter = int(n_iter)
-        if random_state is not None and isinstance(random_state, float):
+        if random_state is not None and not isinstance(random_state, int):
             if random_state != int(random_state):
                 raise ValueError(
                     f"invalid random_state: the value must be an integer (got {random_state})"

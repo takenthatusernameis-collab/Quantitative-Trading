@@ -11,6 +11,7 @@ True
 """
 
 import math
+import numbers
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, cast
@@ -114,14 +115,14 @@ def _validate_periods_per_year(periods_per_year: float) -> int:
     """
     if (
         isinstance(periods_per_year, bool)
-        or not isinstance(periods_per_year, (int, float))
+        or not isinstance(periods_per_year, numbers.Real)
         or not math.isfinite(periods_per_year)
         or periods_per_year < 1
     ):
         raise ValueError(
             f"invalid periods_per_year: the value must be at least 1 (got {periods_per_year})"
         )
-    if isinstance(periods_per_year, float):
+    if not isinstance(periods_per_year, int):
         if periods_per_year != int(periods_per_year):
             raise ValueError(
                 f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
@@ -156,7 +157,7 @@ def _validate_init_param(value: Any, name: str, predicate: Any, message: str) ->
     """
     if (
         isinstance(value, bool)
-        or not isinstance(value, (int, float))
+        or not isinstance(value, numbers.Real)
         or not math.isfinite(value)
         or not predicate(value)
     ):
@@ -277,7 +278,7 @@ class RiskAttribution:
 
         def _finite(value: Any, default: float = 0.0) -> float:
             if (
-                isinstance(value, (int, float))
+                isinstance(value, numbers.Real)
                 and not isinstance(value, bool)
                 and math.isfinite(value)
             ):
@@ -467,7 +468,7 @@ class PortfolioRisk:
 
         def _finite(value: Any, default: float = 0.0) -> float:
             if (
-                isinstance(value, (int, float))
+                isinstance(value, numbers.Real)
                 and not isinstance(value, bool)
                 and math.isfinite(value)
             ):
@@ -1263,12 +1264,12 @@ class RiskManager:
         if lookback is not None:
             if (
                 isinstance(lookback, bool)
-                or not isinstance(lookback, (int, float))
+                or not isinstance(lookback, numbers.Real)
                 or not math.isfinite(lookback)
                 or lookback < 1
             ):
                 raise ValueError(f"invalid lookback: the value must be at least 1 (got {lookback})")
-            if isinstance(lookback, float) and lookback != int(lookback):
+            if not isinstance(lookback, int) and lookback != int(lookback):
                 raise ValueError(f"invalid lookback: the value must be an integer (got {lookback})")
             lookback = int(lookback)
             frame = cast(pd.DataFrame, frame.iloc[-lookback:])
@@ -1568,14 +1569,14 @@ class RiskManager:
         periods_per_year = _validate_periods_per_year(periods_per_year)
         if (
             isinstance(max_iter, bool)
-            or not isinstance(max_iter, (int, float))
+            or not isinstance(max_iter, numbers.Real)
             or not math.isfinite(max_iter)
             or max_iter < 1
         ):
             raise ValueError(
                 f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})"
             )
-        if isinstance(max_iter, float) and max_iter != int(max_iter):
+        if not isinstance(max_iter, int) and max_iter != int(max_iter):
             raise ValueError(f"invalid max_iter: the value must be an integer (got {max_iter})")
         max_iter = int(max_iter)
         if not self.positions:
@@ -1648,14 +1649,14 @@ class RiskManager:
         periods_per_year = _validate_periods_per_year(periods_per_year)
         if (
             isinstance(max_iter, bool)
-            or not isinstance(max_iter, (int, float))
+            or not isinstance(max_iter, numbers.Real)
             or not math.isfinite(max_iter)
             or max_iter < 1
         ):
             raise ValueError(
                 f"invalid max_iter: the value must be an integer of at least 1 (got {max_iter})"
             )
-        if isinstance(max_iter, float) and max_iter != int(max_iter):
+        if not isinstance(max_iter, int) and max_iter != int(max_iter):
             raise ValueError(f"invalid max_iter: the value must be an integer (got {max_iter})")
         max_iter = int(max_iter)
         if not self.positions:

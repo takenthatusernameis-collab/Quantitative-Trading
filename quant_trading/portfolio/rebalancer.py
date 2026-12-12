@@ -27,6 +27,7 @@ True
 
 """
 
+import numbers
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from math import copysign, isfinite
@@ -73,7 +74,7 @@ def _finite(value: Any, default: float = 0.0) -> float:
     # True/False to be treated as 1.0/0.0
     if isinstance(value, bool):
         return default
-    if isinstance(value, (int, float)) and isfinite(value):
+    if isinstance(value, numbers.Real) and isfinite(value):
         return float(value)
     try:
         result = float(value)
@@ -540,7 +541,7 @@ class Rebalancer:
             for symbol, weight in target.items():
                 if (
                     isinstance(weight, bool)
-                    or not isinstance(weight, (int, float))
+                    or not isinstance(weight, numbers.Real)
                     or not isfinite(weight)
                 ):
                     raise ValueError(
@@ -550,7 +551,7 @@ class Rebalancer:
 
         if (
             isinstance(rebalance_threshold, bool)
-            or not isinstance(rebalance_threshold, (int, float))
+            or not isinstance(rebalance_threshold, numbers.Real)
             or not (0.0 <= rebalance_threshold <= 1.0)
         ):
             raise ValueError(
@@ -1445,7 +1446,7 @@ class Rebalancer:
         for symbol, weight in allocation.items():
             if (
                 isinstance(weight, bool)
-                or not isinstance(weight, (int, float))
+                or not isinstance(weight, numbers.Real)
                 or not isfinite(weight)
             ):
                 raise ValueError(

@@ -25,6 +25,7 @@ Examples:
 """
 
 import math
+import numbers
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, cast
@@ -69,7 +70,7 @@ def _finite(value: Any, default: float = 0.0) -> float:
     # True/False to be treated as 1.0/0.0
     if isinstance(value, bool):
         return default
-    if isinstance(value, (int, float)) and math.isfinite(value):
+    if isinstance(value, numbers.Real) and math.isfinite(value):
         return float(value)
     try:
         result = float(value)
@@ -491,19 +492,19 @@ class RegimeDetector:
         """
         if (
             isinstance(window, bool)
-            or not isinstance(window, (int, float))
+            or not isinstance(window, numbers.Real)
             or not math.isfinite(window)
             or window < 1
         ):
             raise ValueError(
                 f"invalid window: the value must be an integer of at least 1 " f"(got {window})"
             )
-        if isinstance(window, float) and window != int(window):
+        if not isinstance(window, int) and window != int(window):
             raise ValueError(f"invalid window: the value must be an integer (got {window})")
         window = int(window)
         if (
             isinstance(periods_per_year, bool)
-            or not isinstance(periods_per_year, (int, float))
+            or not isinstance(periods_per_year, numbers.Real)
             or not math.isfinite(periods_per_year)
             or periods_per_year < 1
         ):
@@ -511,7 +512,7 @@ class RegimeDetector:
                 f"invalid periods_per_year: the value must be at least 1 and "
                 f"finite (got {periods_per_year})"
             )
-        if isinstance(periods_per_year, float):
+        if not isinstance(periods_per_year, int):
             if periods_per_year != int(periods_per_year):
                 raise ValueError(
                     f"invalid periods_per_year: the value must be an integer (got {periods_per_year})"
@@ -519,7 +520,7 @@ class RegimeDetector:
             periods_per_year = int(periods_per_year)
         if (
             isinstance(vol_threshold, bool)
-            or not isinstance(vol_threshold, (int, float))
+            or not isinstance(vol_threshold, numbers.Real)
             or not math.isfinite(vol_threshold)
         ):
             raise ValueError(
@@ -527,7 +528,7 @@ class RegimeDetector:
             )
         if (
             isinstance(return_threshold, bool)
-            or not isinstance(return_threshold, (int, float))
+            or not isinstance(return_threshold, numbers.Real)
             or not math.isfinite(return_threshold)
         ):
             raise ValueError(

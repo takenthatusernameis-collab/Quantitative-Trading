@@ -8,6 +8,7 @@ parameter interactions and line plots for 1D sensitivity analysis.
 from __future__ import annotations
 
 import math
+import numbers
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -60,7 +61,7 @@ def _finite(value: Any, default: float = 0.0) -> float:
     # True/False to be treated as 1.0/0.0
     if isinstance(value, bool):
         return default
-    if isinstance(value, (int, float)) and math.isfinite(value):
+    if isinstance(value, numbers.Real) and math.isfinite(value):
         return float(value)
     try:
         result = float(value)
@@ -116,7 +117,7 @@ class SensitivityConfig:
         """
         if (
             isinstance(self.dpi, bool)
-            or not isinstance(self.dpi, (int, float))
+            or not isinstance(self.dpi, numbers.Real)
             or not math.isfinite(self.dpi)
             or self.dpi < 1
         ):
@@ -132,7 +133,7 @@ class SensitivityConfig:
         if (
             not isinstance(self.figure_size, (list, tuple))
             or len(self.figure_size) != 2
-            or any(isinstance(v, bool) or not isinstance(v, int) or v < 1 for v in self.figure_size)
+            or any(isinstance(v, bool) or not isinstance(v, numbers.Integral) or v < 1 for v in self.figure_size)
         ):
             raise ValueError(
                 f"invalid figure_size: the value must be a two-element sequence "
