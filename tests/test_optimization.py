@@ -6262,6 +6262,46 @@ class TestFiniteOrZero:
             assert isinstance(result, float)
             assert not isinstance(result, bool)
 
+    def test_finite_or_zero_coerces_finite_to_plain_float(self) -> None:
+        from decimal import Decimal
+        from fractions import Fraction
+
+        from quant_trading.optimization.base import _finite_or_zero
+
+        # Finite non-float numerics are coerced to plain float, honouring
+        # the ``-> float`` contract (Decimal behaves the same: a finite
+        # Decimal is converted via float()).
+        cases = [
+            (2, 2.0),
+            (np.int64(2), 2.0),
+            (np.float32(1.5), 1.5),
+            (np.float16(1.5), 1.5),
+            (Fraction(3, 2), 1.5),
+            (Decimal("1.5"), 1.5),
+        ]
+        for value, expected in cases:
+            result = _finite_or_zero(value)
+            assert type(result) is float
+            assert result == expected
+
+    def test_finite_or_zero_decimal_non_finite_maps_to_zero(self) -> None:
+        from decimal import Decimal
+
+        from quant_trading.optimization.base import _finite_or_zero
+
+        for value in [Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")]:
+            result = _finite_or_zero(value)
+            assert type(result) is float
+            assert result == 0.0
+
+    def test_finite_or_zero_oversized_int_raises_overflow_error(self) -> None:
+        from quant_trading.optimization.base import _finite_or_zero
+
+        # Pre-existing behaviour at the math.isfinite check; float()
+        # coercion after it introduces no new failure class.
+        with pytest.raises(OverflowError):
+            _finite_or_zero(10**400)
+
 
 class TestGridSearchParallelRecoveryDemo:
     """Tests for grid_search._test_parallel_recovery (covers lines 741-784)."""

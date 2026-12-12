@@ -1,3 +1,33 @@
+## Session 2026-12-12 (56th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 55th session's assigned next task: coerce the finite return of `_finite_or_zero` to plain `float` (`quant_trading/optimization/base.py:549`).
+
+### What changed
+- `quant_trading/optimization/base.py`: final `return value` → `return float(value)` in `_finite_or_zero` (bool/`np.bool_` guard returning `0.0` stays first; `None`/NaN/inf behavior unchanged); added `_finite_or_zero(2) -> 2.0` doctest. All seven objective wrappers (`maximize_sharpe`, `maximize_total_return`, `maximize_calmar`, `maximize_sortino`, `minimize_max_drawdown`, `maximize_profit_factor`, `maximize_win_rate`) delegate to it, so they now always return plain `float`.
+- `tests/test_optimization.py`: three new tests in `TestFiniteOrZero` — `test_finite_or_zero_coerces_finite_to_plain_float` (`type(...) is float` + value for `2`, `np.int64(2)`, `np.float32(1.5)`, `np.float16(1.5)`, `Fraction(3, 2)`, `Decimal("1.5")`), `test_finite_or_zero_decimal_non_finite_maps_to_zero` (`Decimal` NaN/±Infinity → `0.0`), and `test_finite_or_zero_oversized_int_raises_overflow_error` (locks in the pre-existing `OverflowError` for `10**400`; see next task — this test must be updated when that lands).
+
+### Verified (this session)
+- Probe before fix: `2 -> int`, `np.int64(2) -> np.int64`, `np.float32(1.5) -> np.float32`, `Fraction(3, 2) -> Fraction`, `Decimal("1.5") -> Decimal`; after fix every case (incl. `np.float16`, `Decimal`) returns plain `float` with the same value, and `None`/NaN/inf/bool/`np.bool_` still return `0.0`. `Decimal("1e400")` → `0.0` (its `math.isfinite` is `False`), unchanged.
+- Oversized ints verified, not assumed: `10**400` and `Fraction(10**400, 1)` raise `OverflowError` at the pre-existing `math.isfinite(value)` check, before `float()` is reached — so the coercion introduces no new failure class (locked in by the new test).
+- `TestFiniteOrZero` + `test_finite_or_zero_maps_none_to_zero`: **9 passed**.
+- `tests/test_optimization.py` + `tests/test_edge_case_invariants.py`: **357 passed, 133 skipped**.
+- Doctests of `quant_trading/optimization/base.py`: **26 passed**. `ruff check` and `black --check` on both touched files: passed.
+- Full suite (`pytest -q`, ~700s) not rerun this session.
+
+### Failed approaches
+- None.
+
+### Remains unresolved
+- Oversized `Real` inputs raise `OverflowError` instead of falling back: probed this session — `_finite(10**400, default=7.0)` and `_finite(Fraction(10**400, 1))` raise `OverflowError` (from `math.isfinite` in the `Real` branch; `float()` fallback would raise too and is not caught), and `_finite_or_zero(10**400)` likewise. This contradicts `_finite`'s stated purpose ("unconvertible values are replaced with `default` so a corrupted dictionary cannot poison..."). See next task. (`str`/`list` inputs to `_finite_or_zero` raise `TypeError` at `math.isfinite`; its `float | None` signature puts them out of contract — not part of the next task unless deliberately decided.)
+- `BacktestMetrics` validates float fields as finite `numbers.Real` but does not coerce them: probed this session, `BacktestMetrics(sharpe_ratio=np.int64(2)).sharpe_ratio` stays `np.int64` and `json.dumps(metrics.to_dict())` raises `TypeError: Object of type int64 is not JSON serializable`. Observed only; not assigned (larger blast radius — many dataclasses share the validate-only pattern).
+- `mypy 2.4.1` in this env reports ~231 pre-existing "has-type" errors (tool-version mismatch vs mypy 1.x); not usable as a gate.
+- `test_mean_variance.py` requires scipy (not installed); Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys.
+- Working tree holds this session's changes uncommitted; do not commit unless explicitly asked.
+
+### Next task (one, bounded)
+Make every `_finite` helper (and `_finite_or_zero`) fall back to its `default`/`0.0` for oversized `Real` inputs (`10**400`, `Fraction(10**400, 1)`) instead of raising `OverflowError`: guard the `math.isfinite` `Real` branch and add `OverflowError` to the `float()` fallback's except clause (mirroring the existing `TypeError`/`ValueError` handling), in all 20 `_finite` copies — 13 module-level (`risk/limits.py`, `config/settings.py`, `utils/formatting.py`, `monte_carlo/simulator.py`, `optimization/base.py`, `optimization/sensitivity.py`, `portfolio/rebalancer.py`, `backtest/analysis.py`, `backtest/metrics.py`, `backtest/report.py`, `backtest/trade_analysis.py`, `regime/detector.py`, `strategies/base.py`) and 7 nested (`risk/manager.py` x2, `risk/metrics.py`, `portfolio/portfolio.py` x2, `backtest/engine.py` x2) — plus `_finite_or_zero` in `optimization/base.py`. Evidence: probe above (this session) — `_finite(10**400, default=7.0)` raises `OverflowError` while `_finite(Decimal("1e400"), default=7.0)`, `_finite("1.5")`, and `_finite([1])` already fall back correctly, so only the `Real`-branch/`float()` overflow path is broken. Constraints: preserve the bool/`np.bool_` guard staying first, string-numeric parsing (`"3.14" -> 3.14`), `Decimal` behavior, and all normal-value results; keep `_finite_or_zero`'s `TypeError` for `str`/`list` (out of its `float | None` signature) — scope this task to the `OverflowError` class only. Update `test_finite_or_zero_oversized_int_raises_overflow_error` (added this session) to assert `0.0`, extend `tests/test_framework_numpy_scalar_acceptance.py` (`FINITE_FUNCS` + nested `from_dict` helpers) with sentinel-default assertions for `10**400`/`Fraction(10**400, 1)`, and rerun `test_framework_numpy_scalar_acceptance.py`, `test_optimization.py`, `test_edge_case_invariants.py`, the risk/config/portfolio/serialization batch, and doctests of touched modules.
+
 ## Session 2026-12-12 (55th) — COMPLETED (handoff to next agent)
 
 ### Task executed

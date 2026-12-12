@@ -560,6 +560,8 @@ def _finite_or_zero(value: float | None) -> float:
         0.0
         >>> _finite_or_zero(1.5)
         1.5
+        >>> _finite_or_zero(2)
+        2.0
         >>> _finite_or_zero(True)
         0.0
 
@@ -570,7 +572,7 @@ def _finite_or_zero(value: float | None) -> float:
         return 0.0
     if not math.isfinite(value):
         return 0.0
-    return value
+    return float(value)
 
 
 def maximize_sharpe(result: BacktestResult) -> float:
