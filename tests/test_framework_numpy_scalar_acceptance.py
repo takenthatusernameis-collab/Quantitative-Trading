@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from quant_trading.backtest.analysis import _finite as _backtest_analysis_fin
-from quant_trading.backtest.engine import BacktestConfig
+from quant_trading.backtest.engine import BacktestConfig, BacktestResult, Trade
 from quant_trading.backtest.metrics import _finite as _backtest_metrics_fin
 from quant_trading.backtest.report import _finite as _backtest_report_fin
 from quant_trading.backtest.trade_analysis import _finite as _backtest_trade_analysis_fin
@@ -21,17 +21,23 @@ from quant_trading.config.settings import BacktestConfig as ConfigBacktestConfig
 from quant_trading.config.settings import _finite as _config_settings_fin
 from quant_trading.data.synthetic import _validate_synthetic_days, _validate_synthetic_seed
 from quant_trading.monte_carlo.simulator import MonteCarloSimulator, _validate_percentile
+from quant_trading.monte_carlo.simulator import _finite as _monte_carlo_fin
 from quant_trading.optimization.base import _finite as _optimization_fin
 from quant_trading.optimization.base import _validate_non_negative_int
 from quant_trading.optimization.sensitivity import _finite as _sensitivity_fin
+from quant_trading.portfolio.portfolio import Holding, Portfolio
 from quant_trading.portfolio.rebalancer import _finite as _rebalancer_fin
 from quant_trading.regime.detector import RegimeDetector
+from quant_trading.regime.detector import _finite as _regime_fin
 from quant_trading.risk.limits import PortfolioLimit, _finite, _validate_init_param
+from quant_trading.risk.manager import PortfolioRisk, RiskAttribution
 from quant_trading.risk.manager import _validate_confidence as _manager_confidence
 from quant_trading.risk.manager import _validate_periods_per_year as _manager_periods_per_year
+from quant_trading.risk.metrics import RiskMetrics
 from quant_trading.risk.metrics import _validate_confidence as _metrics_confidence
 from quant_trading.risk.metrics import _validate_periods_per_year as _metrics_periods_per_year
 from quant_trading.risk.metrics import _validate_risk_free_rate as _metrics_risk_free_rate
+from quant_trading.strategies.base import _finite as _strategies_base_fin
 from quant_trading.utils.formatting import _finite as _formatting_fin
 
 PERIODS_PER_YEAR_FUNCS = (_manager_periods_per_year, _metrics_periods_per_year)
@@ -51,6 +57,9 @@ FINITE_FUNCS = (
     _backtest_metrics_fin,
     _backtest_report_fin,
     _backtest_trade_analysis_fin,
+    _monte_carlo_fin,
+    _regime_fin,
+    _strategies_base_fin,
 )
 
 
@@ -182,6 +191,84 @@ class TestFiniteHelpers:
             assert func("x") == 0.0
             assert func(None) == 0.0
             assert func(True) == 0.0
+
+    def test_rejects_numpy_bool_across_copies(self) -> None:
+        """``np.bool_`` falls back to ``default`` like Python ``bool`` in every copy."""
+        for func in FINITE_FUNCS:
+            assert func(np.bool_(True)) == 0.0
+            assert func(np.bool_(False)) == 0.0
+            assert func(np.bool_(True), default=99.0) == 99.0
+            assert func(np.bool_(False), default=99.0) == 99.0
+
+
+class TestNestedFiniteHelpers:
+    """Nested ``_finite`` copies in ``from_dict`` reject bool and ``np.bool_``."""
+
+    def test_risk_attribution_rejects_bool_and_numpy_bool(self) -> None:
+        """``RiskAttribution.from_dict`` sanitizes bool fields to ``0.0``."""
+        restored = RiskAttribution.from_dict({"portfolio_var": np.bool_(True)})
+        assert restored.portfolio_var == 0.0
+        restored = RiskAttribution.from_dict({"portfolio_var": True})
+        assert restored.portfolio_var == 0.0
+        restored = RiskAttribution.from_dict({"portfolio_var": 2.5})
+        assert restored.portfolio_var == 2.5
+
+    def test_portfolio_risk_rejects_bool_and_numpy_bool(self) -> None:
+        """``PortfolioRisk.from_dict`` sanitizes bool fields to ``0.0``."""
+        restored = PortfolioRisk.from_dict({"total_market_value": np.bool_(True)})
+        assert restored.total_market_value == 0.0
+        restored = PortfolioRisk.from_dict({"total_market_value": True})
+        assert restored.total_market_value == 0.0
+        restored = PortfolioRisk.from_dict({"total_market_value": 2.5})
+        assert restored.total_market_value == 2.5
+
+    def test_risk_metrics_rejects_bool_and_numpy_bool(self) -> None:
+        """``RiskMetrics.from_dict`` sanitizes bool fields to ``0.0``."""
+        restored = RiskMetrics.from_dict({"var_95": np.bool_(True)})
+        assert restored.var_95 == 0.0
+        restored = RiskMetrics.from_dict({"var_95": True})
+        assert restored.var_95 == 0.0
+        restored = RiskMetrics.from_dict({"var_95": 2.5})
+        assert restored.var_95 == 2.5
+
+    def test_holding_rejects_bool_and_numpy_bool(self) -> None:
+        """``Holding.from_dict`` sanitizes bool fields to ``0.0``."""
+        restored = Holding.from_dict({"symbol": "AAPL", "quantity": np.bool_(True)})
+        assert restored.quantity == 0.0
+        restored = Holding.from_dict({"symbol": "AAPL", "quantity": True})
+        assert restored.quantity == 0.0
+        restored = Holding.from_dict({"symbol": "AAPL", "quantity": 2.5})
+        assert restored.quantity == 2.5
+
+    def test_portfolio_rejects_bool_and_numpy_bool(self) -> None:
+        """``Portfolio.from_dict`` sanitizes bool fields to ``0.0``."""
+        restored = Portfolio.from_dict({"cash": np.bool_(True), "holdings": {}})
+        assert restored.cash == 0.0
+        restored = Portfolio.from_dict({"cash": True, "holdings": {}})
+        assert restored.cash == 0.0
+        restored = Portfolio.from_dict({"cash": 2.5, "holdings": {}})
+        assert restored.cash == 2.5
+
+    def test_trade_rejects_bool_and_numpy_bool(self) -> None:
+        """``Trade.from_dict`` sanitizes bool fields to ``0.0``."""
+        restored = Trade.from_dict({"quantity": np.bool_(True), "price": np.bool_(True)})
+        assert restored.quantity == 0.0
+        assert restored.price == 0.0
+        restored = Trade.from_dict({"quantity": True, "price": True})
+        assert restored.quantity == 0.0
+        assert restored.price == 0.0
+        restored = Trade.from_dict({"quantity": 2.5, "price": 1.5})
+        assert restored.quantity == 2.5
+        assert restored.price == 1.5
+
+    def test_backtest_result_rejects_bool_and_numpy_bool(self) -> None:
+        """``BacktestResult.from_dict`` sanitizes bool fields to ``0.0``."""
+        restored = BacktestResult.from_dict({"initial_capital": np.bool_(True)})
+        assert restored.initial_capital == 0.0
+        restored = BacktestResult.from_dict({"initial_capital": True})
+        assert restored.initial_capital == 0.0
+        restored = BacktestResult.from_dict({"initial_capital": 2.5})
+        assert restored.initial_capital == 2.5
 
 
 class TestPercentileValidator:

@@ -1,3 +1,35 @@
+## Session 2026-12-12 (54th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 53rd session's assigned next task: reject `np.bool_` in all `_finite` copies so it falls back to `default` like Python `bool`.
+
+### What changed
+- Inventory correction: there are **20** `_finite` copies, not 14 — 13 module-level (the 53rd session's list missed `monte_carlo/simulator.py`, `regime/detector.py`, `strategies/base.py`, which were also absent from its test's `FINITE_FUNCS`) and 7 nested (it missed `backtest/engine.py` x2 in `Trade.from_dict`/`BacktestResult.from_dict` and `portfolio/portfolio.py` x2 in `Holding.from_dict`/`Portfolio.from_dict`). All 20 now guard `isinstance(value, (bool, np.bool_))` before the `numbers.Real`/`float()` fallback.
+- Nested copies additionally leaked Python `bool` (`True -> 1.0`) through the `float()` fallback because the `Real and not bool` condition fell through to `try: float(value)`; restructuring them to the module-level early guard fixed both leaks. `BacktestResult`'s nested copy had no bool check at all.
+- Added `import numpy as np` (core dependency, placement per ruff I001) to the 8 patched files that lacked it: `backtest/analysis.py`, `backtest/engine.py`, `config/settings.py`, `portfolio/portfolio.py`, `portfolio/rebalancer.py`, `risk/limits.py`, `strategies/base.py`, `utils/formatting.py`.
+- `tests/test_framework_numpy_scalar_acceptance.py`: `FINITE_FUNCS` extended to all 13 module-level copies; new `test_rejects_numpy_bool_across_copies` (sentinel-default assertions) and `TestNestedFiniteHelpers` (7 tests via `RiskAttribution`/`PortfolioRisk`/`RiskMetrics`/`Holding`/`Portfolio`/`Trade`/`BacktestResult.from_dict`, bool + `np.bool_` + normal-value checks).
+- `tests/test_risk_manager.py`: two parametrized expectations updated `(True, 1.0) -> (True, 0.0)` (lines 332, 2166) — they encoded the nested-copy leak.
+
+### Verified (this session)
+- AST probe: all 20 `_finite` bodies now contain an `np.bool_` guard; runtime probe confirmed `0.0`/sentinel fallback and unchanged string/numeric handling for every copy.
+- `tests/test_framework_numpy_scalar_acceptance.py`: **38 passed** (was 30).
+- Risk/config/portfolio/serialization batch (`test_risk_manager`, `test_risk_metrics`, `test_risk_attribution`, `test_limits`, `test_config`, `test_config_yaml_update_robustness`, `test_portfolio`, `test_portfolio_invariants`, `test_serialization_roundtrip`): **1722 passed** (after the 2 expectation updates above).
+- Backtest/monte/regime/strategy-base/core-only batch: **954 passed, 58 skipped**. Optimization + rebalancer suites: **675 passed, 133 skipped**. `test_from_dict_robustness` + invariant suites: **174 passed**.
+- Doctests of all 17 touched modules: **323 passed, 4 skipped**. `ruff check` (whole repo): passed. `black --check`: 259 files unchanged.
+- Full suite (`pytest -q`, ~700s) not rerun this session.
+
+### Failed approaches
+- None outright. Minor: first ruff run flagged I001 import-order on the 5 files where `import numpy` was inserted mid-block; fixed with `ruff check --fix` on those files only (no logic change).
+
+### Remains unresolved
+- `_finite_or_zero` (`quant_trading/optimization/base.py:549`, used by the objective wrappers at lines 604–821) still returns bool inputs unchanged: `_finite_or_zero(True) is True`, `_finite_or_zero(np.bool_(True))` returns `np.True_`, violating its `-> float` contract. Same defect class; see next task.
+- `mypy 2.4.1` in this env reports ~231 pre-existing "has-type" errors (tool-version mismatch vs mypy 1.x); not usable as a gate.
+- `test_mean_variance.py` requires scipy (not installed); Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys.
+- Working tree holds this session's changes uncommitted; do not commit unless explicitly asked.
+
+### Next task (one, bounded)
+Reject bool in `_finite_or_zero` (`quant_trading/optimization/base.py:549`): add an `isinstance(value, (bool, np.bool_))` guard returning `0.0` before the `math.isfinite` check (the module already imports numpy), keeping the `float | None` signature and all existing behavior for `None`/NaN/inf/numeric inputs. Evidence: `_finite_or_zero(True)` currently returns `True` and `_finite_or_zero(np.bool_(True))` returns `np.True_` (verified this session), while every `_finite` copy now falls back to `default` for both. Add tests beside `TestFiniteOrZero` in `tests/test_optimization.py` (line ~6231) asserting `_finite_or_zero(True) == 0.0`, `_finite_or_zero(np.bool_(True)) == 0.0`, and `isinstance(..., float)`; rerun `test_optimization.py`, `test_edge_case_invariants.py`, and the module doctests.
+
 ## Session 2026-12-12 (53rd) — COMPLETED (handoff to next agent)
 
 ### Task executed

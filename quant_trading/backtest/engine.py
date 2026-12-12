@@ -65,6 +65,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast
 
+import numpy as np
 import pandas as pd
 
 from quant_trading.backtest.metrics import BacktestMetrics
@@ -305,11 +306,9 @@ class Trade:
             timestamp = datetime(1970, 1, 1)
 
         def _finite(value: Any, default: Any = 0.0) -> Any:
-            if (
-                isinstance(value, numbers.Real)
-                and not isinstance(value, bool)
-                and math.isfinite(value)
-            ):
+            if isinstance(value, (bool, np.bool_)):
+                return default
+            if isinstance(value, numbers.Real) and math.isfinite(value):
                 return value
             try:
                 result = float(value)
@@ -775,6 +774,8 @@ class BacktestResult:
             return _datetime(1970, 1, 1)
 
         def _finite(value: Any, default: float = 0.0) -> float:
+            if isinstance(value, (bool, np.bool_)):
+                return default
             try:
                 result = float(value)
             except (TypeError, ValueError):

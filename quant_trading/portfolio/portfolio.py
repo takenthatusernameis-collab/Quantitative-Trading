@@ -33,6 +33,8 @@ from datetime import datetime
 from math import copysign, isfinite
 from typing import Any
 
+import numpy as np
+
 from quant_trading.strategies.base import Position
 
 
@@ -254,7 +256,9 @@ class Holding:
         """
 
         def _finite(value: Any, default: float = 0.0) -> float:
-            if isinstance(value, numbers.Real) and not isinstance(value, bool) and isfinite(value):
+            if isinstance(value, (bool, np.bool_)):
+                return default
+            if isinstance(value, numbers.Real) and isfinite(value):
                 return float(value)
             try:
                 result = float(value)
@@ -839,7 +843,9 @@ class Portfolio:
             last_rebalance = last_rebalance_raw
 
         def _finite(value: Any, default: float = 0.0) -> float:
-            if isinstance(value, numbers.Real) and not isinstance(value, bool) and isfinite(value):
+            if isinstance(value, (bool, np.bool_)):
+                return default
+            if isinstance(value, numbers.Real) and isfinite(value):
                 return float(value)
             try:
                 result = float(value)

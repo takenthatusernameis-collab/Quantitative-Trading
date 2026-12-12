@@ -67,7 +67,7 @@ def _finite(value: Any, default: float = 0.0) -> float:
     """
     # Explicitly reject bool since bool is a subclass of int but we don't want
     # True/False to be treated as 1.0/0.0
-    if isinstance(value, bool):
+    if isinstance(value, (bool, np.bool_)):
         return default
     if isinstance(value, numbers.Real) and math.isfinite(value):
         return float(value)

@@ -329,7 +329,7 @@ class TestPortfolioRiskSerialization:
             (None, 0.0),
             ([1, 2, 3], 0.0),
             ({"a": 1}, 0.0),
-            (True, 1.0),
+            (True, 0.0),
             (False, 0.0),
         ],
     )
@@ -2163,7 +2163,7 @@ class TestRiskAttributionSerialization:
             (None, 0.0),
             ([1, 2, 3], 0.0),
             ({"a": 1}, 0.0),
-            (True, 1.0),
+            (True, 0.0),
             (False, 0.0),
         ],
     )

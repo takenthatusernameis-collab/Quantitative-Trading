@@ -277,11 +277,9 @@ class RiskAttribution:
         """
 
         def _finite(value: Any, default: float = 0.0) -> float:
-            if (
-                isinstance(value, numbers.Real)
-                and not isinstance(value, bool)
-                and math.isfinite(value)
-            ):
+            if isinstance(value, (bool, np.bool_)):
+                return default
+            if isinstance(value, numbers.Real) and math.isfinite(value):
                 return float(value)
             try:
                 result = float(value)
@@ -467,11 +465,9 @@ class PortfolioRisk:
         )
 
         def _finite(value: Any, default: float = 0.0) -> float:
-            if (
-                isinstance(value, numbers.Real)
-                and not isinstance(value, bool)
-                and math.isfinite(value)
-            ):
+            if isinstance(value, (bool, np.bool_)):
+                return default
+            if isinstance(value, numbers.Real) and math.isfinite(value):
                 return float(value)
             try:
                 result = float(value)
