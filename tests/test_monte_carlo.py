@@ -1556,6 +1556,42 @@ class TestMonteCarloSimulatorPlainTypeCoercion:
         assert type(sim.n_simulations) is int
         assert sim.n_simulations == 10**400
 
+    def test_plain_int_oversized_periods_per_year_accepted_as_plain_int(self) -> None:
+        """Same deliberate decision as ``n_simulations``: the plain-int branch
+        skips the finite check, so a huge plain ``int`` is stored as-is (the
+        ``Fraction`` equivalent raises the "at least 1 and finite" ValueError,
+        tested above)."""
+        sim = self._simulator(periods_per_year=10**400)
+        assert type(sim.periods_per_year) is int
+        assert sim.periods_per_year == 10**400
+
+    def test_plain_int_oversized_n_jobs_accepted_as_plain_int(self) -> None:
+        """Same deliberate decision as ``n_simulations``: the plain-int branch
+        skips the finite check, so a huge plain ``int`` is stored as-is (the
+        ``Fraction`` equivalent raises the "finite number" ValueError, tested
+        above)."""
+        sim = self._simulator(n_jobs=10**400)
+        assert type(sim.n_jobs) is int
+        assert sim.n_jobs == 10**400
+
+    @pytest.mark.parametrize("value", [10**400, -(10**400)])
+    def test_plain_int_oversized_confidence_level_raises_range_value_error(
+        self, value: int
+    ) -> None:
+        """``confidence_level`` has no plain-int branch: oversized plain ints
+        raise the existing range ``ValueError``, never ``OverflowError``."""
+        with pytest.raises(
+            ValueError, match=r"invalid confidence_level: the value must be in the range \(0, 1\)"
+        ):
+            self._simulator(confidence_level=value)
+
+    @pytest.mark.parametrize("value", [10**400, -(10**400)])
+    def test_plain_int_oversized_risk_free_rate_raises_finite_value_error(self, value: int) -> None:
+        """``risk_free_rate`` has no plain-int branch: oversized plain ints
+        raise the existing finite ``ValueError``, never ``OverflowError``."""
+        with pytest.raises(ValueError, match="invalid risk_free_rate: the value must be finite"):
+            self._simulator(risk_free_rate=value)
+
     def test_simulator_run_produces_plain_types_in_result(self) -> None:
         """Integration: simulator.run() produces MonteCarloResult with plain types."""
         from datetime import datetime
