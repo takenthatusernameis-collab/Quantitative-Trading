@@ -6253,6 +6253,15 @@ class TestFiniteOrZero:
         assert _finite_or_zero(0.0) == 0.0
         assert _finite_or_zero(-2.5) == -2.5
 
+    def test_finite_or_zero_rejects_bool(self) -> None:
+        from quant_trading.optimization.base import _finite_or_zero
+
+        for value in [True, False, np.bool_(True), np.bool_(False)]:
+            result = _finite_or_zero(value)
+            assert result == 0.0
+            assert isinstance(result, float)
+            assert not isinstance(result, bool)
+
 
 class TestGridSearchParallelRecoveryDemo:
     """Tests for grid_search._test_parallel_recovery (covers lines 741-784)."""

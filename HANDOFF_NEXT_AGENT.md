@@ -1,3 +1,31 @@
+## Session 2026-12-12 (55th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 54th session's assigned next task: reject bool in `_finite_or_zero` (`quant_trading/optimization/base.py:549`).
+
+### What changed
+- `quant_trading/optimization/base.py`: `_finite_or_zero` now guards `isinstance(value, (bool, np.bool_))` returning `0.0` before the `None`/`math.isfinite` checks (module already imported numpy); added a `_finite_or_zero(True) -> 0.0` doctest. Signature (`float | None -> float`) and behavior for `None`/NaN/inf/numeric inputs unchanged.
+- `tests/test_optimization.py`: new `TestFiniteOrZero.test_finite_or_zero_rejects_bool` asserting `True`/`False`/`np.bool_(True)`/`np.bool_(False)` all return plain `float` `0.0` (value equality plus `isinstance(..., float)` and not-bool checks).
+
+### Verified (this session)
+- Reproduction before fix: `_finite_or_zero(True) is True`, `False -> False`, `np.bool_(True/False)` returned `np.True_`/`np.False_`; after fix all four return `0.0` (`float`), while `None`/NaN/inf still return `0.0` and `1.5`/`np.float64(1.5)`/`np.int64(2)` pass through unchanged.
+- `TestFiniteOrZero` + `test_finite_or_zero_maps_none_to_zero`: **6 passed**.
+- `tests/test_optimization.py` + `tests/test_edge_case_invariants.py`: **354 passed, 133 skipped**.
+- Doctests of `quant_trading/optimization/base.py`: **26 passed**. `ruff check` and `black --check` on both touched files: passed.
+- Full suite (`pytest -q`, ~700s) not rerun this session.
+
+### Failed approaches
+- None.
+
+### Remains unresolved
+- `_finite_or_zero` returns finite inputs unchanged, violating its `-> float` contract for non-float numerics: probed this session — `2 -> int`, `np.int64(2) -> np.int64`, `np.float32(1.5) -> np.float32`, `np.float16(1.5) -> np.float16`, `Fraction(3, 2) -> Fraction`, `Decimal("1.5") -> Decimal`; `maximize_sharpe` on a result with `sharpe_ratio=np.int64(2)` returned `np.int64(2)`. See next task.
+- `mypy 2.4.1` in this env reports ~231 pre-existing "has-type" errors (tool-version mismatch vs mypy 1.x); not usable as a gate.
+- `test_mean_variance.py` requires scipy (not installed); Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys.
+- Working tree holds this session's changes uncommitted; do not commit unless explicitly asked.
+
+### Next task (one, bounded)
+Coerce the finite return of `_finite_or_zero` to plain `float` (`quant_trading/optimization/base.py:~573`): change the final `return value` to `return float(value)`, mirroring the `_finite` copy in the same module (`return float(value)` for `numbers.Real`), preserving the `0.0` results for `None`/NaN/inf/bool/`np.bool_` (bool guard from this session stays first). Evidence: probe above — non-float numerics currently pass through unchanged despite the `-> float` annotation, and objective wrappers (`maximize_sharpe` etc., lines ~604–823) inherit the non-float type. Note oversized ints (`10**400`) already raise `OverflowError` at the existing `math.isfinite` check, so `float()` after it introduces no new failure class — verify this rather than assuming. Add tests beside `TestFiniteOrZero.test_finite_or_zero_rejects_bool` in `tests/test_optimization.py` asserting `type(_finite_or_zero(v)) is float` and value equality for `2`, `np.int64(2)`, `np.float32(1.5)`, `Fraction(3, 2)` (decide `Decimal` explicitly and lock in the choice); rerun `test_optimization.py`, `test_edge_case_invariants.py`, and the module doctests.
+
 ## Session 2026-12-12 (54th) — COMPLETED (handoff to next agent)
 
 ### Task executed
