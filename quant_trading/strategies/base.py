@@ -58,6 +58,43 @@ def _finite(value: Any, default: float = 0.0) -> float:
     return result if math.isfinite(result) else default
 
 
+def _coerce_finite_float(value: Any) -> float | None:
+    """Return ``value`` as a plain ``float`` if it is a finite non-bool Real.
+
+    Booleans (including ``np.bool_``), non-``Real`` values (``Decimal``,
+    ``str``, ``None``, ...), non-finite values, and oversized reals whose
+    ``float()`` conversion overflows all return ``None`` so callers can
+    sanitize them to ``0.0`` instead of leaking ``TypeError``/``OverflowError``.
+
+    Unlike :func:`_finite`, numeric strings are *not* parsed: direct
+    construction keeps the lenient ``from_dict`` contract out of the
+    constructor, which only ever receives already-sanitized values from
+    :meth:`Position.from_dict`.
+
+    Examples:
+        >>> from quant_trading.strategies.base import _coerce_finite_float
+        >>> _coerce_finite_float(1.5)
+        1.5
+        >>> _coerce_finite_float(np.int64(7))
+        7.0
+        >>> _coerce_finite_float(True) is None
+        True
+        >>> _coerce_finite_float("3.14") is None
+        True
+        >>> _coerce_finite_float(float("nan")) is None
+        True
+        >>> _coerce_finite_float(10**400) is None
+        True
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        return None
+    try:
+        result = float(value)
+    except OverflowError:
+        return None
+    return result if math.isfinite(result) else None
+
+
 @dataclass
 class Signal:
     """Trading signal emitted by a strategy.
@@ -251,6 +288,44 @@ class Position:
     unrealized_pnl: float = 0.0
     realized_pnl: float = 0.0
 
+    def __post_init__(self) -> None:
+        """Coerce numeric fields to plain finite floats (unusable → 0.0).
+
+        Finite non-bool ``numbers.Real`` inputs are stored as plain ``float``
+        so ``quantity``/``avg_price``/``current_price``/``unrealized_pnl``/
+        ``realized_pnl`` stay JSON-serializable for numpy/Fraction/int inputs.
+        Booleans, non-``Real`` values (``Decimal``, ``str``, ``None``, ...),
+        non-finite values, and oversized reals are sanitized to ``0.0`` rather
+        than raising. Numeric strings are not parsed by direct construction
+        (the lenient ``from_dict`` path handles that).
+
+        Examples:
+            >>> from quant_trading.strategies.base import Position
+            >>> pos = Position(symbol="AAPL", quantity=100, avg_price=150.0)
+            >>> pos.quantity, type(pos.quantity) is float
+            (100.0, True)
+            >>> pos = Position(symbol="AAPL", quantity=True, avg_price="150")
+            >>> pos.quantity, pos.avg_price
+            (0.0, 0.0)
+            >>> pos = Position(symbol="AAPL", quantity=10**400)
+            >>> pos.quantity
+            0.0
+            >>> import numpy as np
+            >>> pos = Position(symbol="AAPL", quantity=np.int64(100), avg_price=np.float64(150.0))
+            >>> pos.quantity, pos.avg_price, type(pos.quantity) is float
+            (100.0, 150.0, True)
+
+        """
+        for field_name in (
+            "quantity",
+            "avg_price",
+            "current_price",
+            "unrealized_pnl",
+            "realized_pnl",
+        ):
+            coerced = _coerce_finite_float(getattr(self, field_name))
+            setattr(self, field_name, coerced if coerced is not None else 0.0)
+
     @property
     def market_value(self) -> float:
         """Current market value of the position.
@@ -285,7 +360,7 @@ class Position:
             >>> pos = Position(symbol="AAPL", quantity=100, avg_price=150.0, current_price=160.0)
             >>> d = pos.to_dict()
             >>> d["quantity"], d["avg_price"]
-            (100, 150.0)
+            (100.0, 150.0)
 
         """
         return {

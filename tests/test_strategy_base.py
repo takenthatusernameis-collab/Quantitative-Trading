@@ -1,8 +1,12 @@
 """Tests for the strategy base classes."""
 
+import json
 import math
 from datetime import datetime
+from decimal import Decimal
+from fractions import Fraction
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -47,6 +51,215 @@ class TestPosition:
         """Test Position.market_value returns 0 when quantity is zero."""
         pos = Position(symbol="AAPL", quantity=0, current_price=160.0)
         assert pos.market_value == 0.0
+
+
+class TestPositionPlainTypeCoercion:
+    """Direct construction coerces finite Real fields to plain float.
+
+    The sanitize-to-0.0 contract is preserved (never raises): booleans,
+    non-Real values (Decimal/str/None/...), non-finite values, and oversized
+    reals all become plain ``0.0``. ``Position.from_dict`` keeps its own
+    lenient ``_finite`` conversion (numeric strings/Decimals) before
+    construction, so that path is pinned separately below.
+    """
+
+    @staticmethod
+    def _assert_all_plain_float(position: Position) -> None:
+        assert type(position.quantity) is float
+        assert type(position.avg_price) is float
+        assert type(position.current_price) is float
+        assert type(position.unrealized_pnl) is float
+        assert type(position.realized_pnl) is float
+
+    def test_numpy_and_fraction_fields_coerce_to_plain_float(self) -> None:
+        """numpy/Fraction inputs are stored as plain floats, market value derived."""
+        position = Position(
+            symbol="AAPL",
+            quantity=np.int64(2),
+            avg_price=np.float32(100.0),
+            current_price=Fraction(150, 1),
+            unrealized_pnl=np.float64(1000.0),
+            realized_pnl=Fraction(500, 1),
+        )
+        self._assert_all_plain_float(position)
+        assert position.quantity == 2.0
+        assert position.avg_price == 100.0
+        assert position.current_price == 150.0
+        assert position.unrealized_pnl == 1000.0
+        assert position.realized_pnl == 500.0
+        assert position.market_value == 300.0
+        assert position.pnl == 1500.0
+
+    def test_int_fields_coerce_to_plain_float(self) -> None:
+        """Plain int inputs are stored as plain floats."""
+        position = Position(
+            symbol="AAPL",
+            quantity=2,
+            avg_price=100,
+            current_price=150,
+            unrealized_pnl=1000,
+            realized_pnl=500,
+        )
+        self._assert_all_plain_float(position)
+        assert (
+            position.quantity,
+            position.avg_price,
+            position.current_price,
+            position.unrealized_pnl,
+            position.realized_pnl,
+        ) == (2.0, 100.0, 150.0, 1000.0, 500.0)
+        assert position.market_value == 300.0
+
+    def test_json_serializable_and_round_trip(self) -> None:
+        """to_dict of a numpy-typed position dumps to JSON and round-trips."""
+        position = Position(
+            symbol="AAPL",
+            quantity=np.int64(100),
+            avg_price=np.float32(150.0),
+            current_price=Fraction(160, 1),
+            unrealized_pnl=1000.0,
+            realized_pnl=500.0,
+        )
+        payload = json.dumps(position.to_dict())
+        restored = Position.from_dict(json.loads(payload))
+        self._assert_all_plain_float(restored)
+        assert restored == position
+
+    def test_short_and_zero_quantity_preserved(self) -> None:
+        """Short market value stays negative; zero quantity yields 0.0."""
+        short = Position(symbol="AAPL", quantity=-100, avg_price=100.0, current_price=150.0)
+        self._assert_all_plain_float(short)
+        assert short.market_value == -15000.0
+        flat = Position(symbol="AAPL", quantity=0, avg_price=100.0, current_price=150.0)
+        self._assert_all_plain_float(flat)
+        assert flat.market_value == 0.0
+
+    @pytest.mark.parametrize("oversized", [10**400, -(10**400), Fraction(10**400, 1)])
+    @pytest.mark.parametrize(
+        "field",
+        ["quantity", "avg_price", "current_price", "unrealized_pnl", "realized_pnl"],
+    )
+    def test_oversized_field_sanitizes_to_zero(self, field: str, oversized: object) -> None:
+        """An oversized field becomes plain 0.0 instead of OverflowError."""
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "quantity": 2.0,
+            "avg_price": 100.0,
+            "current_price": 150.0,
+            "unrealized_pnl": 0.0,
+            "realized_pnl": 0.0,
+        }
+        kwargs[field] = oversized  # type: ignore[arg-type]
+        position = Position(**kwargs)  # type: ignore[arg-type]
+        self._assert_all_plain_float(position)
+        assert getattr(position, field) == 0.0
+
+    @pytest.mark.parametrize(
+        "field", ["quantity", "avg_price", "current_price", "unrealized_pnl", "realized_pnl"]
+    )
+    @pytest.mark.parametrize("bad", [True, False, np.bool_(True), np.bool_(False)])
+    def test_bool_fields_sanitize_to_zero(self, field: str, bad: object) -> None:
+        """bool/np.bool_ inputs sanitize to 0.0."""
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "quantity": 2.0,
+            "avg_price": 100.0,
+            "current_price": 150.0,
+            "unrealized_pnl": 0.0,
+            "realized_pnl": 0.0,
+        }
+        kwargs[field] = bad  # type: ignore[arg-type]
+        position = Position(**kwargs)  # type: ignore[arg-type]
+        self._assert_all_plain_float(position)
+        assert getattr(position, field) == 0.0
+
+    @pytest.mark.parametrize(
+        "field", ["quantity", "avg_price", "current_price", "unrealized_pnl", "realized_pnl"]
+    )
+    @pytest.mark.parametrize(
+        "bad",
+        [Decimal(2), Decimal(100), "2", "100", "not-a-number", None, [1]],
+    )
+    def test_non_real_fields_sanitize_to_zero(self, field: str, bad: object) -> None:
+        """Non-Real inputs sanitize to 0.0 instead of TypeError."""
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "quantity": 2.0,
+            "avg_price": 100.0,
+            "current_price": 150.0,
+            "unrealized_pnl": 0.0,
+            "realized_pnl": 0.0,
+        }
+        kwargs[field] = bad  # type: ignore[arg-type]
+        position = Position(**kwargs)  # type: ignore[arg-type]
+        self._assert_all_plain_float(position)
+        assert getattr(position, field) == 0.0
+
+    @pytest.mark.parametrize(
+        "field", ["quantity", "avg_price", "current_price", "unrealized_pnl", "realized_pnl"]
+    )
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+    def test_non_finite_fields_sanitize_to_zero(self, field: str, bad: float) -> None:
+        """Non-finite inputs sanitize to 0.0 instead of propagating NaN/inf."""
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "quantity": 2.0,
+            "avg_price": 100.0,
+            "current_price": 150.0,
+            "unrealized_pnl": 0.0,
+            "realized_pnl": 0.0,
+        }
+        kwargs[field] = bad
+        position = Position(**kwargs)  # type: ignore[arg-type]
+        self._assert_all_plain_float(position)
+        assert getattr(position, field) == 0.0
+        assert math.isfinite(position.market_value)
+        assert math.isfinite(position.pnl)
+
+    def test_from_dict_lenient_conversion_unchanged(self) -> None:
+        """from_dict still converts numeric strings/Decimals before construction."""
+        restored = Position.from_dict(
+            {
+                "symbol": "AAPL",
+                "quantity": "100",
+                "avg_price": "150.5",
+                "current_price": Decimal(160),
+            }
+        )
+        assert restored.quantity == 100.0
+        assert restored.avg_price == 150.5
+        assert restored.current_price == 160.0
+        self._assert_all_plain_float(restored)
+
+    def test_from_dict_sanitizes_non_finite(self) -> None:
+        """from_dict keeps sanitizing non-finite values to 0.0."""
+        restored = Position.from_dict(
+            {
+                "symbol": "AAPL",
+                "quantity": float("nan"),
+                "avg_price": float("inf"),
+                "current_price": "not a number",
+                "unrealized_pnl": None,
+                "realized_pnl": float("-inf"),
+            }
+        )
+        assert restored.quantity == 0.0
+        assert restored.avg_price == 0.0
+        assert restored.current_price == 0.0
+        assert restored.unrealized_pnl == 0.0
+        assert restored.realized_pnl == 0.0
+
+    def test_to_position_from_plain_holding_unchanged(self) -> None:
+        """Holding.to_position() on a plain holding yields a plain float Position."""
+        from quant_trading.portfolio.portfolio import Holding
+
+        holding = Holding(symbol="AAPL", quantity=100, avg_cost=100.0, current_price=150.0)
+        position = holding.to_position()
+        self._assert_all_plain_float(position)
+        assert position.quantity == 100.0
+        assert position.avg_price == 100.0
+        assert position.current_price == 150.0
+        assert position.market_value == 15000.0
 
 
 class TestSignal:

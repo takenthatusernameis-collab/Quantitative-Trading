@@ -715,7 +715,7 @@ class RiskManager:
             >>> corrupt = Position("AAPL", 100, float("nan"), float("inf"))
             >>> fixed = rm._sanitize_position(corrupt)
             >>> fixed.quantity, fixed.avg_price, fixed.current_price
-            (100, 0.0, 0.0)
+            (100.0, 0.0, 0.0)
 
         """
         if (
