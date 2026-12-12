@@ -89,6 +89,28 @@ def _finite(value: Any, default: float = 0.0) -> float:
     return result if isfinite(result) else default
 
 
+def _coerce_finite_float(value: Any) -> float | None:
+    """Return ``value`` as a plain ``float`` if it is a finite non-bool Real.
+
+    Booleans (including ``np.bool_``), non-``Real`` values (``Decimal``,
+    ``str``, ``None``, ...), non-finite values, and oversized reals whose
+    ``float()`` conversion overflows all return ``None`` so callers can
+    sanitize them to ``0.0`` instead of leaking ``TypeError``/``OverflowError``.
+
+    Unlike :func:`_finite`, numeric strings are *not* parsed: direct
+    construction keeps the lenient ``from_dict`` contract out of the
+    constructor, which only ever receives already-sanitized values from
+    :meth:`RebalanceAction.from_dict`.
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        return None
+    try:
+        result = float(value)
+    except OverflowError:
+        return None
+    return result if isfinite(result) else None
+
+
 def _iso(value: datetime | None) -> str | None:
     """Return ISO-8601 string for a datetime, or None for None.
 
@@ -157,7 +179,7 @@ class RebalanceAction:
         ...     symbol="AAPL", action="buy", quantity=10, reason="target_allocation"
         ... )
         >>> action.quantity
-        10
+        10.0
         >>> sell = RebalanceAction(symbol="AAPL", action="sell", quantity=5)
         >>> sell.reason
         ''
@@ -171,16 +193,28 @@ class RebalanceAction:
     timestamp: datetime = field(default_factory=datetime.now)
 
     def __post_init__(self) -> None:
-        """Sanitize non-finite quantity to prevent NaN/inf propagation.
+        """Sanitize quantity to a plain finite non-negative float.
+
+        Finite non-bool ``Real`` quantities are coerced to plain ``float``
+        with their value preserved. Booleans (including ``np.bool_``),
+        non-``Real`` values (``Decimal``, ``str``, ``None``, ...), non-finite
+        values, oversized reals, and negative values are sanitized to plain
+        ``0.0`` instead of raising, preserving the existing sanitize-to-``0.0``
+        contract; numeric strings are *not* parsed by direct construction
+        (the lenient :meth:`from_dict` path is unchanged).
 
         Examples:
             >>> from quant_trading.portfolio.rebalancer import RebalanceAction
             >>> a = RebalanceAction(symbol="AAPL", action="buy", quantity=float("nan"))
             >>> a.quantity
             0.0
+            >>> RebalanceAction(symbol="AAPL", action="buy", quantity=True).quantity
+            0.0
+            >>> RebalanceAction(symbol="AAPL", action="buy", quantity=-1).quantity
+            0.0
         """
-        if not isfinite(self.quantity) or self.quantity < 0:
-            self.quantity = 0.0
+        coerced = _coerce_finite_float(self.quantity)
+        self.quantity = coerced if coerced is not None and coerced >= 0 else 0.0
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the rebalance action to a plain dictionary.

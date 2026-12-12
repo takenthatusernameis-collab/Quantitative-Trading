@@ -1,8 +1,13 @@
 """Tests for portfolio rebalancing logic."""
 
+import json
+import math
 from datetime import datetime, timedelta
+from decimal import Decimal
+from fractions import Fraction
 from typing import Any
 
+import numpy as np
 import pytest
 
 from quant_trading.portfolio.portfolio import Portfolio
@@ -47,6 +52,125 @@ class TestRebalanceAction:
         assert action.quantity == 25.0
         assert action.reason == "target_allocation"
         assert action.timestamp == timestamp
+
+
+class TestRebalanceActionPlainTypeCoercion:
+    """Direct construction coerces ``quantity`` to plain float.
+
+    The sanitize-to-``0.0`` contract is preserved (never raises): finite
+    non-bool ``Real`` and ``>= 0`` values keep their value as plain ``float``;
+    booleans, non-``Real`` values (``Decimal``/``str``/``None``/...),
+    non-finite values, oversized reals, and negatives become plain ``0.0``.
+    ``RebalanceAction.from_dict`` keeps its own lenient ``_finite``
+    conversion (numeric strings/Decimals) before construction, so that path
+    is pinned separately below.
+    """
+
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            (10, 10.0),
+            (10.0, 10.0),
+            (0, 0.0),
+            (np.int64(2), 2.0),
+            (np.float32(2.5), 2.5),
+            (np.float64(2.5), 2.5),
+            (Fraction(5, 2), 2.5),
+        ],
+    )
+    def test_finite_values_coerce_to_plain_float(self, raw: object, expected: float) -> None:
+        """Finite numpy/Fraction/int inputs are stored as plain floats."""
+        action = RebalanceAction(symbol="AAPL", action="buy", quantity=raw)  # type: ignore[arg-type]
+        assert type(action.quantity) is float
+        assert action.quantity == expected
+        assert math.isfinite(action.quantity)
+        payload = action.to_dict()
+        assert type(payload["quantity"]) is float
+        json.dumps(payload)
+
+    def test_default_quantity_is_plain_float(self) -> None:
+        """The default quantity stays plain float 0.0."""
+        action = RebalanceAction(symbol="AAPL", action="hold")
+        assert type(action.quantity) is float
+        assert action.quantity == 0.0
+
+    def test_json_serializable_and_round_trip(self) -> None:
+        """to_dict of a numpy-typed action dumps to JSON and round-trips."""
+        timestamp = datetime(2026, 1, 1, 12, 0, 0)
+        action = RebalanceAction(
+            symbol="AAPL",
+            action="buy",
+            quantity=np.int64(10),
+            reason="target_allocation",
+            timestamp=timestamp,
+        )
+        assert type(action.quantity) is float
+        restored = RebalanceAction.from_dict(json.loads(json.dumps(action.to_dict())))
+        assert restored == action
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            True,
+            False,
+            np.bool_(True),
+            np.bool_(False),
+            Decimal(2),
+            Decimal("2.5"),
+            "2",
+            "2.5",
+            "not-a-number",
+            None,
+            [1],
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            10**400,
+            Fraction(10**400, 1),
+            -1,
+            -0.5,
+            -(10**400),
+        ],
+    )
+    def test_unusable_or_negative_quantity_sanitizes_to_zero(self, bad: object) -> None:
+        """Bool/non-Real/non-finite/oversized/negative inputs become plain 0.0."""
+        action = RebalanceAction(symbol="AAPL", action="buy", quantity=bad)  # type: ignore[arg-type]
+        assert type(action.quantity) is float
+        assert action.quantity == 0.0
+        assert math.isfinite(action.quantity)
+        json.dumps(action.to_dict())
+
+    def test_direct_construction_does_not_parse_numeric_strings(self) -> None:
+        """A numeric string is unusable directly (from_dict stays lenient)."""
+        action = RebalanceAction(symbol="AAPL", action="buy", quantity="2.5")  # type: ignore[arg-type]
+        assert action.quantity == 0.0
+
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            ("2.5", 2.5),
+            (Decimal("2.5"), 2.5),
+            (Decimal(2), 2.0),
+            (np.int64(3), 3.0),
+            (Fraction(5, 2), 2.5),
+            (10, 10.0),
+        ],
+    )
+    def test_from_dict_lenient_conversion_unchanged(self, raw: object, expected: float) -> None:
+        """from_dict still converts numeric strings/Decimals before construction."""
+        restored = RebalanceAction.from_dict({"symbol": "AAPL", "action": "buy", "quantity": raw})
+        assert type(restored.quantity) is float
+        assert restored.quantity == expected
+
+    @pytest.mark.parametrize(
+        "bad",
+        [True, float("nan"), float("inf"), 10**400, "not-a-number", None, -3],
+    )
+    def test_from_dict_sanitizes_unusable_and_negative(self, bad: object) -> None:
+        """from_dict keeps sanitizing unusable/negative quantities to 0.0."""
+        restored = RebalanceAction.from_dict({"symbol": "AAPL", "action": "buy", "quantity": bad})
+        assert type(restored.quantity) is float
+        assert restored.quantity == 0.0
 
 
 class TestRebalanceActionSerialization:
