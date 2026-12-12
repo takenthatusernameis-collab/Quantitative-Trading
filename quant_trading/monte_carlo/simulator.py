@@ -866,7 +866,9 @@ class MonteCarloSimulator:
         n_jobs = max(n_jobs, 1)
 
         if random_state is not None and (
-            isinstance(random_state, bool) or not isinstance(random_state, numbers.Integral) or random_state < 0
+            isinstance(random_state, bool)
+            or not isinstance(random_state, numbers.Integral)
+            or random_state < 0
         ):
             raise ValueError(
                 f"invalid random_state: the value must be a non-negative integer "

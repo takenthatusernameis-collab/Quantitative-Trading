@@ -133,7 +133,10 @@ class SensitivityConfig:
         if (
             not isinstance(self.figure_size, (list, tuple))
             or len(self.figure_size) != 2
-            or any(isinstance(v, bool) or not isinstance(v, numbers.Integral) or v < 1 for v in self.figure_size)
+            or any(
+                isinstance(v, bool) or not isinstance(v, numbers.Integral) or v < 1
+                for v in self.figure_size
+            )
         ):
             raise ValueError(
                 f"invalid figure_size: the value must be a two-element sequence "
