@@ -116,13 +116,14 @@ def _validate_init_param(value: Any, name: str, predicate: Any, message: str) ->
             ...
         ValueError: invalid synthetic_days: the value must be at least 1 and finite (got 365)
     """
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, numbers.Real)
-        or not math.isfinite(value)
-        or not predicate(value)
-    ):
-        raise ValueError(f"invalid {name}: {message} (got {value})")
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
+        raise ValueError(f"invalid {name}: {message} (got {value})")  # noqa: TRY004
+    try:
+        invalid = not math.isfinite(value) or not predicate(value)
+    except OverflowError:
+        invalid = True
+    if invalid:
+        raise ValueError(f"invalid {name}: {message} (got {value})") from None
 
 
 @dataclass
@@ -226,6 +227,20 @@ class DataConfig:
             lambda v: 0 <= v <= max_seed,
             f"the value must be between 0 and {max_seed} and finite",
         )
+        if not isinstance(self.synthetic_days, int):
+            if self.synthetic_days != int(self.synthetic_days):
+                raise ValueError(
+                    f"invalid synthetic_days: the value must be an integer "
+                    f"(got {self.synthetic_days})"
+                )
+            self.synthetic_days = int(self.synthetic_days)
+        if not isinstance(self.synthetic_seed, int):
+            if self.synthetic_seed != int(self.synthetic_seed):
+                raise ValueError(
+                    f"invalid synthetic_seed: the value must be an integer "
+                    f"(got {self.synthetic_seed})"
+                )
+            self.synthetic_seed = int(self.synthetic_seed)
         if self.synthetic_end_date is not None and not isinstance(
             self.synthetic_end_date, datetime
         ):
@@ -489,6 +504,7 @@ class BacktestConfig:
             lambda v: v > 0,
             "the value must be positive and finite",
         )
+        self.initial_capital = float(self.initial_capital)
         _validate_init_param(
             self.periods_per_year,
             "periods_per_year",
@@ -507,18 +523,21 @@ class BacktestConfig:
             lambda v: 0.0 <= v <= 1.0,
             "the value must be in the range [0, 1] and finite",
         )
+        self.commission = float(self.commission)
         _validate_init_param(
             self.slippage,
             "slippage",
             lambda v: 0.0 <= v <= 1.0,
             "the value must be in the range [0, 1] and finite",
         )
+        self.slippage = float(self.slippage)
         _validate_init_param(
             self.risk_free_rate,
             "risk_free_rate",
             lambda v: True,
             "the value must be finite",
         )
+        self.risk_free_rate = float(self.risk_free_rate)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the backtest configuration to a plain, JSON-safe dictionary.
@@ -564,7 +583,7 @@ class BacktestConfig:
             >>> from quant_trading.config.settings import BacktestConfig
             >>> restored = BacktestConfig.from_dict({"initial_capital": 50000})
             >>> restored.initial_capital
-            50000
+            50000.0
             >>> restored.periods_per_year
             252
 
@@ -685,6 +704,17 @@ class RiskConfig:
             lambda v: 0.0 <= v <= 1.0,
             "the value must be in the range [0, 1] and finite",
         )
+        for field_name in (
+            "max_position_size",
+            "max_portfolio_risk",
+            "stop_loss_pct",
+            "take_profit_pct",
+            "max_drawdown",
+            "max_leverage",
+            "trailing_stop_pct",
+            "trailing_stop_activation_pct",
+        ):
+            setattr(self, field_name, float(getattr(self, field_name)))
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the risk configuration to a plain, JSON-safe dictionary.
@@ -795,11 +825,20 @@ class PortfolioConfig:
             lambda v: v >= 1,
             "the value must be at least 1 and finite",
         )
-        if not (0.0 <= self.min_position_size <= 1.0):
-            raise ValueError(
-                f"invalid min_position_size: the value must be in the range [0, 1] "
-                f"(got {self.min_position_size})"
-            )
+        if not isinstance(self.max_positions, int):
+            if self.max_positions != int(self.max_positions):
+                raise ValueError(
+                    f"invalid max_positions: the value must be an integer "
+                    f"(got {self.max_positions})"
+                )
+            self.max_positions = int(self.max_positions)
+        _validate_init_param(
+            self.min_position_size,
+            "min_position_size",
+            lambda v: 0.0 <= v <= 1.0,
+            "the value must be in the range [0, 1]",
+        )
+        self.min_position_size = float(self.min_position_size)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the portfolio configuration to a plain, JSON-safe dictionary.

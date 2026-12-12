@@ -1,11 +1,15 @@
 """Tests for configuration management."""
 
+import json
 import os
 import tempfile
 from datetime import datetime
+from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, cast
 
+import numpy as np
 import pytest
 
 from quant_trading.config.settings import (
@@ -507,19 +511,26 @@ class TestConfig:
         assert getattr(config, key) == getattr(Config(), key)
 
     @pytest.mark.parametrize(
-        "key,value,field",
+        "key,value,match",
         [
-            ("data", {"offline": 1}, "DataConfig.offline"),
-            ("data", {"provider": 123}, "DataConfig.provider"),
-            ("portfolio", {"max_positions": 20.5}, "PortfolioConfig.max_positions"),
+            ("data", {"offline": 1}, "invalid config field DataConfig.offline"),
+            ("data", {"provider": 123}, "invalid config field DataConfig.provider"),
+            # Fractional max_positions is now rejected by PortfolioConfig
+            # itself (mirroring periods_per_year), before Config.update's
+            # field-type check runs.
+            (
+                "portfolio",
+                {"max_positions": 20.5},
+                "invalid max_positions: the value must be an integer",
+            ),
         ],
     )
     def test_update_rejects_wrong_typed_nested_values(
-        self, key: str, value: dict[str, Any], field: str
+        self, key: str, value: dict[str, Any], match: str
     ) -> None:
         config = Config()
 
-        with pytest.raises(ValueError, match=f"invalid config field {field}"):
+        with pytest.raises(ValueError, match=match):
             config.update(**{key: value})
 
         assert getattr(config, key) == getattr(Config(), key)
@@ -963,6 +974,214 @@ class TestConfigSerialization:
         restored = Config.from_dict({"logging_level": "DEBUG", "unknown": 1})
         assert restored.logging_level == "DEBUG"
         assert not hasattr(restored, "unknown")
+
+
+class TestConfigPlainTypeCoercion:
+    """Config dataclasses coerce validated numerics to plain ``int``/``float``.
+
+    ``__post_init__`` historically validated ``numbers.Real`` inputs without
+    coercing them, so ``np.int64``/``np.float32``/``Fraction`` values stayed
+    in fields declared ``int``/``float`` and broke
+    ``json.dumps(config.to_dict())``; oversized ``Real`` inputs leaked
+    ``OverflowError`` from ``math.isfinite`` instead of the documented
+    ``ValueError``.
+    """
+
+    @pytest.mark.parametrize(
+        "field,value,expected",
+        [
+            ("initial_capital", np.int64(1000), 1000.0),
+            ("initial_capital", np.int32(1000), 1000.0),
+            ("initial_capital", np.float32(1000.0), 1000.0),
+            ("initial_capital", Fraction(1000, 1), 1000.0),
+            ("initial_capital", 1000, 1000.0),
+            ("commission", np.float32(0.5), 0.5),
+            ("commission", np.float64(0.5), 0.5),
+            ("commission", Fraction(1, 2), 0.5),
+            ("commission", np.int64(1), 1.0),
+            ("commission", np.int64(0), 0.0),
+            ("slippage", np.float32(0.5), 0.5),
+            ("slippage", Fraction(1, 2), 0.5),
+            ("risk_free_rate", np.float32(0.5), 0.5),
+            ("risk_free_rate", Fraction(1, 50), 0.02),
+            ("risk_free_rate", np.int64(0), 0.0),
+        ],
+    )
+    def test_backtest_float_fields_coerced_to_plain_float(
+        self, field: str, value: Any, expected: float
+    ) -> None:
+        config = BacktestConfig(**{field: value})
+        coerced = getattr(config, field)
+        assert type(coerced) is float
+        assert coerced == expected
+        json.dumps(config.to_dict())
+
+    @pytest.mark.parametrize("value", [np.int64(252), Fraction(252, 1), 252.0, np.float32(252.0)])
+    def test_backtest_periods_per_year_coerced_to_plain_int(self, value: Any) -> None:
+        config = BacktestConfig(periods_per_year=value)
+        assert type(config.periods_per_year) is int
+        assert config.periods_per_year == 252
+
+    def test_risk_config_coerces_all_float_fields_to_plain_float(self) -> None:
+        config = RiskConfig(
+            max_position_size=np.float32(0.5),
+            max_portfolio_risk=Fraction(1, 2),
+            stop_loss_pct=np.int64(0),
+            take_profit_pct=Fraction(1, 1),
+            max_drawdown=np.float32(0.5),
+            max_leverage=np.int64(2),
+            trailing_stop_pct=np.float64(0.5),
+            trailing_stop_activation_pct=Fraction(0, 1),
+        )
+        for field_name, field_value in config.to_dict().items():
+            assert type(field_value) is float, field_name
+        assert config.max_leverage == 2.0
+        json.dumps(config.to_dict())
+        assert RiskConfig.from_dict(config.to_dict()) == config
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [(np.int64(5), 5), (Fraction(5, 1), 5), (5.0, 5), (np.float32(5.0), 5)],
+    )
+    def test_portfolio_max_positions_coerced_to_plain_int(self, value: Any, expected: int) -> None:
+        config = PortfolioConfig(max_positions=value)
+        assert type(config.max_positions) is int
+        assert config.max_positions == expected
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [(np.float32(0.5), 0.5), (Fraction(1, 2), 0.5), (np.int64(1), 1.0), (0, 0.0)],
+    )
+    def test_portfolio_min_position_size_coerced_to_plain_float(
+        self, value: Any, expected: float
+    ) -> None:
+        config = PortfolioConfig(min_position_size=value)
+        assert type(config.min_position_size) is float
+        assert config.min_position_size == expected
+        json.dumps(config.to_dict())
+
+    @pytest.mark.parametrize(
+        "value", [np.int64(10), np.uint64(10), Fraction(10, 1), 10.0, np.float32(10.0)]
+    )
+    def test_data_synthetic_days_coerced_to_plain_int(self, value: Any) -> None:
+        config = DataConfig(synthetic_days=value)
+        assert type(config.synthetic_days) is int
+        assert config.synthetic_days == 10
+        json.dumps(config.to_dict())
+
+    @pytest.mark.parametrize(
+        "value", [np.int64(42), np.uint64(42), Fraction(42, 1), 42.0, np.float32(42.0)]
+    )
+    def test_data_synthetic_seed_coerced_to_plain_int(self, value: Any) -> None:
+        config = DataConfig(synthetic_seed=value)
+        assert type(config.synthetic_seed) is int
+        assert config.synthetic_seed == 42
+
+    @pytest.mark.parametrize(
+        "config_class,field,value",
+        [
+            (DataConfig, "synthetic_days", 10.5),
+            (DataConfig, "synthetic_days", Fraction(21, 2)),
+            (DataConfig, "synthetic_days", np.float32(10.5)),
+            (DataConfig, "synthetic_seed", 42.5),
+            (PortfolioConfig, "max_positions", 5.5),
+            (PortfolioConfig, "max_positions", Fraction(11, 2)),
+        ],
+    )
+    def test_fractional_int_fields_rejected(
+        self, config_class: Any, field: str, value: Any
+    ) -> None:
+        with pytest.raises(ValueError, match=f"invalid {field}: the value must be an integer"):
+            config_class(**{field: value})
+
+    @pytest.mark.parametrize(
+        "config_class,field,value,fragment",
+        [
+            (BacktestConfig, "initial_capital", 10**400, "positive and finite"),
+            (BacktestConfig, "initial_capital", Fraction(10**400, 1), "positive and finite"),
+            (BacktestConfig, "commission", Fraction(10**400, 1), "range [0, 1] and finite"),
+            (BacktestConfig, "slippage", -(10**400), "range [0, 1] and finite"),
+            (BacktestConfig, "risk_free_rate", 10**400, "the value must be finite"),
+            (BacktestConfig, "periods_per_year", 10**400, "at least 1 and finite"),
+            (RiskConfig, "max_drawdown", Fraction(10**400, 1), "range [0, 1] and finite"),
+            (RiskConfig, "max_leverage", 10**400, "positive and finite"),
+            (PortfolioConfig, "max_positions", 10**400, "at least 1 and finite"),
+            (PortfolioConfig, "min_position_size", 10**400, "in the range [0, 1]"),
+            (PortfolioConfig, "min_position_size", Fraction(10**400, 1), "in the range [0, 1]"),
+            (DataConfig, "synthetic_days", 10**400, "at least 1 and finite"),
+            (DataConfig, "synthetic_seed", Fraction(10**400, 1), "between 0 and 4294967295"),
+        ],
+    )
+    def test_oversized_real_raises_value_error_not_overflow_error(
+        self, config_class: Any, field: str, value: Any, fragment: str
+    ) -> None:
+        with pytest.raises(ValueError) as excinfo:
+            config_class(**{field: value})
+        message = str(excinfo.value)
+        assert message.startswith(f"invalid {field}: ")
+        assert fragment in message
+
+    @pytest.mark.parametrize(
+        "config_class,field,value",
+        [
+            (BacktestConfig, "initial_capital", Decimal(1000)),
+            (BacktestConfig, "commission", Decimal("0.1")),
+            (BacktestConfig, "risk_free_rate", Decimal("0.02")),
+            (RiskConfig, "max_drawdown", Decimal("0.1")),
+            (RiskConfig, "max_leverage", Decimal(2)),
+            (PortfolioConfig, "max_positions", Decimal(5)),
+            (PortfolioConfig, "min_position_size", Decimal("0.5")),
+            (DataConfig, "synthetic_days", Decimal(10)),
+            (DataConfig, "synthetic_seed", Decimal(42)),
+        ],
+    )
+    def test_decimal_stays_rejected(self, config_class: Any, field: str, value: Any) -> None:
+        """Decimal is not a ``numbers.Real``, so it stays rejected (unlike
+        Fraction, which coerces) — including for ``min_position_size``,
+        whose bare range comparison previously accepted it."""
+        with pytest.raises(ValueError, match=f"invalid {field}:"):
+            config_class(**{field: value})
+
+    @pytest.mark.parametrize(
+        "config_class,field,value",
+        [
+            (PortfolioConfig, "min_position_size", True),
+            (PortfolioConfig, "min_position_size", False),
+            (PortfolioConfig, "min_position_size", np.bool_(True)),
+            (PortfolioConfig, "min_position_size", "0.5"),
+            (PortfolioConfig, "min_position_size", None),
+            (PortfolioConfig, "min_position_size", float("nan")),
+            (PortfolioConfig, "min_position_size", float("inf")),
+            (BacktestConfig, "initial_capital", np.bool_(True)),
+            (BacktestConfig, "commission", "0.5"),
+            (RiskConfig, "max_drawdown", np.bool_(False)),
+            (DataConfig, "synthetic_days", np.bool_(True)),
+            (DataConfig, "synthetic_seed", "42"),
+        ],
+    )
+    def test_bool_str_none_and_non_finite_rejections_preserved(
+        self, config_class: Any, field: str, value: Any
+    ) -> None:
+        with pytest.raises(ValueError, match=f"invalid {field}:"):
+            config_class(**{field: value})
+
+    def test_from_dict_and_config_json_round_trip(self) -> None:
+        config = Config(
+            data=DataConfig(synthetic_days=np.int64(10), synthetic_seed=Fraction(42, 1)),
+            backtest=BacktestConfig(
+                initial_capital=np.int64(1000),
+                commission=Fraction(1, 2),
+                periods_per_year=np.int64(252),
+            ),
+            risk=RiskConfig(max_drawdown=np.float32(0.5), max_leverage=np.int64(2)),
+            portfolio=PortfolioConfig(max_positions=np.int64(5), min_position_size=Fraction(1, 2)),
+        )
+        restored = Config.from_dict(json.loads(json.dumps(config.to_dict())))
+        assert restored == config
+        assert type(restored.backtest.initial_capital) is float
+        assert type(restored.data.synthetic_days) is int
+        assert type(restored.portfolio.max_positions) is int
+        assert type(restored.portfolio.min_position_size) is float
 
 
 if __name__ == "__main__":
