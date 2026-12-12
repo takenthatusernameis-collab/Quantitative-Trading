@@ -262,6 +262,165 @@ class TestPositionPlainTypeCoercion:
         assert position.market_value == 15000.0
 
 
+class TestPositionPostMutationCoercion:
+    """Post-construction mutation is sanitized on read/serialization.
+
+    ``market_value``/``pnl`` coerce the raw stored fields through the same
+    finite-float contract as construction (unusable values report ``0.0``,
+    finite numpy/Fraction/int values report plain ``float``) without
+    mutating the stored fields, and sanitize a non-finite computed result
+    to ``0.0``. ``to_dict`` applies the same coercion per numeric field.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(100),
+        "100",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+    )
+
+    NUMERIC_FIELDS = (
+        "quantity",
+        "avg_price",
+        "current_price",
+        "unrealized_pnl",
+        "realized_pnl",
+    )
+
+    @staticmethod
+    def _make() -> Position:
+        return Position(
+            symbol="AAPL",
+            quantity=100.0,
+            avg_price=150.0,
+            current_price=160.0,
+            unrealized_pnl=1000.0,
+            realized_pnl=500.0,
+        )
+
+    @pytest.mark.parametrize("field", ["quantity", "current_price"])
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_market_value_unusable_factor_reports_zero(self, field: str, bad: object) -> None:
+        """A bad quantity/current_price mutation gives plain 0.0 market value."""
+        position = self._make()
+        setattr(position, field, bad)
+        assert position.market_value == 0.0
+        assert type(position.market_value) is float
+        assert getattr(position, field) is bad
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_avg_price_mutation_does_not_affect_reads(self, bad: object) -> None:
+        """avg_price is unused by market_value/pnl, so reads are unchanged."""
+        position = self._make()
+        position.avg_price = bad  # type: ignore[assignment]
+        assert position.market_value == 16000.0
+        assert position.pnl == 1500.0
+        assert position.avg_price is bad
+
+    @pytest.mark.parametrize("field", ["unrealized_pnl", "realized_pnl"])
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_pnl_unusable_component_counts_as_zero(self, field: str, bad: object) -> None:
+        """A bad PnL component counts as 0.0; the other component survives."""
+        position = self._make()
+        setattr(position, field, bad)
+        expected = 500.0 if field == "unrealized_pnl" else 1000.0
+        assert position.pnl == expected
+        assert type(position.pnl) is float
+        assert getattr(position, field) is bad
+
+    @pytest.mark.parametrize("field", NUMERIC_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_field_serializes_zero(self, field: str, bad: object) -> None:
+        """to_dict emits plain 0.0 for a bad field and plain floats elsewhere."""
+        position = self._make()
+        setattr(position, field, bad)
+        data = position.to_dict()
+        assert data[field] == 0.0
+        for name in self.NUMERIC_FIELDS:
+            assert type(data[name]) is float
+        json.dumps(data)
+        assert getattr(position, field) is bad
+
+    @pytest.mark.parametrize(
+        "field,mutated,expected",
+        [
+            ("quantity", np.int64(100), 100.0),
+            ("quantity", Fraction(100, 1), 100.0),
+            ("quantity", 100, 100.0),
+            ("avg_price", np.int64(150), 150.0),
+            ("avg_price", Fraction(150, 1), 150.0),
+            ("current_price", np.float32(160.0), 160.0),
+            ("current_price", Fraction(160, 1), 160.0),
+            ("unrealized_pnl", np.float64(1000.0), 1000.0),
+            ("unrealized_pnl", Fraction(1000, 1), 1000.0),
+            ("realized_pnl", np.int64(500), 500.0),
+            ("realized_pnl", Fraction(500, 1), 500.0),
+        ],
+    )
+    def test_finite_mutation_preserves_value_as_plain_float(
+        self, field: str, mutated: object, expected: float
+    ) -> None:
+        """Finite mutations read/serialize as plain floats equal to the value."""
+        position = self._make()
+        setattr(position, field, mutated)
+        assert position.market_value == 16000.0
+        assert type(position.market_value) is float
+        assert position.pnl == 1500.0
+        assert type(position.pnl) is float
+        data = position.to_dict()
+        assert data[field] == expected
+        assert type(data[field]) is float
+        json.dumps(data)
+        assert getattr(position, field) is mutated
+
+    def test_overflow_computed_market_value_sanitizes_to_zero(self) -> None:
+        """quantity*price overflowing to inf reports 0.0, not inf."""
+        position = Position(symbol="AAPL", quantity=1e308, avg_price=100.0, current_price=1e308)
+        assert position.market_value == 0.0
+        assert type(position.market_value) is float
+
+    def test_overflow_computed_pnl_sanitizes_to_zero(self) -> None:
+        """A PnL sum overflowing to inf reports 0.0, not inf."""
+        position = self._make()
+        position.unrealized_pnl = 1e308
+        position.realized_pnl = 1e308
+        assert position.pnl == 0.0
+        assert type(position.pnl) is float
+
+    def test_to_dict_round_trip_after_bad_mutation(self) -> None:
+        """A bad-mutated position round-trips with that field as 0.0."""
+        position = self._make()
+        position.quantity = 10**400
+        restored = Position.from_dict(json.loads(json.dumps(position.to_dict())))
+        assert restored.quantity == 0.0
+        assert restored.avg_price == 150.0
+        assert restored.current_price == 160.0
+        assert restored.unrealized_pnl == 1000.0
+        assert restored.realized_pnl == 500.0
+        assert type(restored.quantity) is float
+
+    def test_to_position_from_mutated_holding_no_leak(self) -> None:
+        """Holding.to_position() on a bad-mutated holding sanitizes via Position."""
+        from quant_trading.portfolio.portfolio import Holding
+
+        holding = Holding(symbol="AAPL", quantity=100.0, avg_cost=150.0, current_price=160.0)
+        holding.quantity = "100"  # type: ignore[assignment]
+        position = holding.to_position()
+        assert position.quantity == 0.0
+        assert type(position.quantity) is float
+        assert position.market_value == 0.0
+        json.dumps(position.to_dict())
+
+
 class TestSignal:
     """Tests for the Signal dataclass."""
 

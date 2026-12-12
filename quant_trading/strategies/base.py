@@ -330,24 +330,54 @@ class Position:
     def market_value(self) -> float:
         """Current market value of the position.
 
+        After direct attribute mutation, ``quantity``/``current_price`` are
+        coerced through the module sanitize contract (an unusable value
+        reports ``0.0``; a finite numpy/Fraction value reports its plain
+        ``float`` value), and a non-finite computed value is sanitized to
+        ``0.0``. The stored fields are not mutated.
+
         Returns:
             Quantity multiplied by the latest price.
 
         """
-        return self.quantity * self.current_price
+        quantity = _coerce_finite_float(self.quantity)
+        current_price = _coerce_finite_float(self.current_price)
+        if quantity is None or current_price is None:
+            return 0.0
+        value = quantity * current_price
+        return value if math.isfinite(value) else 0.0
 
     @property
     def pnl(self) -> float:
         """Total profit and loss (realized plus unrealized).
 
+        After direct attribute mutation, each PnL component is coerced
+        through the module sanitize contract (an unusable component counts
+        as plain ``0.0``, mirroring construction; a finite numpy/Fraction
+        component counts as its plain ``float`` value), and a non-finite
+        computed sum is sanitized to ``0.0``. The stored fields are not
+        mutated.
+
         Returns:
             Sum of unrealized and realized PnL.
 
         """
-        return self.unrealized_pnl + self.realized_pnl
+        unrealized = _coerce_finite_float(self.unrealized_pnl)
+        realized = _coerce_finite_float(self.realized_pnl)
+        total = (unrealized if unrealized is not None else 0.0) + (
+            realized if realized is not None else 0.0
+        )
+        return total if math.isfinite(total) else 0.0
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the position to a plain, JSON-safe dictionary.
+
+        Numeric fields are coerced through ``_coerce_finite_float`` at
+        serialization time (after direct attribute mutation, an unusable
+        value serializes as plain ``0.0`` and a finite numpy/Fraction
+        value as a plain ``float`` equal to its pre-mutation value)
+        without mutating the stored fields, mirroring the read-path
+        contract. ``symbol`` is passed through unchanged.
 
         Returns:
             Dictionary with keys ``symbol``, ``quantity``, ``avg_price``,
@@ -363,13 +393,18 @@ class Position:
             (100.0, 150.0)
 
         """
+
+        def _plain(value: Any) -> float:
+            coerced = _coerce_finite_float(value)
+            return coerced if coerced is not None else 0.0
+
         return {
             "symbol": self.symbol,
-            "quantity": self.quantity,
-            "avg_price": self.avg_price,
-            "current_price": self.current_price,
-            "unrealized_pnl": self.unrealized_pnl,
-            "realized_pnl": self.realized_pnl,
+            "quantity": _plain(self.quantity),
+            "avg_price": _plain(self.avg_price),
+            "current_price": _plain(self.current_price),
+            "unrealized_pnl": _plain(self.unrealized_pnl),
+            "realized_pnl": _plain(self.realized_pnl),
         }
 
     @classmethod
