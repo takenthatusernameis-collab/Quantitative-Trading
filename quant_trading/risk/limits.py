@@ -499,6 +499,14 @@ class PortfolioLimit:
         _validate_init_param(
             self.stop_loss_pct, "stop_loss_pct", lambda v: True, "the value must be finite"
         )
+        for field_name in (
+            "max_position_size",
+            "max_portfolio_risk",
+            "max_drawdown",
+            "max_leverage",
+            "stop_loss_pct",
+        ):
+            setattr(self, field_name, float(getattr(self, field_name)))
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the portfolio limits to a plain dictionary.

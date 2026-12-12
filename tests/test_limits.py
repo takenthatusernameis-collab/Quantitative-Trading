@@ -1,8 +1,12 @@
 """Tests for risk limits."""
 
+import json
 from datetime import datetime
-from typing import cast
+from decimal import Decimal
+from fractions import Fraction
+from typing import Any, cast
 
+import numpy as np
 import pytest
 
 from quant_trading.risk.limits import (
@@ -1217,3 +1221,193 @@ class TestLimitDatetimeHelpers:
 
     def test_coerce_datetime_parses_iso_string(self) -> None:
         assert _coerce_datetime("2024-01-15T12:30:45") == datetime(2024, 1, 15, 12, 30, 45)
+
+
+class TestLimitsPlainTypeCoercion:
+    """Risk limits coerce validated numerics to plain ``int``/``float``.
+
+    ``__post_init__`` historically validated ``numbers.Real`` inputs without
+    coercing them, so ``np.int64``/``np.float32``/``Fraction`` values stayed
+    in fields declared ``float`` and broke ``json.dumps(to_dict())``;
+    oversized ``Real`` inputs leaked ``OverflowError`` from
+    ``math.isfinite`` instead of the documented ``ValueError``.
+    """
+
+    _POSITION_FLOAT_FIELDS = ("max_size", "max_value", "stop_loss_pct", "take_profit_pct")
+    _PORTFOLIO_FLOAT_FIELDS = (
+        "max_position_size",
+        "max_portfolio_risk",
+        "max_drawdown",
+        "max_leverage",
+        "stop_loss_pct",
+    )
+
+    @pytest.mark.parametrize(
+        "field,value,expected",
+        [
+            ("max_size", np.int64(1), 1.0),
+            ("max_size", np.float32(0.5), 0.5),
+            ("max_size", Fraction(1, 2), 0.5),
+            ("max_size", 1, 1.0),
+            ("max_value", np.int64(10000), 10000.0),
+            ("max_value", np.float32(10000.0), 10000.0),
+            ("max_value", Fraction(10000, 1), 10000.0),
+            ("stop_loss_pct", np.float32(0.5), 0.5),
+            ("stop_loss_pct", Fraction(1, 20), 0.05),
+            ("stop_loss_pct", np.int64(0), 0.0),
+            ("take_profit_pct", np.float64(0.25), 0.25),
+            ("take_profit_pct", Fraction(3, 20), 0.15),
+        ],
+    )
+    def test_position_float_fields_coerced_to_plain_float(
+        self, field: str, value: Any, expected: float
+    ) -> None:
+        limit = PositionLimit(**{field: value})
+        coerced = getattr(limit, field)
+        assert type(coerced) is float
+        assert coerced == expected
+        json.dumps(limit.to_dict())
+
+    @pytest.mark.parametrize(
+        "field,value,expected",
+        [
+            ("max_position_size", np.float32(0.5), 0.5),
+            ("max_position_size", Fraction(1, 10), 0.1),
+            ("max_position_size", np.int64(1), 1.0),
+            ("max_portfolio_risk", np.float32(0.5), 0.5),
+            ("max_portfolio_risk", Fraction(1, 50), 0.02),
+            ("max_portfolio_risk", np.int64(0), 0.0),
+            ("max_drawdown", np.float32(0.25), 0.25),
+            ("max_drawdown", Fraction(1, 5), 0.2),
+            ("max_drawdown", 0, 0.0),
+            ("max_leverage", np.int64(2), 2.0),
+            ("max_leverage", np.float32(2.0), 2.0),
+            ("max_leverage", Fraction(3, 2), 1.5),
+            ("stop_loss_pct", np.float32(0.5), 0.5),
+            ("stop_loss_pct", Fraction(1, 20), 0.05),
+        ],
+    )
+    def test_portfolio_float_fields_coerced_to_plain_float(
+        self, field: str, value: Any, expected: float
+    ) -> None:
+        limit = PortfolioLimit(**{field: value})
+        coerced = getattr(limit, field)
+        assert type(coerced) is float
+        assert coerced == expected
+        json.dumps(limit.to_dict())
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [(np.int64(5), 5), (np.int32(5), 5), (Fraction(5, 1), 5), (5.0, 5), (np.float32(5.0), 5)],
+    )
+    def test_portfolio_max_positions_coerced_to_plain_int(self, value: Any, expected: int) -> None:
+        limit = PortfolioLimit(max_positions=value)
+        assert type(limit.max_positions) is int
+        assert limit.max_positions == expected
+        json.dumps(limit.to_dict())
+
+    def test_all_fields_plain_and_json_round_trip(self) -> None:
+        position = PositionLimit(
+            max_size=np.int64(1),
+            max_value=np.float32(10000.0),
+            stop_loss_pct=Fraction(1, 20),
+            take_profit_pct=np.float32(0.25),
+        )
+        for field_name, field_value in position.to_dict().items():
+            assert type(field_value) is float, field_name
+        assert PositionLimit.from_dict(json.loads(json.dumps(position.to_dict()))) == position
+
+        portfolio = PortfolioLimit(
+            max_positions=np.int64(5),
+            max_position_size=np.float32(0.5),
+            max_portfolio_risk=Fraction(1, 50),
+            max_drawdown=np.float32(0.25),
+            max_leverage=np.int64(2),
+            stop_loss_pct=Fraction(1, 20),
+        )
+        for field_name, field_value in portfolio.to_dict().items():
+            expected_type = int if field_name == "max_positions" else float
+            assert type(field_value) is expected_type, field_name
+        assert PortfolioLimit.from_dict(json.loads(json.dumps(portfolio.to_dict()))) == portfolio
+
+    @pytest.mark.parametrize(
+        "limit_class,field,value,fragment",
+        [
+            (PositionLimit, "max_size", 10**400, "the value must be finite"),
+            (PositionLimit, "max_size", Fraction(10**400, 1), "the value must be finite"),
+            (PositionLimit, "max_value", -(10**400), "the value must be finite"),
+            (PositionLimit, "stop_loss_pct", Fraction(10**400, 1), "the value must be finite"),
+            (PositionLimit, "take_profit_pct", 10**400, "the value must be finite"),
+            (PortfolioLimit, "max_position_size", 10**400, "the value must be finite"),
+            (
+                PortfolioLimit,
+                "max_portfolio_risk",
+                Fraction(10**400, 1),
+                "the value must be finite",
+            ),
+            (PortfolioLimit, "max_drawdown", -(10**400), "the value must be finite"),
+            (PortfolioLimit, "max_leverage", Fraction(10**400, 1), "the value must be finite"),
+            (PortfolioLimit, "stop_loss_pct", 10**400, "the value must be finite"),
+            (PortfolioLimit, "max_positions", 10**400, "at least 0 and finite"),
+            (PortfolioLimit, "max_positions", Fraction(10**400, 1), "at least 0 and finite"),
+        ],
+    )
+    def test_oversized_real_raises_value_error_not_overflow_error(
+        self, limit_class: Any, field: str, value: Any, fragment: str
+    ) -> None:
+        with pytest.raises(ValueError) as excinfo:
+            limit_class(**{field: value})
+        message = str(excinfo.value)
+        assert message.startswith(f"invalid {field}: ")
+        assert fragment in message
+
+    @pytest.mark.parametrize(
+        "limit_class,field,value",
+        [(PositionLimit, field_name, Decimal("0.5")) for field_name in _POSITION_FLOAT_FIELDS]
+        + [(PortfolioLimit, field_name, Decimal("0.5")) for field_name in _PORTFOLIO_FLOAT_FIELDS]
+        + [(PortfolioLimit, "max_positions", Decimal(5))],
+    )
+    def test_decimal_stays_rejected(self, limit_class: Any, field: str, value: Any) -> None:
+        """Decimal is not a ``numbers.Real``, so it stays rejected (unlike
+        Fraction, which coerces)."""
+        with pytest.raises(ValueError, match=f"invalid {field}:"):
+            limit_class(**{field: value})
+
+    @pytest.mark.parametrize(
+        "limit_class,field,value",
+        [
+            (PositionLimit, "max_size", True),
+            (PositionLimit, "max_value", np.bool_(True)),
+            (PositionLimit, "stop_loss_pct", "0.5"),
+            (PositionLimit, "take_profit_pct", None),
+            (PortfolioLimit, "max_drawdown", True),
+            (PortfolioLimit, "max_portfolio_risk", np.bool_(False)),
+            (PortfolioLimit, "max_leverage", "2.0"),
+            (PortfolioLimit, "max_position_size", None),
+            (PortfolioLimit, "max_positions", np.bool_(True)),
+        ],
+    )
+    def test_bool_str_none_rejections_preserved(
+        self, limit_class: Any, field: str, value: Any
+    ) -> None:
+        with pytest.raises(ValueError, match=f"invalid {field}:"):
+            limit_class(**{field: value})
+
+    @pytest.mark.parametrize("value", [2.5, Fraction(5, 2), np.float32(2.5)])
+    def test_fractional_max_positions_rejected(self, value: Any) -> None:
+        with pytest.raises(
+            ValueError, match=r"invalid max_positions: the value must be an integer"
+        ):
+            PortfolioLimit(max_positions=value)
+
+    @pytest.mark.parametrize(
+        "limit_class,field",
+        [(PositionLimit, field_name) for field_name in _POSITION_FLOAT_FIELDS]
+        + [(PortfolioLimit, field_name) for field_name in _PORTFOLIO_FLOAT_FIELDS],
+    )
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_non_finite_rejections_preserved(
+        self, limit_class: Any, field: str, value: float
+    ) -> None:
+        with pytest.raises(ValueError, match=f"invalid {field}:"):
+            limit_class(**{field: value})
