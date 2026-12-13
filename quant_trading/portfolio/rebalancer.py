@@ -28,6 +28,7 @@ True
 """
 
 import numbers
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from math import copysign, isfinite
@@ -1602,7 +1603,11 @@ class Rebalancer:
         serialized through :func:`_iso`: a ``datetime`` (including
         ``pd.Timestamp``) with a working ``isoformat`` serializes as its ISO
         string and ``None`` as ``None``, while every other value serializes
-        as ``None``. Stored fields are never mutated.
+        as ``None``. A history entry that is not a mapping (for example a
+        post-construction mutation such as ``rebalance_history=[123]``)
+        cannot be spread and is skipped at serialization, so it never leaks
+        a ``TypeError`` or breaks ``json.dumps``. Stored fields are never
+        mutated.
 
         Returns:
             Dictionary with keys ``frequency``, ``target_allocation``,
@@ -1639,6 +1644,7 @@ class Rebalancer:
                     "timestamp": _iso(entry.get("timestamp")),
                 }
                 for entry in self.rebalance_history
+                if isinstance(entry, Mapping)
             ],
             "risk_manager_config": risk_manager_config,
         }

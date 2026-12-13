@@ -1,3 +1,29 @@
+## Session 2026-12-13 (82nd) — COMPLETED (handoff to next agent)
+
+### Task executed
+Took on the remaining deferred leak after the 81st session's scope (direct-call coercion + `_iso` hardening, both already committed in HEAD `c0d0f80`/`b3a78a9`): `quant_trading/portfolio/rebalancer.py` `Rebalancer.to_dict` spread each `rebalance_history` entry with `**entry`/`entry.get("timestamp")`, leaking `TypeError: 'int' object is not a mapping` for a non-mapping entry (e.g. mutated `rebalance_history=[123]`). The comprehension now guards with `if isinstance(entry, Mapping)`: mapping entries serialize as before (keys preserved, timestamp via `_iso`), non-mapping entries are skipped, `json.dumps` never leaks, and the stored field is never mutated. Added `from collections.abc import Mapping` import and updated the `to_dict` docstring.
+
+### What changed
+- `quant_trading/portfolio/rebalancer.py` — added `from collections.abc import Mapping`; `Rebalancer.to_dict` `rebalance_history` comprehension filtered with `if isinstance(entry, Mapping)`; docstring documents non-mapping entries are skipped.
+- `tests/test_portfolio_rebalancer.py` — new `TestRebalancerHistoryEntryCoercion` (*14* tests): NON_MAPPING_ENTRIES (`123`, `1.5`, `True`, `False`, `np.int64(123)`, `[1]`, ISO `str`, `None`, `Decimal(5)`, `date`, `time`) × `to_dict` → skipped + `json.dumps` ok + stored identity; mixed mapping/non-mapping → mapping kept, non-mapping dropped, stored untouched; entry without `timestamp` → `timestamp: None`; constructed-state `to_dict` byte-identical.
+
+### Verified (this session)
+- Pre-fix probe: `rebalance_history=[123]` → `TypeError: 'int' object is not a mapping` at `to_dict`.
+- `TestRebalancerHistoryEntryCoercion` **14 passed** (included in the batches below).
+- `tests/test_portfolio_rebalancer.py` + `tests/test_rebalancer.py` **458 passed**; consumer batch (those two + `test_rebalancer_extra_coverage.py` + `test_serialization_roundtrip.py` + `test_from_dict_robustness.py` + `test_edge_case_invariants.py`) **592 passed**; doctests of `quant_trading/portfolio/rebalancer.py` **17 passed**. `ruff check` and `black --check` clean on both changed files; `git diff --check` clean.
+
+### Failed approaches
+- None.
+
+### Remains unresolved
+- `Signal.symbol`/`action`, `Position.symbol` passthrough (`123`/`None` serialize raw at `to_dict`, `base.py:250-251`, `base.py:457`) — still deferred; decide fallback contract (non-`str` `symbol` → `""`, non-`str` `action` → `"hold"`, per the `from_dict` defaults) as its own bounded slice.
+- mypy 2.4.1 reports ~231 pre-existing "has-type" errors (tool-version mismatch); not usable as a gate.
+- `test_mean_variance.py` requires scipy (not installed); Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys.
+- Working tree holds this session's changes uncommitted (`rebalancer.py`, `tests/test_portfolio_rebalancer.py`, this handoff); do not commit unless explicitly asked.
+
+### Next task (one, bounded)
+`quant_trading/strategies/base.py` `Signal.to_dict` `symbol`/`action` passthrough (`base.py:250-251`) and `Position.to_dict` `symbol` passthrough (`base.py:457`): a `Signal`/`Position` mutated after construction to a non-string `symbol`/`action` (e.g. `123`, `None`) serializes raw today. Follow the established "unusable → existing fallback, stored field never mutated" contract: non-`str` `symbol` → `""` (the `from_dict` default), non-`str` `action` → `"hold"` (the `from_dict` default), `None` → the defaults, stored field never mutated, `json.dumps` always works. Evidence: fresh probe `Signal(symbol="AAPL", action="buy")` then `signal.symbol = 123; signal.action = None` → `to_dict()` serializes `123`/`None` raw today. Add tests mirroring `TestSignalTimestampMetadataPostMutationCoercion` (`tests/test_strategy_base.py`) in `tests/test_strategy_base.py`: BAD matrix (`123`, `None`, `True`, `3.14`, `[1]`, dict) × `symbol`/`action` → fallback + `json.dumps` ok + stored identity; good strings unchanged; constructed-state `to_dict` byte-identical + `from_dict(to_dict())` round-trip. Do **not** fold in `rebalance_history` (done) or `risk/limits.py`. Rerun `tests/test_strategy_base.py`, doctests of `strategies/base.py`, and `ruff`/`black`.
+
 ## Session 2026-12-13 (81st) — COMPLETED (handoff to next agent)
 
 ### Task executed

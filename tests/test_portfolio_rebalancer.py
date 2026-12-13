@@ -1984,6 +1984,104 @@ class TestRebalancerIsoPostMutationCoercion:
         assert restored.target_allocation == {"AAPL": 0.6}
 
 
+class TestRebalancerHistoryEntryCoercion:
+    """Non-mapping ``rebalance_history`` entries cannot be spread at ``to_dict``.
+
+    ``Rebalancer.to_dict`` spreads each history entry with ``**entry`` and
+    reads ``entry.get("timestamp")``, so a non-mapping entry (post-construction
+    mutation such as ``rebalance_history=[123]``) leaks
+    ``TypeError: 'int' object is not a mapping``. Non-mapping entries are
+    skipped at serialization; mapping entries are serialized as before
+    (keys preserved, timestamp through ``_iso``). Stored fields are never
+    mutated.
+    """
+
+    NON_MAPPING_ENTRIES = (
+        123,
+        1.5,
+        True,
+        False,
+        np.int64(123),
+        [1],
+        "2024-01-01T12:00:00",
+        None,
+        Decimal(5),
+        date(2024, 1, 1),
+        time(12, 0, 0),
+    )
+
+    @staticmethod
+    def _make_rebalancer() -> Rebalancer:
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        rebalancer = Rebalancer(portfolio, frequency="monthly", target_allocation={"AAPL": 0.6})
+        rebalancer.last_rebalance = datetime(2024, 1, 15, 9, 30)
+        rebalancer.rebalance_history = [
+            {
+                "timestamp": datetime(2024, 1, 15, 9, 30),
+                "actions": ["AAPL"],
+                "portfolio_value": 100000.0,
+            }
+        ]
+        return rebalancer
+
+    @pytest.mark.parametrize("bad", NON_MAPPING_ENTRIES)
+    def test_to_dict_skips_non_mapping_history_entry(self, bad: object) -> None:
+        """A non-mapping history entry is skipped instead of leaking."""
+        rebalancer = self._make_rebalancer()
+        rebalancer.rebalance_history = [bad]
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == []
+        json.dumps(data)
+        # Stored field is never mutated.
+        assert rebalancer.rebalance_history == [bad]
+
+    def test_to_dict_keeps_mapping_entries_and_skips_non_mapping(self) -> None:
+        """Mapping entries are kept; non-mapping entries are dropped."""
+        rebalancer = self._make_rebalancer()
+        good = {
+            "timestamp": datetime(2024, 1, 15, 9, 30),
+            "actions": ["AAPL"],
+            "portfolio_value": 100000.0,
+        }
+        rebalancer.rebalance_history = [good, 123, "not-a-dict", None, [1]]
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [
+            {
+                "timestamp": "2024-01-15T09:30:00",
+                "actions": ["AAPL"],
+                "portfolio_value": 100000.0,
+            }
+        ]
+        json.dumps(data)
+        assert rebalancer.rebalance_history == [good, 123, "not-a-dict", None, [1]]
+
+    def test_to_dict_history_entry_without_timestamp_serializes_none(self) -> None:
+        """A mapping entry without a timestamp serializes timestamp as None."""
+        rebalancer = self._make_rebalancer()
+        entry = {"actions": ["AAPL"], "portfolio_value": 100000.0}
+        rebalancer.rebalance_history = [entry]
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [
+            {"actions": ["AAPL"], "portfolio_value": 100000.0, "timestamp": None}
+        ]
+        json.dumps(data)
+        assert entry == {"actions": ["AAPL"], "portfolio_value": 100000.0}
+
+    def test_constructed_state_serializes_unchanged(self) -> None:
+        """Plain constructed state produces exactly the pre-fix dicts."""
+        rebalancer = self._make_rebalancer()
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [
+            {
+                "timestamp": "2024-01-15T09:30:00",
+                "actions": ["AAPL"],
+                "portfolio_value": 100000.0,
+            }
+        ]
+        json.dumps(data)
+
+
 class TestShouldRebalancePostMutationLastRebalance:
     """Post-construction mutation of ``last_rebalance`` cannot leak.
 
