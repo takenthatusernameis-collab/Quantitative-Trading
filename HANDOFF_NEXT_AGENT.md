@@ -984,3 +984,14 @@ None. No implementation task was found because the repo is release-ready; nothin
 
 ### Next task (one, bounded)
 None — repo release-ready and all bounded tasks are complete. The repo can be committed with `git add -A && git commit` (message e.g. "chore: verify release-ready baseline; no code changes") but **do not commit unless explicitly asked**. If further work is desired, there is no blocking task; the network-test API-key gap is pre-existing and out of scope.
+## Session 2026-12-13 — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the assigned config/settings.py coercion task. Found it already implemented in the working tree (all four dataclasses coerce: DataConfig int fields, BacktestConfig float+int fields, RiskConfig 8 floats, PortfolioConfig int+float). Verified.
+
+### Verified
+- Probe: all `type(...) is int`/`is float` True; oversized `10**400` → ValueError "must be positive and finite".
+- Prescribed batch + doctests: 646 + 29 passed.
+
+### Next task (one, bounded)
+Coerce plain types in the next slice from the config handoff: `Holding` (`quantity` int) and `PositionLimit` (`max_size` int) / `PortfolioLimit` (`max_positions` int, `max_portfolio_risk` float) in portfolio/risk modules, mirroring the BacktestMetrics/config pattern. (Also later: `MonteCarloResult`, `Signal`, `RebalanceAction`.)
