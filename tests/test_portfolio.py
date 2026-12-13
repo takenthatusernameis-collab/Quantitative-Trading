@@ -1,11 +1,12 @@
 """Tests for the portfolio data structures."""
 
 import json
-from datetime import datetime
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from fractions import Fraction
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from quant_trading.portfolio.portfolio import Holding, Portfolio
@@ -2278,3 +2279,171 @@ class TestToDictPostMutationCoercion:
         assert data["cash"] == 5.0
         assert data["last_rebalance"] == "2024-01-15T09:30:00"
         json.dumps(data)
+
+
+class TestPortfolioLastRebalancePostMutationCoercion:
+    """Post-construction mutation of ``last_rebalance`` is sanitized at ``to_dict``.
+
+    ``to_dict`` serializes a ``datetime`` ``last_rebalance`` (including
+    ``pd.Timestamp``, a ``datetime`` subclass) as its ISO string and ``None``
+    as ``None``, as before; every other value serializes as ``None`` —
+    including a ``str`` (strings are never parsed at serialization time,
+    even though ``from_dict`` parses them), a plain ``date``/``time``, and a
+    non-``datetime`` object that merely has an ``isoformat`` method. The
+    stored field is never mutated.
+    """
+
+    BAD_VALUES = (
+        "2024-01-01T12:00:00",
+        Decimal(5),
+        123,
+        1.5,
+        True,
+        False,
+        np.int64(123),
+        [1],
+        {"iso": "2024-01-01T12:00:00"},
+        date(2024, 1, 1),
+        time(12, 0, 0),
+    )
+
+    @staticmethod
+    def _make() -> Portfolio:
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        portfolio.last_rebalance = datetime(2024, 1, 15, 9, 30)
+        return portfolio
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_last_rebalance_serializes_none(self, bad: object) -> None:
+        """To_dict emits None for a non-datetime last_rebalance, without leaking."""
+        portfolio = self._make()
+        portfolio.last_rebalance = bad  # type: ignore[assignment]
+        data = portfolio.to_dict()
+        assert data["last_rebalance"] is None
+        assert data["cash"] == 90000.0
+        assert data["total_value"] == 100000.0
+        assert data["initial_capital"] == 100000.0
+        json.dumps(data)
+        assert portfolio.last_rebalance is bad
+        assert Portfolio.from_dict(data).last_rebalance is None
+
+    def test_to_dict_mutated_string_is_not_parsed(self) -> None:
+        """A mutated str serializes as None even though from_dict parses strings."""
+        portfolio = self._make()
+        mutated = "2024-01-01T12:00:00"
+        portfolio.last_rebalance = mutated  # type: ignore[assignment]
+        data = portfolio.to_dict()
+        assert data["last_rebalance"] is None
+        json.dumps(data)
+        assert portfolio.last_rebalance is mutated
+        # from_dict's string parsing is unchanged.
+        restored = Portfolio.from_dict(
+            {"cash": 1000.0, "initial_capital": 1000.0, "last_rebalance": mutated}
+        )
+        assert restored.last_rebalance == datetime(2024, 1, 1, 12, 0, 0)
+
+    def test_to_dict_none_last_rebalance_stays_none(self) -> None:
+        """A last_rebalance mutated to None serializes as None, as constructed."""
+        portfolio = self._make()
+        portfolio.last_rebalance = None
+        data = portfolio.to_dict()
+        assert data["last_rebalance"] is None
+        json.dumps(data)
+        assert portfolio.last_rebalance is None
+
+    @pytest.mark.parametrize(
+        "mutated,expected",
+        [
+            (datetime(2024, 1, 1, 12, 0, 0), "2024-01-01T12:00:00"),
+            (pd.Timestamp("2024-01-01 12:00:00"), "2024-01-01T12:00:00"),
+            (
+                datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+                "2024-01-01T12:00:00+00:00",
+            ),
+        ],
+    )
+    def test_to_dict_datetime_last_rebalance_serializes_iso(
+        self, mutated: object, expected: str
+    ) -> None:
+        """A mutated real datetime serializes as its ISO string, as before."""
+        portfolio = self._make()
+        portfolio.last_rebalance = mutated  # type: ignore[assignment]
+        data = portfolio.to_dict()
+        assert data["last_rebalance"] == expected
+        json.dumps(data)
+        assert portfolio.last_rebalance is mutated
+
+    def test_to_dict_non_datetime_with_isoformat_serializes_none(self) -> None:
+        """A duck-typed isoformat() on a non-datetime does not serialize."""
+
+        class FakeDatetime:
+            def isoformat(self) -> str:
+                return "2024-01-01T12:00:00"
+
+        portfolio = self._make()
+        mutated = FakeDatetime()
+        portfolio.last_rebalance = mutated  # type: ignore[assignment]
+        data = portfolio.to_dict()
+        assert data["last_rebalance"] is None
+        json.dumps(data)
+        assert portfolio.last_rebalance is mutated
+
+    def test_to_dict_broken_isoformat_last_rebalance_serializes_none(self) -> None:
+        """A datetime whose isoformat() fails serializes as None, no leak."""
+
+        class BrokenTimestamp(datetime):
+            def isoformat(self, *args: object, **kwargs: object) -> str:
+                raise RuntimeError("boom")
+
+        portfolio = self._make()
+        mutated = BrokenTimestamp(2024, 1, 1, 12, 0, 0)
+        portfolio.last_rebalance = mutated
+        data = portfolio.to_dict()
+        assert data["last_rebalance"] is None
+        json.dumps(data)
+        assert portfolio.last_rebalance is mutated
+
+    @pytest.mark.parametrize("returned", [123, Decimal(5), None, b"2024-01-01"])
+    def test_to_dict_non_str_isoformat_result_serializes_none(self, returned: object) -> None:
+        """A datetime whose isoformat() returns a non-str serializes as None."""
+
+        class WeirdTimestamp(datetime):
+            def isoformat(self, *args: object, **kwargs: object) -> object:
+                return returned
+
+        portfolio = self._make()
+        mutated = WeirdTimestamp(2024, 1, 1, 12, 0, 0)
+        portfolio.last_rebalance = mutated
+        data = portfolio.to_dict()
+        assert data["last_rebalance"] is None
+        json.dumps(data)
+        assert portfolio.last_rebalance is mutated
+
+    def test_constructed_state_serializes_unchanged(self) -> None:
+        """Plain constructed state produces exactly the pre-fix dict."""
+        portfolio = self._make()
+        assert portfolio.to_dict() == {
+            "cash": 90000.0,
+            "holdings": {
+                "AAPL": {
+                    "symbol": "AAPL",
+                    "quantity": 100.0,
+                    "avg_cost": 100.0,
+                    "current_price": 100.0,
+                    "market_value": 10000.0,
+                }
+            },
+            "total_value": 100000.0,
+            "initial_capital": 100000.0,
+            "last_rebalance": "2024-01-15T09:30:00",
+        }
+        json.dumps(portfolio.to_dict())
+
+    def test_constructed_round_trip_unchanged(self) -> None:
+        """from_dict(to_dict()) restores the constructed last_rebalance."""
+        portfolio = self._make()
+        restored = Portfolio.from_dict(portfolio.to_dict())
+        assert restored.last_rebalance == datetime(2024, 1, 15, 9, 30)
+        assert restored.cash == 90000.0
+        assert restored.holdings["AAPL"].quantity == 100.0

@@ -955,6 +955,14 @@ class Portfolio:
         ``float`` equal to its pre-mutation value) without mutating the
         stored fields, mirroring the read-path contract.
 
+        ``last_rebalance`` serializes the same way: a ``datetime`` (including
+        ``pd.Timestamp``) with a working ``isoformat`` serializes as its ISO
+        string and ``None`` as ``None``, while every other value — a ``str``
+        (never parsed at serialization time; :meth:`from_dict` parses
+        strings), a plain ``date``/``time``, or a broken/non-``str``
+        ``isoformat`` — serializes as ``None``. The stored field is never
+        mutated.
+
         Examples:
             >>> from quant_trading.portfolio.portfolio import Portfolio
             >>> portfolio = Portfolio(cash=50000.0, initial_capital=50000.0)
@@ -967,12 +975,14 @@ class Portfolio:
             coerced = _coerce_finite_float(value)
             return coerced if coerced is not None else 0.0
 
-        last_rebalance_serialized: str | Any | None = None
-        if self.last_rebalance is not None:
-            if hasattr(self.last_rebalance, "isoformat"):
-                last_rebalance_serialized = self.last_rebalance.isoformat()
-            else:
-                last_rebalance_serialized = self.last_rebalance
+        last_rebalance_serialized: str | None = None
+        if isinstance(self.last_rebalance, datetime):
+            try:
+                serialized = self.last_rebalance.isoformat()
+            except Exception:  # noqa: BLE001
+                serialized = None
+            if isinstance(serialized, str):
+                last_rebalance_serialized = serialized
         return {
             "cash": _plain(self.cash),
             "holdings": {sym: h.to_dict() for sym, h in self.holdings.items()},
