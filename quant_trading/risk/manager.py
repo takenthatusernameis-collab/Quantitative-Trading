@@ -76,6 +76,26 @@ def _mapping_to_series(data: Any) -> pd.Series:
     return pd.Series(dtype=float)
 
 
+def _coerce_finite_float(value: Any) -> float | None:
+    """Return ``value`` as a plain ``float`` if it is a finite non-bool Real.
+
+    Booleans (including ``np.bool_``), non-``Real`` values (``Decimal``,
+    ``str``, ``None``, ...), non-finite values, and oversized reals whose
+    ``float()`` conversion overflows all return ``None`` so callers can
+    sanitize them instead of leaking ``TypeError``/``OverflowError``.
+    Numeric strings are *not* parsed. Mirrors the local helpers in
+    ``strategies/base.py``, ``portfolio/portfolio.py``, and
+    ``portfolio/rebalancer.py``.
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        return None
+    try:
+        result = float(value)
+    except OverflowError:
+        return None
+    return result if math.isfinite(result) else None
+
+
 def _validate_confidence(confidence: float) -> None:
     """Reject a confidence level outside the open interval (0, 1).
 
@@ -697,13 +717,22 @@ class RiskManager:
         checks, so a corrupt position is treated as flat/flat-priced
         instead of poisoning the manager's view.
 
+        The raw fields are coerced through :func:`_coerce_finite_float`
+        first, so a position whose fields were mutated after construction
+        to an unusable value (bool, non-``Real``, non-finite, oversized)
+        is sanitized per field instead of leaking ``TypeError`` /
+        ``OverflowError`` from an ``isfinite`` check. The mutated position
+        itself is never modified.
+
         Args:
             position: Position to sanitize.
 
         Returns:
-            The position unchanged when every numeric field is finite,
-            otherwise a copy with non-finite ``quantity``, ``avg_price``,
-            and ``current_price`` replaced by 0.0.
+            The position unchanged when every numeric field is already a
+            plain finite ``float``, otherwise a copy with each unusable
+            ``quantity``, ``avg_price``, and ``current_price`` replaced
+            by 0.0 and each finite non-plain value (numpy/Fraction/int)
+            coerced to a plain ``float``.
 
         Examples:
             >>> from quant_trading.risk.manager import RiskManager
@@ -716,23 +745,39 @@ class RiskManager:
             >>> fixed = rm._sanitize_position(corrupt)
             >>> fixed.quantity, fixed.avg_price, fixed.current_price
             (100.0, 0.0, 0.0)
+            >>> mutated = Position("AAPL", 100, 150.0, 160.0)
+            >>> mutated.quantity = "100"
+            >>> rm._sanitize_position(mutated).quantity
+            0.0
+            >>> mutated.quantity = 10**400
+            >>> rm._sanitize_position(mutated).quantity
+            0.0
 
         """
+        quantity = _coerce_finite_float(position.quantity)
+        avg_price = _coerce_finite_float(position.avg_price)
+        current_price = _coerce_finite_float(position.current_price)
         if (
-            math.isfinite(position.quantity)
-            and math.isfinite(position.avg_price)
-            and math.isfinite(position.current_price)
+            quantity is not None
+            and avg_price is not None
+            and current_price is not None
+            and type(position.quantity) is float
+            and type(position.avg_price) is float
+            and type(position.current_price) is float
         ):
             return position
+
+        def _plain(value: Any) -> float:
+            coerced = _coerce_finite_float(value)
+            return coerced if coerced is not None else 0.0
+
         return Position(
             symbol=position.symbol,
-            quantity=position.quantity if math.isfinite(position.quantity) else 0.0,
-            avg_price=position.avg_price if math.isfinite(position.avg_price) else 0.0,
-            current_price=(
-                position.current_price if math.isfinite(position.current_price) else 0.0
-            ),
-            unrealized_pnl=position.unrealized_pnl,
-            realized_pnl=position.realized_pnl,
+            quantity=quantity if quantity is not None else 0.0,
+            avg_price=avg_price if avg_price is not None else 0.0,
+            current_price=current_price if current_price is not None else 0.0,
+            unrealized_pnl=_plain(position.unrealized_pnl),
+            realized_pnl=_plain(position.realized_pnl),
         )
 
     def update_portfolio_value(self, positions: dict[str, Position], cash: float) -> None:
@@ -760,7 +805,8 @@ class RiskManager:
         self.positions = {
             symbol: self._sanitize_position(position) for symbol, position in positions.items()
         }
-        cash = cash if math.isfinite(cash) else 0.0
+        coerced_cash = _coerce_finite_float(cash)
+        cash = coerced_cash if coerced_cash is not None else 0.0
         positions_value = sum(p.market_value for p in self.positions.values())
         total_value = cash + positions_value
 
@@ -770,7 +816,7 @@ class RiskManager:
         for symbol in self._tracked_trailing_symbols():
             if symbol not in positions:
                 self._clear_trailing_state(symbol)
-        for symbol, position in positions.items():
+        for symbol, position in self.positions.items():
             self.update_trailing_stop(symbol, position.current_price)
 
         # The peak is updated first so the drawdown is measured against the
@@ -841,13 +887,14 @@ class RiskManager:
             self._clear_trailing_state(symbol)
             return
 
-        previous = self.positions.get(symbol)
-        if previous is not None and previous.quantity * position.quantity < 0:
-            # The position flipped direction, so the trailing stop tracked for
-            # the old direction no longer applies to the new one.
-            self._clear_trailing_state(symbol)
-
         position = self._sanitize_position(position)
+        previous = self.positions.get(symbol)
+        if previous is not None:
+            previous_quantity = _coerce_finite_float(previous.quantity)
+            if previous_quantity is not None and previous_quantity * position.quantity < 0:
+                # The position flipped direction, so the trailing stop tracked for
+                # the old direction no longer applies to the new one.
+                self._clear_trailing_state(symbol)
         self.positions[symbol] = position
         self.update_trailing_stop(symbol, position.current_price)
 

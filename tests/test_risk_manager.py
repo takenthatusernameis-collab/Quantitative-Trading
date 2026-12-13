@@ -1,7 +1,9 @@
 """Tests for the risk manager."""
 
 import math
-from typing import Any, cast
+from decimal import Decimal
+from fractions import Fraction
+from typing import Any, ClassVar, cast
 
 import numpy as np
 import pandas as pd
@@ -2463,6 +2465,177 @@ class TestSuggestWeightsEdgeCases:
             {"AAPL": 1.0}, returns, max_iter=cast(int, max_iter)
         )
         assert weights is not None
+
+        assert weights is not None
+
+
+class TestSanitizePositionPostMutationCoercion:
+    """Post-construction mutation is sanitized by ``_sanitize_position``.
+
+    The raw ``quantity``/``avg_price``/``current_price`` fields are coerced
+    through ``_coerce_finite_float`` (unusable -> plain ``0.0``; finite
+    numpy/Fraction/int -> plain ``float`` equal to the mutated value)
+    instead of leaking ``TypeError``/``OverflowError`` from ``isfinite``.
+    A position whose three fields are already plain finite floats is
+    returned unchanged (identity); the mutated input is never modified.
+    ``sync_position`` sanitizes before its flip check and
+    ``update_portfolio_value`` coerces ``cash`` and feeds trailing stops
+    from the sanitized positions.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        np.bool_(False),
+        Decimal(100),
+        "100",
+        "not-a-number",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+    )
+    FIELDS = ("quantity", "avg_price", "current_price")
+    BASE: ClassVar[dict[str, float]] = {
+        "quantity": 100.0,
+        "avg_price": 150.0,
+        "current_price": 160.0,
+    }
+
+    @staticmethod
+    def _make() -> Position:
+        return Position("AAPL", 100.0, 150.0, 160.0)
+
+    def test_clean_position_returned_unchanged(self) -> None:
+        """A constructed (already plain) position keeps its identity."""
+        rm = RiskManager()
+        pos = self._make()
+        assert rm._sanitize_position(pos) is pos
+
+    @pytest.mark.parametrize("field", FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_unusable_mutation_sanitizes_field_to_zero(self, field: str, bad: object) -> None:
+        """An unusable mutated field becomes plain 0.0; the others survive."""
+        rm = RiskManager()
+        pos = self._make()
+        setattr(pos, field, bad)
+        out = rm._sanitize_position(pos)
+        assert out is not pos
+        for name in self.FIELDS:
+            value = getattr(out, name)
+            assert type(value) is float
+            assert value == (0.0 if name == field else self.BASE[name])
+        assert getattr(pos, field) is bad  # input never mutated
+        assert math.isfinite(out.market_value)
+
+    @pytest.mark.parametrize("field", FIELDS)
+    @pytest.mark.parametrize(
+        "make_mutated",
+        [
+            lambda base: np.int64(int(base)),
+            lambda base: np.float64(base),
+            lambda base: Fraction(int(base), 1),
+            lambda base: int(base),
+        ],
+    )
+    def test_finite_mutation_coerced_to_plain_float(self, field: str, make_mutated: Any) -> None:
+        """Finite mutations sanitize to plain floats with the value preserved."""
+        rm = RiskManager()
+        pos = self._make()
+        mutated = make_mutated(self.BASE[field])
+        setattr(pos, field, mutated)
+        out = rm._sanitize_position(pos)
+        assert out is not pos
+        for name in self.FIELDS:
+            value = getattr(out, name)
+            assert type(value) is float
+            assert value == self.BASE[name]
+        assert getattr(pos, field) is mutated  # input never mutated
+
+    def test_all_fields_bad_sanitize_to_zero(self) -> None:
+        """A fully corrupt position sanitizes to a flat, flat-priced copy."""
+        rm = RiskManager()
+        pos = self._make()
+        pos.quantity = "x"  # type: ignore[assignment]
+        pos.avg_price = None  # type: ignore[assignment]
+        pos.current_price = 10**400  # type: ignore[assignment]
+        out = rm._sanitize_position(pos)
+        assert (out.quantity, out.avg_price, out.current_price) == (0.0, 0.0, 0.0)
+        assert out.market_value == 0.0
+
+    def test_copy_sanitizes_pnl_fields(self) -> None:
+        """A sanitized copy carries plain-finite PnL fields."""
+        rm = RiskManager()
+        pos = self._make()
+        pos.quantity = Decimal(100)  # trigger the copy path
+        pos.unrealized_pnl = Decimal(5)  # type: ignore[assignment]
+        pos.realized_pnl = "5"  # type: ignore[assignment]
+        out = rm._sanitize_position(pos)
+        assert out.unrealized_pnl == 0.0
+        assert out.realized_pnl == 0.0
+        assert type(out.unrealized_pnl) is float
+        assert type(out.realized_pnl) is float
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_sync_position_unusable_quantity_no_leak(self, bad: object) -> None:
+        """sync_position stores a sanitized position for a bad mutation."""
+        rm = RiskManager()
+        rm.sync_position("AAPL", Position("AAPL", 100.0, 150.0, 160.0))
+        pos = self._make()
+        pos.quantity = bad  # type: ignore[assignment]
+        rm.sync_position("AAPL", pos)
+        stored = rm.positions["AAPL"]
+        assert stored.quantity == 0.0
+        assert type(stored.quantity) is float
+        assert stored.avg_price == 150.0
+        assert stored.current_price == 160.0
+        assert pos.quantity is bad
+
+    def test_sync_position_finite_mutation_stored_plain(self) -> None:
+        """sync_position stores finite mutations as plain floats (flip intact)."""
+        rm = RiskManager()
+        rm.sync_position("AAPL", Position("AAPL", 100.0, 150.0, 160.0))
+        pos = self._make()
+        pos.quantity = np.int64(-50)
+        rm.sync_position("AAPL", pos)
+        stored = rm.positions["AAPL"]
+        assert stored.quantity == -50.0
+        assert type(stored.quantity) is float
+
+    def test_sync_position_mutated_previous_quantity_no_leak(self) -> None:
+        """A mutated previous quantity cannot leak through the flip check."""
+        rm = RiskManager()
+        previous = Position("AAPL", 100.0, 150.0, 160.0)
+        rm.sync_position("AAPL", previous)
+        previous.quantity = "x"  # type: ignore[assignment]
+        rm.sync_position("AAPL", Position("AAPL", -50.0, 150.0, 160.0))
+        assert rm.positions["AAPL"].quantity == -50.0
+
+    @pytest.mark.parametrize(
+        "bad_cash",
+        [10**400, True, Decimal(5), "5000", None, float("nan"), float("inf")],
+    )
+    def test_update_portfolio_value_unusable_cash_no_leak(self, bad_cash: object) -> None:
+        """Unusable cash sanitizes to plain 0.0 instead of leaking."""
+        rm = RiskManager(trailing_stop_pct=0.05)
+        pos = self._make()
+        pos.current_price = "bad"  # type: ignore[assignment]
+        rm.update_portfolio_value({"AAPL": pos}, cash=cast(float, bad_cash))
+        assert rm.portfolio_risk.cash == 0.0
+        assert type(rm.portfolio_risk.cash) is float
+        assert rm.positions["AAPL"].current_price == 0.0
+        assert math.isfinite(rm.portfolio_risk.total_market_value)
+
+    def test_update_portfolio_value_finite_cash_plain(self) -> None:
+        """Finite numpy cash is stored as a plain float."""
+        rm = RiskManager()
+        rm.update_portfolio_value({}, cash=cast(float, np.int64(5000)))
+        assert rm.portfolio_risk.cash == 5000.0
+        assert type(rm.portfolio_risk.cash) is float
 
 
 if __name__ == "__main__":
