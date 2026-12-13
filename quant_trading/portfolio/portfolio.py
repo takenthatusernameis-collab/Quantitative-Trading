@@ -265,26 +265,36 @@ class Holding:
     def to_dict(self) -> dict[str, Any]:
         """Serialize holding to a dictionary.
 
-        Numeric fields are coerced through ``_coerce_finite_float`` at
-        serialization time (after direct attribute mutation, an unusable
-        value serializes as plain ``0.0`` and a finite numpy/Fraction value
-        as a plain ``float`` equal to its pre-mutation value) without
-        mutating the stored fields, mirroring the read-path contract.
+                Numeric fields are coerced through ``_coerce_finite_float`` at
+                serialization time (after direct attribute mutation, an unusable
+                value serializes as plain ``0.0`` and a finite numpy/Fraction value
+                as a plain ``float`` equal to its pre-mutation value) without
+                mutating the stored fields, mirroring the read-path contract. The
+                ``symbol`` field is type-gated through the established contract: a
+                ``str`` (incl. ``str`` subclass/``np.str_``) passes through
+                unchanged, and every non-``str`` value serializes as ``""`` (the
+                ``from_dict`` default) without mutating the stored field, so
+                ``json.dumps`` always works.
 
-        Examples:
-            >>> from quant_trading.portfolio.portfolio import Holding
-            >>> holding = Holding(symbol="AAPL", quantity=100, avg_cost=100.0, current_price=150.0)
-            >>> holding.to_dict()["market_value"]
-            15000.0
+                Examples:
+        >>> from quant_trading.portfolio.portfolio import Holding
+                >>> holding = Holding(symbol="AAPL", quantity=100, avg_cost=100.0, current_price=150.0)
+                >>> holding.to_dict()["market_value"]
+                15000.0
+                >>> holding.symbol = 123
+                >>> holding.to_dict()["symbol"]
+                ''
+                >>> holding.symbol
+                123
 
-        """
+                """
 
         def _plain(value: Any) -> float:
             coerced = _coerce_finite_float(value)
             return coerced if coerced is not None else 0.0
 
         return {
-            "symbol": self.symbol,
+            "symbol": self.symbol if isinstance(self.symbol, str) else "",
             "quantity": _plain(self.quantity),
             "avg_cost": _plain(self.avg_cost),
             "current_price": _plain(self.current_price),
