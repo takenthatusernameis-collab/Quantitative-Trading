@@ -14,6 +14,7 @@ from quant_trading.risk.limits import (
     PortfolioLimit,
     PositionLimit,
     _coerce_datetime,
+    _coerce_finite_float,
     _finite,
     _iso,
     gross_exposure,
@@ -1411,3 +1412,156 @@ class TestLimitsPlainTypeCoercion:
     ) -> None:
         with pytest.raises(ValueError, match=f"invalid {field}:"):
             limit_class(**{field: value})
+
+
+_DIRECT_CALL_BAD_VALUES: list[Any] = [
+    pytest.param("100000", id="str"),
+    pytest.param(Decimal(100000), id="decimal"),
+    pytest.param(None, id="none"),
+    pytest.param([100000], id="list"),
+    pytest.param(True, id="bool-true"),
+    pytest.param(np.bool_(True), id="np-bool-true"),
+    pytest.param(float("nan"), id="nan"),
+    pytest.param(float("inf"), id="inf"),
+    pytest.param(float("-inf"), id="-inf"),
+    pytest.param(10**400, id="oversized-int"),
+    pytest.param(Fraction(10**400, 1), id="oversized-fraction"),
+]
+
+_DIRECT_CALL_GOOD_VALUES: list[Any] = [
+    pytest.param(100000.0, id="float"),
+    pytest.param(100000, id="int"),
+    pytest.param(np.float64(100000.0), id="np-float64"),
+    pytest.param(np.int64(100000), id="np-int64"),
+    pytest.param(Fraction(100000, 1), id="fraction"),
+]
+
+
+class TestDirectCallValueCoercion:
+    """Direct-call ``portfolio_value``/``peak_value`` coercion in limits.
+
+    Internal callers pass coerced plain floats; only direct callers supply
+    raw values. Finite non-bool ``Real`` values (including numpy/Fraction/
+    int) are used as a plain ``float`` exactly as today; bool/``np.bool_``/
+    ``Decimal``/``str``/``None``/list/non-finite/oversized values are
+    unusable and take each method's existing invalid-value path instead of
+    leaking ``TypeError``/``OverflowError``.
+    """
+
+    @staticmethod
+    def _positions(quantity: int = 100) -> dict[str, Position]:
+        return {
+            "AAPL": Position(symbol="AAPL", quantity=quantity, avg_price=150.0, current_price=150.0)
+        }
+
+    @pytest.mark.parametrize("value", _DIRECT_CALL_GOOD_VALUES)
+    def test_coerce_finite_float_good_values_become_plain_float(self, value: Any) -> None:
+        result = _coerce_finite_float(value)
+        assert result == 100000.0
+        assert type(result) is float
+
+    @pytest.mark.parametrize("value", _DIRECT_CALL_BAD_VALUES)
+    def test_coerce_finite_float_bad_values_are_none(self, value: Any) -> None:
+        assert _coerce_finite_float(value) is None
+
+    def test_coerce_finite_float_stays_stricter_than_lenient_finite(self) -> None:
+        # _finite (the from_dict path) parses strings/Decimal via float();
+        # the direct-call helper must not reuse that leniency.
+        assert _finite("100000") == 100000.0
+        assert _coerce_finite_float("100000") is None
+        assert _coerce_finite_float(Decimal(100000)) is None
+
+    @pytest.mark.parametrize("value", _DIRECT_CALL_BAD_VALUES)
+    def test_portfolio_risk_pct_bad_value_returns_plain_zero(self, value: Any) -> None:
+        result = PortfolioLimit().portfolio_risk_pct(self._positions(), value)
+        assert result == 0.0
+        assert type(result) is float
+
+    @pytest.mark.parametrize("value", _DIRECT_CALL_BAD_VALUES)
+    def test_leverage_bad_value_returns_plain_zero(self, value: Any) -> None:
+        result = PortfolioLimit().leverage(self._positions(), value)
+        assert result == 0.0
+        assert type(result) is float
+
+    @pytest.mark.parametrize("value", [0, 0.0, -5, -5.0])
+    def test_non_positive_finite_value_keeps_zero_paths(self, value: Any) -> None:
+        limit = PortfolioLimit()
+        positions = self._positions()
+        assert limit.portfolio_risk_pct(positions, value) == 0.0
+        assert limit.leverage(positions, value) == 0.0
+        position = positions["AAPL"]
+        assert PositionLimit(max_size=0.1, max_value=50000.0).check(position, value) == []
+
+    @pytest.mark.parametrize("value", _DIRECT_CALL_GOOD_VALUES)
+    def test_finite_real_values_match_plain_float_results(self, value: Any) -> None:
+        limit = PortfolioLimit()
+        positions = self._positions()
+        assert limit.portfolio_risk_pct(positions, value) == 0.0075
+        assert type(limit.portfolio_risk_pct(positions, value)) is float
+        assert limit.leverage(positions, value) == 0.15
+        assert type(limit.leverage(positions, value)) is float
+
+    @pytest.mark.parametrize("value", _DIRECT_CALL_BAD_VALUES)
+    def test_position_limit_check_bad_value_skips_size_but_not_max_value(self, value: Any) -> None:
+        position = self._positions()["AAPL"]
+        generous = PositionLimit(max_size=0.1, max_value=50000.0)
+        assert generous.check(position, value) == []
+        tight = PositionLimit(max_size=0.1, max_value=10000.0)
+        assert tight.check(position, value) == ["Position value $15,000.00 exceeds max $10,000.00"]
+
+    @pytest.mark.parametrize("value", _DIRECT_CALL_GOOD_VALUES)
+    def test_position_limit_check_finite_real_matches_plain_float(self, value: Any) -> None:
+        position = self._positions()["AAPL"]
+        limit = PositionLimit(max_size=0.1, max_value=50000.0)
+        assert limit.check(position, value) == limit.check(position, 100000.0)
+
+    @pytest.mark.parametrize(
+        "value", ["100000", None, Decimal(100000), True, float("nan"), 10**400]
+    )
+    def test_position_limit_check_zero_quantity_still_short_circuits(self, value: Any) -> None:
+        flat = Position(symbol="AAPL", quantity=0, avg_price=150.0, current_price=150.0)
+        assert PositionLimit().check(flat, value) == []
+
+    @pytest.mark.parametrize("value", _DIRECT_CALL_BAD_VALUES)
+    def test_portfolio_limit_check_bad_portfolio_value_no_leak_no_drawdown(
+        self, value: Any
+    ) -> None:
+        # No per-position/risk/leverage violation and no fabricated -100%
+        # drawdown from an unusable portfolio value, even with a good peak.
+        assert PortfolioLimit().check(self._positions(), value, 100000.0) == []
+
+    @pytest.mark.parametrize("value", _DIRECT_CALL_BAD_VALUES)
+    def test_portfolio_limit_check_bad_peak_skips_only_drawdown(self, value: Any) -> None:
+        # Per-position/risk/leverage checks still apply with a good portfolio
+        # value; only the drawdown check is skipped, as for peak <= 0 / nan.
+        result = PortfolioLimit().check(self._positions(), 100000.0, value)
+        assert result == ["Position AAPL size 15.00% exceeds max 10.00%"]
+        assert PortfolioLimit().check(self._positions(quantity=10), 100000.0, value) == []
+
+    @pytest.mark.parametrize("value", _DIRECT_CALL_BAD_VALUES)
+    def test_portfolio_limit_check_bad_value_still_counts_positions(self, value: Any) -> None:
+        limit = PortfolioLimit(max_positions=0)
+        assert limit.check(self._positions(), value, 100000.0) == [
+            "Number of positions 1 exceeds max 0"
+        ]
+
+    @pytest.mark.parametrize("value", _DIRECT_CALL_GOOD_VALUES)
+    def test_portfolio_limit_check_finite_real_matches_plain_float(self, value: Any) -> None:
+        limit = PortfolioLimit()
+        positions = self._positions()
+        expected = [
+            "Position AAPL size 30.00% exceeds max 10.00%",
+            "Drawdown -50.00% exceeds max 20.00%",
+        ]
+        assert limit.check(positions, 50000.0, 100000.0) == expected
+        # As portfolio value and as peak, finite Real variants are identical
+        # to the plain-float call.
+        assert limit.check(positions, value, 100000.0) == limit.check(positions, 100000.0, 100000.0)
+        assert limit.check(positions, 50000.0, value) == expected
+
+    def test_portfolio_limit_check_good_values_unchanged(self) -> None:
+        limit = PortfolioLimit()
+        assert limit.check(self._positions(quantity=10), 100000.0, 100000.0) == []
+        assert limit.check(self._positions(), 100000.0, 100000.0) == [
+            "Position AAPL size 15.00% exceeds max 10.00%"
+        ]

@@ -72,6 +72,43 @@ def _finite(value: Any, default: float = 0.0) -> float:
     return result if math.isfinite(result) else default
 
 
+def _coerce_finite_float(value: Any) -> float | None:
+    """Return ``value`` as a plain ``float`` if it is a finite non-bool Real.
+
+    Booleans (including ``np.bool_``), non-``Real`` values (``Decimal``,
+    ``str``, ``None``, ...), non-finite values, and oversized reals whose
+    ``float()`` conversion overflows all return ``None`` so callers can
+    sanitize them instead of leaking ``TypeError``/``OverflowError``.
+    Numeric strings are *not* parsed. Mirrors the local helpers in
+    ``risk/manager.py`` and ``portfolio/rebalancer.py``; unlike
+    :func:`_finite`, this is the strict direct-call contract, so it never
+    parses strings or ``Decimal`` via ``float()``.
+
+    Args:
+        value: The value to sanitize.
+
+    Returns:
+        A plain finite ``float``, or ``None`` when ``value`` is unusable.
+
+    Examples:
+        >>> _coerce_finite_float(1.5)
+        1.5
+        >>> _coerce_finite_float(True) is None
+        True
+        >>> _coerce_finite_float("3.14") is None
+        True
+        >>> _coerce_finite_float(float("nan")) is None
+        True
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        return None
+    try:
+        result = float(value)
+    except OverflowError:
+        return None
+    return result if math.isfinite(result) else None
+
+
 def _validate_init_param(value: Any, name: str, predicate: Any, message: str) -> None:
     """Validate a numeric config parameter at construction time.
 
@@ -330,6 +367,11 @@ class PositionLimit:
         Args:
             position: Position to evaluate for violations.
             portfolio_value: Total portfolio value used for percentage checks.
+                A finite non-bool ``Real`` (including numpy/Fraction/int) is
+                used as a plain ``float``; any other value (bool,
+                ``Decimal``, ``str``, ``None``, list, non-finite, oversized)
+                is treated like a non-positive value: the size percentage is
+                0, so only the ``max_value`` check can still fire.
 
         Returns:
             List of violation messages (empty if none).
@@ -346,8 +388,11 @@ class PositionLimit:
         if position.quantity == 0:
             return violations
 
+        coerced_value = _coerce_finite_float(portfolio_value)
         position_value = gross_exposure(position)
-        position_pct = position_value / portfolio_value if portfolio_value > 0 else 0
+        position_pct = (
+            position_value / coerced_value if coerced_value is not None and coerced_value > 0 else 0
+        )
 
         if position_pct > self.max_size:
             violations.append(f"Position size {position_pct:.2%} exceeds max {self.max_size:.2%}")
@@ -624,7 +669,11 @@ class PortfolioLimit:
 
         Args:
             positions: Dictionary mapping symbol to current position.
-            portfolio_value: Current total portfolio value.
+            portfolio_value: Current total portfolio value. A finite non-bool
+                ``Real`` (including numpy/Fraction/int) is used as a plain
+                ``float``; any other value (bool, ``Decimal``, ``str``,
+                ``None``, list, non-finite, oversized) is unusable and yields
+                ``0.0``, exactly like a non-positive or non-finite value.
 
         Returns:
             Open risk as a fraction of the portfolio value (0.0 when the
@@ -639,9 +688,10 @@ class PortfolioLimit:
             0.0075
 
         """
-        if not math.isfinite(portfolio_value) or portfolio_value <= 0:
+        value = _coerce_finite_float(portfolio_value)
+        if value is None or value <= 0:
             return 0.0
-        return self.portfolio_risk(positions) / portfolio_value
+        return self.portfolio_risk(positions) / value
 
     def leverage(self, positions: dict[str, Position], portfolio_value: float) -> float:
         """Compute the gross exposure of the portfolio.
@@ -651,7 +701,11 @@ class PortfolioLimit:
 
         Args:
             positions: Dictionary mapping symbol to current position.
-            portfolio_value: Current total portfolio value.
+            portfolio_value: Current total portfolio value. A finite non-bool
+                ``Real`` (including numpy/Fraction/int) is used as a plain
+                ``float``; any other value (bool, ``Decimal``, ``str``,
+                ``None``, list, non-finite, oversized) is unusable and yields
+                ``0.0``, exactly like a non-positive or non-finite value.
 
         Returns:
             Gross exposure as a multiple of the portfolio value (0.0 when the
@@ -666,10 +720,11 @@ class PortfolioLimit:
             0.6
 
         """
-        if not math.isfinite(portfolio_value) or portfolio_value <= 0:
+        value = _coerce_finite_float(portfolio_value)
+        if value is None or value <= 0:
             return 0.0
         gross = sum(gross_exposure(pos) for pos in positions.values())
-        return gross / portfolio_value
+        return gross / value
 
     def check(
         self,
@@ -681,8 +736,16 @@ class PortfolioLimit:
 
         Args:
             positions: Dictionary mapping symbol to current position.
-            portfolio_value: Current total portfolio value.
-            peak_value: Peak portfolio value for drawdown calculation.
+            portfolio_value: Current total portfolio value. A finite non-bool
+                ``Real`` (including numpy/Fraction/int) is used as a plain
+                ``float``; any other value (bool, ``Decimal``, ``str``,
+                ``None``, list, non-finite, oversized) is unusable: the
+                per-position percentage, portfolio risk, and leverage are
+                treated as for a non-positive value, and no drawdown is
+                computed from it.
+            peak_value: Peak portfolio value for drawdown calculation. An
+                unusable value (same contract as ``portfolio_value``) or a
+                non-positive value skips the drawdown check.
 
         Returns:
             List of violation messages (empty if none).
@@ -698,6 +761,12 @@ class PortfolioLimit:
         """
         violations: list[str] = []
 
+        coerced_value = _coerce_finite_float(portfolio_value)
+        coerced_peak = _coerce_finite_float(peak_value)
+        # An unusable portfolio value reaches the helpers as 0.0, which they
+        # already treat as the non-positive path (0.0 risk/leverage).
+        helper_value = coerced_value if coerced_value is not None else 0.0
+
         if len(positions) > self.max_positions:
             violations.append(
                 f"Number of positions {len(positions)} exceeds max {self.max_positions}"
@@ -706,24 +775,33 @@ class PortfolioLimit:
         for symbol, pos in positions.items():
             if pos.quantity == 0:
                 continue
-            pos_pct = gross_exposure(pos) / portfolio_value if portfolio_value > 0 else 0
+            pos_pct = (
+                gross_exposure(pos) / coerced_value
+                if coerced_value is not None and coerced_value > 0
+                else 0
+            )
             if pos_pct > self.max_position_size:
                 violations.append(
                     f"Position {symbol} size {pos_pct:.2%} exceeds max {self.max_position_size:.2%}"
                 )
 
-        if peak_value > 0 and self.max_drawdown > 0:
-            drawdown = (portfolio_value - peak_value) / peak_value
+        if (
+            coerced_value is not None
+            and coerced_peak is not None
+            and coerced_peak > 0
+            and self.max_drawdown > 0
+        ):
+            drawdown = (coerced_value - coerced_peak) / coerced_peak
             if drawdown < -self.max_drawdown:
                 violations.append(f"Drawdown {drawdown:.2%} exceeds max {self.max_drawdown:.2%}")
 
-        risk_pct = self.portfolio_risk_pct(positions, portfolio_value)
+        risk_pct = self.portfolio_risk_pct(positions, helper_value)
         if risk_pct > self.max_portfolio_risk:
             violations.append(
                 f"Portfolio risk {risk_pct:.2%} exceeds max {self.max_portfolio_risk:.2%}"
             )
 
-        leverage = self.leverage(positions, portfolio_value)
+        leverage = self.leverage(positions, helper_value)
         if leverage > self.max_leverage:
             violations.append(
                 f"Portfolio leverage {leverage:.2f}x exceeds max {self.max_leverage:.2f}x"
