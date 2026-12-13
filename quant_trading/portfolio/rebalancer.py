@@ -639,24 +639,40 @@ class Rebalancer:
         :attr:`last_rebalance` against the cadence implied by
         :attr:`frequency`.
 
+        A ``last_rebalance`` that is not a ``datetime`` — ``None`` as before,
+        or any other value assigned after construction (a ``str`` is never
+        parsed here, a plain ``date``/``time`` included) — is treated exactly
+        like the ``None`` first-call sentinel and returns ``True`` before the
+        frequency is dispatched on, so a post-construction mutation cannot
+        leak ``AttributeError``/``TypeError`` from the per-frequency reads.
+        The stored field is never mutated. A tz-aware ``last_rebalance`` is
+        compared against a ``now`` taken in the same tzinfo, so the
+        weekly/quarterly subtraction does not leak either.
+
         Returns:
             True if enough time has elapsed since the last rebalance (or if
-            no rebalance has occurred yet), False otherwise. An unrecognized
-            :attr:`frequency` value also returns False.
+            no usable rebalance time has been recorded yet), False otherwise.
+            An unrecognized :attr:`frequency` value also returns False, unless
+            there is no usable :attr:`last_rebalance` (see above).
 
         """
-        now = datetime.now()
-        if self.last_rebalance is None:
+        last_rebalance = self.last_rebalance
+        if not isinstance(last_rebalance, datetime):
             return True
 
+        now = datetime.now()
+        tzinfo = last_rebalance.tzinfo
+        if tzinfo is not None and last_rebalance.utcoffset() is not None:
+            now = datetime.now(tzinfo)
+
         if self.frequency == "daily":
-            return now.date() > self.last_rebalance.date()
+            return now.date() > last_rebalance.date()
         elif self.frequency == "weekly":
-            return (now - self.last_rebalance).days >= 7
+            return (now - last_rebalance).days >= 7
         elif self.frequency == "monthly":
-            return now.month != self.last_rebalance.month or now.year != self.last_rebalance.year
+            return now.month != last_rebalance.month or now.year != last_rebalance.year
         elif self.frequency == "quarterly":
-            return (now - self.last_rebalance).days >= 90
+            return (now - last_rebalance).days >= 90
         else:
             return False
 

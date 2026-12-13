@@ -1982,3 +1982,152 @@ class TestRebalancerIsoPostMutationCoercion:
         assert restored.last_rebalance == datetime(2024, 1, 15, 9, 30)
         assert restored.frequency == "monthly"
         assert restored.target_allocation == {"AAPL": 0.6}
+
+
+class TestShouldRebalancePostMutationLastRebalance:
+    """Post-construction mutation of ``last_rebalance`` cannot leak.
+
+    ``should_rebalance`` treats any non-``datetime`` ``last_rebalance``
+    exactly like the ``None`` first-call sentinel: it returns ``True``
+    before the frequency dispatch (preserving the pre-existing ordering
+    where ``None`` returns ``True`` even for an unrecognized mutated
+    ``frequency``), never parses a ``str``, and never mutates the stored
+    field. A tz-aware ``datetime`` is compared against a ``now`` in the
+    same tzinfo, so weekly/quarterly subtraction works instead of leaking
+    ``TypeError``. Naive-datetime cadence semantics are unchanged (see
+    ``TestShouldRebalance``).
+    """
+
+    FREQUENCIES = ("daily", "weekly", "monthly", "quarterly")
+
+    BAD_VALUES = (
+        "2024-01-01T12:00:00",
+        Decimal(5),
+        123,
+        1.5,
+        True,
+        False,
+        np.int64(123),
+        [1],
+        {"iso": "2024-01-01T12:00:00"},
+        date(2024, 1, 1),
+        time(12, 0, 0),
+    )
+
+    @staticmethod
+    def _make_rebalancer(frequency: str = "monthly") -> Rebalancer:
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        return Rebalancer(portfolio, frequency=frequency, target_allocation={"AAPL": 0.6})
+
+    @pytest.mark.parametrize("frequency", FREQUENCIES)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_unusable_last_rebalance_returns_true_like_none(
+        self, frequency: str, bad: object
+    ) -> None:
+        """Every frequency returns True (first-call) for a non-datetime."""
+        rebalancer = self._make_rebalancer(frequency)
+        rebalancer.last_rebalance = bad  # type: ignore[assignment]
+        assert rebalancer.should_rebalance() is True
+        assert rebalancer.last_rebalance is bad
+
+    @pytest.mark.parametrize("frequency", FREQUENCIES)
+    def test_none_last_rebalance_still_returns_true(self, frequency: str) -> None:
+        """None stays the first-call sentinel on every frequency, as before."""
+        rebalancer = self._make_rebalancer(frequency)
+        assert rebalancer.last_rebalance is None
+        assert rebalancer.should_rebalance() is True
+
+    def test_unusable_last_rebalance_precedes_frequency_dispatch(self) -> None:
+        """A non-datetime returns True even for an unrecognized frequency.
+
+        The ``None`` sentinel has always short-circuited before the
+        frequency dispatch (`None` + mutated unknown frequency -> True);
+        non-datetimes inherit that ordering. With a usable datetime an
+        unrecognized frequency still returns False.
+        """
+        rebalancer = self._make_rebalancer("daily")
+        rebalancer.frequency = "yearly"
+        for bad in (None, "2024-01-01T12:00:00", Decimal(5), date(2024, 1, 1)):
+            rebalancer.last_rebalance = bad  # type: ignore[assignment]
+            assert rebalancer.should_rebalance() is True
+            assert rebalancer.last_rebalance is bad
+        rebalancer.last_rebalance = datetime.now()
+        assert rebalancer.should_rebalance() is False
+
+    def test_mutated_string_is_not_parsed(self) -> None:
+        """A mutated ISO string is not parsed; from_dict parsing is unchanged."""
+        rebalancer = self._make_rebalancer("weekly")
+        mutated = "2024-01-01T12:00:00"
+        rebalancer.last_rebalance = mutated  # type: ignore[assignment]
+        assert rebalancer.should_rebalance() is True
+        assert rebalancer.last_rebalance is mutated
+        restored = Rebalancer.from_dict(
+            {"frequency": "weekly", "last_rebalance": mutated},
+            rebalancer.portfolio,
+        )
+        assert restored.last_rebalance == datetime(2024, 1, 1, 12, 0, 0)
+
+    @pytest.mark.parametrize(
+        "frequency,age_days,expected",
+        [
+            ("daily", 0, False),
+            ("daily", 1, True),
+            ("weekly", 3, False),
+            ("weekly", 8, True),
+            ("quarterly", 30, False),
+            ("quarterly", 100, True),
+        ],
+    )
+    def test_tz_aware_last_rebalance_compares_in_its_tz(
+        self, frequency: str, age_days: int, expected: bool
+    ) -> None:
+        """Tz-aware datetimes work on weekly/quarterly instead of leaking."""
+        rebalancer = self._make_rebalancer(frequency)
+        last = datetime.now(timezone.utc) - timedelta(days=age_days)
+        rebalancer.last_rebalance = last
+        assert rebalancer.should_rebalance() is expected
+        assert rebalancer.last_rebalance is last
+
+    def test_tz_aware_monthly_uses_tz_wall_clock(self) -> None:
+        """Monthly compares month/year in the aware value's tz, no leak."""
+        rebalancer = self._make_rebalancer("monthly")
+        recent = datetime.now(timezone.utc)
+        rebalancer.last_rebalance = recent
+        assert rebalancer.should_rebalance() is False
+        assert rebalancer.last_rebalance is recent
+        rebalancer.last_rebalance = recent - timedelta(days=100)
+        assert rebalancer.should_rebalance() is True
+
+    def test_tz_aware_non_utc_offset(self) -> None:
+        """A fixed non-UTC offset tzinfo aligns ``now`` the same way."""
+        tz = timezone(timedelta(hours=-5))
+        rebalancer = self._make_rebalancer("weekly")
+        rebalancer.last_rebalance = datetime.now(tz) - timedelta(days=3)
+        assert rebalancer.should_rebalance() is False
+        rebalancer.last_rebalance = datetime.now(tz) - timedelta(days=8)
+        assert rebalancer.should_rebalance() is True
+
+    @pytest.mark.parametrize(
+        "frequency,age_days,expected",
+        [
+            ("weekly", 3, False),
+            ("weekly", 8, True),
+            ("quarterly", 100, True),
+        ],
+    )
+    def test_tz_aware_pd_timestamp(self, frequency: str, age_days: int, expected: bool) -> None:
+        """A tz-aware pd.Timestamp (a datetime subclass) also compares."""
+        rebalancer = self._make_rebalancer(frequency)
+        last = pd.Timestamp(datetime.now(timezone.utc) - timedelta(days=age_days))
+        rebalancer.last_rebalance = last  # type: ignore[assignment]
+        assert rebalancer.should_rebalance() is expected
+        assert rebalancer.last_rebalance is last
+
+    def test_naive_pd_timestamp_unchanged(self) -> None:
+        """A naive pd.Timestamp keeps the constructed cadence semantics."""
+        rebalancer = self._make_rebalancer("weekly")
+        last = pd.Timestamp.now() - pd.Timedelta(days=8)
+        rebalancer.last_rebalance = last  # type: ignore[assignment]
+        assert rebalancer.should_rebalance() is True
+        assert rebalancer.last_rebalance is last
