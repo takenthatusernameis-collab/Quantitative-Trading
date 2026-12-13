@@ -144,11 +144,20 @@ class Signal:
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        """Set default timestamp if not provided.
+        """Set default timestamp and coerce strength/price to plain finite floats.
 
         If no timestamp is given, a fixed epoch (1970-01-01) is assigned to
         ensure deterministic deserialization. This matches the pattern used in
         :meth:`MarketData.from_dict` and :class:`MonteCarloResult`.
+
+        ``strength`` and ``price`` (when not ``None``) are coerced through
+        :func:`_coerce_finite_float` so that finite non-bool ``numbers.Real``
+        inputs are stored as plain ``float`` while booleans, non-``Real`` values
+        (``Decimal``, ``str``, ``None``, ...), non-finite values, and oversized
+        reals are sanitized to ``0.0`` rather than raising. A ``price`` of
+        ``None`` is preserved as ``None`` (only a non-``None`` unusable price
+        takes the fallback). Numeric strings are *not* parsed by direct
+        construction (the lenient ``from_dict`` path handles that).
 
         Returns:
             None.
@@ -163,10 +172,26 @@ class Signal:
             >>> signal2 = Signal(symbol="AAPL", action="buy", timestamp=explicit)
             >>> signal2.timestamp
             datetime.datetime(2024, 1, 1, 12, 0)
+            >>> signal3 = Signal(symbol="AAPL", action="buy", strength=0.5, price=150.0)
+            >>> signal3.strength, type(signal3.strength) is float
+            (0.5, True)
+            >>> signal4 = Signal(symbol="AAPL", action="buy", strength=True, price="150")
+            >>> signal4.strength, signal4.price
+            (0.0, 0.0)
+            >>> signal5 = Signal(symbol="AAPL", action="buy", strength=float("nan"), price=10**400)
+            >>> signal5.strength, signal5.price
+            (0.0, 0.0)
 
         """
         if self.timestamp is None:
             self.timestamp = datetime(1970, 1, 1)
+
+        coerced_strength = _coerce_finite_float(self.strength)
+        self.strength = coerced_strength if coerced_strength is not None else 0.0
+
+        if self.price is not None:
+            coerced_price = _coerce_finite_float(self.price)
+            self.price = coerced_price if coerced_price is not None else 0.0
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the signal to a plain, JSON-safe dictionary.

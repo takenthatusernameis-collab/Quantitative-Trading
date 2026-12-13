@@ -436,6 +436,181 @@ class TestSignal:
         assert signal.timestamp == fixed
 
 
+class TestSignalPlainTypeCoercion:
+    """Direct construction coerces strength/price to plain float.
+
+    The sanitize-to-0.0 contract is preserved (never raises): booleans,
+    non-Real values (Decimal/str/None/...), non-finite values, and oversized
+    reals all become plain ``0.0``. ``price=None`` is preserved as ``None``
+    (only a non-None unusable price takes the fallback). ``Signal.from_dict``
+    keeps its own lenient ``_finite`` conversion (numeric strings/Decimals
+    parsed, non-finite → defaults) before construction, so that path is pinned
+    separately below. The class default for omitted strength remains 1.0.
+    """
+
+    @staticmethod
+    def _assert_plain_floats(signal: Signal) -> None:
+        assert type(signal.strength) is float
+        if signal.price is not None:
+            assert type(signal.price) is float
+
+    def test_numpy_and_fraction_strength_price_coerce_to_plain_float(self) -> None:
+        """numpy/Fraction inputs are stored as plain floats."""
+        signal = Signal(
+            symbol="AAPL",
+            action="buy",
+            strength=np.int64(2),
+            price=Fraction(150, 1),
+        )
+        self._assert_plain_floats(signal)
+        assert signal.strength == 2.0
+        assert signal.price == 150.0
+
+    def test_int_strength_price_coerce_to_plain_float(self) -> None:
+        """Plain int inputs are stored as plain floats."""
+        signal = Signal(symbol="AAPL", action="buy", strength=2, price=150)
+        self._assert_plain_floats(signal)
+        assert signal.strength == 2.0
+        assert signal.price == 150.0
+
+    def test_json_serializable_and_round_trip(self) -> None:
+        """to_dict of a numpy-typed signal dumps to JSON and round-trips."""
+        signal = Signal(
+            symbol="AAPL",
+            action="buy",
+            strength=np.float32(0.75),
+            price=np.int64(150),
+        )
+        payload = json.dumps(signal.to_dict())
+        restored = Signal.from_dict(json.loads(payload))
+        self._assert_plain_floats(restored)
+        assert restored.strength == 0.75
+        assert restored.price == 150.0
+
+    def test_omitted_strength_defaults_to_one(self) -> None:
+        """Omitted strength defaults to 1.0 as a plain float."""
+        signal = Signal(symbol="AAPL", action="buy", price=150.0)
+        assert signal.strength == 1.0
+        assert type(signal.strength) is float
+
+    def test_price_none_preserved(self) -> None:
+        """price=None is preserved as None."""
+        signal = Signal(symbol="AAPL", action="buy", price=None)
+        assert signal.price is None
+        signal2 = Signal(symbol="AAPL", action="buy")
+        assert signal2.price is None
+
+    @pytest.mark.parametrize("oversized", [10**400, -(10**400), Fraction(10**400, 1)])
+    @pytest.mark.parametrize("field", ["strength", "price"])
+    def test_oversized_field_sanitizes_to_zero(self, field: str, oversized: object) -> None:
+        """An oversized field becomes plain 0.0 instead of OverflowError."""
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "action": "buy",
+            "strength": 0.5,
+            "price": 150.0,
+        }
+        kwargs[field] = oversized  # type: ignore[arg-type]
+        signal = Signal(**kwargs)  # type: ignore[arg-type]
+        self._assert_plain_floats(signal)
+        assert getattr(signal, field) == 0.0
+
+    @pytest.mark.parametrize("field", ["strength", "price"])
+    @pytest.mark.parametrize("bad", [True, False, np.bool_(True), np.bool_(False)])
+    def test_bool_fields_sanitize_to_zero(self, field: str, bad: object) -> None:
+        """bool/np.bool_ inputs sanitize to 0.0."""
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "action": "buy",
+            "strength": 0.5,
+            "price": 150.0,
+        }
+        kwargs[field] = bad  # type: ignore[arg-type]
+        signal = Signal(**kwargs)  # type: ignore[arg-type]
+        self._assert_plain_floats(signal)
+        assert getattr(signal, field) == 0.0
+
+    @pytest.mark.parametrize("field", ["strength", "price"])
+    @pytest.mark.parametrize(
+        "bad",
+        [Decimal(2), Decimal(150), "2", "150", "not-a-number", [1]],
+    )
+    def test_non_real_fields_sanitize_to_zero(self, field: str, bad: object) -> None:
+        """Non-Real inputs sanitize to 0.0 instead of TypeError."""
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "action": "buy",
+            "strength": 0.5,
+            "price": 150.0,
+        }
+        kwargs[field] = bad  # type: ignore[arg-type]
+        signal = Signal(**kwargs)  # type: ignore[arg-type]
+        self._assert_plain_floats(signal)
+        assert getattr(signal, field) == 0.0
+
+    def test_none_strength_sanitizes_to_zero(self) -> None:
+        """None strength sanitizes to 0.0."""
+        signal = Signal(symbol="AAPL", action="buy", strength=None, price=150.0)
+        self._assert_plain_floats(signal)
+        assert signal.strength == 0.0
+
+    def test_none_price_preserved(self) -> None:
+        """None price is preserved as None (not sanitized)."""
+        signal = Signal(symbol="AAPL", action="buy", strength=0.5, price=None)
+        assert signal.price is None
+        self._assert_plain_floats(signal)
+
+    @pytest.mark.parametrize("field", ["strength", "price"])
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+    def test_non_finite_fields_sanitize_to_zero(self, field: str, bad: float) -> None:
+        """Non-finite inputs sanitize to 0.0 instead of propagating NaN/inf."""
+        kwargs: dict[str, object] = {
+            "symbol": "AAPL",
+            "action": "buy",
+            "strength": 0.5,
+            "price": 150.0,
+        }
+        kwargs[field] = bad
+        signal = Signal(**kwargs)  # type: ignore[arg-type]
+        self._assert_plain_floats(signal)
+        assert getattr(signal, field) == 0.0
+
+    def test_from_dict_lenient_conversion_unchanged(self) -> None:
+        """from_dict still converts numeric strings/Decimals before construction."""
+        restored = Signal.from_dict(
+            {
+                "symbol": "AAPL",
+                "action": "buy",
+                "strength": "0.75",
+                "price": Decimal("150.5"),
+            }
+        )
+        assert restored.strength == 0.75
+        assert restored.price == 150.5
+        self._assert_plain_floats(restored)
+
+    def test_from_dict_sanitizes_non_finite(self) -> None:
+        """from_dict keeps sanitizing non-finite values to their defaults."""
+        restored = Signal.from_dict(
+            {
+                "symbol": "AAPL",
+                "action": "buy",
+                "strength": float("nan"),
+                "price": float("inf"),
+            }
+        )
+        assert restored.strength == 1.0
+        assert restored.price == 0.0
+        self._assert_plain_floats(restored)
+
+    def test_from_dict_keeps_missing_price_none(self) -> None:
+        """A missing price in from_dict stays None."""
+        restored = Signal.from_dict({"symbol": "AAPL", "action": "buy"})
+        assert restored.price is None
+        assert restored.strength == 1.0
+        self._assert_plain_floats(restored)
+
+
 class TestPositionSerialization:
     """Tests for Position.to_dict/from_dict serialization."""
 
