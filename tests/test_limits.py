@@ -1,12 +1,13 @@
 """Tests for risk limits."""
 
 import json
-from datetime import datetime
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from fractions import Fraction
 from typing import Any, cast
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from quant_trading.risk.limits import (
@@ -1565,3 +1566,171 @@ class TestDirectCallValueCoercion:
         assert limit.check(self._positions(), 100000.0, 100000.0) == [
             "Position AAPL size 15.00% exceeds max 10.00%"
         ]
+
+
+class TestCheckResultIsoPostMutationCoercion:
+    """Post-construction mutation of timestamps is sanitized at ``to_dict``.
+
+    ``_iso`` (used by ``CheckResult.to_dict`` for the ``timestamp`` field)
+    serializes a ``datetime`` (including ``pd.Timestamp``, a ``datetime``
+    subclass) with a working ``isoformat`` as its ISO string and ``None``
+    as ``None``, as before; every other value serializes as ``None`` —
+    including a ``str`` (strings are never parsed at serialization time,
+    even though the ``from_dict`` methods parse them), a plain
+    ``date``/``time``, and a non-``datetime`` object that merely has an
+    ``isoformat`` method. Stored fields are never mutated.
+    """
+
+    BAD_VALUES = (
+        "2024-01-01T12:00:00",
+        Decimal(5),
+        123,
+        1.5,
+        True,
+        False,
+        np.int64(123),
+        [1],
+        {"iso": "2024-01-01T12:00:00"},
+        date(2024, 1, 1),
+        time(12, 0, 0),
+    )
+
+    GOOD_VALUES = (
+        (datetime(2024, 1, 1, 12, 0, 0), "2024-01-01T12:00:00"),
+        (pd.Timestamp("2024-01-01 12:00:00"), "2024-01-01T12:00:00"),
+        (
+            datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+            "2024-01-01T12:00:00+00:00",
+        ),
+    )
+
+    @staticmethod
+    def _make_result() -> CheckResult:
+        return CheckResult(
+            passed=False,
+            violations=["test violation"],
+            timestamp=datetime(2024, 1, 1, 12, 0, 0),
+        )
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_iso_unusable_value_serializes_none(self, bad: object) -> None:
+        """_iso emits None for a non-datetime value, without leaking."""
+        assert _iso(bad) is None  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_check_result_to_dict_unusable_timestamp_serializes_none(self, bad: object) -> None:
+        """CheckResult.to_dict emits None for a non-datetime timestamp, no leak."""
+        result = self._make_result()
+        result.timestamp = bad  # type: ignore[assignment]
+        data = result.to_dict()
+        assert data["timestamp"] is None
+        assert data["passed"] is False
+        assert data["violations"] == ["test violation"]
+        json.dumps(data)
+        assert result.timestamp is bad
+        # from_dict's string parsing is unchanged; a bad timestamp falls back to epoch.
+        assert CheckResult.from_dict(data).timestamp == datetime(1970, 1, 1)
+
+    def test_check_result_to_dict_none_timestamp_serializes_none(self) -> None:
+        """Mutated-to-None timestamp serializes as None."""
+        result = self._make_result()
+        result.timestamp = None  # type: ignore[assignment]
+        data = result.to_dict()
+        assert data["timestamp"] is None
+        assert data["passed"] is False
+        json.dumps(data)
+        assert result.timestamp is None
+        assert CheckResult.from_dict(data).timestamp == datetime(1970, 1, 1)
+
+    @pytest.mark.parametrize("mutated,expected", GOOD_VALUES)
+    def test_iso_good_datetime_serializes_iso(self, mutated: object, expected: str) -> None:
+        """_iso emits the ISO string for a real datetime, as before."""
+        assert _iso(mutated) == expected  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("mutated,expected", GOOD_VALUES)
+    def test_check_result_good_timestamp_serializes_iso(
+        self, mutated: object, expected: str
+    ) -> None:
+        """A mutated real datetime timestamp serializes as ISO, as before."""
+        result = self._make_result()
+        result.timestamp = mutated  # type: ignore[assignment]
+        assert result.to_dict()["timestamp"] == expected
+        json.dumps(result.to_dict())
+        assert result.timestamp is mutated
+
+    def test_to_dict_mutated_string_is_not_parsed(self) -> None:
+        """A mutated str serializes as None even though from_dict parses strs."""
+        mutated = "2024-01-01T12:00:00"
+        result = self._make_result()
+        result.timestamp = mutated  # type: ignore[assignment]
+        assert result.to_dict()["timestamp"] is None
+        assert result.timestamp is mutated
+        # from_dict's string parsing is unchanged.
+        assert CheckResult.from_dict(
+            {"passed": True, "violations": [], "timestamp": mutated}
+        ).timestamp == datetime(2024, 1, 1, 12, 0, 0)
+
+    def test_iso_non_datetime_with_isoformat_serializes_none(self) -> None:
+        """A duck-typed isoformat() on a non-datetime does not serialize."""
+
+        class FakeDatetime:
+            def isoformat(self) -> str:
+                return "2024-01-01T12:00:00"
+
+        mutated = FakeDatetime()
+        assert _iso(mutated) is None  # type: ignore[arg-type]
+        result = self._make_result()
+        result.timestamp = mutated  # type: ignore[assignment]
+        assert result.to_dict()["timestamp"] is None
+        json.dumps(result.to_dict())
+        assert result.timestamp is mutated
+
+    def test_iso_broken_isoformat_serializes_none(self) -> None:
+        """A datetime whose isoformat() fails serializes as None, no leak."""
+
+        class BrokenTimestamp(datetime):
+            def isoformat(self, *args: object, **kwargs: object) -> str:
+                raise RuntimeError("boom")
+
+        mutated = BrokenTimestamp(2024, 1, 1, 12, 0, 0)
+        assert _iso(mutated) is None
+        result = self._make_result()
+        result.timestamp = mutated
+        assert result.to_dict()["timestamp"] is None
+        json.dumps(result.to_dict())
+        assert result.timestamp is mutated
+
+    @pytest.mark.parametrize("returned", [123, Decimal(5), None, b"2024-01-01"])
+    def test_iso_non_str_isoformat_result_serializes_none(self, returned: object) -> None:
+        """A datetime whose isoformat() returns a non-str serializes as None."""
+
+        class WeirdTimestamp(datetime):
+            def isoformat(self, *args: object, **kwargs: object) -> object:
+                return returned
+
+        mutated = WeirdTimestamp(2024, 1, 1, 12, 0, 0)
+        assert _iso(mutated) is None
+        result = self._make_result()
+        result.timestamp = mutated
+        assert result.to_dict()["timestamp"] is None
+        json.dumps(result.to_dict())
+        assert result.timestamp is mutated
+
+    def test_constructed_state_serializes_unchanged(self) -> None:
+        """Plain constructed state produces exactly the pre-fix dicts."""
+        result = self._make_result()
+        expected = {
+            "passed": False,
+            "violations": ["test violation"],
+            "timestamp": "2024-01-01T12:00:00",
+        }
+        assert result.to_dict() == expected
+        json.dumps(result.to_dict())
+        restored = CheckResult.from_dict(result.to_dict())
+        assert restored.passed is False
+        assert restored.violations == ["test violation"]
+        assert restored.timestamp == datetime(2024, 1, 1, 12, 0, 0)
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

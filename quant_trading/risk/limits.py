@@ -148,13 +148,16 @@ def _validate_init_param(value: Any, name: str, predicate: Any, message: str) ->
 
 
 def _iso(value: datetime | None) -> str | None:
-    """Return ISO-8601 string for a datetime, or None for None.
+    """Return ISO-8601 string for a datetime, or None for anything else.
 
-    Args:
-        value: Datetime to serialize, or None.
-
-    Returns:
-        ISO-8601 string, or None when ``value`` is None.
+    A ``datetime`` (including ``pd.Timestamp``, a ``datetime`` subclass)
+    whose ``isoformat()`` succeeds and returns a ``str`` serializes to that
+    string, and ``None`` serializes as ``None``, as before. Every other
+    value — a ``str`` (never parsed at serialization time), a plain
+    ``date``/``time``, a number, a ``Decimal``, a broken-``isoformat``
+    subclass, or a non-``str`` ``isoformat()`` result — serializes as
+    ``None`` so a post-construction mutation cannot leak at ``to_dict``
+    or break ``json.dumps``. The input is never mutated.
 
     Examples:
         >>> from datetime import datetime
@@ -162,11 +165,16 @@ def _iso(value: datetime | None) -> str | None:
         >>> _iso(datetime(2024, 1, 15, 12, 30, 45))
         '2024-01-15T12:30:45'
         >>> _iso(None)
+        >>> _iso("2024-01-15T12:30:45")
 
     """
-    if value is None:
+    if not isinstance(value, datetime):
         return None
-    return value.isoformat()
+    try:
+        serialized = value.isoformat()
+    except Exception:  # noqa: BLE001
+        return None
+    return serialized if isinstance(serialized, str) else None
 
 
 def _coerce_datetime(value: Any) -> datetime | None:
