@@ -1039,7 +1039,12 @@ class RiskManager:
             portfolio_value: Current portfolio value. The manager's internal
                 portfolio value is used when this is ``None``; any explicit
                 value overrides it, including ``0.0`` (a wiped-out portfolio,
-                which is rejected below).
+                which is rejected below). An explicit value is coerced
+                through :func:`_coerce_finite_float`: a finite non-bool
+                ``Real`` (including numpy/Fraction/int) is used as a plain
+                ``float``, while bool, ``Decimal``, ``str``, list,
+                non-finite, and oversized values take the same zero-or-
+                negative violation path as a non-positive value.
 
         Returns:
             CheckResult with pass/fail and any violations.
@@ -1061,10 +1066,17 @@ class RiskManager:
         if not self.risk_enabled:
             return result
 
-        value = (
+        raw_value = (
             self.portfolio_risk.total_market_value if portfolio_value is None else portfolio_value
         )
-        if not math.isfinite(value) or value <= 0:
+        # Coerce the (explicit or internal) value through the finite-float
+        # contract instead of ``math.isfinite`` on the raw value, which
+        # leaked ``TypeError``/``OverflowError`` for str/list/oversized
+        # caller-supplied values and passed bool/Decimal through to leak
+        # at the exposure arithmetic. ``None`` remains the sentinel for
+        # the internal value above, so it never reaches the coercion.
+        value = _coerce_finite_float(raw_value)
+        if value is None or value <= 0:
             result.add_violation("Portfolio value is zero or negative")
             return result
 

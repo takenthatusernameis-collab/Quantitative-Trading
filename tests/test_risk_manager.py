@@ -2852,5 +2852,125 @@ class TestCheckSignalPostMutationCoercion:
         assert result.passed is True
 
 
+class TestCheckSignalPortfolioValueCoercion:
+    """``check_signal`` coerces the explicit ``portfolio_value`` argument.
+
+    The caller-supplied value is coerced through ``_coerce_finite_float``
+    instead of the former raw ``math.isfinite(value)`` guard (which leaked
+    ``TypeError`` for str/list and ``OverflowError`` for oversized values,
+    accepted ``True`` as a portfolio value of 1, and passed ``Decimal``
+    through to leak at the exposure arithmetic). Finite non-bool ``Real``
+    inputs (numpy/Fraction/int) are used as plain ``float`` and give the
+    same result as the plain value; bool, ``Decimal``, ``str``, list,
+    non-finite, and oversized inputs take the existing zero-or-negative
+    violation path. ``None`` remains the sentinel for the manager's
+    internal value and never reaches the coercion.
+    """
+
+    BAD_VALUES = (
+        "100000",
+        [100000],
+        Decimal(100000),
+        True,
+        np.bool_(True),
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        10**400,
+        Fraction(10**400, 1),
+    )
+
+    @staticmethod
+    def _make(action: str = "buy") -> Signal:
+        return Signal(symbol="AAPL", action=action, strength=0.5, price=150.0)
+
+    @pytest.mark.parametrize("action", ["buy", "short", "sell", "hold"])
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_unusable_portfolio_value_rejected_without_leak(self, action: str, bad: object) -> None:
+        """A bad explicit value is the existing zero-or-negative violation.
+
+        The value gate runs before every signal branch, so even a
+        sell/hold (which would not size against the value) is rejected.
+        """
+        rm = RiskManager(initial_capital=100000.0)
+        result = rm.check_signal(self._make(action), portfolio_value=cast(float, bad))
+        assert result.passed is False
+        assert result.violations == ["Portfolio value is zero or negative"]
+
+    @pytest.mark.parametrize("value", [0.0, 0, -1.0, -5, np.int64(0), Fraction(0)])
+    def test_non_positive_portfolio_value_rejected(self, value: object) -> None:
+        rm = RiskManager(initial_capital=100000.0)
+        result = rm.check_signal(self._make(), portfolio_value=cast(float, value))
+        assert result.passed is False
+        assert result.violations == ["Portfolio value is zero or negative"]
+
+    @pytest.mark.parametrize(
+        "value",
+        [50000.0, 50000, np.float64(50000.0), np.int64(50000), Fraction(50000)],
+    )
+    def test_finite_real_inputs_match_plain_value_result(self, value: object) -> None:
+        """Finite Real inputs give exactly the plain-50000.0 result.
+
+        Strength 1.1 against a 50000.0 portfolio breaches only the
+        position-size limit (pinned in ``TestCheckSignal``), so the
+        coerced value — not the raw input type — drives the outcome.
+        """
+        plain = RiskManager(initial_capital=100000.0).check_signal(
+            Signal(symbol="AAPL", action="buy", strength=1.1, price=150.0),
+            portfolio_value=50000.0,
+        )
+        rm = RiskManager(initial_capital=100000.0)
+        result = rm.check_signal(
+            Signal(symbol="AAPL", action="buy", strength=1.1, price=150.0),
+            portfolio_value=cast(float, value),
+        )
+        assert result.passed is plain.passed is False
+        assert result.violations == plain.violations
+        assert any("exceed max position size" in v for v in result.violations)
+
+    @pytest.mark.parametrize(
+        "value",
+        [100000.0, 100000, np.float64(100000.0), np.int64(100000), Fraction(100000)],
+    )
+    @pytest.mark.parametrize("action", ["buy", "short"])
+    def test_finite_real_inputs_pass_like_plain_value(self, action: str, value: object) -> None:
+        rm = RiskManager(initial_capital=100000.0)
+        result = rm.check_signal(self._make(action), portfolio_value=cast(float, value))
+        assert result.passed is True
+        assert result.violations == []
+
+    def test_none_still_uses_the_internal_value(self) -> None:
+        """``None`` (explicit or omitted) is the internal-value sentinel."""
+        rm = RiskManager(initial_capital=100000.0)
+        rm.update_portfolio_value({}, 100000.0)
+        assert rm.check_signal(self._make(), portfolio_value=None).passed is True
+        assert rm.check_signal(self._make()).passed is True
+
+    @pytest.mark.parametrize("bad", ["100000", Decimal(100000), 10**400])
+    def test_unusable_internal_value_rejected_without_leak(self, bad: object) -> None:
+        """A mutated internal total is coerced on the same path: no leak."""
+        rm = RiskManager(initial_capital=100000.0)
+        rm.portfolio_risk.total_market_value = bad  # type: ignore[assignment]
+        result = rm.check_signal(self._make())
+        assert result.passed is False
+        assert result.violations == ["Portfolio value is zero or negative"]
+
+    def test_bad_portfolio_value_reported_before_signal_price(self) -> None:
+        """The value gate runs first: a priceless buy reports only the value."""
+        rm = RiskManager(initial_capital=100000.0)
+        signal = Signal(symbol="AAPL", action="buy", strength=0.5, price=None)
+        result = rm.check_signal(signal, portfolio_value=cast(float, "100000"))
+        assert result.passed is False
+        assert result.violations == ["Portfolio value is zero or negative"]
+
+    def test_risk_disabled_short_circuits_before_coercion(self) -> None:
+        """With risk disabled a bad value passes, as before the coercion."""
+        rm = RiskManager(initial_capital=100000.0)
+        rm.disable()
+        result = rm.check_signal(self._make(), portfolio_value=cast(float, "100000"))
+        assert result.passed is True
+        assert result.violations == []
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
