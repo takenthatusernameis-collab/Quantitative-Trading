@@ -112,7 +112,16 @@ def _coerce_finite_float(value: Any) -> float | None:
 
 
 def _iso(value: datetime | None) -> str | None:
-    """Return ISO-8601 string for a datetime, or None for None.
+    """Return ISO-8601 string for a datetime, or None for anything else.
+
+    A ``datetime`` (including ``pd.Timestamp``, a ``datetime`` subclass)
+    whose ``isoformat()`` succeeds and returns a ``str`` serializes to that
+    string, and ``None`` serializes as ``None``, as before. Every other
+    value — a ``str`` (never parsed at serialization time), a plain
+    ``date``/``time``, a number, a ``Decimal``, a broken-``isoformat``
+    subclass, or a non-``str`` ``isoformat()`` result — serializes as
+    ``None`` so a post-construction mutation cannot leak at ``to_dict``
+    or break ``json.dumps``. The input is never mutated.
 
     Examples:
         >>> from datetime import datetime
@@ -120,11 +129,16 @@ def _iso(value: datetime | None) -> str | None:
         >>> _iso(datetime(2024, 1, 15, 12, 30, 45))
         '2024-01-15T12:30:45'
         >>> _iso(None)
+        >>> _iso("2024-01-15T12:30:45")
 
     """
-    if value is None:
+    if not isinstance(value, datetime):
         return None
-    return value.isoformat()
+    try:
+        serialized = value.isoformat()
+    except Exception:  # noqa: BLE001
+        return None
+    return serialized if isinstance(serialized, str) else None
 
 
 def _coerce_datetime(value: Any) -> datetime | None:
@@ -224,7 +238,8 @@ class RebalanceAction:
         unusable value (bool, non-``Real``, non-finite, oversized, or negative)
         emits plain ``0.0`` and finite non-negative numpy/Fraction/int mutations
         emit a plain ``float`` with the mutated value. The stored field is not
-        mutated.
+        mutated. ``timestamp`` is serialized through :func:`_iso` (see its
+        contract for post-construction mutations).
 
         Returns:
             Dictionary with keys ``symbol``, ``action``, ``quantity``,
@@ -335,6 +350,9 @@ class RebalanceExecution:
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the rebalance execution to a plain dictionary.
+
+        ``timestamp`` is serialized through :func:`_iso` (see its contract
+        for post-construction mutations).
 
         Returns:
             Dictionary with keys ``symbol``, ``action``,
@@ -1564,6 +1582,12 @@ class Rebalancer:
         The portfolio reference is not serialized; it must be provided when
         reconstructing the rebalancer via :meth:`from_dict`.
 
+        ``last_rebalance`` and each ``rebalance_history`` entry timestamp are
+        serialized through :func:`_iso`: a ``datetime`` (including
+        ``pd.Timestamp``) with a working ``isoformat`` serializes as its ISO
+        string and ``None`` as ``None``, while every other value serializes
+        as ``None``. Stored fields are never mutated.
+
         Returns:
             Dictionary with keys ``frequency``, ``target_allocation``,
             ``rebalance_threshold``, ``last_rebalance``, ``rebalance_history``,
@@ -1588,23 +1612,15 @@ class Rebalancer:
         if self.risk_manager is not None:
             risk_manager_config = self.risk_manager.portfolio_limit.to_dict()
 
-        last_rebalance_serialized: str | None = None
-        if self.last_rebalance is not None:
-            last_rebalance_serialized = _iso(self.last_rebalance)
-
         return {
             "frequency": self.frequency,
             "target_allocation": dict(self.target_allocation),
             "rebalance_threshold": self.rebalance_threshold,
-            "last_rebalance": last_rebalance_serialized,
+            "last_rebalance": _iso(self.last_rebalance),
             "rebalance_history": [
                 {
                     **entry,
-                    "timestamp": (
-                        _iso(entry["timestamp"])
-                        if isinstance(entry.get("timestamp"), datetime)
-                        else entry.get("timestamp")
-                    ),
+                    "timestamp": _iso(entry.get("timestamp")),
                 }
                 for entry in self.rebalance_history
             ],

@@ -2,16 +2,22 @@
 
 import json
 import math
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
 from typing import Any
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from quant_trading.portfolio.portfolio import Portfolio
-from quant_trading.portfolio.rebalancer import RebalanceAction, RebalanceExecution, Rebalancer
+from quant_trading.portfolio.rebalancer import (
+    RebalanceAction,
+    RebalanceExecution,
+    Rebalancer,
+    _iso,
+)
 from quant_trading.risk.manager import RiskManager
 from quant_trading.strategies.base import Signal
 
@@ -1628,3 +1634,351 @@ def test_execute_actions_skip_zero_quantity_branch() -> None:
     action = RebalanceAction(symbol="AAPL", action="hold", quantity=5.0)
     executions = rebalancer.execute_actions([action], prices={"AAPL": 100.0})
     assert executions[0].executed_quantity == 0.0
+
+
+class TestRebalancerIsoPostMutationCoercion:
+    """Post-construction mutation of timestamps is sanitized at ``to_dict``.
+
+    ``_iso`` (shared by ``RebalanceAction.to_dict``,
+    ``RebalanceExecution.to_dict``, and ``Rebalancer.to_dict`` for both
+    ``last_rebalance`` and each ``rebalance_history`` entry timestamp)
+    serializes a ``datetime`` (including ``pd.Timestamp``, a ``datetime``
+    subclass) with a working ``isoformat`` as its ISO string and ``None``
+    as ``None``, as before; every other value serializes as ``None`` —
+    including a ``str`` (strings are never parsed at serialization time,
+    even though the ``from_dict`` methods parse them), a plain
+    ``date``/``time``, and a non-``datetime`` object that merely has an
+    ``isoformat`` method. Stored fields are never mutated.
+    """
+
+    BAD_VALUES = (
+        "2024-01-01T12:00:00",
+        Decimal(5),
+        123,
+        1.5,
+        True,
+        False,
+        np.int64(123),
+        [1],
+        {"iso": "2024-01-01T12:00:00"},
+        date(2024, 1, 1),
+        time(12, 0, 0),
+    )
+
+    GOOD_VALUES = (
+        (datetime(2024, 1, 1, 12, 0, 0), "2024-01-01T12:00:00"),
+        (pd.Timestamp("2024-01-01 12:00:00"), "2024-01-01T12:00:00"),
+        (
+            datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+            "2024-01-01T12:00:00+00:00",
+        ),
+    )
+
+    @staticmethod
+    def _make_action() -> RebalanceAction:
+        return RebalanceAction(
+            symbol="AAPL",
+            action="buy",
+            quantity=10.0,
+            reason="target_allocation",
+            timestamp=datetime(2024, 1, 1, 12, 0, 0),
+        )
+
+    @staticmethod
+    def _make_execution() -> RebalanceExecution:
+        return RebalanceExecution(
+            symbol="AAPL",
+            action="buy",
+            requested_quantity=10.0,
+            executed_quantity=9.0,
+            price=150.0,
+            cash_effect=-1350.0,
+            reason="target_allocation",
+            timestamp=datetime(2024, 1, 1, 12, 0, 0),
+        )
+
+    @staticmethod
+    def _make_rebalancer() -> Rebalancer:
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        rebalancer = Rebalancer(portfolio, frequency="monthly", target_allocation={"AAPL": 0.6})
+        rebalancer.last_rebalance = datetime(2024, 1, 15, 9, 30)
+        rebalancer.rebalance_history = [
+            {
+                "timestamp": datetime(2024, 1, 15, 9, 30),
+                "actions": ["AAPL"],
+                "portfolio_value": 100000.0,
+            }
+        ]
+        return rebalancer
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_iso_unusable_value_serializes_none(self, bad: object) -> None:
+        """_iso emits None for a non-datetime value, without leaking."""
+        assert _iso(bad) is None  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_action_to_dict_unusable_timestamp_serializes_none(self, bad: object) -> None:
+        """Action.to_dict emits None for a non-datetime timestamp, no leak."""
+        action = self._make_action()
+        action.timestamp = bad  # type: ignore[assignment]
+        data = action.to_dict()
+        assert data["timestamp"] is None
+        assert data["symbol"] == "AAPL"
+        assert data["action"] == "buy"
+        assert data["quantity"] == 10.0
+        assert data["reason"] == "target_allocation"
+        json.dumps(data)
+        assert action.timestamp is bad
+        assert RebalanceAction.from_dict(data).timestamp == datetime(1970, 1, 1)
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_execution_to_dict_unusable_timestamp_serializes_none(self, bad: object) -> None:
+        """Execution.to_dict emits None for a non-datetime timestamp, no leak."""
+        execution = self._make_execution()
+        execution.timestamp = bad  # type: ignore[assignment]
+        data = execution.to_dict()
+        assert data["timestamp"] is None
+        assert data["symbol"] == "AAPL"
+        assert data["action"] == "buy"
+        assert data["requested_quantity"] == 10.0
+        assert data["executed_quantity"] == 9.0
+        assert data["price"] == 150.0
+        assert data["cash_effect"] == -1350.0
+        json.dumps(data)
+        assert execution.timestamp is bad
+        assert RebalanceExecution.from_dict(data).timestamp == datetime(1970, 1, 1)
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_rebalancer_to_dict_unusable_last_rebalance_serializes_none(self, bad: object) -> None:
+        """Rebalancer.to_dict emits None for a non-datetime last_rebalance."""
+        rebalancer = self._make_rebalancer()
+        rebalancer.last_rebalance = bad  # type: ignore[assignment]
+        data = rebalancer.to_dict()
+        assert data["last_rebalance"] is None
+        assert data["frequency"] == "monthly"
+        assert data["target_allocation"] == {"AAPL": 0.6}
+        json.dumps(data)
+        assert rebalancer.last_rebalance is bad
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_rebalancer_to_dict_unusable_history_timestamp_serializes_none(
+        self, bad: object
+    ) -> None:
+        """A non-datetime rebalance_history timestamp serializes as None."""
+        rebalancer = self._make_rebalancer()
+        entry = rebalancer.rebalance_history[0]
+        entry["timestamp"] = bad
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"][0]["timestamp"] is None
+        assert data["rebalance_history"][0]["actions"] == ["AAPL"]
+        assert data["rebalance_history"][0]["portfolio_value"] == 100000.0
+        json.dumps(data)
+        assert entry["timestamp"] is bad
+
+    def test_rebalancer_to_dict_history_missing_timestamp_serializes_none(self) -> None:
+        """A history entry without a timestamp serializes timestamp as None."""
+        rebalancer = self._make_rebalancer()
+        entry = {"actions": ["AAPL"], "portfolio_value": 100000.0}
+        rebalancer.rebalance_history = [entry]
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [
+            {"actions": ["AAPL"], "portfolio_value": 100000.0, "timestamp": None}
+        ]
+        json.dumps(data)
+        assert entry == {"actions": ["AAPL"], "portfolio_value": 100000.0}
+
+    @pytest.mark.parametrize("mutated,expected", GOOD_VALUES)
+    def test_iso_good_datetime_serializes_iso(self, mutated: object, expected: str) -> None:
+        """_iso emits the ISO string for a real datetime, as before."""
+        assert _iso(mutated) == expected  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("mutated,expected", GOOD_VALUES)
+    def test_action_and_execution_good_timestamp_serializes_iso(
+        self, mutated: object, expected: str
+    ) -> None:
+        """A mutated real datetime timestamp serializes as ISO, as before."""
+        action = self._make_action()
+        action.timestamp = mutated  # type: ignore[assignment]
+        assert action.to_dict()["timestamp"] == expected
+        json.dumps(action.to_dict())
+        assert action.timestamp is mutated
+
+        execution = self._make_execution()
+        execution.timestamp = mutated  # type: ignore[assignment]
+        assert execution.to_dict()["timestamp"] == expected
+        json.dumps(execution.to_dict())
+        assert execution.timestamp is mutated
+
+    @pytest.mark.parametrize("mutated,expected", GOOD_VALUES)
+    def test_rebalancer_good_timestamps_serialize_iso(self, mutated: object, expected: str) -> None:
+        """Mutated real datetimes serialize as ISO for last_rebalance/history."""
+        rebalancer = self._make_rebalancer()
+        rebalancer.last_rebalance = mutated  # type: ignore[assignment]
+        rebalancer.rebalance_history[0]["timestamp"] = mutated
+        data = rebalancer.to_dict()
+        assert data["last_rebalance"] == expected
+        assert data["rebalance_history"][0]["timestamp"] == expected
+        json.dumps(data)
+        assert rebalancer.last_rebalance is mutated
+        assert rebalancer.rebalance_history[0]["timestamp"] is mutated
+
+    def test_iso_none_stays_none(self) -> None:
+        """_iso(None) is None, as before."""
+        assert _iso(None) is None
+
+    def test_to_dict_none_timestamps_stay_none(self) -> None:
+        """Mutated-to-None timestamps on every surface serialize as None."""
+        action = self._make_action()
+        action.timestamp = None  # type: ignore[assignment]
+        assert action.to_dict()["timestamp"] is None
+        json.dumps(action.to_dict())
+        assert action.timestamp is None
+
+        execution = self._make_execution()
+        execution.timestamp = None  # type: ignore[assignment]
+        assert execution.to_dict()["timestamp"] is None
+        json.dumps(execution.to_dict())
+        assert execution.timestamp is None
+
+        rebalancer = self._make_rebalancer()
+        rebalancer.last_rebalance = None
+        rebalancer.rebalance_history[0]["timestamp"] = None
+        data = rebalancer.to_dict()
+        assert data["last_rebalance"] is None
+        assert data["rebalance_history"][0]["timestamp"] is None
+        json.dumps(data)
+        assert rebalancer.last_rebalance is None
+
+    def test_to_dict_mutated_string_is_not_parsed(self) -> None:
+        """A mutated str serializes as None even though from_dict parses strs."""
+        mutated = "2024-01-01T12:00:00"
+        action = self._make_action()
+        action.timestamp = mutated  # type: ignore[assignment]
+        assert action.to_dict()["timestamp"] is None
+        assert action.timestamp is mutated
+        # from_dict's string parsing is unchanged.
+        assert RebalanceAction.from_dict(
+            {
+                "symbol": "AAPL",
+                "action": "buy",
+                "quantity": 10.0,
+                "timestamp": mutated,
+            }
+        ).timestamp == datetime(2024, 1, 1, 12, 0, 0)
+
+        rebalancer = self._make_rebalancer()
+        rebalancer.last_rebalance = mutated  # type: ignore[assignment]
+        assert rebalancer.to_dict()["last_rebalance"] is None
+        assert rebalancer.last_rebalance is mutated
+        restored = Rebalancer.from_dict(
+            {"frequency": "monthly", "last_rebalance": mutated},
+            rebalancer.portfolio,
+        )
+        assert restored.last_rebalance == datetime(2024, 1, 1, 12, 0, 0)
+
+    def test_iso_non_datetime_with_isoformat_serializes_none(self) -> None:
+        """A duck-typed isoformat() on a non-datetime does not serialize."""
+
+        class FakeDatetime:
+            def isoformat(self) -> str:
+                return "2024-01-01T12:00:00"
+
+        mutated = FakeDatetime()
+        assert _iso(mutated) is None  # type: ignore[arg-type]
+        action = self._make_action()
+        action.timestamp = mutated  # type: ignore[assignment]
+        assert action.to_dict()["timestamp"] is None
+        json.dumps(action.to_dict())
+        assert action.timestamp is mutated
+
+    def test_iso_broken_isoformat_serializes_none(self) -> None:
+        """A datetime whose isoformat() fails serializes as None, no leak."""
+
+        class BrokenTimestamp(datetime):
+            def isoformat(self, *args: object, **kwargs: object) -> str:
+                raise RuntimeError("boom")
+
+        mutated = BrokenTimestamp(2024, 1, 1, 12, 0, 0)
+        assert _iso(mutated) is None
+        action = self._make_action()
+        action.timestamp = mutated
+        assert action.to_dict()["timestamp"] is None
+        json.dumps(action.to_dict())
+        assert action.timestamp is mutated
+
+    @pytest.mark.parametrize("returned", [123, Decimal(5), None, b"2024-01-01"])
+    def test_iso_non_str_isoformat_result_serializes_none(self, returned: object) -> None:
+        """A datetime whose isoformat() returns a non-str serializes as None."""
+
+        class WeirdTimestamp(datetime):
+            def isoformat(self, *args: object, **kwargs: object) -> object:
+                return returned
+
+        mutated = WeirdTimestamp(2024, 1, 1, 12, 0, 0)
+        assert _iso(mutated) is None
+        execution = self._make_execution()
+        execution.timestamp = mutated
+        assert execution.to_dict()["timestamp"] is None
+        json.dumps(execution.to_dict())
+        assert execution.timestamp is mutated
+
+    def test_constructed_state_serializes_unchanged(self) -> None:
+        """Plain constructed state produces exactly the pre-fix dicts."""
+        action = self._make_action()
+        assert action.to_dict() == {
+            "symbol": "AAPL",
+            "action": "buy",
+            "quantity": 10.0,
+            "reason": "target_allocation",
+            "timestamp": "2024-01-01T12:00:00",
+        }
+        json.dumps(action.to_dict())
+
+        execution = self._make_execution()
+        assert execution.to_dict() == {
+            "symbol": "AAPL",
+            "action": "buy",
+            "requested_quantity": 10.0,
+            "executed_quantity": 9.0,
+            "price": 150.0,
+            "cash_effect": -1350.0,
+            "reason": "target_allocation",
+            "timestamp": "2024-01-01T12:00:00",
+        }
+        json.dumps(execution.to_dict())
+
+        rebalancer = self._make_rebalancer()
+        assert rebalancer.to_dict() == {
+            "frequency": "monthly",
+            "target_allocation": {"AAPL": 0.6},
+            "rebalance_threshold": 0.05,
+            "last_rebalance": "2024-01-15T09:30:00",
+            "rebalance_history": [
+                {
+                    "timestamp": "2024-01-15T09:30:00",
+                    "actions": ["AAPL"],
+                    "portfolio_value": 100000.0,
+                }
+            ],
+            "risk_manager_config": None,
+        }
+        json.dumps(rebalancer.to_dict())
+
+    def test_constructed_round_trips_unchanged(self) -> None:
+        """from_dict(to_dict()) restores the constructed timestamps."""
+        action = self._make_action()
+        restored_action = RebalanceAction.from_dict(action.to_dict())
+        assert restored_action.timestamp == datetime(2024, 1, 1, 12, 0, 0)
+        assert restored_action.quantity == 10.0
+
+        execution = self._make_execution()
+        restored_execution = RebalanceExecution.from_dict(execution.to_dict())
+        assert restored_execution.timestamp == datetime(2024, 1, 1, 12, 0, 0)
+        assert restored_execution.price == 150.0
+
+        rebalancer = self._make_rebalancer()
+        restored = Rebalancer.from_dict(rebalancer.to_dict(), rebalancer.portfolio)
+        assert restored.last_rebalance == datetime(2024, 1, 15, 9, 30)
+        assert restored.frequency == "monthly"
+        assert restored.target_allocation == {"AAPL": 0.6}
