@@ -1,3 +1,29 @@
+## Session 2026-12-13 (83rd) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 82nd session's assigned next task: `Signal.symbol`/`action` and `Position.symbol` passthrough in `quant_trading/strategies/base.py` (`Signal.to_dict` `:250-251`, `Position.to_dict` `:457` pre-fix). Both `to_dict`s now type-gate through the established "unusable → existing fallback, stored field never mutated" contract: a `str` (incl. `str` subclass/`np.str_`) passes through unchanged with no enum validation, and every non-`str` value serializes as the `from_dict` default — `""` for `symbol`, `"hold"` for `action` — so `json.dumps` always works (previously `Decimal`/`bytes` broke it with `TypeError`; `123`/`None`/`bool`/`list` passed through raw). Docstrings of both `to_dict`s document the contract and gained mutated-value doctest examples.
+
+### What changed
+- `quant_trading/strategies/base.py` — `Signal.to_dict` (`:258-259`) and `Position.to_dict` (`:473`): `serialized_symbol`/`serialized_action` via `isinstance(..., str)` gates; docstrings updated (replacing "passed through unchanged") with bad-mutation doctest examples.
+- `tests/test_strategy_base.py` — new `TestSignalSymbolActionPostMutationCoercion` (`:933`, *28* tests) and `TestPositionSymbolPostMutationCoercion` (`:1056`, *15* tests): BAD matrix (`123`, `None`, `True`, `False`, `3.14`, `[1]`, dict, `Decimal(5)`, `b"AAPL"`, `np.int64(123)`) × `symbol`/`action` → fallback + `json.dumps` ok + stored identity + other fields unchanged; both-fields-bad pin; good strings (`"MSFT"`/`"sell"`, `""`, arbitrary `"bogus"` action — no enum check — `np.str_`) pass through; constructed-state full-dict byte-identical + `from_dict(to_dict())` round-trip for both classes; bad-mutation round-trips to `""`/`"hold"`.
+
+### Verified (this session)
+- Pre-fix probe this session: `123`/`None`/`True`/`3.14`/`[1]`/dict serialized raw on both classes; `Decimal(5)`/`b"AAPL"` broke `json.dumps` with `TypeError`. New tests against pre-fix source (source temporarily reverted via `git checkout`, then restored from backup): **33 failed, 10 passed** (good-state cases); with the fix: **43 passed**.
+- `tests/test_strategy_base.py` **457 passed** (414 pre-existing + 43 new); consumer batch (that file + `test_serialization_roundtrip.py` + `test_from_dict_robustness.py` + `test_edge_case_invariants.py`) **576 passed**; doctests of `quant_trading/strategies/base.py` **12 passed**. `python -m ruff check` and `python -m black --check` clean on both changed files (bare `ruff`/`black` are not on PATH in this environment — use `python -m ...`); `git diff --check` clean.
+- Full suite (`pytest -q`, ~700s) not rerun this session (focused + consumer batches only).
+
+### Failed approaches
+- None.
+
+### Remains unresolved
+- `Holding.symbol` passthrough (`quant_trading/portfolio/portfolio.py:287`, `Holding.to_dict`): fresh probe this session — mutated `123`/`None`/`True`/`[1]` serialize raw, `Decimal(5)` breaks `json.dumps` with `TypeError`. Same shape just closed for `Signal`/`Position`; `Holding.from_dict` requires a `symbol` key (raises `ValueError` if missing, `:331-332`) but `to_dict` always emits the key, so a `""` fallback round-trips fine. See next task. Note `Portfolio.to_dict` keys holdings by the `holdings` dict key (separate from `Holding.symbol`), and `Holding.to_position` passes `symbol` through to the now-gated `Position` — decide scope explicitly in that slice.
+- mypy 2.4.1 reports ~231 pre-existing "has-type" errors (tool-version mismatch); not usable as a gate.
+- `test_mean_variance.py` requires scipy (not installed); Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys.
+- Working tree holds this session's changes uncommitted (`strategies/base.py`, `tests/test_strategy_base.py`, this handoff); do not commit unless explicitly asked.
+
+### Next task (one, bounded)
+`quant_trading/portfolio/portfolio.py` `Holding.to_dict` `symbol` passthrough (`:287`): a `Holding` mutated after construction to a non-string `symbol` (e.g. `123`, `None`) serializes raw today and `Decimal(5)` breaks `json.dumps`. Follow the just-established contract from this session exactly: `str` (incl. subclass/`np.str_`) passes through unchanged, every non-`str` → `""`, stored field never mutated, `json.dumps` always works; update the `to_dict` docstring (currently silent on `symbol`) with a mutated-value doctest example. Scope is `Holding.to_dict`'s `symbol` only: do not fold in `Portfolio.holdings` dict keys, `Holding.to_position` (decide explicitly whether its `Position(symbol=self.symbol)` needs anything — `Position.to_dict` is now gated, construction is not), or `Holding.from_dict`'s missing-key `ValueError` (unchanged). Evidence: fresh probes in "Remains unresolved" above. Add tests in `tests/test_portfolio.py` mirroring `TestPositionSymbolPostMutationCoercion` (`tests/test_strategy_base.py:1056`): BAD matrix (`123`, `None`, `True`, `False`, `3.14`, `[1]`, dict, `Decimal(5)`, `b"AAPL"`, `np.int64(123)`) × `symbol` → `""` + `json.dumps` ok + stored identity + numeric fields unchanged; good strings (`"MSFT"`, `""`, `np.str_`) unchanged; constructed-state `to_dict` byte-identical + `from_dict(to_dict())` round-trip; bad-mutation round-trip → `symbol == ""`. Rerun `tests/test_portfolio.py`, doctests of `portfolio/portfolio.py`, and `python -m ruff`/`python -m black`.
+
 ## Session 2026-12-13 (82nd) — COMPLETED (handoff to next agent)
 
 ### Task executed

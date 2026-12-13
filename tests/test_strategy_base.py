@@ -930,6 +930,209 @@ class TestSignalTimestampMetadataPostMutationCoercion:
         assert restored.metadata == {}
 
 
+class TestSignalSymbolActionPostMutationCoercion:
+    """Post-construction mutation of ``symbol``/``action`` is sanitized.
+
+    ``to_dict`` passes a ``str`` ``symbol``/``action`` through unchanged and
+    serializes every other value as the ``from_dict`` default (``""`` for
+    ``symbol``, ``"hold"`` for ``action``). No enum validation is applied to
+    a string ``action``. Stored fields are never mutated.
+    """
+
+    BAD_VALUES = (
+        123,
+        None,
+        True,
+        False,
+        3.14,
+        [1],
+        {"a": 1},
+        Decimal(5),
+        b"AAPL",
+        np.int64(123),
+    )
+
+    @staticmethod
+    def _make() -> Signal:
+        return Signal(
+            symbol="AAPL",
+            action="buy",
+            strength=0.5,
+            price=150.0,
+            timestamp=datetime(2024, 1, 1, 12, 0, 0),
+            metadata={"key": "value"},
+        )
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_symbol_serializes_empty(self, bad: object) -> None:
+        """To_dict emits "" for a non-str symbol, without leaking."""
+        signal = self._make()
+        signal.symbol = bad  # type: ignore[assignment]
+        data = signal.to_dict()
+        assert data["symbol"] == ""
+        assert type(data["symbol"]) is str
+        assert data["action"] == "buy"
+        json.dumps(data)
+        assert signal.symbol is bad
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_action_serializes_hold(self, bad: object) -> None:
+        """To_dict emits "hold" for a non-str action, without leaking."""
+        signal = self._make()
+        signal.action = bad  # type: ignore[assignment]
+        data = signal.to_dict()
+        assert data["action"] == "hold"
+        assert type(data["action"]) is str
+        assert data["symbol"] == "AAPL"
+        json.dumps(data)
+        assert signal.action is bad
+
+    def test_to_dict_unusable_symbol_and_action_serialize_defaults(self) -> None:
+        """Both fields bad at once serialize as ""/"hold", stored untouched."""
+        signal = self._make()
+        symbol_bad = 123
+        action_bad: object = None
+        signal.symbol = symbol_bad  # type: ignore[assignment]
+        signal.action = action_bad  # type: ignore[assignment]
+        data = signal.to_dict()
+        assert data["symbol"] == ""
+        assert data["action"] == "hold"
+        json.dumps(data)
+        assert signal.symbol is symbol_bad
+        assert signal.action is action_bad
+
+    @pytest.mark.parametrize(
+        "mutated_symbol,mutated_action",
+        [
+            ("MSFT", "sell"),
+            ("", "hold"),
+            ("AAPL", "bogus"),
+            ("AAPL", ""),
+            (np.str_("MSFT"), np.str_("short")),
+        ],
+    )
+    def test_to_dict_string_symbol_and_action_pass_through(
+        self, mutated_symbol: object, mutated_action: object
+    ) -> None:
+        """Any str symbol/action passes through unchanged (no enum check)."""
+        signal = self._make()
+        signal.symbol = mutated_symbol  # type: ignore[assignment]
+        signal.action = mutated_action  # type: ignore[assignment]
+        data = signal.to_dict()
+        assert data["symbol"] == mutated_symbol
+        assert data["action"] == mutated_action
+        assert isinstance(data["symbol"], str)
+        assert isinstance(data["action"], str)
+        json.dumps(data)
+        assert signal.symbol is mutated_symbol
+        assert signal.action is mutated_action
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly constructed signal serializes exactly as before."""
+        signal = self._make()
+        data = signal.to_dict()
+        assert data == {
+            "symbol": "AAPL",
+            "action": "buy",
+            "strength": 0.5,
+            "price": 150.0,
+            "timestamp": "2024-01-01T12:00:00",
+            "metadata": {"key": "value"},
+        }
+        json.dumps(data)
+        restored = Signal.from_dict(signal.to_dict())
+        assert restored == signal
+
+    def test_round_trip_after_bad_symbol_and_action_mutation(self) -> None:
+        """Bad-mutated symbol/action round-trip as ""/"hold"."""
+        signal = self._make()
+        signal.symbol = Decimal(5)  # type: ignore[assignment]
+        signal.action = [1]  # type: ignore[assignment]
+        restored = Signal.from_dict(json.loads(json.dumps(signal.to_dict())))
+        assert restored.symbol == ""
+        assert restored.action == "hold"
+
+
+class TestPositionSymbolPostMutationCoercion:
+    """Post-construction mutation of ``symbol`` is sanitized.
+
+    ``to_dict`` passes a ``str`` ``symbol`` through unchanged and serializes
+    every other value as the ``from_dict`` default ``""``. The stored field
+    is never mutated.
+    """
+
+    BAD_VALUES = (
+        123,
+        None,
+        True,
+        False,
+        3.14,
+        [1],
+        {"a": 1},
+        Decimal(5),
+        b"AAPL",
+        np.int64(123),
+    )
+
+    @staticmethod
+    def _make() -> Position:
+        return Position(
+            symbol="AAPL",
+            quantity=100,
+            avg_price=150.0,
+            current_price=160.0,
+            unrealized_pnl=1000.0,
+            realized_pnl=500.0,
+        )
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_symbol_serializes_empty(self, bad: object) -> None:
+        """To_dict emits "" for a non-str symbol, without leaking."""
+        pos = self._make()
+        pos.symbol = bad  # type: ignore[assignment]
+        data = pos.to_dict()
+        assert data["symbol"] == ""
+        assert type(data["symbol"]) is str
+        assert data["quantity"] == 100.0
+        assert data["avg_price"] == 150.0
+        json.dumps(data)
+        assert pos.symbol is bad
+
+    @pytest.mark.parametrize("mutated", ["MSFT", "", np.str_("MSFT")])
+    def test_to_dict_string_symbol_passes_through(self, mutated: object) -> None:
+        """Any str symbol passes through unchanged."""
+        pos = self._make()
+        pos.symbol = mutated  # type: ignore[assignment]
+        data = pos.to_dict()
+        assert data["symbol"] == mutated
+        assert isinstance(data["symbol"], str)
+        json.dumps(data)
+        assert pos.symbol is mutated
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly constructed position serializes exactly as before."""
+        pos = self._make()
+        data = pos.to_dict()
+        assert data == {
+            "symbol": "AAPL",
+            "quantity": 100.0,
+            "avg_price": 150.0,
+            "current_price": 160.0,
+            "unrealized_pnl": 1000.0,
+            "realized_pnl": 500.0,
+        }
+        json.dumps(data)
+        restored = Position.from_dict(pos.to_dict())
+        assert restored == pos
+
+    def test_round_trip_after_bad_symbol_mutation(self) -> None:
+        """A bad-mutated symbol round-trips as ""."""
+        pos = self._make()
+        pos.symbol = Decimal(5)  # type: ignore[assignment]
+        restored = Position.from_dict(json.loads(json.dumps(pos.to_dict())))
+        assert restored.symbol == ""
+
+
 class TestPositionSerialization:
     """Tests for Position.to_dict/from_dict serialization."""
 

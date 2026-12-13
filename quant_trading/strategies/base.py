@@ -211,7 +211,11 @@ class Signal:
         ``date``, ...) serializes as ``None``; a ``Mapping`` metadata
         serializes as a shallow ``dict`` copy, while every other metadata
         value serializes as ``{}``. Values inside a metadata mapping are not
-        deep-sanitized. ``symbol``/``action`` are passed through unchanged.
+        deep-sanitized. ``symbol``/``action`` are likewise type-gated: a
+        ``str`` passes through unchanged, while every other value (``123``,
+        ``None``, ...) serializes as the ``from_dict`` default (``""`` for
+        ``symbol``, ``"hold"`` for ``action``) without mutating the stored
+        fields. No enum validation is applied to a string ``action``.
 
         Returns:
             Dictionary with keys ``symbol``, ``action``, ``strength``,
@@ -227,6 +231,11 @@ class Signal:
             ('AAPL', 'buy', 0.5)
             >>> d["timestamp"]
             '2024-01-01T12:00:00'
+            >>> signal.symbol = 123
+            >>> signal.action = None
+            >>> d = signal.to_dict()
+            >>> d["symbol"], d["action"]
+            ('', 'hold')
 
         """
         coerced_strength = _coerce_finite_float(self.strength)
@@ -246,9 +255,11 @@ class Signal:
                 serialized_metadata = dict(self.metadata)
             except Exception:  # noqa: BLE001
                 serialized_metadata = {}
+        serialized_symbol = self.symbol if isinstance(self.symbol, str) else ""
+        serialized_action = self.action if isinstance(self.action, str) else "hold"
         return {
-            "symbol": self.symbol,
-            "action": self.action,
+            "symbol": serialized_symbol,
+            "action": serialized_action,
             "strength": coerced_strength if coerced_strength is not None else 0.0,
             "price": coerced_price,
             "timestamp": serialized_timestamp,
@@ -432,7 +443,10 @@ class Position:
         value serializes as plain ``0.0`` and a finite numpy/Fraction
         value as a plain ``float`` equal to its pre-mutation value)
         without mutating the stored fields, mirroring the read-path
-        contract. ``symbol`` is passed through unchanged.
+        contract. ``symbol`` is likewise type-gated: a ``str`` passes
+        through unchanged, while every other value (``123``, ``None``, ...)
+        serializes as the ``from_dict`` default ``""`` without mutating the
+        stored field.
 
         Returns:
             Dictionary with keys ``symbol``, ``quantity``, ``avg_price``,
@@ -446,6 +460,9 @@ class Position:
             >>> d = pos.to_dict()
             >>> d["quantity"], d["avg_price"]
             (100.0, 150.0)
+            >>> pos.symbol = 123
+            >>> pos.to_dict()["symbol"]
+            ''
 
         """
 
@@ -453,8 +470,9 @@ class Position:
             coerced = _coerce_finite_float(value)
             return coerced if coerced is not None else 0.0
 
+        serialized_symbol = self.symbol if isinstance(self.symbol, str) else ""
         return {
-            "symbol": self.symbol,
+            "symbol": serialized_symbol,
             "quantity": _plain(self.quantity),
             "avg_price": _plain(self.avg_price),
             "current_price": _plain(self.current_price),
