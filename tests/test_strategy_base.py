@@ -2,9 +2,11 @@
 
 import json
 import math
-from datetime import datetime
+from collections import OrderedDict, UserDict
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from fractions import Fraction
+from types import MappingProxyType
 
 import numpy as np
 import pandas as pd
@@ -737,6 +739,195 @@ class TestSignalPostMutationCoercion:
         assert data["price"] == 150.0
         assert data["symbol"] == "AAPL"
         assert data["action"] == "buy"
+
+
+class TestSignalTimestampMetadataPostMutationCoercion:
+    """Post-construction mutation of ``timestamp``/``metadata`` is sanitized.
+
+    ``to_dict`` serializes a ``datetime`` timestamp as its ISO string and a
+    ``None`` timestamp as ``None``; every other timestamp value (including a
+    numeric/string encoding, which is never parsed, and a plain ``date`` or
+    ``time``) serializes as ``None``. A ``Mapping`` metadata serializes as a
+    shallow ``dict`` copy; every other metadata value serializes as ``{}``
+    (the constructor default). Stored fields are never mutated, and values
+    *inside* a metadata mapping are passed through shallowly, unsanitized.
+    """
+
+    BAD_TIMESTAMPS = (
+        "2024-01-01T12:00:00",
+        Decimal(5),
+        123,
+        1.5,
+        True,
+        [1],
+        {"iso": "2024-01-01T12:00:00"},
+        date(2024, 1, 1),
+        time(12, 0, 0),
+    )
+
+    BAD_METADATA = (
+        None,
+        [("k", "v")],
+        "x",
+        123,
+        True,
+        Decimal(5),
+        {("k", "v")},
+    )
+
+    @staticmethod
+    def _make() -> Signal:
+        return Signal(
+            symbol="AAPL",
+            action="buy",
+            strength=0.5,
+            price=150.0,
+            timestamp=datetime(2024, 1, 1, 12, 0, 0),
+            metadata={"key": "value"},
+        )
+
+    @pytest.mark.parametrize("bad", BAD_TIMESTAMPS)
+    def test_to_dict_unusable_timestamp_serializes_none(self, bad: object) -> None:
+        """To_dict emits None for a non-datetime timestamp, without leaking."""
+        signal = self._make()
+        signal.timestamp = bad  # type: ignore[assignment]
+        data = signal.to_dict()
+        assert data["timestamp"] is None
+        assert data["metadata"] == {"key": "value"}
+        json.dumps(data)
+        assert signal.timestamp is bad
+
+    def test_to_dict_none_timestamp_stays_none(self) -> None:
+        """A timestamp mutated to None serializes as None, as constructed."""
+        signal = self._make()
+        signal.timestamp = None
+        data = signal.to_dict()
+        assert data["timestamp"] is None
+        json.dumps(data)
+        assert signal.timestamp is None
+
+    @pytest.mark.parametrize(
+        "mutated,expected",
+        [
+            (datetime(2024, 1, 1, 12, 0, 0), "2024-01-01T12:00:00"),
+            (pd.Timestamp("2024-01-01 12:00:00"), "2024-01-01T12:00:00"),
+            (
+                datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+                "2024-01-01T12:00:00+00:00",
+            ),
+        ],
+    )
+    def test_to_dict_datetime_timestamp_serializes_iso(
+        self, mutated: object, expected: str
+    ) -> None:
+        """A mutated real datetime serializes as its ISO string, as before."""
+        signal = self._make()
+        signal.timestamp = mutated  # type: ignore[assignment]
+        data = signal.to_dict()
+        assert data["timestamp"] == expected
+        json.dumps(data)
+        assert signal.timestamp is mutated
+
+    def test_to_dict_broken_isoformat_timestamp_serializes_none(self) -> None:
+        """A datetime whose isoformat() fails serializes as None, no leak."""
+
+        class BrokenTimestamp(datetime):
+            def isoformat(self, *args: object, **kwargs: object) -> str:
+                raise RuntimeError("boom")
+
+        signal = self._make()
+        mutated = BrokenTimestamp(2024, 1, 1, 12, 0, 0)
+        signal.timestamp = mutated
+        data = signal.to_dict()
+        assert data["timestamp"] is None
+        json.dumps(data)
+        assert signal.timestamp is mutated
+
+    @pytest.mark.parametrize("bad", BAD_METADATA)
+    def test_to_dict_unusable_metadata_serializes_empty(self, bad: object) -> None:
+        """To_dict emits {} for a non-Mapping metadata, without leaking."""
+        signal = self._make()
+        signal.metadata = bad  # type: ignore[assignment]
+        data = signal.to_dict()
+        assert data["metadata"] == {}
+        assert type(data["metadata"]) is dict
+        assert data["timestamp"] == "2024-01-01T12:00:00"
+        json.dumps(data)
+        assert signal.metadata is bad
+
+    @pytest.mark.parametrize(
+        "mutated",
+        [
+            {"key": "value", "nested": [1, 2]},
+            OrderedDict([("key", "value"), ("nested", [1, 2])]),
+            UserDict({"key": "value", "nested": [1, 2]}),
+            MappingProxyType({"key": "value", "nested": [1, 2]}),
+        ],
+    )
+    def test_to_dict_mapping_metadata_serializes_shallow_copy(self, mutated: object) -> None:
+        """A mutated Mapping metadata serializes as a shallow plain-dict copy."""
+        signal = self._make()
+        signal.metadata = mutated  # type: ignore[assignment]
+        data = signal.to_dict()
+        assert data["metadata"] == {"key": "value", "nested": [1, 2]}
+        assert type(data["metadata"]) is dict
+        assert data["metadata"] is not mutated
+        # Shallow: nested values are shared, top level is a copy.
+        assert data["metadata"]["nested"] is signal.metadata["nested"]  # type: ignore[index]
+        data["metadata"]["mutated"] = True
+        assert "mutated" not in signal.metadata  # type: ignore[operator]
+        json.dumps(data)
+        assert signal.metadata is mutated
+
+    def test_to_dict_broken_mapping_metadata_serializes_empty(self) -> None:
+        """A Mapping whose iteration fails serializes as {}, no leak."""
+
+        class BrokenMapping(UserDict):
+            def keys(self):  # type: ignore[override]
+                raise RuntimeError("boom")
+
+        signal = self._make()
+        mutated = BrokenMapping({"key": "value"})
+        signal.metadata = mutated  # type: ignore[assignment]
+        data = signal.to_dict()
+        assert data["metadata"] == {}
+        assert type(data["metadata"]) is dict
+        json.dumps(data)
+        assert signal.metadata is mutated
+
+    def test_to_dict_metadata_values_are_not_deep_sanitized(self) -> None:
+        """Values inside a metadata mapping pass through shallowly (scope)."""
+        signal = self._make()
+        sentinel = Decimal(5)
+        signal.metadata = {"key": sentinel}
+        data = signal.to_dict()
+        assert data["metadata"]["key"] is sentinel
+        assert signal.metadata == {"key": sentinel}
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly constructed signal serializes exactly as before."""
+        signal = self._make()
+        data = signal.to_dict()
+        assert data == {
+            "symbol": "AAPL",
+            "action": "buy",
+            "strength": 0.5,
+            "price": 150.0,
+            "timestamp": "2024-01-01T12:00:00",
+            "metadata": {"key": "value"},
+        }
+        json.dumps(data)
+        restored = Signal.from_dict(signal.to_dict())
+        assert restored == signal
+
+    def test_round_trip_after_bad_timestamp_and_metadata_mutation(self) -> None:
+        """Bad-mutated timestamp/metadata round-trip as epoch timestamp/{}."""
+        signal = self._make()
+        signal.timestamp = "2024-01-01T12:00:00"  # type: ignore[assignment]
+        signal.metadata = [("key", "value")]  # type: ignore[assignment]
+        restored = Signal.from_dict(json.loads(json.dumps(signal.to_dict())))
+        assert restored.timestamp == datetime(1970, 1, 1)
+        assert restored.metadata == {}
 
 
 class TestPositionSerialization:

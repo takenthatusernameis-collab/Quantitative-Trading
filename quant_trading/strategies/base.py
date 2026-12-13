@@ -3,6 +3,7 @@
 import math
 import numbers
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -196,15 +197,21 @@ class Signal:
     def to_dict(self) -> dict[str, Any]:
         """Convert the signal to a plain, JSON-safe dictionary.
 
-        The ``timestamp`` is serialized as an ISO 8601 string and ``metadata``
+        ``timestamp`` is serialized as an ISO 8601 string and ``metadata``
         is copied so the returned dictionary shares no mutable state with the
         signal. ``strength``/``price`` are coerced through
         ``_coerce_finite_float`` at serialization time (after direct attribute
         mutation, an unusable value serializes as plain ``0.0`` and a finite
         numpy/Fraction value as a plain ``float`` equal to its pre-mutation
         value) without mutating the stored fields; a ``price`` of ``None``
-        stays ``None``. ``symbol``/``action``/``timestamp``/``metadata`` are
-        passed through unchanged.
+        stays ``None``. ``timestamp``/``metadata`` are sanitized the same
+        way: a ``datetime`` timestamp (with a working ``isoformat``) serializes
+        as its ISO string and ``None`` stays ``None``, while every other
+        timestamp value (``str`` is not parsed, ``Decimal``, ``int``, a plain
+        ``date``, ...) serializes as ``None``; a ``Mapping`` metadata
+        serializes as a shallow ``dict`` copy, while every other metadata
+        value serializes as ``{}``. Values inside a metadata mapping are not
+        deep-sanitized. ``symbol``/``action`` are passed through unchanged.
 
         Returns:
             Dictionary with keys ``symbol``, ``action``, ``strength``,
@@ -227,13 +234,25 @@ class Signal:
         if self.price is not None:
             coerced_price_value = _coerce_finite_float(self.price)
             coerced_price = coerced_price_value if coerced_price_value is not None else 0.0
+        serialized_timestamp: str | None = None
+        if isinstance(self.timestamp, datetime):
+            try:
+                serialized_timestamp = self.timestamp.isoformat()
+            except Exception:  # noqa: BLE001
+                serialized_timestamp = None
+        serialized_metadata: dict[str, Any] = {}
+        if isinstance(self.metadata, Mapping):
+            try:
+                serialized_metadata = dict(self.metadata)
+            except Exception:  # noqa: BLE001
+                serialized_metadata = {}
         return {
             "symbol": self.symbol,
             "action": self.action,
             "strength": coerced_strength if coerced_strength is not None else 0.0,
             "price": coerced_price,
-            "timestamp": self.timestamp.isoformat() if self.timestamp is not None else None,
-            "metadata": dict(self.metadata),
+            "timestamp": serialized_timestamp,
+            "metadata": serialized_metadata,
         }
 
     @classmethod
