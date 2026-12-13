@@ -1,3 +1,30 @@
+## Session 2026-12-13 (75th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 74th session's assigned next task: `RiskManager.update_trailing_stop` direct-`price` coercion (`quant_trading/risk/manager.py:1891`): the raw `price` argument is now coerced through the module's existing local `_coerce_finite_float` at the top of the method. Finite non-bool `Real` inputs (incl. numpy/Fraction/int) become plain `float` and drive the activation/high/low/stop arithmetic and stored state; bool, `np.bool_`, `Decimal`, `str`, `None`, list, non-finite, and oversized values are unusable and return None, never raising. The `trailing_stop_pct <= 0` disabled short-circuit and its ordering are preserved, and the `price <= 0` rejection is preserved. The `check_signal` explicit `portfolio_value` argument (same raw-`isfinite` leak shape) was explicitly deferred from this slice (task said decide explicitly; kept out).
+
+### What changed
+- `quant_trading/risk/manager.py` — `update_trailing_stop`: guard split so the pct check runs first, then `price = _coerce_finite_float(price)`; `if price is None or price <= 0: return None`. Docstring Args/Returns updated to document the coercion contract.
+- `tests/test_risk_manager.py` — new `TestUpdateTrailingStopPriceCoercion` (22 tests): BAD matrix (`"150"`, `None`, `[150]`, `Decimal("150")`, `True`, `np.bool_(True)`, nan/inf/-inf, `10**400`, `Fraction(10**400, 1)`) → None with trailing-stop state unchanged; `0.0`/`-3.0`/nan/inf → None with state unchanged; finite Real inputs (`120.0`, `np.float64(120.0)`, `np.int64(120)`, `Fraction(120)`, `120`) → plain-`float` stop equal to the plain-price result (114.0 for the synced long fed 120.0); disabled-pct short-circuit still returns None before price validation (bad price with default manager → None).
+
+### Verified (this session)
+- Reproduced against pre-fix code (source patch temporarily reverted): 10 of the 22 new tests failed — bad inputs raised `TypeError`/`OverflowError` at the old `math.isfinite(price)` guard (or were wrongly accepted, e.g. `True` as price 1) and numpy/Fraction/int inputs produced non-plain `np.float64`/`float` stops failing the `type(result) is float` pin.
+- With the fix: new tests **22 passed**; full `tests/test_risk_manager.py` **554 passed**; doctests of `quant_trading/risk/manager.py` **37 passed**; `ruff check` and `black --check` clean on both changed files; `git diff --check` clean.
+- Earlier handoff task (parameters dict sync after integer coercion) verified already complete: `tests/test_strategy_int_period_validation.py` **419 passed** (dict/attribute agreement tests and Donchian `exit_period=None` preservation already present in `quant_trading/strategies/base.py` sync logic).
+
+### Failed approaches
+None.
+
+### Remains unresolved
+- `RiskManager.check_signal`'s explicit `portfolio_value` argument (`manager.py:1067`, raw `math.isfinite(value)`) has the same leak shape for `str`/oversized caller-supplied values (not probed this session). Explicitly deferred per the task's decision instruction.
+- `Signal.to_dict` non-numeric passthrough (timestamp/metadata), `Portfolio.last_rebalance`, and `Holding.symbol`/`Position.symbol`/`Signal.symbol` passthrough — deferred, one contract decision for later slices.
+- mypy 2.4.1 reports ~231 pre-existing "has-type" errors (tool-version mismatch); not usable as a gate.
+- `test_mean_variance.py` requires scipy; Alpha Vantage/Polygon/Finnhub/Tiingo network tests require API keys.
+- Full suite (`pytest -q`) not rerun this session (focused files only).
+
+### Next task (one, bounded)
+`RiskManager.check_signal`'s explicit `portfolio_value` argument (`manager.py:1067`): coerce the caller-supplied value through the module `_coerce_finite_float` (finite non-bool `Real` → plain `float` used in the limit checks; bool/`Decimal`/`str`/`None`/list/non-finite/oversized → the existing violation path), mirroring the signal price/strength handling in the same method, with tests in `tests/test_risk_manager.py`; do not fold in the deferred non-numeric passthrough tasks.
+
 ## Session 2026-12-13 (74th) — COMPLETED (handoff to next agent)
 
 ### Task executed

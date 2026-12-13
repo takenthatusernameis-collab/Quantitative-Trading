@@ -1871,11 +1871,16 @@ class RiskManager:
 
         Args:
             symbol: Symbol whose position is tracked.
-            price: Latest market price of the symbol.
+            price: Latest market price of the symbol. Coerced through
+                :func:`_coerce_finite_float`: a finite non-bool ``Real``
+                (including numpy/Fraction/int) becomes a plain ``float``;
+                bool, ``Decimal``, ``str``, ``None``, list, non-finite, or
+                oversized values are unusable and return None.
 
         Returns:
             The trailing stop price after the update, or None when trailing
-            stops are disabled or the symbol has no position.
+            stops are disabled, the price is unusable or non-positive, or
+            the symbol has no position.
 
         Examples:
             The trailing stop of a short follows the lowest price it reached::
@@ -1888,7 +1893,10 @@ class RiskManager:
                 84.0
 
         """
-        if self.trailing_stop_pct <= 0 or not math.isfinite(price) or price <= 0:
+        if self.trailing_stop_pct <= 0:
+            return None
+        price = _coerce_finite_float(price)
+        if price is None or price <= 0:
             return None
 
         position = self.positions.get(symbol)

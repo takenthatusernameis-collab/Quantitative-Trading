@@ -1671,6 +1671,71 @@ class TestTrailingStop:
         assert rm.get_trailing_stop("AAPL") == pytest.approx(114.0)
 
 
+class TestUpdateTrailingStopPriceCoercion:
+    """``update_trailing_stop`` coerces the raw ``price`` argument.
+
+    Finite non-bool ``Real`` inputs (numpy/Fraction/int) become plain
+    ``float`` and drive the trailing-stop arithmetic like the plain-price
+    result. Bool, ``Decimal``, ``str``, ``None``, list, non-finite, and
+    oversized inputs are unusable and return None without touching the
+    trailing-stop state.
+    """
+
+    def _setup(self) -> RiskManager:
+        rm = RiskManager(initial_capital=100000.0, trailing_stop_pct=0.05)
+        rm.sync_position("AAPL", Position("AAPL", 100, 100.0, 100.0))
+        return rm
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "150",
+            None,
+            [150],
+            Decimal("150"),  # noqa: FURB157 - a Decimal instance is not a numbers.Real
+            True,
+            np.bool_(True),
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            10**400,
+            Fraction(10**400, 1),
+        ],
+    )
+    def test_unusable_price_returns_none_and_leaves_state_unchanged(self, value: object) -> None:
+        rm = self._setup()
+        before = rm.get_trailing_stop("AAPL")
+        assert rm.update_trailing_stop("AAPL", value) is None
+        assert rm.get_trailing_stop("AAPL") == before
+
+    @pytest.mark.parametrize(
+        "value",
+        [0.0, -3.0, float("nan"), float("inf"), float("-inf")],
+    )
+    def test_non_positive_and_non_finite_prices_return_none(self, value: float) -> None:
+        rm = self._setup()
+        before = rm.get_trailing_stop("AAPL")
+        assert rm.update_trailing_stop("AAPL", value) is None
+        assert rm.get_trailing_stop("AAPL") == before
+
+    @pytest.mark.parametrize(
+        "value",
+        [120.0, np.float64(120.0), np.int64(120), Fraction(120), 120],
+    )
+    def test_finite_real_inputs_match_plain_price_result(self, value: object) -> None:
+        rm = self._setup()
+        result = rm.update_trailing_stop("AAPL", value)
+        assert result == pytest.approx(114.0)
+        assert type(result) is float
+        assert rm.get_trailing_stop("AAPL") == pytest.approx(114.0)
+
+    def test_disabled_pct_short_circuits_before_price_validation(self) -> None:
+        rm = RiskManager(initial_capital=100000.0)
+        rm.sync_position("AAPL", Position("AAPL", 100, 100.0, 100.0))
+        assert rm.update_trailing_stop("AAPL", "not a price") is None
+        assert rm.get_trailing_stop("AAPL") is None
+
+
 class TestLimitsCoverage:
     def test_position_limit_size_exceeds_only(self) -> None:
         from quant_trading.risk.limits import PositionLimit
