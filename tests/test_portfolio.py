@@ -2447,3 +2447,88 @@ class TestPortfolioLastRebalancePostMutationCoercion:
         assert restored.last_rebalance == datetime(2024, 1, 15, 9, 30)
         assert restored.cash == 90000.0
         assert restored.holdings["AAPL"].quantity == 100.0
+
+
+class TestHoldingSymbolPostMutationCoercion:
+    """Post-construction mutation of ``symbol`` is sanitized.
+
+    ``Holding.to_dict`` passes a ``str`` ``symbol`` through unchanged and
+    serializes every other value as the ``from_dict`` default ``""``. The
+    stored field is never mutated. Scope is ``Holding.to_dict``'s ``symbol``
+    only: ``Portfolio.to_dict`` keys holdings by the ``holdings`` dict key
+    (separate from ``Holding.symbol``), and ``Holding.to_position`` passes
+    ``symbol`` through to ``Position`` construction unchanged
+    (``Position.to_dict`` is gated; construction is not).
+    """
+
+    BAD_VALUES = (
+        123,
+        None,
+        True,
+        False,
+        3.14,
+        [1],
+        {"a": 1},
+        Decimal(5),
+        b"AAPL",
+        np.int64(123),
+    )
+
+    @staticmethod
+    def _make() -> Holding:
+        return Holding(
+            symbol="AAPL",
+            quantity=100,
+            avg_cost=100.0,
+            current_price=150.0,
+        )
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_symbol_serializes_empty(self, bad: object) -> None:
+        """To_dict emits "" for a non-str symbol, without leaking."""
+        holding = self._make()
+        holding.symbol = bad  # type: ignore[assignment]
+        data = holding.to_dict()
+        assert data["symbol"] == ""
+        assert type(data["symbol"]) is str
+        assert data["quantity"] == 100.0
+        assert data["avg_cost"] == 100.0
+        assert data["current_price"] == 150.0
+        assert data["market_value"] == 15000.0
+        json.dumps(data)
+        assert holding.symbol is bad
+
+    @pytest.mark.parametrize("mutated", ["MSFT", "", np.str_("MSFT")])
+    def test_to_dict_string_symbol_passes_through(self, mutated: object) -> None:
+        """Any str symbol passes through unchanged."""
+        holding = self._make()
+        holding.symbol = mutated  # type: ignore[assignment]
+        data = holding.to_dict()
+        assert data["symbol"] == mutated
+        assert isinstance(data["symbol"], str)
+        json.dumps(data)
+        assert holding.symbol is mutated
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly constructed holding serializes exactly as before."""
+        holding = self._make()
+        data = holding.to_dict()
+        assert data == {
+            "symbol": "AAPL",
+            "quantity": 100.0,
+            "avg_cost": 100.0,
+            "current_price": 150.0,
+            "market_value": 15000.0,
+        }
+        json.dumps(data)
+        restored = Holding.from_dict(holding.to_dict())
+        assert restored == holding
+
+    def test_round_trip_after_bad_symbol_mutation(self) -> None:
+        """A bad-mutated symbol round-trips as "" (key always emitted)."""
+        holding = self._make()
+        holding.symbol = Decimal(5)  # type: ignore[assignment]
+        restored = Holding.from_dict(json.loads(json.dumps(holding.to_dict())))
+        assert restored.symbol == ""
+        assert restored.quantity == 100.0
+        assert restored.market_value == 15000.0
