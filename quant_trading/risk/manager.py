@@ -1070,7 +1070,16 @@ class RiskManager:
 
         if signal.action == "buy":
             position = self.positions.get(signal.symbol)
-            if signal.price is None or not math.isfinite(signal.price):
+            # Coerce post-mutation strength/price through the finite-float
+            # contract instead of ``math.isfinite`` on the raw fields, which
+            # leaked ``TypeError``/``OverflowError`` for str/oversized/Decimal
+            # values assigned after construction. An unusable price (or
+            # ``None``) keeps the existing "no price" rejection and an
+            # unusable strength keeps the "invalid strength" rejection; a
+            # constructed signal is already plain, so its values (including a
+            # constructor-sanitized ``0.0``) pass through unchanged.
+            price = _coerce_finite_float(signal.price) if signal.price is not None else None
+            if price is None:
                 result.add_violation("Buy signal has no price")
                 return result
             if position is not None and position.quantity < 0:
@@ -1081,14 +1090,15 @@ class RiskManager:
                 return result
             if self._reject_new_position_if_at_the_limit(result, "Buy", signal.symbol):
                 return result
-            if not math.isfinite(signal.strength):
+            strength = _coerce_finite_float(signal.strength)
+            if strength is None:
                 result.add_violation("Buy signal has invalid strength")
                 return result
-            current_gross = abs(position.quantity) * signal.price if position else 0.0
+            current_gross = abs(position.quantity) * price if position else 0.0
             self._check_exposure_increase(
                 result,
                 label="Buy",
-                target_value=signal.strength * value * self.position_limit.max_size,
+                target_value=strength * value * self.position_limit.max_size,
                 current_gross=current_gross,
                 portfolio_value=value,
             )
@@ -1105,21 +1115,23 @@ class RiskManager:
             if position is not None and position.quantity > 0:
                 result.add_violation("Short signal for position with long holdings")
                 return result
-            if signal.price is None or not math.isfinite(signal.price):
+            price = _coerce_finite_float(signal.price) if signal.price is not None else None
+            if price is None:
                 result.add_violation("Short signal has no price")
                 return result
             if self._reject_signal_if_in_drawdown_breach(result, "Short"):
                 return result
             if self._reject_new_position_if_at_the_limit(result, "Short", signal.symbol):
                 return result
-            if not math.isfinite(signal.strength):
+            strength = _coerce_finite_float(signal.strength)
+            if strength is None:
                 result.add_violation("Short signal has invalid strength")
                 return result
-            current_gross = abs(position.quantity) * signal.price if position else 0.0
+            current_gross = abs(position.quantity) * price if position else 0.0
             self._check_exposure_increase(
                 result,
                 label="Short",
-                target_value=signal.strength * value * self.position_limit.max_size,
+                target_value=strength * value * self.position_limit.max_size,
                 current_gross=current_gross,
                 portfolio_value=value,
             )

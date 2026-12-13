@@ -2659,5 +2659,133 @@ class TestSanitizePositionPostMutationCoercion:
         assert type(rm.portfolio_risk.cash) is float
 
 
+class TestCheckSignalPostMutationCoercion:
+    """A Signal mutated after construction is coerced at check time.
+
+    ``check_signal`` coerces the raw ``strength``/``price`` through the
+    finite-float contract instead of ``math.isfinite`` on them (which leaked
+    ``TypeError`` for str/None/list and ``OverflowError`` for oversized
+    values, and passed bool/Decimal through to leak at the exposure
+    arithmetic). An unusable price keeps the "no price" rejection and an
+    unusable strength keeps the "invalid strength" rejection — the same
+    violations plain NaN/inf already produced — while finite
+    numpy/Fraction/int values pass with their plain-float value. A signal
+    constructed with NaN was already sanitized to ``0.0`` by the constructor
+    slice, so it still passes (pinned by ``TestNonFiniteInputs``); the
+    stored signal fields are never mutated here.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        Fraction(10**400, 1),
+        True,
+        np.bool_(True),
+        Decimal(150),
+        "150",
+        [1],
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+    )
+
+    @staticmethod
+    def _make(action: str = "buy") -> Signal:
+        return Signal(symbol="AAPL", action=action, strength=0.5, price=150.0)
+
+    @pytest.mark.parametrize("action", ["buy", "short"])
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_unusable_price_rejected_without_leak(self, action: str, bad: object) -> None:
+        """A post-mutation bad price is the existing 'no price' violation."""
+        rm = RiskManager(initial_capital=100000.0)
+        signal = self._make(action)
+        signal.price = bad  # type: ignore[assignment]
+        result = rm.check_signal(signal)
+        assert result.passed is False
+        assert any("no price" in v for v in result.violations)
+        assert signal.price is bad
+
+    @pytest.mark.parametrize("action", ["buy", "short"])
+    @pytest.mark.parametrize("bad", BAD_VALUES + (None,))
+    def test_unusable_strength_rejected_without_leak(self, action: str, bad: object) -> None:
+        """A post-mutation bad strength is the existing 'invalid strength' violation."""
+        rm = RiskManager(initial_capital=100000.0)
+        signal = self._make(action)
+        signal.strength = bad  # type: ignore[assignment]
+        result = rm.check_signal(signal)
+        assert result.passed is False
+        assert any("invalid strength" in v for v in result.violations)
+        assert signal.strength is bad
+
+    @pytest.mark.parametrize("bad_price", [None, "150"])
+    def test_buy_none_price_rejected(self, bad_price: object) -> None:
+        """A price mutated to None keeps the 'no price' rejection (buy)."""
+        rm = RiskManager(initial_capital=100000.0)
+        signal = self._make("buy")
+        signal.price = bad_price  # type: ignore[assignment]
+        result = rm.check_signal(signal)
+        assert result.passed is False
+        assert any("no price" in v for v in result.violations)
+
+    def test_bad_price_reported_before_bad_strength(self) -> None:
+        """Price is validated before strength, as before (single violation)."""
+        rm = RiskManager(initial_capital=100000.0)
+        signal = self._make("buy")
+        signal.price = "150"  # type: ignore[assignment]
+        signal.strength = 10**400  # type: ignore[assignment]
+        result = rm.check_signal(signal)
+        assert result.passed is False
+        assert len(result.violations) == 1
+        assert "no price" in result.violations[0]
+
+    @pytest.mark.parametrize(
+        "field,mutated",
+        [
+            ("strength", np.int64(1)),
+            ("strength", np.float32(0.5)),
+            ("strength", Fraction(1, 2)),
+            ("strength", 1),
+            ("price", np.int64(150)),
+            ("price", np.float64(150.0)),
+            ("price", Fraction(150, 1)),
+            ("price", 150),
+        ],
+    )
+    @pytest.mark.parametrize("action", ["buy", "short"])
+    def test_finite_mutation_passes_with_value_preserved(
+        self, action: str, field: str, mutated: object
+    ) -> None:
+        """Finite numpy/Fraction/int mutations pass exactly like plain values."""
+        rm = RiskManager(initial_capital=100000.0)
+        signal = self._make(action)
+        setattr(signal, field, mutated)
+        result = rm.check_signal(signal)
+        assert result.passed is True
+        assert result.violations == []
+        assert getattr(signal, field) is mutated
+
+    def test_cover_buy_bad_strength_still_passes_check(self) -> None:
+        """A buy covering an open short returns before the strength check.
+
+        That pre-existing short-circuit is preserved: the engine coerces the
+        strength to 0.0 there, so no cover trade happens (pinned in the
+        engine tests).
+        """
+        rm = RiskManager(initial_capital=100000.0)
+        rm.sync_position("AAPL", Position("AAPL", -100.0, 150.0, 150.0))
+        signal = self._make("buy")
+        signal.strength = "0.5"  # type: ignore[assignment]
+        result = rm.check_signal(signal)
+        assert result.passed is True
+
+    def test_constructed_nan_still_sanitized_and_passes(self) -> None:
+        """Constructor-sanitized 0.0 values are plain floats and pass."""
+        rm = RiskManager(initial_capital=100000.0)
+        signal = Signal(symbol="AAPL", action="buy", price=float("nan"), strength=float("inf"))
+        assert signal.price == 0.0
+        assert signal.strength == 0.0
+        result = rm.check_signal(signal)
+        assert result.passed is True
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

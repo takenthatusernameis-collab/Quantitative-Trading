@@ -840,6 +840,77 @@ class TestGenerateRebalanceActions:
         actions = rebalancer.generate_rebalance_actions(signals=[signal])
         assert actions == []
 
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            10**400,
+            Fraction(10**400, 1),
+            True,
+            np.bool_(True),
+            Decimal(100),
+            "100",
+            None,
+            float("nan"),
+            float("inf"),
+        ],
+    )
+    def test_signal_buy_post_mutation_bad_price_yields_no_action(self, bad: object) -> None:
+        """A post-mutation unusable signal price yields no action, never a leak."""
+        portfolio = _empty_portfolio()
+        rebalancer = Rebalancer(portfolio, target_allocation={})
+        signal = Signal(symbol="GOOGL", action="buy", strength=1.0, price=100.0)
+        signal.price = bad  # type: ignore[assignment]
+        actions = rebalancer.generate_rebalance_actions(signals=[signal])
+        assert actions == []
+        assert signal.price is bad
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            10**400,
+            Fraction(10**400, 1),
+            True,
+            np.bool_(True),
+            Decimal(1),
+            "0.5",
+            None,
+            float("nan"),
+            float("inf"),
+        ],
+    )
+    def test_signal_buy_post_mutation_bad_strength_yields_no_action(self, bad: object) -> None:
+        """A post-mutation unusable strength sizes to 0.0: no action, no leak."""
+        portfolio = _empty_portfolio()
+        rebalancer = Rebalancer(portfolio, target_allocation={})
+        signal = Signal(symbol="GOOGL", action="buy", strength=1.0, price=100.0)
+        signal.strength = bad  # type: ignore[assignment]
+        actions = rebalancer.generate_rebalance_actions(signals=[signal])
+        assert actions == []
+        assert signal.strength is bad
+
+    def test_signal_buy_post_mutation_finite_numpy_matches_plain(self) -> None:
+        """Finite numpy strength/price mutations size exactly like plain values."""
+        portfolio = _empty_portfolio()
+        rebalancer = Rebalancer(portfolio, target_allocation={})
+        signal = Signal(symbol="GOOGL", action="buy", strength=1.0, price=100.0)
+        signal.strength = np.float32(0.5)  # type: ignore[assignment]
+        signal.price = np.int64(100)  # type: ignore[assignment]
+        actions = rebalancer.generate_rebalance_actions(signals=[signal])
+        assert len(actions) == 1
+        assert actions[0].quantity == pytest.approx(25.0)
+
+    @pytest.mark.parametrize("bad", ["100", 10**400, Decimal(100), True, float("nan")])
+    def test_target_buy_via_post_mutation_bad_signal_price_no_leak(self, bad: object) -> None:
+        """_resolve_plan_price treats an unusable signal price as unavailable."""
+        portfolio = _empty_portfolio()
+        rebalancer = Rebalancer(
+            portfolio, target_allocation={"GOOGL": 0.5}, rebalance_threshold=0.05
+        )
+        signal = Signal(symbol="GOOGL", action="buy", strength=1.0, price=100.0)
+        signal.price = bad  # type: ignore[assignment]
+        actions = rebalancer.generate_rebalance_actions(signals=[signal])
+        assert actions == []
+
     def test_signal_sell_liquidates_holding(self) -> None:
         """A sell signal emits a sell for the full held quantity."""
         portfolio = _portfolio_with_aapl()

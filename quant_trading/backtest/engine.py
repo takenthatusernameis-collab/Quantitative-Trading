@@ -89,6 +89,39 @@ if TYPE_CHECKING:
 _default_data_manager: DataManager | None = None
 
 
+def _coerce_finite_float(value: Any) -> float | None:
+    """Return ``value`` as a plain ``float`` if it is a finite non-bool Real.
+
+    Booleans (including ``np.bool_``), non-``Real`` values (``Decimal``,
+    ``str``, ``None``, ...), non-finite values, and oversized reals whose
+    ``float()`` conversion overflows all return ``None`` so callers can
+    sanitize them instead of leaking ``TypeError``/``OverflowError``.
+    Numeric strings are *not* parsed. Mirrors the local helpers in
+    ``strategies/base.py``, ``portfolio/portfolio.py``, and
+    ``risk/manager.py``.
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        return None
+    try:
+        result = float(value)
+    except OverflowError:
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _plain_signal_strength(signal: Signal) -> float:
+    """Return a signal's strength as a plain finite float (unusable → ``0.0``).
+
+    A signal mutated after construction (``str``/``Decimal``/oversized/bool
+    strength assigned directly) would otherwise leak ``TypeError``/
+    ``OverflowError`` at the sizing multiplications, or trade as ``1`` for a
+    bool. Coercing locally preserves finite numpy/Fraction/int strengths and
+    never mutates the signal.
+    """
+    strength = _coerce_finite_float(signal.strength)
+    return strength if strength is not None else 0.0
+
+
 def get_default_data_manager() -> DataManager:
     """Get or create the module-level default DataManager with YFinanceProvider.
 
@@ -1340,7 +1373,19 @@ class BacktestEngine:
 
         symbol = signal.symbol
         holding = self.portfolio.holdings.get(symbol)
-        price = signal.price or (holding.current_price if holding else None)
+        # Coerce a post-mutation signal/holding price through the finite-float
+        # contract: an unusable signal price (or ``0.0``/``None``) falls back
+        # to the holding's (also coerced) price, mirroring a constructed
+        # signal whose bad price was sanitized to ``0.0`` at construction,
+        # instead of leaking ``TypeError``/``OverflowError`` at the raw
+        # ``isfinite``/comparison below.
+        coerced_price = _coerce_finite_float(signal.price) if signal.price is not None else None
+        if coerced_price:
+            price = coerced_price
+        elif holding is not None:
+            price = _coerce_finite_float(holding.current_price)
+        else:
+            price = None
         if price is None or not math.isfinite(price) or price <= 0:
             return
 
@@ -1459,7 +1504,7 @@ class BacktestEngine:
         """
         # Calculate position size based on signal strength and risk limits
         max_position_value = self.portfolio.total_value * self.risk_manager.position_limit.max_size
-        target_value = max_position_value * signal.strength
+        target_value = max_position_value * _plain_signal_strength(signal)
         current_value = self.portfolio.get_position_value(symbol)
         available_value = target_value - current_value
 
@@ -1531,7 +1576,7 @@ class BacktestEngine:
         # executed quantity is capped here as well. Otherwise a signal with
         # ``strength > 1`` would record a trade larger than the position it
         # actually closed.
-        quantity = min(holding.quantity * signal.strength, holding.quantity)
+        quantity = min(holding.quantity * _plain_signal_strength(signal), holding.quantity)
         if quantity <= 0:
             return
 
@@ -1593,7 +1638,7 @@ class BacktestEngine:
 
         """
         max_position_value = self.portfolio.total_value * self.risk_manager.position_limit.max_size
-        target_value = max_position_value * signal.strength
+        target_value = max_position_value * _plain_signal_strength(signal)
         # The exposure of an open short is its gross value, so a short is
         # sized against the same budget as a long of the same size.
         current_value = abs(self.portfolio.get_position_value(symbol))
@@ -1659,7 +1704,7 @@ class BacktestEngine:
 
         """
         size = abs(holding.quantity)
-        quantity = min(size * signal.strength, size)
+        quantity = min(size * _plain_signal_strength(signal), size)
         if quantity <= 0:
             return
 

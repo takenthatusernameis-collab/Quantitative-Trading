@@ -805,14 +805,22 @@ class Rebalancer:
                     # Buy based on signal strength: the position is topped up
                     # to 5% of the portfolio value times the strength of the
                     # signal.
-                    signal_price = signal.price
-                    if signal_price is None or not isfinite(signal_price) or signal_price <= 0:
+                    # Coerce a post-mutation price/strength through the
+                    # finite-float contract: an unusable price yields no
+                    # action (as a missing/non-positive price already did)
+                    # and an unusable strength sizes to 0.0, instead of
+                    # leaking TypeError/OverflowError on the raw fields.
+                    signal_price = (
+                        _coerce_finite_float(signal.price) if signal.price is not None else None
+                    )
+                    if signal_price is None or signal_price <= 0:
                         # A signal-driven buy must carry its own price; a market
                         # price in `prices` is not substituted, so a price-less
                         # signal yields no action.
                         continue
                     price = signal_price
-                    target_value = total_value * 0.05 * signal.strength  # 5% max per signal
+                    strength = _coerce_finite_float(signal.strength)
+                    target_value = total_value * 0.05 * (strength if strength is not None else 0.0)
                     # The value the batch has already committed to the symbol
                     # counts towards the current value, so a second signal for
                     # the same symbol tops the position up to its target
@@ -1163,10 +1171,15 @@ class Rebalancer:
         if holding is not None and isfinite(holding.current_price) and holding.current_price > 0:
             return holding.current_price
         if signals:
+            # Post-mutation signal prices are coerced through the finite-float
+            # contract (unusable values are unavailable as a price source)
+            # instead of leaking at ``isfinite``/``sum`` on the raw fields.
             signal_prices = [
-                s.price
+                coerced
                 for s in signals
-                if s.symbol == symbol and s.price is not None and isfinite(s.price)
+                if s.symbol == symbol
+                and s.price is not None
+                and (coerced := _coerce_finite_float(s.price)) is not None
             ]
             if signal_prices:
                 avg_price = sum(signal_prices) / len(signal_prices)

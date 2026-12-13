@@ -198,7 +198,13 @@ class Signal:
 
         The ``timestamp`` is serialized as an ISO 8601 string and ``metadata``
         is copied so the returned dictionary shares no mutable state with the
-        signal.
+        signal. ``strength``/``price`` are coerced through
+        ``_coerce_finite_float`` at serialization time (after direct attribute
+        mutation, an unusable value serializes as plain ``0.0`` and a finite
+        numpy/Fraction value as a plain ``float`` equal to its pre-mutation
+        value) without mutating the stored fields; a ``price`` of ``None``
+        stays ``None``. ``symbol``/``action``/``timestamp``/``metadata`` are
+        passed through unchanged.
 
         Returns:
             Dictionary with keys ``symbol``, ``action``, ``strength``,
@@ -216,11 +222,16 @@ class Signal:
             '2024-01-01T12:00:00'
 
         """
+        coerced_strength = _coerce_finite_float(self.strength)
+        coerced_price: float | None = None
+        if self.price is not None:
+            coerced_price_value = _coerce_finite_float(self.price)
+            coerced_price = coerced_price_value if coerced_price_value is not None else 0.0
         return {
             "symbol": self.symbol,
             "action": self.action,
-            "strength": self.strength,
-            "price": self.price,
+            "strength": coerced_strength if coerced_strength is not None else 0.0,
+            "price": coerced_price,
             "timestamp": self.timestamp.isoformat() if self.timestamp is not None else None,
             "metadata": dict(self.metadata),
         }

@@ -2,6 +2,8 @@
 
 import json
 from datetime import datetime, timedelta
+from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
@@ -1109,6 +1111,150 @@ def test_process_signal_hold_action_skips_branches() -> None:
     trades: list[Trade] = []
     engine._process_signal(hold, trades, datetime.now())
     assert trades == []
+
+
+_POST_MUTATION_BAD_VALUES = [
+    10**400,
+    Fraction(10**400, 1),
+    True,
+    np.bool_(True),
+    Decimal("1.5"),
+    "0.5",
+    None,
+    [1],
+    float("nan"),
+    float("inf"),
+]
+
+
+@pytest.mark.parametrize("action", ["buy", "short"])
+@pytest.mark.parametrize("bad", _POST_MUTATION_BAD_VALUES)
+def test_process_signal_post_mutation_bad_strength_no_trade(action: str, bad: object) -> None:
+    """A post-mutation unusable strength never trades and never leaks.
+
+    With risk enabled ``check_signal`` rejects it; the stored field is left
+    untouched either way.
+    """
+    config = BacktestConfig(initial_capital=100000.0)
+    engine = BacktestEngine(config=config)
+    signal = Signal(symbol="AAPL", action=action, strength=0.5, price=150.0)
+    signal.strength = bad  # type: ignore[assignment]
+    trades: list[Trade] = []
+    engine._process_signal(signal, trades, datetime.now())
+    assert trades == []
+    assert signal.strength is bad
+
+
+@pytest.mark.parametrize("bad", _POST_MUTATION_BAD_VALUES)
+def test_process_signal_post_mutation_bad_strength_no_trade_risk_disabled(bad: object) -> None:
+    """With risk disabled the engine itself coerces strength to 0.0: no trade."""
+    config = BacktestConfig(initial_capital=100000.0)
+    engine = BacktestEngine(config=config)
+    engine.risk_manager.disable()
+    signal = Signal(symbol="AAPL", action="buy", strength=0.5, price=150.0)
+    signal.strength = bad  # type: ignore[assignment]
+    trades: list[Trade] = []
+    engine._process_signal(signal, trades, datetime.now())
+    assert trades == []
+
+
+@pytest.mark.parametrize("action", ["buy", "short"])
+@pytest.mark.parametrize("bad", _POST_MUTATION_BAD_VALUES)
+def test_process_signal_post_mutation_bad_price_no_trade(action: str, bad: object) -> None:
+    """A post-mutation unusable price with no holding to fall back on: no trade."""
+    config = BacktestConfig(initial_capital=100000.0)
+    engine = BacktestEngine(config=config)
+    signal = Signal(symbol="AAPL", action=action, strength=0.5, price=150.0)
+    signal.price = bad  # type: ignore[assignment]
+    trades: list[Trade] = []
+    engine._process_signal(signal, trades, datetime.now())
+    assert trades == []
+    assert signal.price is bad
+
+
+@pytest.mark.parametrize("bad", _POST_MUTATION_BAD_VALUES)
+def test_process_signal_sell_post_mutation_bad_strength_no_trade(bad: object) -> None:
+    """A sell sized by an unusable strength sells nothing (risk disabled)."""
+    config = BacktestConfig(initial_capital=100000.0)
+    engine = BacktestEngine(config=config)
+    engine.risk_manager.disable()
+    engine.portfolio.add_holding("AAPL", 100.0, 150.0)
+    sell = Signal(symbol="AAPL", action="sell", strength=0.5, price=150.0)
+    sell.strength = bad  # type: ignore[assignment]
+    trades: list[Trade] = []
+    engine._process_signal(sell, trades, datetime.now())
+    assert trades == []
+    assert engine.portfolio.holdings["AAPL"].quantity == 100.0
+
+
+@pytest.mark.parametrize("bad", _POST_MUTATION_BAD_VALUES)
+def test_process_signal_sell_post_mutation_bad_price_falls_back_to_holding(bad: object) -> None:
+    """An unusable sell price falls back to the holding's price, as 0.0/None did."""
+    config = BacktestConfig(initial_capital=100000.0)
+    engine = BacktestEngine(config=config)
+    engine.risk_manager.disable()
+    engine.portfolio.add_holding("AAPL", 100.0, 150.0)
+    sell = Signal(symbol="AAPL", action="sell", strength=0.5, price=150.0)
+    sell.price = bad  # type: ignore[assignment]
+    trades: list[Trade] = []
+    engine._process_signal(sell, trades, datetime.now())
+    assert len(trades) == 1
+    assert trades[0].action == "sell"
+    assert trades[0].price == 150.0
+    assert trades[0].quantity == 50.0
+
+
+def test_process_signal_skips_when_holding_price_unusable() -> None:
+    """A mutated-unusable holding price cannot be a fallback price: no trade."""
+    config = BacktestConfig(initial_capital=100000.0)
+    engine = BacktestEngine(config=config)
+    engine.risk_manager.disable()
+    engine.portfolio.add_holding("AAPL", 100.0, 150.0)
+    engine.portfolio.holdings["AAPL"].current_price = "150"  # type: ignore[assignment]
+    sell = Signal(symbol="AAPL", action="sell", strength=0.5, price=None)
+    trades: list[Trade] = []
+    engine._process_signal(sell, trades, datetime.now())
+    assert trades == []
+
+
+def test_process_signal_buy_covers_short_post_mutation_bad_strength_no_trade() -> None:
+    """A cover buy with an unusable strength covers nothing and never leaks.
+
+    ``check_signal`` returns early for a cover (no strength check), so this
+    pins the engine-side coercion in ``_cover_short``.
+    """
+    config = BacktestConfig(initial_capital=100000.0)
+    engine = BacktestEngine(config=config)
+    engine.portfolio.add_holding("AAPL", -100.0, 150.0)
+    engine.risk_manager.sync_position("AAPL", engine.portfolio.get_position("AAPL"))
+    buy = Signal(symbol="AAPL", action="buy", strength=0.5, price=150.0)
+    buy.strength = "0.5"  # type: ignore[assignment]
+    trades: list[Trade] = []
+    engine._process_signal(buy, trades, datetime.now())
+    assert trades == []
+    assert engine.portfolio.holdings["AAPL"].quantity == -100.0
+
+
+def test_process_signal_post_mutation_finite_numpy_trades_like_plain() -> None:
+    """Finite numpy strength/price mutations trade with the plain economics."""
+    config = BacktestConfig(initial_capital=100000.0, commission=0.0, slippage=0.0)
+    plain_engine = BacktestEngine(config=config)
+    plain_trades: list[Trade] = []
+    plain_engine._process_signal(
+        Signal(symbol="AAPL", action="buy", strength=0.5, price=150.0),
+        plain_trades,
+        datetime.now(),
+    )
+    mutated_engine = BacktestEngine(config=config)
+    mutated = Signal(symbol="AAPL", action="buy", strength=0.5, price=150.0)
+    mutated.strength = np.float32(0.5)  # type: ignore[assignment]
+    mutated.price = np.int64(150)  # type: ignore[assignment]
+    mutated_trades: list[Trade] = []
+    mutated_engine._process_signal(mutated, mutated_trades, datetime.now())
+    assert len(mutated_trades) == 1
+    assert mutated_trades[0].quantity == plain_trades[0].quantity
+    assert type(mutated_trades[0].quantity) is float
+    assert type(mutated_trades[0].price) is float
 
 
 def test_run_backtest_uses_default_data_manager() -> None:

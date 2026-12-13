@@ -611,6 +611,134 @@ class TestSignalPlainTypeCoercion:
         self._assert_plain_floats(restored)
 
 
+class TestSignalPostMutationCoercion:
+    """Post-construction mutation is sanitized at serialization time.
+
+    ``to_dict`` coerces the raw stored ``strength``/``price`` through the
+    same finite-float contract as construction (unusable → plain ``0.0``;
+    finite numpy/Fraction/int → plain ``float`` equal to the mutated value)
+    without mutating the stored fields. A mutated ``price=None`` stays
+    ``None`` (only a non-``None`` unusable price takes the fallback). The
+    lenient ``from_dict`` path is unchanged.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        np.bool_(False),
+        Decimal(100),
+        "100",
+        "0.5",
+        [1],
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+    )
+
+    @staticmethod
+    def _make() -> Signal:
+        return Signal(symbol="AAPL", action="buy", strength=0.5, price=150.0)
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_strength_serializes_zero(self, bad: object) -> None:
+        """to_dict emits plain 0.0 for a bad strength and keeps the price."""
+        signal = self._make()
+        signal.strength = bad  # type: ignore[assignment]
+        data = signal.to_dict()
+        assert data["strength"] == 0.0
+        assert type(data["strength"]) is float
+        assert data["price"] == 150.0
+        assert type(data["price"]) is float
+        json.dumps(data)
+        assert signal.strength is bad
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_price_serializes_zero(self, bad: object) -> None:
+        """to_dict emits plain 0.0 for a bad price and keeps the strength."""
+        signal = self._make()
+        signal.price = bad  # type: ignore[assignment]
+        data = signal.to_dict()
+        assert data["price"] == 0.0
+        assert type(data["price"]) is float
+        assert data["strength"] == 0.5
+        assert type(data["strength"]) is float
+        json.dumps(data)
+        assert signal.price is bad
+
+    @pytest.mark.parametrize("bad", [None])
+    def test_to_dict_none_strength_serializes_zero_and_none_price_stays_none(
+        self, bad: object
+    ) -> None:
+        """None strength → 0.0, but a None price is preserved as None."""
+        signal = self._make()
+        signal.strength = bad  # type: ignore[assignment]
+        signal.price = bad  # type: ignore[assignment]
+        data = signal.to_dict()
+        assert data["strength"] == 0.0
+        assert type(data["strength"]) is float
+        assert data["price"] is None
+        json.dumps(data)
+        assert signal.strength is None
+        assert signal.price is None
+
+    @pytest.mark.parametrize(
+        "field,mutated,expected",
+        [
+            ("strength", np.int64(1), 1.0),
+            ("strength", np.float32(0.25), 0.25),
+            ("strength", Fraction(1, 2), 0.5),
+            ("strength", 1, 1.0),
+            ("price", np.int64(150), 150.0),
+            ("price", np.float64(150.0), 150.0),
+            ("price", Fraction(150, 1), 150.0),
+            ("price", 150, 150.0),
+        ],
+    )
+    def test_finite_mutation_preserves_value_as_plain_float(
+        self, field: str, mutated: object, expected: float
+    ) -> None:
+        """Finite mutations serialize as plain floats equal to the value."""
+        signal = self._make()
+        setattr(signal, field, mutated)
+        data = signal.to_dict()
+        assert data[field] == expected
+        assert type(data[field]) is float
+        json.dumps(data)
+        assert getattr(signal, field) is mutated
+
+    def test_to_dict_round_trip_after_bad_mutation(self) -> None:
+        """A bad-mutated signal round-trips with that field as 0.0."""
+        signal = self._make()
+        signal.strength = 10**400
+        signal.price = "150"  # type: ignore[assignment]
+        restored = Signal.from_dict(json.loads(json.dumps(signal.to_dict())))
+        assert restored.strength == 0.0
+        assert restored.price == 0.0
+        assert type(restored.strength) is float
+        assert type(restored.price) is float
+
+    def test_to_dict_round_trip_after_none_price_mutation(self) -> None:
+        """A price mutated to None round-trips as None (=missing price)."""
+        signal = self._make()
+        signal.price = None
+        restored = Signal.from_dict(json.loads(json.dumps(signal.to_dict())))
+        assert restored.price is None
+        assert restored.strength == 0.5
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly constructed signal serializes exactly as before."""
+        signal = self._make()
+        data = signal.to_dict()
+        assert data["strength"] == 0.5
+        assert data["price"] == 150.0
+        assert data["symbol"] == "AAPL"
+        assert data["action"] == "buy"
+
+
 class TestPositionSerialization:
     """Tests for Position.to_dict/from_dict serialization."""
 
