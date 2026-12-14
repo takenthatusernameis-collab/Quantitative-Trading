@@ -6,7 +6,7 @@ from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -4333,7 +4333,7 @@ class TestBacktestResultToDictPostMutationCoercion:
             "2024-01-01T12:00:00+00:00",
         ),
     )
-    EXPECTED: dict[str, object] = {
+    EXPECTED: ClassVar[dict[str, object]] = {
         "start_date": "1970-01-01T00:00:00",
         "end_date": "1970-01-01T00:00:00",
         "initial_capital": 0.0,
@@ -4658,3 +4658,301 @@ class TestBacktestResultToDictPostMutationCoercion:
         assert restored.end_date == datetime(1970, 1, 1)
         assert restored.to_dict() == self._expected()
         assert BacktestResult.from_dict(restored.to_dict()).to_dict() == restored.to_dict()
+
+
+class TestBacktestResultOptionalAnalysisCoercion:
+    """The optional-analysis loop in ``BacktestResult.to_dict`` is gated.
+
+    ``regime_analysis``/``monte_carlo``/``trade_analysis``/
+    ``risk_attribution`` are present in the output only when the stored
+    value (or its callable ``to_dict()`` result) is a mapping, sanitized
+    by a generic recursive sanitizer that preserves ``None``/``str``/
+    plain ``int``/plain ``bool``/finite plain ``float`` exactly (nested
+    analysis dicts carry counts such as ``window``/``total_trades``, so
+    ints stay ints here, unlike the rebalancer history sanitizer),
+    recurses into mappings (non-``str`` keys via ``str(k)``) and
+    lists/tuples, maps unusable numerics (non-finite/oversized) to
+    ``0.0``, everything else (``Decimal``/bytes/sets/datetimes/objects)
+    to ``None``, and cycles to ``None`` at the revisit. A ``to_dict``
+    that raises, a non-callable ``to_dict``, a non-mapping result, and
+    any non-mapping raw value omit the field entirely (the ``None``
+    default), which round-trips idempotently. Stored fields are never
+    mutated and ``json.dumps`` always works. Raw/fake mappings stabilize
+    on the second cycle (``from_dict`` rebuilds real objects), as before.
+    """
+
+    OPTIONAL_FIELDS = (
+        "regime_analysis",
+        "monte_carlo",
+        "trade_analysis",
+        "risk_attribution",
+    )
+    NON_MAPPING_VALUES = (
+        Decimal(5),
+        123,
+        1.5,
+        "x",
+        True,
+        float("nan"),
+        b"x",
+        {1},
+        [{"a": 1}],
+        ({"a": 1},),
+    )
+
+    @staticmethod
+    def _make() -> BacktestResult:
+        return BacktestResult.from_dict({})
+
+    @staticmethod
+    def _base() -> dict[str, Any]:
+        return BacktestResult.from_dict({}).to_dict()
+
+    @pytest.mark.parametrize("field", OPTIONAL_FIELDS)
+    @pytest.mark.parametrize("bad", NON_MAPPING_VALUES)
+    def test_non_mapping_raw_value_omitted(self, field: str, bad: object) -> None:
+        """A mutated non-mapping optional value serializes as absent."""
+        result = self._make()
+        setattr(result, field, bad)
+        data = result.to_dict()
+        assert getattr(result, field) is bad
+        assert field not in data
+        assert data == self._base()
+        json.dumps(data)
+
+    def test_bare_object_raw_value_omitted(self) -> None:
+        """A bare ``object()`` optional value is omitted, not raw."""
+        sentinel = object()
+        result = self._make()
+        result.regime_analysis = sentinel  # type: ignore[assignment]
+        data = result.to_dict()
+        assert result.regime_analysis is sentinel
+        assert "regime_analysis" not in data
+        assert data == self._base()
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", OPTIONAL_FIELDS)
+    def test_raising_to_dict_omitted(self, field: str) -> None:
+        """A ``to_dict()`` that raises omits the field instead of leaking."""
+
+        class BadAnalysis:
+            def to_dict(self) -> dict[str, Any]:
+                raise RuntimeError("boom")
+
+        bad = BadAnalysis()
+        result = self._make()
+        setattr(result, field, bad)
+        data = result.to_dict()
+        assert getattr(result, field) is bad
+        assert field not in data
+        assert data == self._base()
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", OPTIONAL_FIELDS)
+    def test_non_callable_to_dict_omitted(self, field: str) -> None:
+        """A non-callable ``to_dict`` attribute omits the field."""
+
+        class NonCallableAnalysis:
+            to_dict = 123
+
+        bad = NonCallableAnalysis()
+        result = self._make()
+        setattr(result, field, bad)
+        data = result.to_dict()
+        assert getattr(result, field) is bad
+        assert field not in data
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", OPTIONAL_FIELDS)
+    @pytest.mark.parametrize(
+        "returned",
+        (Decimal(5), [{"a": 1}], "x", 123, None, True),
+    )
+    def test_non_mapping_to_dict_result_omitted(self, field: str, returned: object) -> None:
+        """A ``to_dict()`` returning a non-mapping omits the field."""
+
+        class WeirdAnalysis:
+            def to_dict(self) -> object:
+                return returned
+
+        result = self._make()
+        setattr(result, field, WeirdAnalysis())
+        data = result.to_dict()
+        assert field not in data
+        assert data == self._base()
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", OPTIONAL_FIELDS)
+    def test_mapping_with_bad_leaves_sanitized(self, field: str) -> None:
+        """A mapping result is recursively sanitized, ints preserved."""
+
+        class MixedAnalysis:
+            def to_dict(self) -> dict[str, Any]:
+                return {
+                    "bad_decimal": Decimal(5),
+                    "bad_object": object(),
+                    "bad_bytes": b"x",
+                    "bad_set": {1},
+                    "bad_datetime": datetime(2024, 1, 1),
+                    "non_finite": float("nan"),
+                    "oversized_fraction": Fraction(10**400, 1),
+                    "count": 5,
+                    "np_count": np.int64(7),
+                    "ratio": Fraction(3, 2),
+                    "flag": True,
+                    "np_flag": np.bool_(True),
+                    "nothing": None,
+                    "label": "bull",
+                    "pair": (1, "a"),
+                    "nested": {"amount": Decimal(5), "n": 2},
+                }
+
+        result = self._make()
+        analysis = MixedAnalysis()
+        setattr(result, field, analysis)
+        data = result.to_dict()
+        assert getattr(result, field) is analysis
+        assert data[field] == {
+            "bad_decimal": None,
+            "bad_object": None,
+            "bad_bytes": None,
+            "bad_set": None,
+            "bad_datetime": None,
+            "non_finite": 0.0,
+            "oversized_fraction": 0.0,
+            "count": 5,
+            "np_count": 7,
+            "ratio": 1.5,
+            "flag": True,
+            "np_flag": True,
+            "nothing": None,
+            "label": "bull",
+            "pair": [1, "a"],
+            "nested": {"amount": None, "n": 2},
+        }
+        assert type(data[field]["count"]) is int
+        assert type(data[field]["np_count"]) is int
+        assert type(data[field]["ratio"]) is float
+        assert type(data[field]["flag"]) is bool
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", OPTIONAL_FIELDS)
+    def test_raw_mapping_sanitized_stored_unchanged(self, field: str) -> None:
+        """A raw mapping value is sanitized into a copy; stored is intact."""
+        raw = {"summary": "mocked", "bad": Decimal(5), "n": 2}
+        result = self._make()
+        setattr(result, field, raw)
+        data = result.to_dict()
+        assert getattr(result, field) is raw
+        assert raw == {"summary": "mocked", "bad": Decimal(5), "n": 2}
+        assert data[field] == {"summary": "mocked", "bad": None, "n": 2}
+        assert data[field] is not raw
+        assert type(data[field]["n"]) is int
+        json.dumps(data)
+
+    def test_non_str_keys_and_collision(self) -> None:
+        """Non-``str`` mapping keys serialize via ``str(k)``, last-wins."""
+        result = self._make()
+        result.monte_carlo = {123: 0.5, "123": 0.6, True: 1}  # type: ignore[assignment]
+        data = result.to_dict()
+        assert data["monte_carlo"] == {"123": 0.6, "True": 1}
+        json.dumps(data)
+
+    def test_cycle_sanitized_to_none_at_revisit(self) -> None:
+        """A self-referential raw mapping breaks the cycle with ``None``."""
+        raw: dict[str, Any] = {"name": "loop"}
+        raw["self"] = raw
+        result = self._make()
+        result.regime_analysis = raw  # type: ignore[assignment]
+        data = result.to_dict()
+        assert data["regime_analysis"] == {"name": "loop", "self": None}
+        json.dumps(data)
+
+    def test_shared_submapping_serializes_fully_twice(self) -> None:
+        """Shared (non-cyclic) submappings are not mistaken for cycles."""
+        shared = {"n": 1}
+        result = self._make()
+        result.trade_analysis = {"a": shared, "b": shared}  # type: ignore[assignment]
+        data = result.to_dict()
+        assert data["trade_analysis"] == {"a": {"n": 1}, "b": {"n": 1}}
+        json.dumps(data)
+
+    def test_none_and_deleted_attribute_omitted(self) -> None:
+        """``None`` and a deleted optional attribute stay absent."""
+        result = self._make()
+        result.regime_analysis = None
+        del result.monte_carlo
+        data = result.to_dict()
+        assert "regime_analysis" not in data
+        assert "monte_carlo" not in data
+        assert data == self._base()
+        json.dumps(data)
+
+    def test_real_analysis_objects_unchanged_and_round_trip(self) -> None:
+        """Constructed analysis objects serialize exactly and round-trip."""
+        from quant_trading.backtest.analysis import BacktestRegimeAnalysis
+        from quant_trading.backtest.trade_analysis import TradeAnalysis
+        from quant_trading.monte_carlo.simulator import MonteCarloResult
+        from quant_trading.risk.manager import RiskAttribution
+
+        result = self._make()
+        result.regime_analysis = BacktestRegimeAnalysis.from_dict({})
+        result.monte_carlo = MonteCarloResult.from_dict({})
+        result.trade_analysis = TradeAnalysis.from_dict({})
+        result.risk_attribution = RiskAttribution.from_dict({})
+        data = result.to_dict()
+        assert data["regime_analysis"] == result.regime_analysis.to_dict()
+        assert data["monte_carlo"] == result.monte_carlo.to_dict()
+        assert data["trade_analysis"] == result.trade_analysis.to_dict()
+        assert data["risk_attribution"] == result.risk_attribution.to_dict()
+        assert type(data["regime_analysis"]["window"]) is int
+        assert type(data["trade_analysis"]["total_trades"]) is int
+        json.dumps(data)
+        assert BacktestResult.from_dict(data).to_dict() == data
+
+    def test_mutated_real_objects_sanitized_or_omitted(self) -> None:
+        """Mutated real analyses: bad leaves -> ``None``, raising -> omitted."""
+        from quant_trading.backtest.analysis import BacktestRegimeAnalysis
+        from quant_trading.backtest.trade_analysis import TradeAnalysis
+        from quant_trading.monte_carlo.simulator import MonteCarloResult
+        from quant_trading.risk.manager import RiskAttribution
+
+        result = self._make()
+        regime = BacktestRegimeAnalysis.from_dict({})
+        regime.result = Decimal(5)  # type: ignore[assignment]
+        monte_carlo = MonteCarloResult.from_dict({})
+        monte_carlo.simulations = Decimal(5)  # type: ignore[assignment]
+        trade = TradeAnalysis.from_dict({})
+        trade.total_trades = Decimal(5)  # type: ignore[assignment]
+        attribution = RiskAttribution.from_dict({})
+        attribution.confidence = Decimal(5)  # type: ignore[assignment]
+        result.regime_analysis = regime
+        result.monte_carlo = monte_carlo
+        result.trade_analysis = trade
+        result.risk_attribution = attribution
+        data = result.to_dict()
+        assert "regime_analysis" not in data
+        assert "monte_carlo" not in data
+        assert data["trade_analysis"]["total_trades"] is None
+        assert data["risk_attribution"]["confidence"] is None
+        assert trade.total_trades == Decimal(5)
+        json.dumps(data)
+
+    def test_omitted_fields_round_trip_idempotently(self) -> None:
+        """Omitted optional fields stay omitted after ``from_dict``."""
+        result = self._make()
+        result.regime_analysis = Decimal(5)  # type: ignore[assignment]
+        result.monte_carlo = "x"  # type: ignore[assignment]
+        data = result.to_dict()
+        assert BacktestResult.from_dict(data).to_dict() == data
+
+    def test_raw_mapping_round_trip_stabilizes_second_cycle(self) -> None:
+        """Raw mappings rebuild real objects, then serialize stably."""
+        result = self._make()
+        result.monte_carlo = {"summary": "mocked", "bad": Decimal(5)}  # type: ignore[assignment]
+        data = result.to_dict()
+        assert data["monte_carlo"] == {"summary": "mocked", "bad": None}
+        restored = BacktestResult.from_dict(data)
+        second = restored.to_dict()
+        assert BacktestResult.from_dict(second).to_dict() == second
+        json.dumps(second)

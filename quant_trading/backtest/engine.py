@@ -61,6 +61,7 @@ __all__ = [
 
 import math
 import numbers
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast
@@ -808,8 +809,22 @@ class BacktestResult:
         ``np.str_``) of a ``list``; every non-``list`` value (incl. a
         tuple or a bare ``str``) serializes as ``[]``. The optional
         analysis fields (``regime_analysis``, ``monte_carlo``,
-        ``trade_analysis``, ``risk_attribution``) are appended unchanged
-        when present.
+        ``trade_analysis``, ``risk_attribution``) are present only when
+        the stored value's callable ``to_dict()`` result — or the raw
+        value itself when it has no callable ``to_dict`` — is a mapping,
+        recursively sanitized: ``None``/``str``/plain ``int``/plain
+        ``bool``/finite plain ``float`` are preserved exactly (nested
+        analysis dicts carry counts, so ints stay ints), non-finite or
+        oversized reals become ``0.0``, mappings recurse with ``str(k)``
+        for non-``str`` keys, lists/tuples become lists, a container
+        revisited through a cycle becomes ``None`` at the revisit, and
+        everything else (``Decimal``, bytes, sets, datetimes, arbitrary
+        objects) becomes ``None``. A ``to_dict()`` that raises, a
+        non-callable ``to_dict``, a non-mapping result, or any
+        non-mapping raw value omits the field entirely (the ``None``
+        default), which round-trips idempotently; a raw or fake mapping
+        stabilizes on the second cycle, since ``from_dict`` rebuilds the
+        real analysis objects from it, exactly as before.
 
         Returns:
             Dictionary containing summary metrics and optional analysis results.
@@ -830,12 +845,43 @@ class BacktestResult:
             (None, 0.0, 0.0, 5, [])
             >>> result.initial_capital, result.portfolio_violations
             (Decimal('100000'), 'x')
+            >>> result.monte_carlo = Decimal("5")
+            >>> result.trade_analysis = {"n": 2, "bad": Decimal("5")}
+            >>> d = result.to_dict()
+            >>> ("monte_carlo" in d, d["trade_analysis"])
+            (False, {'n': 2, 'bad': None})
 
         """
 
         def _plain(value: Any) -> float:
             coerced = _coerce_finite_float(value)
             return coerced if coerced is not None else 0.0
+
+        def _safe(value: Any, active: tuple[int, ...] = ()) -> Any:
+            if value is None or isinstance(value, str):
+                return value
+            if isinstance(value, (bool, np.bool_)):
+                return bool(value)
+            if isinstance(value, numbers.Integral):
+                return int(value)
+            if isinstance(value, numbers.Real):
+                return _plain(value)
+            if isinstance(value, Mapping):
+                marker = id(value)
+                if marker in active:
+                    return None
+                nested = active + (marker,)
+                return {
+                    (k if isinstance(k, str) else str(k)): _safe(v, nested)
+                    for k, v in value.items()
+                }
+            if isinstance(value, (list, tuple)):
+                marker = id(value)
+                if marker in active:
+                    return None
+                nested = active + (marker,)
+                return [_safe(item, nested) for item in value]
+            return None
 
         def _plain_int(value: Any) -> int:
             if isinstance(value, (bool, np.bool_)):
@@ -876,9 +922,16 @@ class BacktestResult:
         }
 
         for attr in ("regime_analysis", "monte_carlo", "trade_analysis", "risk_attribution"):
-            value = getattr(self, attr)
-            if value is not None:
-                data[attr] = value.to_dict() if hasattr(value, "to_dict") else value
+            value = getattr(self, attr, None)
+            if value is None:
+                continue
+            try:
+                to_dict = getattr(value, "to_dict", None)
+                serialized = to_dict() if callable(to_dict) else value
+            except Exception:  # noqa: BLE001
+                serialized = None
+            if isinstance(serialized, Mapping):
+                data[attr] = _safe(serialized)
 
         return data
 
