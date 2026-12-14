@@ -373,6 +373,16 @@ class RebalanceExecution:
         ``"hold"`` for ``action``) without mutating the stored field, so
         ``json.dumps`` always works. ``timestamp`` is serialized through
         :func:`_iso` (see its contract for post-construction mutations).
+        The numeric fields ``requested_quantity``, ``executed_quantity``,
+        ``price``, and ``cash_effect`` are coerced through
+        :func:`_coerce_finite_float` at serialization time: a finite
+        non-bool ``Real`` (incl. int/``np.float64``/``np.int64``/
+        ``Fraction``) serializes as a plain ``float`` equal to the value
+        (finite negatives preserved exactly, e.g. a negative
+        ``cash_effect``; no ``>= 0`` gate is imported from
+        ``RebalanceAction.quantity``), while an unusable value serializes
+        as plain ``0.0`` (the ``from_dict`` ``_finite`` default) without
+        mutating the stored field, so ``json.dumps`` always works.
 
         Returns:
             Dictionary with keys ``symbol``, ``action``,
@@ -403,18 +413,29 @@ class RebalanceExecution:
             >>> d = execution.to_dict()
             >>> d["symbol"], d["action"], d["reason"]
             ('', 'hold', '')
+            >>> execution.requested_quantity = "100"
+            >>> execution.price = None
+            >>> execution.to_dict()["requested_quantity"], execution.to_dict()["price"]
+            (0.0, 0.0)
+            >>> execution.requested_quantity, execution.price
+            ('100', None)
 
         """
+
+        def _plain(value: Any) -> float:
+            coerced = _coerce_finite_float(value)
+            return coerced if coerced is not None else 0.0
+
         serialized_symbol = self.symbol if isinstance(self.symbol, str) else ""
         serialized_action = self.action if isinstance(self.action, str) else "hold"
         serialized_reason = self.reason if isinstance(self.reason, str) else ""
         return {
             "symbol": serialized_symbol,
             "action": serialized_action,
-            "requested_quantity": self.requested_quantity,
-            "executed_quantity": self.executed_quantity,
-            "price": self.price,
-            "cash_effect": self.cash_effect,
+            "requested_quantity": _plain(self.requested_quantity),
+            "executed_quantity": _plain(self.executed_quantity),
+            "price": _plain(self.price),
+            "cash_effect": _plain(self.cash_effect),
             "reason": serialized_reason,
             "timestamp": _iso(self.timestamp),
         }

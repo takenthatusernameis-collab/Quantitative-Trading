@@ -2386,7 +2386,8 @@ class TestRebalanceExecutionStringPostMutationCoercion:
     ``symbol``/``action``/``reason`` through unchanged (no enum validation on
     ``action``) and serializes every other value as the ``from_dict`` default
     (``""``/``"hold"``/``""``). Stored fields are never mutated. Numeric
-    fields are out of scope and pass through unchanged.
+    fields serialize as plain floats (see
+    ``TestRebalanceExecutionNumericPostMutationCoercion``).
     """
 
     BAD_VALUES = (
@@ -2539,3 +2540,168 @@ class TestRebalanceExecutionStringPostMutationCoercion:
         assert restored.reason == ""
         assert restored.price == 150.0
         assert restored.cash_effect == -1500.0
+
+
+class TestRebalanceExecutionNumericPostMutationCoercion:
+    """Post-construction mutation of numeric fields is sanitized at ``to_dict``.
+
+    ``RebalanceExecution.to_dict`` serializes ``requested_quantity``/
+    ``executed_quantity``/``price``/``cash_effect`` through
+    ``_coerce_finite_float``: a finite non-bool ``Real`` (incl. int/
+    ``np.float64``/``np.int64``/``Fraction``) becomes a plain ``float`` equal
+    to the mutated value (finite negatives preserved exactly; no ``>= 0``
+    gate imported from ``RebalanceAction.quantity``), while an unusable
+    value (bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list,
+    non-finite, oversized) serializes as plain ``0.0`` — the
+    ``from_dict`` ``_finite`` default. Stored fields are never mutated and
+    ``json.dumps`` always works. Constructed values serialize as before by
+    equality (constructed ``requested_quantity=10`` int becomes plain
+    ``10.0``). String/timestamp gating is out of scope here and unchanged.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "100",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+    )
+    NUMERIC_FIELDS = ("requested_quantity", "executed_quantity", "price", "cash_effect")
+    FINITE_VALUES = (
+        (100, 100.0),
+        (150.0, 150.0),
+        (np.float64(2.5), 2.5),
+        (np.int64(7), 7.0),
+        (Fraction(3, 2), 1.5),
+    )
+
+    @staticmethod
+    def _make() -> RebalanceExecution:
+        return RebalanceExecution(
+            symbol="AAPL",
+            action="buy",
+            requested_quantity=10.0,
+            executed_quantity=10.0,
+            price=150.0,
+            cash_effect=-1500.0,
+            reason="target_allocation",
+            timestamp=datetime(2026, 1, 1, 12, 0, 0),
+        )
+
+    @staticmethod
+    def _expected(field: str) -> dict[str, object]:
+        expected: dict[str, object] = {
+            "symbol": "AAPL",
+            "action": "buy",
+            "requested_quantity": 10.0,
+            "executed_quantity": 10.0,
+            "price": 150.0,
+            "cash_effect": -1500.0,
+            "reason": "target_allocation",
+            "timestamp": "2026-01-01T12:00:00",
+        }
+        expected[field] = 0.0
+        return expected
+
+    @pytest.mark.parametrize("field", NUMERIC_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_numeric_serializes_zero(self, field: str, bad: object) -> None:
+        """To_dict emits plain 0.0 for an unusable mutated numeric field."""
+        execution = self._make()
+        setattr(execution, field, bad)
+        data = execution.to_dict()
+        assert getattr(execution, field) is bad
+        assert data[field] == 0.0
+        assert type(data[field]) is float
+        for numeric_field in self.NUMERIC_FIELDS:
+            assert type(data[numeric_field]) is float
+        assert data == self._expected(field)
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", NUMERIC_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", FINITE_VALUES)
+    def test_to_dict_finite_numeric_serializes_plain_float(
+        self, field: str, mutated: object, expected_value: float
+    ) -> None:
+        """A finite mutated numeric serializes as a plain float of equal value."""
+        execution = self._make()
+        setattr(execution, field, mutated)
+        data = execution.to_dict()
+        assert getattr(execution, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is float
+        json.dumps(data)
+
+    def test_to_dict_negative_cash_effect_preserved(self) -> None:
+        """A finite negative cash_effect passes through exactly (no >= 0 gate)."""
+        execution = self._make()
+        execution.cash_effect = -100.0
+        data = execution.to_dict()
+        assert data["cash_effect"] == -100.0
+        assert type(data["cash_effect"]) is float
+        json.dumps(data)
+        assert RebalanceExecution.from_dict(data).cash_effect == -100.0
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly constructed execution serializes exactly as before by equality."""
+        execution = self._make()
+        data = execution.to_dict()
+        assert data == {
+            "symbol": "AAPL",
+            "action": "buy",
+            "requested_quantity": 10.0,
+            "executed_quantity": 10.0,
+            "price": 150.0,
+            "cash_effect": -1500.0,
+            "reason": "target_allocation",
+            "timestamp": "2026-01-01T12:00:00",
+        }
+        for numeric_field in self.NUMERIC_FIELDS:
+            assert type(data[numeric_field]) is float
+        json.dumps(data)
+        restored = RebalanceExecution.from_dict(execution.to_dict())
+        assert restored == execution
+
+    def test_constructed_int_numeric_serializes_plain_float(self) -> None:
+        """A constructed int numeric serializes as plain float (equality unchanged)."""
+        execution = RebalanceExecution(
+            symbol="AAPL",
+            action="buy",
+            requested_quantity=10,
+            executed_quantity=10,
+            price=150,
+            cash_effect=-1500,
+            reason="target_allocation",
+            timestamp=datetime(2026, 1, 1, 12, 0, 0),
+        )
+        data = execution.to_dict()
+        assert data["requested_quantity"] == 10
+        for numeric_field in self.NUMERIC_FIELDS:
+            assert type(data[numeric_field]) is float
+        json.dumps(data)
+
+    def test_round_trip_after_bad_numeric_mutation(self) -> None:
+        """Bad-mutated numeric fields round-trip as 0.0, strings/timestamp intact."""
+        execution = self._make()
+        for field in self.NUMERIC_FIELDS:
+            setattr(execution, field, Decimal(5))
+        data = execution.to_dict()
+        for numeric_field in self.NUMERIC_FIELDS:
+            assert data[numeric_field] == 0.0
+            assert type(data[numeric_field]) is float
+        json.dumps(data)
+        restored = RebalanceExecution.from_dict(json.loads(json.dumps(data)))
+        assert restored.symbol == "AAPL"
+        assert restored.action == "buy"
+        assert restored.reason == "target_allocation"
+        assert restored.timestamp == datetime(2026, 1, 1, 12, 0, 0)
+        for numeric_field in self.NUMERIC_FIELDS:
+            assert getattr(restored, numeric_field) == 0.0
