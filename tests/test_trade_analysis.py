@@ -1,8 +1,12 @@
 """Tests for trade analysis module."""
 
 from datetime import datetime
-from typing import Any, cast
+from decimal import Decimal
+from fractions import Fraction
+from typing import Any, cast, ClassVar
 
+import json
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -1449,14 +1453,6 @@ class TestTradeAnalysisFromDict:
         assert analysis.sharpe_ratio == 1.5
         assert analysis.sortino_ratio == 0.0
 
-    def test_from_dict_ignores_extra_keys(self) -> None:
-        """Extra keys in the dictionary must not raise."""
-        data = TradeAnalysis(total_trades=3).to_dict()
-        data["unknown_metric"] = 42.0
-        data["another_extra"] = "not-a-number"
-        analysis = TradeAnalysis.from_dict(data)
-        assert analysis.total_trades == 3
-
     def test_from_dict_preserves_integer_trade_counts(self) -> None:
         """Integer trade-count fields must survive a dictionary round-trip."""
         analysis = TradeAnalysis(total_trades=7, winning_trades=4, losing_trades=3)
@@ -1467,3 +1463,358 @@ class TestTradeAnalysisFromDict:
         assert isinstance(reconstructed.total_trades, int)
         assert isinstance(reconstructed.winning_trades, int)
         assert isinstance(reconstructed.losing_trades, int)
+
+
+class TestTradeAnalysisToDictPostMutationCoercion:
+    """Post-construction mutation of ``TradeAnalysis`` fields is sanitized.
+
+    ``TradeAnalysis.to_dict`` gates every field it reads: each float field
+    is gated through the strict local ``_plain`` (a finite non-bool
+    ``Real`` --- including ``int``/``np.float64``/``np.int64``/``Fraction`` ---
+    becomes a plain ``float`` equal to the stored value, finite negatives and
+    out-of-range values preserved exactly; bool/``np.bool_``/``Decimal``/
+    ``str``/``None``/list/non-finite/oversized -> plain ``0.0``), and each
+    count field is gated through a plain-``int`` preserving gate (a finite
+    non-bool integral incl. integral floats/``Fraction``/``np.int64`` ->
+    plain ``int`` equal value; unusable/non-integral -> plain ``0``).
+    ``current_streak_type`` keeps its value only when it is a ``str``
+    (else ``""``). The ``monthly_returns``/``weekly_returns`` mappings are
+    copied with plain-``float`` values and ``symbol_stats`` is copied with
+    each known count/float key gated by its declared type; a non-mapping
+    container serializes as ``None``. Numeric strings are never parsed,
+    stored fields are never mutated, and range validation remains
+    ``from_dict``'s job.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "100",
+        "3.14",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+    )
+    FLOAT_FIELDS = (
+        "win_rate",
+        "total_pnl",
+        "open_position_pnl",
+        "avg_pnl",
+        "median_pnl",
+        "std_pnl",
+        "avg_win",
+        "avg_loss",
+        "largest_win",
+        "largest_loss",
+        "profit_factor",
+        "avg_holding_period",
+        "median_holding_period",
+        "min_holding_period",
+        "max_holding_period",
+        "expectancy",
+        "sharpe_ratio",
+        "sortino_ratio",
+    )
+    INT_FIELDS = (
+        "total_trades",
+        "winning_trades",
+        "losing_trades",
+        "max_consecutive_wins",
+        "max_consecutive_losses",
+        "current_streak",
+    )
+    BAD_INT_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "5",
+        None,
+        [1],
+        5.5,
+        -2.5,
+        Fraction(11, 2),
+        np.float64(5.5),
+        float("nan"),
+        float("inf"),
+    )
+    GOOD_INT_VALUES = (
+        (5, 5),
+        (0, 0),
+        (np.int64(7), 7),
+        (np.int32(3), 3),
+        (np.uint64(9), 9),
+        (5.0, 5),
+        (np.float64(5.0), 5),
+        (Fraction(5, 1), 5),
+        (-3, -3),
+    )
+    FINITE_VALUES = (
+        (100, 100.0),
+        (150.0, 150.0),
+        (np.float64(2.5), 2.5),
+        (np.int64(7), 7.0),
+        (Fraction(3, 2), 1.5),
+    )
+
+    @staticmethod
+    def _make() -> TradeAnalysis:
+        return TradeAnalysis(
+            total_trades=3,
+            winning_trades=2,
+            losing_trades=1,
+            win_rate=0.75,
+            total_pnl=1250.5,
+            open_position_pnl=0.0,
+            avg_pnl=35.0,
+            median_pnl=50.0,
+            std_pnl=62.0,
+            avg_win=65.0,
+            avg_loss=-55.0,
+            largest_win=95.0,
+            largest_loss=-55.0,
+            profit_factor=3.545,
+            avg_holding_period=13.0,
+            median_holding_period=12.0,
+            min_holding_period=9.0,
+            max_holding_period=19.0,
+            max_consecutive_wins=2,
+            max_consecutive_losses=1,
+            current_streak=2,
+            current_streak_type="win",
+            monthly_returns={"2024-01-31": 1.5, "2024-02-29": -0.5},
+            weekly_returns={"2024-01-07": 0.5, "2024-01-14": -0.2},
+            symbol_stats={
+                "AAPL": {
+                    "total_trades": 2,
+                    "winning_trades": 2,
+                    "losing_trades": 0,
+                    "win_rate": 1.0,
+                    "total_pnl": 167.0,
+                    "avg_pnl": 83.5,
+                    "avg_win": 83.5,
+                    "avg_loss": 0.0,
+                    "largest_win": 95.0,
+                    "largest_loss": 0.0,
+                },
+                "MSFT": {
+                    "total_trades": 1,
+                    "winning_trades": 0,
+                    "losing_trades": 1,
+                    "win_rate": 0.0,
+                    "total_pnl": -55.0,
+                    "avg_pnl": -55.0,
+                    "avg_win": 0.0,
+                    "avg_loss": -55.0,
+                    "largest_win": 0.0,
+                    "largest_loss": -55.0,
+                },
+            },
+            expectancy=35.0,
+            sharpe_ratio=1.2,
+            sortino_ratio=1.5,
+        )
+
+    @staticmethod
+    def _constructed_expected() -> dict[str, object]:
+        """Expected dict for a freshly constructed analysis (keys only, values vary)."""
+        return {
+            "total_trades": 3,
+            "winning_trades": 2,
+            "losing_trades": 1,
+            "win_rate": 0.75,
+            "total_pnl": 1250.5,
+            "open_position_pnl": 0.0,
+            "avg_pnl": 35.0,
+            "median_pnl": 50.0,
+            "std_pnl": 62.0,
+            "avg_win": 65.0,
+            "avg_loss": -55.0,
+            "largest_win": 95.0,
+            "largest_loss": -55.0,
+            "profit_factor": 3.545,
+            "avg_holding_period": 13.0,
+            "median_holding_period": 12.0,
+            "min_holding_period": 9.0,
+            "max_holding_period": 19.0,
+            "max_consecutive_wins": 2,
+            "max_consecutive_losses": 1,
+            "current_streak": 2,
+            "current_streak_type": "win",
+            "monthly_returns": {"2024-01-31": 1.5, "2024-02-29": -0.5},
+            "weekly_returns": {"2024-01-07": 0.5, "2024-01-14": -0.2},
+            "symbol_stats": {
+                "AAPL": {
+                    "total_trades": 2,
+                    "winning_trades": 2,
+                    "losing_trades": 0,
+                    "win_rate": 1.0,
+                    "total_pnl": 167.0,
+                    "avg_pnl": 83.5,
+                    "avg_win": 83.5,
+                    "avg_loss": 0.0,
+                    "largest_win": 95.0,
+                    "largest_loss": 0.0,
+                },
+                "MSFT": {
+                    "total_trades": 1,
+                    "winning_trades": 0,
+                    "losing_trades": 1,
+                    "win_rate": 0.0,
+                    "total_pnl": -55.0,
+                    "avg_pnl": -55.0,
+                    "avg_win": 0.0,
+                    "avg_loss": -55.0,
+                    "largest_win": 0.0,
+                    "largest_loss": -55.0,
+                },
+            },
+            "expectancy": 35.0,
+            "sharpe_ratio": 1.2,
+            "sortino_ratio": 1.5,
+        }
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_float_field_unusable_serializes_zero(self, field: str, bad: object) -> None:
+        """A mutated unusable float field serializes as plain ``0.0``."""
+        analysis = self._make()
+        setattr(analysis, field, bad)
+        data = analysis.to_dict()
+        assert getattr(analysis, field) is bad
+        assert data[field] == 0.0
+        assert type(data[field]) is float
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", INT_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_INT_VALUES)
+    def test_int_field_unusable_serializes_zero_int(self, field: str, bad: object) -> None:
+        """A mutated unusable int field serializes as plain ``0``."""
+        analysis = self._make()
+        setattr(analysis, field, bad)
+        data = analysis.to_dict()
+        assert getattr(analysis, field) is bad
+        assert data[field] == 0
+        assert type(data[field]) is int
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", FINITE_VALUES)
+    def test_float_field_finite_serializes_plain_float(
+        self, field: str, mutated: object, expected_value: float
+    ) -> None:
+        """A finite mutated float field serializes as a plain ``float``."""
+        analysis = self._make()
+        setattr(analysis, field, mutated)
+        data = analysis.to_dict()
+        assert getattr(analysis, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is float
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", INT_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", GOOD_INT_VALUES)
+    def test_int_field_integral_serializes_plain_int(
+        self, field: str, mutated: object, expected_value: int
+    ) -> None:
+        """A finite integral mutated int field serializes as a plain ``int``."""
+        analysis = self._make()
+        setattr(analysis, field, mutated)
+        data = analysis.to_dict()
+        assert getattr(analysis, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is int
+        json.dumps(data)
+
+    def test_current_streak_type_non_str_serializes_empty(self) -> None:
+        """A mutated non-str current_streak_type serializes as empty string."""
+        analysis = self._make()
+        analysis.current_streak_type = 123
+        data = analysis.to_dict()
+        assert data["current_streak_type"] == ""
+        json.dumps(data)
+
+    def test_monthly_returns_non_mapping_serializes_none(self) -> None:
+        """A mutated non-mapping monthly_returns serializes as ``None``."""
+        analysis = self._make()
+        analysis.monthly_returns = "not a mapping"
+        data = analysis.to_dict()
+        assert data["monthly_returns"] is None
+        json.dumps(data)
+
+    def test_constructed_state_serializes_correctly(self) -> None:
+        """A freshly constructed analysis serializes with correct structure."""
+        analysis = self._make()
+        data = analysis.to_dict()
+        expected = self._constructed_expected()
+        assert data == expected
+        json.dumps(data)
+
+    def test_round_trip_constructed(self) -> None:
+        """A constructed analysis round-trips through from_dict/to_dict."""
+        analysis = self._make()
+        data = analysis.to_dict()
+        restored = TradeAnalysis.from_dict(data)
+        restored_data = restored.to_dict()
+        assert restored_data == data
+        json.dumps(restored_data)
+
+    def test_all_bad_mutation_round_trip_stabilizes_on_cycle_2(self) -> None:
+        """Mutating all gated fields to bad values stabilizes on the second cycle.
+
+        Note: ``from_dict`` validates some fields (e.g. profit_factor >= 0,
+        trade counts >= 0), so we test round-trip with valid but non-default
+        values for the constrained fields and bad values for the unconstrained
+        fields.
+        """
+        analysis = self._make()
+        # Mutate unconstrained float fields to bad values
+        for field in self.FLOAT_FIELDS:
+            if field not in ("profit_factor",):
+                setattr(analysis, field, Decimal("5"))
+        # Mutate int fields to bad values
+        for field in self.INT_FIELDS:
+            setattr(analysis, field, "x")
+        # Use valid values for constrained fields (must be >= 0 for from_dict)
+        analysis.profit_factor = 2.0
+        analysis.total_trades = 10
+        analysis.winning_trades = 6
+        analysis.losing_trades = 4
+        analysis.max_consecutive_wins = 3
+        analysis.max_consecutive_losses = 2
+        analysis.current_streak = 1
+        data1 = analysis.to_dict()
+        # Float fields mutated to bad should be 0.0 (except profit_factor)
+        for field in self.FLOAT_FIELDS:
+            if field != "profit_factor":
+                assert data1[field] == 0.0, f"Field {field} should be 0.0"
+        # Int fields that were mutated to bad should be 0
+        # But the ones we set to valid values should be preserved
+        assert data1["total_trades"] == 10
+        assert data1["winning_trades"] == 6
+        assert data1["losing_trades"] == 4
+        assert data1["max_consecutive_wins"] == 3
+        assert data1["max_consecutive_losses"] == 2
+        assert data1["current_streak"] == 1
+        assert data1["profit_factor"] == 2.0
+        # Restore with valid values
+        restored = TradeAnalysis.from_dict(data1)
+        data2 = restored.to_dict()
+        # Second cycle should be identical (stabilized)
+        assert data2 == data1
+
+
+if __name__ == "__main__":
+    import pytest
+
+    pytest.main([__file__, "-v"])

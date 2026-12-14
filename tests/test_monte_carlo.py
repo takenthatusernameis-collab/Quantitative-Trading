@@ -1638,3 +1638,209 @@ class TestMonteCarloSimulatorPlainTypeCoercion:
         import json
 
         json.dumps(mc.to_dict())  # should not raise
+
+
+class TestMonteCarloResultToDictPostMutationCoercion:
+    """Post-construction mutation of ``MonteCarloResult`` fields is sanitized.
+
+    ``MonteCarloResult.to_dict`` gates every field it reads: ``n_simulations``
+    is gated through a plain-``int`` preserving gate, ``confidence_level``
+    through the strict local ``_plain``, and the timestamps through ``_iso``.
+    A non-list/tuple ``simulations`` serializes as ``[]``, an element without
+    a callable ``to_dict`` returning a dict is skipped, and an unusable
+    ``original_metrics`` serializes as the default metrics. Numeric strings
+    are never parsed, stored fields are never mutated, and range validation
+    remains ``__post_init__``/``from_dict``'s job.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "100",
+        "3.14",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+    )
+    FLOAT_FIELDS = ("confidence_level",)
+    INT_FIELDS = ("n_simulations",)
+    BAD_INT_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "5",
+        None,
+        [1],
+        5.5,
+        -2.5,
+        Fraction(11, 2),
+        np.float64(5.5),
+        float("nan"),
+        float("inf"),
+    )
+    GOOD_INT_VALUES = (
+        (5, 5),
+        (0, 0),
+        (np.int64(7), 7),
+        (np.int32(3), 3),
+        (np.uint64(9), 9),
+        (5.0, 5),
+        (np.float64(5.0), 5),
+        (Fraction(5, 1), 5),
+        (-3, -3),
+    )
+    FINITE_VALUES = (
+        (100, 100.0),
+        (150.0, 150.0),
+        (np.float64(2.5), 2.5),
+        (np.int64(7), 7.0),
+        (Fraction(3, 2), 1.5),
+    )
+
+    @staticmethod
+    def _make() -> MonteCarloResult:
+        sims = [BacktestMetrics(total_return_pct=r) for r in (-5.0, 2.0, 10.0)]
+        return MonteCarloResult(
+            simulations=sims,
+            original_metrics=BacktestMetrics(),
+            n_simulations=3,
+            confidence_level=0.95,
+            start_time=datetime(2024, 1, 1),
+            end_time=datetime(2024, 1, 2),
+        )
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_float_field_unusable_serializes_zero(self, field: str, bad: object) -> None:
+        """A mutated unusable float field serializes as plain ``0.0``."""
+        mc = self._make()
+        setattr(mc, field, bad)
+        data = mc.to_dict()
+        assert getattr(mc, field) is bad
+        assert data[field] == 0.0
+        assert type(data[field]) is float
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", INT_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_INT_VALUES)
+    def test_int_field_unusable_serializes_zero_int(self, field: str, bad: object) -> None:
+        """A mutated unusable int field serializes as plain ``0``."""
+        mc = self._make()
+        setattr(mc, field, bad)
+        data = mc.to_dict()
+        assert getattr(mc, field) is bad
+        assert data[field] == 0
+        assert type(data[field]) is int
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", FINITE_VALUES)
+    def test_float_field_finite_serializes_plain_float(
+        self, field: str, mutated: object, expected_value: float
+    ) -> None:
+        """A finite mutated float field serializes as a plain ``float``."""
+        mc = self._make()
+        setattr(mc, field, mutated)
+        data = mc.to_dict()
+        assert getattr(mc, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is float
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", INT_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", GOOD_INT_VALUES)
+    def test_int_field_integral_serializes_plain_int(
+        self, field: str, mutated: object, expected_value: int
+    ) -> None:
+        """A finite integral mutated int field serializes as a plain ``int``."""
+        mc = self._make()
+        setattr(mc, field, mutated)
+        data = mc.to_dict()
+        assert getattr(mc, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is int
+        json.dumps(data)
+
+    def test_timestamp_non_datetime_serializes_none(self) -> None:
+        """A mutated non-datetime timestamp serializes as ``None``."""
+        mc = self._make()
+        mc.start_time = "2024-01-01"
+        mc.end_time = Decimal("5")
+        data = mc.to_dict()
+        assert data["start_time"] is None
+        assert data["end_time"] is None
+        json.dumps(data)
+
+    def test_constructed_state_serializes_correctly(self) -> None:
+        """A freshly constructed result serializes with correct structure."""
+        mc = self._make()
+        data = mc.to_dict()
+        assert len(data["simulations"]) == 3
+        assert data["original_metrics"] is not None
+        assert data["n_simulations"] == 3
+        assert data["confidence_level"] == 0.95
+        assert data["start_time"] == "2024-01-01T00:00:00"
+        assert data["end_time"] == "2024-01-02T00:00:00"
+        json.dumps(data)
+
+    def test_round_trip_constructed(self) -> None:
+        """A constructed result round-trips through from_dict/to_dict."""
+        mc = self._make()
+        data = mc.to_dict()
+        restored = MonteCarloResult.from_dict(data)
+        restored_data = restored.to_dict()
+        assert restored_data["n_simulations"] == data["n_simulations"]
+        assert restored_data["confidence_level"] == data["confidence_level"]
+        assert len(restored_data["simulations"]) == len(data["simulations"])
+        json.dumps(restored_data)
+
+    def test_all_bad_mutation_round_trip_stabilizes_on_cycle_2(self) -> None:
+        """Mutating all gated fields to bad values stabilizes on the second cycle.
+
+        Note: ``n_simulations`` must be valid (>=0) and ``confidence_level``
+        must be in (0, 1) for ``from_dict`` to succeed. The mutated bad
+        ``confidence_level`` serializes as 0.0, which ``from_dict`` rejects.
+        So we test round-trip with valid values that differ from defaults.
+        Timestamps mutated to bad values serialize as ``None``, which
+        ``from_dict`` converts to epoch, so the second cycle has epoch timestamps.
+        The round-trip stabilizes with epoch timestamps (not ``None``).
+        """
+        mc = self._make()
+        mc.confidence_level = 0.99
+        mc.n_simulations = 7
+        mc.start_time = "2024-01-01"
+        mc.end_time = Decimal("5")
+        data1 = mc.to_dict()
+        assert data1["start_time"] is None
+        assert data1["end_time"] is None
+        restored = MonteCarloResult.from_dict(data1)
+        data2 = restored.to_dict()
+        # Second cycle: from_dict converts None timestamps to epoch
+        assert data2["n_simulations"] == 7
+        assert data2["confidence_level"] == 0.99
+        assert data2["start_time"] == "1970-01-01T00:00:00"
+        assert data2["end_time"] == "1970-01-01T00:00:00"
+        # Third cycle should be identical to second (stabilized)
+        restored2 = MonteCarloResult.from_dict(data2)
+        data3 = restored2.to_dict()
+        assert data3 == data2
+        # Second cycle: from_dict converts None timestamps to epoch
+        assert data2["start_time"] == "1970-01-01T00:00:00"
+        assert data2["end_time"] == "1970-01-01T00:00:00"
+
+
+if __name__ == "__main__":
+    import pytest
+
+    pytest.main([__file__, "-v"])

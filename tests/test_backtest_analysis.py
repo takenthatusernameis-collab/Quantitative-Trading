@@ -1,10 +1,14 @@
 """Tests for the backtest analysis helpers (regime integration)."""
 
 from datetime import datetime
-from typing import cast
+from fractions import Fraction
+from typing import ClassVar, cast
 
+import json
+import numpy as np
 import pandas as pd
 import pytest
+from decimal import Decimal
 
 from quant_trading.backtest import (
     BacktestRegimeAnalysis,
@@ -692,6 +696,230 @@ class TestBacktestRegimeAnalysisFromDictSegments:
 
         assert first.segments[0].start == second.segments[0].start
         assert first.segments[0].end == second.segments[0].end
+
+
+class TestBacktestRegimeAnalysisToDictPostMutationCoercion:
+    """Post-construction mutation of ``BacktestRegimeAnalysis`` fields is sanitized.
+
+    ``BacktestRegimeAnalysis.to_dict`` gates every field it reads: each float
+    field is gated through the strict local ``_plain`` (a finite non-bool
+    ``Real`` --- including ``int``/``np.float64``/``np.int64``/``Fraction`` ---
+    becomes a plain ``float`` equal to the stored value, finite negatives and
+    out-of-range values preserved exactly; bool/``np.bool_``/``Decimal``/
+    ``str``/``None``/list/non-finite/oversized -> plain ``0.0``), and each
+    count field is gated through a plain-``int`` preserving gate (a finite
+    non-bool integral incl. integral floats/``Fraction``/``np.int64`` ->
+    plain ``int`` equal value; unusable/non-integral -> plain ``0``).
+    Numeric strings are never parsed. Range and type validation remain
+    ``__post_init__``/``from_dict``'s job: a finite-but-out-of-range value
+    (e.g. ``vol_threshold=1.5``) is preserved by ``to_dict`` but rejected by
+    ``from_dict``. Stored fields are never mutated and ``json.dumps`` always
+    works.
+
+    Note: ``total_volatility`` and ``total_return_pct`` are read from the
+    internal ``result`` object, not from the analysis instance directly, so
+    mutating them on the analysis has no effect on serialization.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "100",
+        "3.14",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+    )
+    FLOAT_FIELDS = (
+        "vol_threshold",
+        "return_threshold",
+    )
+    INT_FIELDS = (
+        "window",
+        "periods_per_year",
+    )
+    BAD_INT_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "5",
+        None,
+        [1],
+        5.5,
+        -2.5,
+        Fraction(11, 2),
+        np.float64(5.5),
+        float("nan"),
+        float("inf"),
+    )
+    GOOD_INT_VALUES = (
+        (5, 5),
+        (0, 0),
+        (np.int64(7), 7),
+        (np.int32(3), 3),
+        (np.uint64(9), 9),
+        (5.0, 5),
+        (np.float64(5.0), 5),
+        (Fraction(5, 1), 5),
+        (-3, -3),
+    )
+    FINITE_VALUES = (
+        (100, 100.0),
+        (150.0, 150.0),
+        (np.float64(2.5), 2.5),
+        (np.int64(7), 7.0),
+        (Fraction(3, 2), 1.5),
+    )
+
+    @staticmethod
+    def _make() -> BacktestRegimeAnalysis:
+        from quant_trading.regime.detector import RegimeResult
+
+        eq = pd.Series(
+            [100000, 105000], index=[pd.Timestamp("2024-01-01"), pd.Timestamp("2024-01-31")]
+        )
+        return BacktestRegimeAnalysis(result=RegimeResult(), equity_curve=eq)
+
+    @staticmethod
+    def _constructed_expected() -> dict[str, object]:
+        """Expected dict for a freshly constructed analysis."""
+        return {
+            "window": 20,
+            "vol_threshold": 0.0,
+            "return_threshold": 0.0,
+            "periods_per_year": 252,
+            "current_regime": "unknown",
+            "total_volatility": 0.0,
+            "total_return_pct": 0.0,
+            "segments": [],
+        }
+
+    @staticmethod
+    def _all_bad_expected() -> dict[str, object]:
+        """Expected dict when all gated fields are mutated to bad values."""
+        return {
+            "window": 0,
+            "vol_threshold": 0.0,
+            "return_threshold": 0.0,
+            "periods_per_year": 0,
+            "current_regime": "unknown",
+            "total_volatility": 0.0,
+            "total_return_pct": 0.0,
+            "segments": [],
+        }
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_float_field_unusable_serializes_zero(self, field: str, bad: object) -> None:
+        """A mutated unusable float field serializes as plain ``0.0``."""
+        analysis = self._make()
+        setattr(analysis, field, bad)
+        data = analysis.to_dict()
+        assert getattr(analysis, field) is bad
+        assert data[field] == 0.0
+        assert type(data[field]) is float
+        expected = self._constructed_expected()
+        expected[field] = 0.0
+        assert data == expected
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", INT_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_INT_VALUES)
+    def test_int_field_unusable_serializes_zero_int(self, field: str, bad: object) -> None:
+        """A mutated unusable int field serializes as plain ``0``."""
+        analysis = self._make()
+        setattr(analysis, field, bad)
+        data = analysis.to_dict()
+        assert getattr(analysis, field) is bad
+        assert data[field] == 0
+        assert type(data[field]) is int
+        expected = self._constructed_expected()
+        expected[field] = 0
+        assert data == expected
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", FINITE_VALUES)
+    def test_float_field_finite_serializes_plain_float(
+        self, field: str, mutated: object, expected_value: float
+    ) -> None:
+        """A finite mutated float field serializes as a plain ``float``."""
+        analysis = self._make()
+        setattr(analysis, field, mutated)
+        data = analysis.to_dict()
+        assert getattr(analysis, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is float
+        expected = self._constructed_expected()
+        expected[field] = expected_value
+        assert data == expected
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", INT_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", GOOD_INT_VALUES)
+    def test_int_field_integral_serializes_plain_int(
+        self, field: str, mutated: object, expected_value: int
+    ) -> None:
+        """A finite integral mutated int field serializes as a plain ``int``."""
+        analysis = self._make()
+        setattr(analysis, field, mutated)
+        data = analysis.to_dict()
+        assert getattr(analysis, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is int
+        expected = self._constructed_expected()
+        expected[field] = expected_value
+        assert data == expected
+        json.dumps(data)
+
+    def test_constructed_state_byte_identical(self) -> None:
+        """A freshly constructed analysis serializes to the constructed expected dict."""
+        analysis = self._make()
+        data = analysis.to_dict()
+        assert data == self._constructed_expected()
+        json.dumps(data)
+
+    def test_round_trip_constructed(self) -> None:
+        """A constructed analysis round-trips through from_dict/to_dict."""
+        analysis = self._make()
+        data = analysis.to_dict()
+        restored = BacktestRegimeAnalysis.from_dict(data)
+        restored_data = restored.to_dict()
+        assert restored_data == data
+
+    def test_all_bad_mutation_round_trip_stabilizes_on_cycle_2(self) -> None:
+        """Mutating all gated fields to bad values stabilizes on the second cycle.
+
+        Note: ``window`` and ``periods_per_year`` must be valid (>=1) for
+        ``from_dict`` to succeed, so we only mutate the float fields to bad
+        values and use valid but non-default int values for the round-trip.
+        """
+        analysis = self._make()
+        for field in self.FLOAT_FIELDS:
+            setattr(analysis, field, Decimal("5"))
+        # Use valid int values that differ from defaults to verify round-trip
+        analysis.window = 10
+        analysis.periods_per_year = 52
+        data1 = analysis.to_dict()
+        restored = BacktestRegimeAnalysis.from_dict(data1)
+        data2 = restored.to_dict()
+        assert data2 == data1
+        # The int fields should be preserved (10 and 52), float fields sanitized to 0.0
+        assert data1["window"] == 10
+        assert data1["periods_per_year"] == 52
+        assert data1["vol_threshold"] == 0.0
+        assert data1["return_threshold"] == 0.0
 
 
 if __name__ == "__main__":
