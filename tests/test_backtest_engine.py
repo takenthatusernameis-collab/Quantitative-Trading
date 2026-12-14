@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
@@ -4211,3 +4212,449 @@ class TestTradeNumericPostMutationCoercion:
         assert restored.timestamp == datetime(2024, 1, 1, 12, 0, 0)
         for numeric_field in self.NUMERIC_FIELDS:
             assert getattr(restored, numeric_field) == 0.0
+
+
+class TestBacktestResultToDictPostMutationCoercion:
+    """Post-construction mutation of ``BacktestResult`` fields is sanitized.
+
+    ``BacktestResult.to_dict`` gates every field it reads (the optional
+    ``regime_analysis``/``monte_carlo``/``trade_analysis``/
+    ``risk_attribution`` loop is out of scope here): ``start_date``/
+    ``end_date`` serialize through ``_iso`` (``from_dict`` maps the
+    resulting ``None`` back to the epoch ``datetime(1970, 1, 1)``, so bad
+    dates stabilize on the epoch after one round-trip while good dates
+    round-trip exactly); the direct numerics and the metrics-derived
+    floats serialize through ``_coerce_finite_float`` (finite non-bool
+    ``Real`` -> plain ``float`` equal value, finite negatives/out-of-range
+    preserved exactly; unusable -> plain ``0.0``, the ``from_dict``
+    ``_finite`` default); ``total_trades`` (from ``metrics.num_trades``)
+    uses a plain-``int`` preserving gate (finite non-bool integral incl.
+    integral floats/``Fraction``/``np.int64`` -> plain ``int`` equal value;
+    unusable/non-integral/oversized -> plain ``0``); ``unrealized_pnl`` is
+    read from ``metrics`` directly through the float gate rather than via
+    the ``unrealized_pnl`` property; ``portfolio_violations`` keeps only
+    the ``str`` items of a ``list`` (every non-``list`` -> ``[]``). A
+    missing attribute now reads as the ``0.0``/``0`` fallback instead of
+    ``None`` (constructed metrics carry every field, so constructed output
+    is unchanged). Stored fields are never mutated and ``json.dumps``
+    always works.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "100",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+    )
+    DIRECT_FIELDS = (
+        "initial_capital",
+        "final_value",
+        "total_return",
+        "total_return_pct",
+        "total_costs",
+    )
+    METRIC_FIELDS = (
+        "total_pnl",
+        "unrealized_pnl",
+        "win_rate",
+        "profit_factor",
+        "sharpe_ratio",
+        "sortino_ratio",
+        "calmar_ratio",
+        "max_drawdown",
+        "max_drawdown_pct",
+        "volatility",
+        "annual_return",
+    )
+    FINITE_VALUES = (
+        (100, 100.0),
+        (150.0, 150.0),
+        (np.float64(2.5), 2.5),
+        (np.int64(7), 7.0),
+        (Fraction(3, 2), 1.5),
+    )
+    BAD_INT_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "5",
+        None,
+        [1],
+        5.5,
+        -2.5,
+        Fraction(11, 2),
+        np.float64(5.5),
+        float("nan"),
+        float("inf"),
+    )
+    GOOD_INT_VALUES = (
+        (5, 5),
+        (0, 0),
+        (np.int64(7), 7),
+        (np.int32(3), 3),
+        (np.uint64(9), 9),
+        (5.0, 5),
+        (np.float64(5.0), 5),
+        (Fraction(5, 1), 5),
+        (-3, -3),
+    )
+    BAD_DATE_VALUES = (
+        "2024-01-01T12:00:00",
+        Decimal(5),
+        123,
+        1.5,
+        True,
+        False,
+        np.int64(123),
+        [1],
+        {"iso": "2024-01-01T12:00:00"},
+        date(2024, 1, 1),
+        time(12, 0, 0),
+        None,
+    )
+    GOOD_DATE_VALUES = (
+        (datetime(2024, 1, 1, 12, 0, 0), "2024-01-01T12:00:00"),
+        (pd.Timestamp("2024-01-01 12:00:00"), "2024-01-01T12:00:00"),
+        (
+            datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+            "2024-01-01T12:00:00+00:00",
+        ),
+    )
+    EXPECTED: dict[str, object] = {
+        "start_date": "1970-01-01T00:00:00",
+        "end_date": "1970-01-01T00:00:00",
+        "initial_capital": 0.0,
+        "final_value": 0.0,
+        "total_return": 0.0,
+        "total_return_pct": 0.0,
+        "total_costs": 0.0,
+        "total_pnl": 0.0,
+        "unrealized_pnl": 0.0,
+        "total_trades": 0,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "sharpe_ratio": 0.0,
+        "sortino_ratio": 0.0,
+        "calmar_ratio": 0.0,
+        "max_drawdown": 0.0,
+        "max_drawdown_pct": 0.0,
+        "volatility": 0.0,
+        "annual_return": 0.0,
+        "portfolio_violations": [],
+    }
+
+    @staticmethod
+    def _make() -> BacktestResult:
+        return BacktestResult.from_dict({})
+
+    def _expected(self) -> dict[str, object]:
+        expected = dict(self.EXPECTED)
+        expected["portfolio_violations"] = []
+        return expected
+
+    @pytest.mark.parametrize("field", DIRECT_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_direct_numeric_unusable_serializes_zero(self, field: str, bad: object) -> None:
+        """To_dict emits plain 0.0 for an unusable mutated direct numeric."""
+        result = self._make()
+        setattr(result, field, bad)
+        data = result.to_dict()
+        assert getattr(result, field) is bad
+        assert data[field] == 0.0
+        assert type(data[field]) is float
+        assert data == self._expected()
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", METRIC_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_metrics_numeric_unusable_serializes_zero(self, field: str, bad: object) -> None:
+        """To_dict emits plain 0.0 for an unusable mutated metrics float."""
+        result = self._make()
+        setattr(result.metrics, field, bad)
+        data = result.to_dict()
+        assert getattr(result.metrics, field) is bad
+        assert data[field] == 0.0
+        assert type(data[field]) is float
+        for numeric_field in (*self.DIRECT_FIELDS, *self.METRIC_FIELDS):
+            assert type(data[numeric_field]) is float
+        assert type(data["total_trades"]) is int
+        assert data == self._expected()
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", DIRECT_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", FINITE_VALUES)
+    def test_direct_numeric_finite_serializes_plain_float(
+        self, field: str, mutated: object, expected_value: float
+    ) -> None:
+        """A finite mutated direct numeric serializes as a plain float."""
+        result = self._make()
+        setattr(result, field, mutated)
+        data = result.to_dict()
+        assert getattr(result, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is float
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", METRIC_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", FINITE_VALUES)
+    def test_metrics_numeric_finite_serializes_plain_float(
+        self, field: str, mutated: object, expected_value: float
+    ) -> None:
+        """A finite mutated metrics numeric serializes as a plain float."""
+        result = self._make()
+        setattr(result.metrics, field, mutated)
+        data = result.to_dict()
+        assert getattr(result.metrics, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is float
+        json.dumps(data)
+
+    def test_negative_finite_values_preserved(self) -> None:
+        """Finite negatives pass through exactly (no >= 0/range gate here)."""
+        result = self._make()
+        result.total_return = -100.0
+        result.metrics.total_pnl = -100.0
+        result.metrics.profit_factor = -1.0
+        data = result.to_dict()
+        assert data["total_return"] == -100.0
+        assert data["total_pnl"] == -100.0
+        assert data["profit_factor"] == -1.0
+        for field in ("total_return", "total_pnl", "profit_factor"):
+            assert type(data[field]) is float
+        json.dumps(data)
+        restored = BacktestResult.from_dict(
+            {k: v for k, v in data.items() if k not in ("profit_factor",)}
+        )
+        assert restored.total_return == -100.0
+        assert restored.metrics.total_pnl == -100.0
+
+    @pytest.mark.parametrize("bad", BAD_INT_VALUES)
+    def test_total_trades_unusable_serializes_zero_int(self, bad: object) -> None:
+        """To_dict emits plain int 0 for an unusable/non-integral count."""
+        result = self._make()
+        result.metrics.num_trades = bad  # type: ignore[assignment]
+        data = result.to_dict()
+        assert result.metrics.num_trades is bad
+        assert data["total_trades"] == 0
+        assert type(data["total_trades"]) is int
+        assert data == self._expected()
+        json.dumps(data)
+
+    @pytest.mark.parametrize("mutated,expected_value", GOOD_INT_VALUES)
+    def test_total_trades_integral_serializes_plain_int(
+        self, mutated: object, expected_value: int
+    ) -> None:
+        """A finite integral count serializes as a plain int of equal value."""
+        result = self._make()
+        result.metrics.num_trades = mutated  # type: ignore[assignment]
+        data = result.to_dict()
+        assert result.metrics.num_trades is mutated
+        assert data["total_trades"] == expected_value
+        assert type(data["total_trades"]) is int
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", ("start_date", "end_date"))
+    @pytest.mark.parametrize("bad", BAD_DATE_VALUES)
+    def test_date_unusable_serializes_none(self, field: str, bad: object) -> None:
+        """To_dict emits None for a non-datetime date, strings never parsed."""
+        result = self._make()
+        setattr(result, field, bad)
+        data = result.to_dict()
+        assert getattr(result, field) is bad
+        assert data[field] is None
+        other = "end_date" if field == "start_date" else "start_date"
+        assert data[other] == "1970-01-01T00:00:00"
+        json.dumps(data)
+        restored = BacktestResult.from_dict(data)
+        assert getattr(restored, field) == datetime(1970, 1, 1)
+        assert restored.to_dict()[field] == "1970-01-01T00:00:00"
+
+    @pytest.mark.parametrize("field", ("start_date", "end_date"))
+    @pytest.mark.parametrize("mutated,expected", GOOD_DATE_VALUES)
+    def test_date_good_datetime_serializes_iso(
+        self, field: str, mutated: object, expected: str
+    ) -> None:
+        """A real datetime (incl. pd.Timestamp/tz-aware) serializes as ISO."""
+        result = self._make()
+        setattr(result, field, mutated)
+        data = result.to_dict()
+        assert data[field] == expected
+        assert getattr(result, field) is mutated
+        json.dumps(data)
+        restored = BacktestResult.from_dict(data)
+        assert restored.to_dict() == data
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            123,
+            None,
+            True,
+            float("nan"),
+            Decimal(5),
+            "x",
+            ("a", "b"),
+            {"a": 1},
+        ],
+    )
+    def test_portfolio_violations_non_list_serializes_empty(self, bad: object) -> None:
+        """A non-list violations container (incl. tuple/str) serializes as []."""
+        result = self._make()
+        result.portfolio_violations = bad  # type: ignore[assignment]
+        data = result.to_dict()
+        assert result.portfolio_violations is bad
+        assert data["portfolio_violations"] == []
+        assert data == self._expected()
+        json.dumps(data)
+
+    def test_portfolio_violations_mixed_list_keeps_only_strings(self) -> None:
+        """A list keeps only its str items; the stored list is not mutated."""
+        result = self._make()
+        stored: list[object] = ["a", 123, None, np.str_("b"), Decimal(5), b"x"]
+        result.portfolio_violations = stored  # type: ignore[assignment]
+        data = result.to_dict()
+        assert data["portfolio_violations"] == ["a", "b"]
+        assert result.portfolio_violations is stored
+        assert stored == ["a", 123, None, np.str_("b"), Decimal(5), b"x"]
+        assert data["portfolio_violations"] is not stored
+        json.dumps(data)
+
+    def test_metrics_none_serializes_zero_fields(self) -> None:
+        """Mutated ``metrics=None`` reads every metrics field as 0.0/0."""
+        result = self._make()
+        result.metrics = None  # type: ignore[assignment]
+        data = result.to_dict()
+        assert result.metrics is None
+        assert data == self._expected()
+        for field in self.METRIC_FIELDS:
+            assert type(data[field]) is float
+        assert type(data["total_trades"]) is int
+        json.dumps(data)
+        assert BacktestResult.from_dict(data).to_dict() == data
+
+    def test_metrics_missing_attributes_serialize_zero(self) -> None:
+        """A metrics object lacking fields reads missing ones as 0.0/0."""
+        result = self._make()
+        result.metrics = SimpleNamespace(total_pnl=1.5, num_trades=4)  # type: ignore[assignment]
+        data = result.to_dict()
+        assert data["total_pnl"] == 1.5
+        assert data["total_trades"] == 4
+        assert type(data["total_trades"]) is int
+        for field in self.METRIC_FIELDS:
+            if field != "total_pnl":
+                assert data[field] == 0.0
+                assert type(data[field]) is float
+        json.dumps(data)
+        assert BacktestResult.from_dict(data).to_dict() == data
+
+    def test_unrealized_pnl_read_directly_not_via_property(self) -> None:
+        """``unrealized_pnl`` is gated from ``metrics`` directly (no leak)."""
+        result = self._make()
+        result.metrics.unrealized_pnl = "100"  # type: ignore[assignment]
+        data = result.to_dict()
+        assert data["unrealized_pnl"] == 0.0
+        assert type(data["unrealized_pnl"]) is float
+        assert result.metrics.unrealized_pnl == "100"
+        json.dumps(data)
+        result.metrics.unrealized_pnl = 250.0
+        assert result.to_dict()["unrealized_pnl"] == 250.0
+        assert result.unrealized_pnl == 250.0
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly built result serializes exactly as before, by equality."""
+        result = self._make()
+        result.start_date = datetime(2024, 1, 1, 9, 30, 0)
+        result.end_date = datetime(2024, 12, 31, 16, 0, 0)
+        result.initial_capital = 100000.0
+        result.final_value = 110000.0
+        result.total_return = 10000.0
+        result.total_return_pct = 10.0
+        result.total_costs = 123.5
+        result.portfolio_violations = ["margin warning"]
+        result.metrics.total_pnl = 10000.0
+        result.metrics.unrealized_pnl = 250.0
+        result.metrics.num_trades = 12
+        result.metrics.win_rate = 0.6
+        result.metrics.profit_factor = 1.5
+        result.metrics.sharpe_ratio = 1.2
+        result.metrics.sortino_ratio = 1.8
+        result.metrics.calmar_ratio = 0.9
+        result.metrics.max_drawdown = -500.0
+        result.metrics.max_drawdown_pct = -5.0
+        result.metrics.volatility = 15.0
+        result.metrics.annual_return = 10.0
+        data = result.to_dict()
+        assert data == {
+            "start_date": "2024-01-01T09:30:00",
+            "end_date": "2024-12-31T16:00:00",
+            "initial_capital": 100000.0,
+            "final_value": 110000.0,
+            "total_return": 10000.0,
+            "total_return_pct": 10.0,
+            "total_costs": 123.5,
+            "total_pnl": 10000.0,
+            "unrealized_pnl": 250.0,
+            "total_trades": 12,
+            "win_rate": 0.6,
+            "profit_factor": 1.5,
+            "sharpe_ratio": 1.2,
+            "sortino_ratio": 1.8,
+            "calmar_ratio": 0.9,
+            "max_drawdown": -500.0,
+            "max_drawdown_pct": -5.0,
+            "volatility": 15.0,
+            "annual_return": 10.0,
+            "portfolio_violations": ["margin warning"],
+        }
+        assert type(data["total_trades"]) is int
+        for field in (*self.DIRECT_FIELDS, *self.METRIC_FIELDS):
+            assert type(data[field]) is float
+        json.dumps(data)
+        assert BacktestResult.from_dict(data).to_dict() == data
+
+    def test_default_constructed_state_unchanged(self) -> None:
+        """``from_dict({})`` output is byte-identical except pinned types."""
+        result = self._make()
+        data = result.to_dict()
+        assert data == self._expected()
+        assert type(data["total_trades"]) is int
+        for field in (*self.DIRECT_FIELDS, *self.METRIC_FIELDS):
+            assert type(data[field]) is float
+        json.dumps(data)
+        assert BacktestResult.from_dict(data).to_dict() == data
+
+    def test_round_trip_after_all_bad_mutation(self) -> None:
+        """Bad-mutated fields round-trip to defaults, stabilizing on cycle 2."""
+        result = self._make()
+        for field in self.DIRECT_FIELDS:
+            setattr(result, field, Decimal(5))
+        for field in self.METRIC_FIELDS:
+            setattr(result.metrics, field, Decimal(5))
+        result.metrics.num_trades = Decimal(5)  # type: ignore[assignment]
+        result.start_date = "2024-01-01T12:00:00"  # type: ignore[assignment]
+        result.end_date = 123  # type: ignore[assignment]
+        result.portfolio_violations = 123  # type: ignore[assignment]
+        data = result.to_dict()
+        expected = self._expected()
+        expected["start_date"] = None
+        expected["end_date"] = None
+        assert data == expected
+        json.dumps(data)
+        restored = BacktestResult.from_dict(data)
+        assert restored.start_date == datetime(1970, 1, 1)
+        assert restored.end_date == datetime(1970, 1, 1)
+        assert restored.to_dict() == self._expected()
+        assert BacktestResult.from_dict(restored.to_dict()).to_dict() == restored.to_dict()

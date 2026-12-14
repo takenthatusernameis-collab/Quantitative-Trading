@@ -767,39 +767,112 @@ class BacktestResult:
     def to_dict(self) -> dict[str, Any]:
         """Convert the backtest result to a dictionary.
 
+        Every field this method reads is gated at serialization time, so a
+        post-construction mutation cannot break ``json.dumps`` or leak a
+        type/range error from a bare ``.isoformat()``; stored fields are
+        never mutated. ``start_date``/``end_date`` serialize through
+        :func:`_iso` (a mutated ``str`` is never parsed here; ``from_dict``
+        maps the resulting ``None`` back to the epoch
+        ``datetime(1970, 1, 1)``, so bad dates stabilize on the epoch after
+        one round-trip while good dates round-trip exactly). The direct
+        numerics (``initial_capital``, ``final_value``, ``total_return``,
+        ``total_return_pct``, ``total_costs``) and the metrics-derived
+        floats (``total_pnl``, ``unrealized_pnl``, ``win_rate``,
+        ``profit_factor``, ``sharpe_ratio``, ``sortino_ratio``,
+        ``calmar_ratio``, ``max_drawdown``, ``max_drawdown_pct``,
+        ``volatility``, ``annual_return``) serialize through
+        ``_coerce_finite_float``: a finite non-bool ``Real`` (incl.
+        int/``np.float64``/``np.int64``/``Fraction``) serializes as a plain
+        ``float`` equal to the value (finite negatives/out-of-range values
+        preserved exactly — range validation stays ``from_dict``'s job,
+        which rejects e.g. a ``win_rate`` outside ``[0, 1]``), while an
+        unusable value (bool/``np.bool_``, ``Decimal``, ``str``, ``None``,
+        list, non-finite, oversized) serializes as plain ``0.0`` (the
+        ``from_dict`` ``_finite`` default). A missing metrics attribute
+        (e.g. ``metrics=None``) therefore reads as ``0.0`` instead of the
+        former ``None``; constructed metrics carry every field, so
+        constructed output is unchanged. ``total_trades`` (from
+        ``metrics.num_trades``) uses a plain-``int`` preserving gate: a
+        finite non-bool integral value (incl. integral floats,
+        ``np.int64``, and integral ``Fraction``) serializes as a plain
+        ``int`` of equal value, while a bool/``Decimal``/``str``/``None``/
+        non-integral/non-finite/oversized value serializes as plain ``0``
+        (a negative count is preserved as-is by this gate; ``from_dict``
+        rejects it via ``BacktestMetrics`` validation, as before).
+        ``unrealized_pnl`` is read from ``metrics`` directly through the
+        float gate rather than via the :attr:`unrealized_pnl` property,
+        whose own ``float(...)`` conversion can still leak for a mutated
+        string/list metric when the property is accessed directly (that
+        property is unchanged and out of scope here).
+        ``portfolio_violations`` keeps only the ``str`` items (incl.
+        ``np.str_``) of a ``list``; every non-``list`` value (incl. a
+        tuple or a bare ``str``) serializes as ``[]``. The optional
+        analysis fields (``regime_analysis``, ``monte_carlo``,
+        ``trade_analysis``, ``risk_attribution``) are appended unchanged
+        when present.
+
         Returns:
             Dictionary containing summary metrics and optional analysis results.
 
         Examples:
+            >>> from decimal import Decimal
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> result = BacktestResult.from_dict({})
             >>> result.to_dict()["initial_capital"]
             0.0
+            >>> result.start_date = "2024-01-01T12:00:00"
+            >>> result.initial_capital = Decimal("100000")
+            >>> result.metrics.sharpe_ratio = "1.5"
+            >>> result.metrics.num_trades = 5.0
+            >>> result.portfolio_violations = "x"
+            >>> d = result.to_dict()
+            >>> d["start_date"], d["initial_capital"], d["sharpe_ratio"], d["total_trades"], d["portfolio_violations"]
+            (None, 0.0, 0.0, 5, [])
+            >>> result.initial_capital, result.portfolio_violations
+            (Decimal('100000'), 'x')
 
         """
 
+        def _plain(value: Any) -> float:
+            coerced = _coerce_finite_float(value)
+            return coerced if coerced is not None else 0.0
+
+        def _plain_int(value: Any) -> int:
+            if isinstance(value, (bool, np.bool_)):
+                return 0
+            if isinstance(value, numbers.Integral):
+                return int(value) if _coerce_finite_float(value) is not None else 0
+            coerced = _coerce_finite_float(value)
+            if coerced is None or not coerced.is_integer():
+                return 0
+            return int(coerced)
+
         metrics = self.metrics
         data: dict[str, Any] = {
-            "start_date": self.start_date.isoformat(),
-            "end_date": self.end_date.isoformat(),
-            "initial_capital": self.initial_capital,
-            "final_value": self.final_value,
-            "total_return": self.total_return,
-            "total_return_pct": self.total_return_pct,
-            "total_costs": self.total_costs,
-            "total_pnl": getattr(metrics, "total_pnl", None),
-            "unrealized_pnl": self.unrealized_pnl,
-            "total_trades": getattr(metrics, "num_trades", None),
-            "win_rate": getattr(metrics, "win_rate", None),
-            "profit_factor": getattr(metrics, "profit_factor", None),
-            "sharpe_ratio": getattr(metrics, "sharpe_ratio", None),
-            "sortino_ratio": getattr(metrics, "sortino_ratio", None),
-            "calmar_ratio": getattr(metrics, "calmar_ratio", None),
-            "max_drawdown": getattr(metrics, "max_drawdown", None),
-            "max_drawdown_pct": getattr(metrics, "max_drawdown_pct", None),
-            "volatility": getattr(metrics, "volatility", None),
-            "annual_return": getattr(metrics, "annual_return", None),
-            "portfolio_violations": list(self.portfolio_violations),
+            "start_date": _iso(self.start_date),
+            "end_date": _iso(self.end_date),
+            "initial_capital": _plain(self.initial_capital),
+            "final_value": _plain(self.final_value),
+            "total_return": _plain(self.total_return),
+            "total_return_pct": _plain(self.total_return_pct),
+            "total_costs": _plain(self.total_costs),
+            "total_pnl": _plain(getattr(metrics, "total_pnl", None)),
+            "unrealized_pnl": _plain(getattr(metrics, "unrealized_pnl", None)),
+            "total_trades": _plain_int(getattr(metrics, "num_trades", None)),
+            "win_rate": _plain(getattr(metrics, "win_rate", None)),
+            "profit_factor": _plain(getattr(metrics, "profit_factor", None)),
+            "sharpe_ratio": _plain(getattr(metrics, "sharpe_ratio", None)),
+            "sortino_ratio": _plain(getattr(metrics, "sortino_ratio", None)),
+            "calmar_ratio": _plain(getattr(metrics, "calmar_ratio", None)),
+            "max_drawdown": _plain(getattr(metrics, "max_drawdown", None)),
+            "max_drawdown_pct": _plain(getattr(metrics, "max_drawdown_pct", None)),
+            "volatility": _plain(getattr(metrics, "volatility", None)),
+            "annual_return": _plain(getattr(metrics, "annual_return", None)),
+            "portfolio_violations": (
+                [item for item in self.portfolio_violations if isinstance(item, str)]
+                if isinstance(self.portfolio_violations, list)
+                else []
+            ),
         }
 
         for attr in ("regime_analysis", "monte_carlo", "trade_analysis", "risk_attribution"):
