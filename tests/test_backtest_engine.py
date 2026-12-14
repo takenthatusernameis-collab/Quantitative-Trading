@@ -519,6 +519,59 @@ def test_backtest_result_metric_properties_fallbacks_with_falsey_metrics() -> No
     assert result.total_pnl == 0.0
 
 
+class TestBacktestResultUnrealizedPnlCoercion:
+    """The ``unrealized_pnl`` property sanitizes mutated metrics instead of leaking."""
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "x",
+            [1],
+            None,
+            True,
+            False,
+            np.bool_(True),
+            Decimal("5"),
+            "1.5",
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            10**400,
+        ],
+    )
+    def test_mutated_non_finite_or_non_real_metric_returns_zero(self, value: object) -> None:
+        result = BacktestResult.from_dict({})
+        result.metrics.unrealized_pnl = value  # type: ignore[assignment]
+        assert result.unrealized_pnl == 0.0
+        assert type(result.unrealized_pnl) is float
+        # Stored value is never mutated or coerced in place.
+        assert result.metrics.unrealized_pnl is value
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (250.0, 250.0),
+            (-25.0, -25.0),
+            (0, 0.0),
+            (100, 100.0),
+            (np.float64(2.5), 2.5),
+            (np.int64(7), 7.0),
+            (Fraction(5, 2), 2.5),
+        ],
+    )
+    def test_finite_metrics_pass_through_as_plain_float(
+        self, value: object, expected: float
+    ) -> None:
+        result = BacktestResult.from_dict({})
+        result.metrics.unrealized_pnl = value  # type: ignore[assignment]
+        assert result.unrealized_pnl == expected
+        assert type(result.unrealized_pnl) is float
+
+    def test_missing_metrics_attribute_returns_zero(self) -> None:
+        result = BacktestResult.from_dict({})
+        del result.metrics
+        assert result.unrealized_pnl == 0.0
+
 def test_backtest_result_to_json_writes_file(tmp_path: Path) -> None:
     """to_json() writes the serialized object to ``path`` and returns the same text."""
     from quant_trading.backtest.metrics import BacktestMetrics

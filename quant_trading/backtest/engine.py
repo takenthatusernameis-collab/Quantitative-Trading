@@ -538,16 +538,38 @@ class BacktestResult:
         run ended with every position closed.
 
         Returns:
-            The unrealized PnL of the open positions.
+            The unrealized PnL of the open positions. A missing ``metrics``
+            attribute and any non-``Real``, non-finite, or overflowing value
+            (including ``nan``/``inf``, ``Decimal``, strings, lists, and
+            oversized ints) are sanitized to ``0.0``; the stored metric is
+            never mutated.
 
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> result = BacktestResult.from_dict({"unrealized_pnl": 250.0})
             >>> result.unrealized_pnl
             250.0
+            >>> result = BacktestResult.from_dict({})
+            >>> result.unrealized_pnl
+            0.0
+            >>> result.metrics.unrealized_pnl = "x"
+            >>> result.unrealized_pnl
+            0.0
+            >>> result.metrics.unrealized_pnl = 10**400
+            >>> result.unrealized_pnl
+            0.0
+            >>> result.metrics.unrealized_pnl = float("nan")
+            >>> result.unrealized_pnl
+            0.0
+            >>> result.metrics.unrealized_pnl = -25.0
+            >>> result.unrealized_pnl
+            -25.0
 
         """
-        return float(getattr(self.metrics, "unrealized_pnl", 0.0) or 0.0)
+        metrics = getattr(self, "metrics", None)
+        value = getattr(metrics, "unrealized_pnl", None) if metrics is not None else None
+        coerced = _coerce_finite_float(value)
+        return coerced if coerced is not None else 0.0
 
     @property
     def num_trades(self) -> int:
