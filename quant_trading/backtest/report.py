@@ -125,18 +125,34 @@ def _attribution_data(result: BacktestResult) -> dict[str, Any] | None:
     Behavior:
     - ``None`` or missing attribution -> ``None``
     - ``to_dict`` is a raising property or raises on call -> omitted (``None``)
-    - ``to_dict`` exists but is not callable -> falls back to raw value only
-      when there is no callable ``to_dict`` at all (preserving raw-dict
-      rendering), else omitted
-    - ``to_dict`` returns non-``Mapping`` -> omitted
+    - No callable ``to_dict`` -> the raw value is used when it is a
+      ``Mapping`` (preserving raw-``dict`` rendering), else omitted
+    - ``to_dict`` returns a non-``Mapping`` -> omitted
     - Final value not a ``Mapping`` -> ``None``
-    - Breakdown keys coerced to ``{}`` when not a ``Mapping``
+    - Breakdown keys coerced to ``{}`` when the stored value is not a
+      ``Mapping``; a mapping breakdown is copied to a plain ``dict`` with
+      ``str(k)`` keys (last key wins on collision, mirroring
+      ``RiskAttribution.to_dict``), and an unusable mapping (e.g. its
+      ``items()`` raises) becomes ``{}``. A top-level mapping that cannot
+      be copied to a ``dict`` is treated as absent. The stored attribution
+      is never mutated.
 
     Args:
         result: BacktestResult potentially carrying a risk_attribution.
 
     Returns:
         Sanitized attribution dictionary, or ``None`` when unavailable.
+
+    Examples:
+        >>> from quant_trading.backtest.engine import BacktestResult
+        >>> from quant_trading.backtest.report import _attribution_data
+        >>> result = BacktestResult.from_dict({})
+        >>> _attribution_data(result) is None
+        True
+        >>> result.risk_attribution = {"portfolio_var": 0.05, "weights": 123}
+        >>> _attribution_data(result)
+        {'portfolio_var': 0.05, 'weights': {}, 'marginal_var': {}, \
+'component_var': {}, 'volatility_contributions': {}}
     """
     attr = getattr(result, "risk_attribution", None)
     if attr is None:
@@ -163,8 +179,13 @@ def _attribution_data(result: BacktestResult) -> dict[str, Any] | None:
         if not isinstance(data, Mapping):
             return None
 
-    # Convert to dict and sanitize breakdown keys
-    sanitized = dict(data)
+    # Convert to dict and sanitize breakdown keys. A mapping whose
+    # conversion raises is unusable downstream, so treat it as absent;
+    # a breakdown mapping whose items() raises becomes an empty dict.
+    try:
+        sanitized = dict(data)
+    except Exception:
+        return None
     breakdown_keys = (
         "weights",
         "marginal_var",
@@ -173,7 +194,12 @@ def _attribution_data(result: BacktestResult) -> dict[str, Any] | None:
     )
     for key in breakdown_keys:
         value = sanitized.get(key)
-        if not isinstance(value, Mapping):
+        if isinstance(value, Mapping):
+            try:
+                sanitized[key] = {str(k): v for k, v in value.items()}
+            except Exception:
+                sanitized[key] = {}
+        else:
             sanitized[key] = {}
 
     return sanitized
@@ -1902,7 +1928,11 @@ def _build_comparison_risk_attribution(
     dpi: int | None = None,
 ) -> str:
     """Build HTML risk attribution comparison section for multiple strategies."""
-    has_attribution = any(getattr(result, "risk_attribution", None) for _, result in results)
+    # Identity (not truthiness) gate: a mutated attribution such as a numpy
+    # array has no unambiguous truth value; _attribution_data decides usability.
+    has_attribution = any(
+        getattr(result, "risk_attribution", None) is not None for _, result in results
+    )
     if not has_attribution:
         return ""
 

@@ -1463,7 +1463,7 @@ def test_attribution_data_non_callable_to_dict() -> None:
     }
     assert data == expected
 
-    # Case 2: object with non-callable to_dict that is itself a Mapping -> preserved with sanitized breakdown keys
+    # Case 2: non-callable to_dict on a Mapping -> preserved, keys sanitized
     class DictLikeAttribution(dict):
         to_dict = "not a function"
 
@@ -1700,7 +1700,9 @@ def test_build_comparison_risk_attribution_non_callable_to_dict_raw_dict() -> No
         "portfolio_var": 0.1,
         "portfolio_volatility": 0.25,
     })
-    html2 = _build_comparison_risk_attribution([("Strategy B", result2)], _get_theme_colors("light"))
+    html2 = _build_comparison_risk_attribution(
+        [("Strategy B", result2)], _get_theme_colors("light")
+    )
     assert "0.1000" in html2
     assert "200.00" in html2
 
@@ -1767,7 +1769,10 @@ def test_build_comparison_risk_attribution_bad_breakdown_shapes() -> None:
 @pytest.mark.skipif(not MATPLOTLIB_AVAILABLE, reason="matplotlib not installed")
 def test_create_comparison_risk_attribution_chart_raising_to_dict() -> None:
     """_create_comparison_risk_attribution_chart must skip raising to_dict."""
-    from quant_trading.backtest.report import _create_comparison_risk_attribution_chart, _get_theme_colors
+    from quant_trading.backtest.report import (
+        _create_comparison_risk_attribution_chart,
+        _get_theme_colors,
+    )
 
     class RaisingAttribution:
         def to_dict(self) -> dict:
@@ -1783,8 +1788,11 @@ def test_create_comparison_risk_attribution_chart_raising_to_dict() -> None:
 
 @pytest.mark.skipif(not MATPLOTLIB_AVAILABLE, reason="matplotlib not installed")
 def test_create_comparison_risk_attribution_chart_non_callable_to_dict_raw_dict() -> None:
-    """_create_comparison_risk_attribution_chart must render raw dict when to_dict is non-callable."""
-    from quant_trading.backtest.report import _create_comparison_risk_attribution_chart, _get_theme_colors
+    """Chart must render a raw dict when to_dict is non-callable."""
+    from quant_trading.backtest.report import (
+        _create_comparison_risk_attribution_chart,
+        _get_theme_colors,
+    )
 
     # Raw dict (no to_dict) -> preserved
     raw = {
@@ -1822,7 +1830,10 @@ def test_create_comparison_risk_attribution_chart_non_callable_to_dict_raw_dict(
 @pytest.mark.skipif(not MATPLOTLIB_AVAILABLE, reason="matplotlib not installed")
 def test_create_comparison_risk_attribution_chart_raising_property_to_dict() -> None:
     """_create_comparison_risk_attribution_chart must skip raising property to_dict."""
-    from quant_trading.backtest.report import _create_comparison_risk_attribution_chart, _get_theme_colors
+    from quant_trading.backtest.report import (
+        _create_comparison_risk_attribution_chart,
+        _get_theme_colors,
+    )
 
     class RaisingPropertyAttribution:
         @property
@@ -1840,7 +1851,10 @@ def test_create_comparison_risk_attribution_chart_raising_property_to_dict() -> 
 @pytest.mark.skipif(not MATPLOTLIB_AVAILABLE, reason="matplotlib not installed")
 def test_create_comparison_risk_attribution_chart_non_mapping_to_dict_result() -> None:
     """_create_comparison_risk_attribution_chart must skip non-mapping to_dict results."""
-    from quant_trading.backtest.report import _create_comparison_risk_attribution_chart, _get_theme_colors
+    from quant_trading.backtest.report import (
+        _create_comparison_risk_attribution_chart,
+        _get_theme_colors,
+    )
 
     class BadResultAttribution:
         def to_dict(self) -> list:
@@ -1857,7 +1871,10 @@ def test_create_comparison_risk_attribution_chart_non_mapping_to_dict_result() -
 @pytest.mark.skipif(not MATPLOTLIB_AVAILABLE, reason="matplotlib not installed")
 def test_create_comparison_risk_attribution_chart_bad_breakdown_shapes() -> None:
     """_create_comparison_risk_attribution_chart must render when breakdown shapes are bad."""
-    from quant_trading.backtest.report import _create_comparison_risk_attribution_chart, _get_theme_colors
+    from quant_trading.backtest.report import (
+        _create_comparison_risk_attribution_chart,
+        _get_theme_colors,
+    )
 
     class BadBreakdownAttribution:
         def to_dict(self) -> dict:
@@ -3464,3 +3481,141 @@ def test_generate_comparison_report_escapes_untrusted_text() -> None:
     assert "Strategies: Strat &lt;X&gt; &amp; Y" in html
     assert "Strat &lt;X&gt; &amp; Y" in html
     assert "Strat <X> & Y" not in html
+
+
+# --- _attribution_data breakdown-key and comparison-gate hardening (97th) ---
+
+
+def test_attribution_data_mixed_type_breakdown_keys_become_str() -> None:
+    """Mixed-type breakdown keys must not leak from sorted() downstream."""
+    from quant_trading.backtest.report import _attribution_data
+
+    weights: dict[Any, float] = {1: 0.5, "AAPL": 0.25, None: 0.1}
+    raw = {"portfolio_var": 0.05, "weights": weights}
+    result = _create_sample_result()
+    result.risk_attribution = raw  # type: ignore[assignment]
+
+    data = _attribution_data(result)
+    assert data is not None
+    assert data["weights"] == {"1": 0.5, "AAPL": 0.25, "None": 0.1}
+    # Stored raw mapping is never mutated by the str-key copy.
+    assert weights == {1: 0.5, "AAPL": 0.25, None: 0.1}
+    assert raw["weights"] is weights
+
+    table = _build_risk_attribution_table(result, _get_theme_colors("light"))
+    assert "AAPL" in table
+    assert "Weight" in table
+    comparison = _build_comparison_risk_attribution(
+        [("A", result)], _get_theme_colors("light")
+    )
+    assert "AAPL" in comparison
+
+
+def test_attribution_data_breakdown_key_collision_last_wins() -> None:
+    """Keys colliding after str() conversion resolve last-wins, like _safe."""
+    from quant_trading.backtest.report import _attribution_data
+
+    result = _create_sample_result()
+    result.risk_attribution = {  # type: ignore[assignment]
+        "portfolio_var": 0.05,
+        "weights": {1: "first", "1": "second"},
+    }
+    data = _attribution_data(result)
+    assert data is not None
+    assert data["weights"] == {"1": "second"}
+
+
+def test_attribution_data_breakdown_items_raises_becomes_empty() -> None:
+    """A breakdown mapping whose items() raises renders with empty breakdown."""
+    from quant_trading.backtest.report import _attribution_data
+
+    class RaisingItemsAttribution(dict):
+        def items(self) -> Any:
+            raise RuntimeError("items boom")
+
+    class Fake:
+        def to_dict(self) -> dict:
+            return {
+                "portfolio_var": 0.05,
+                "weights": RaisingItemsAttribution({"AAPL": 0.5}),
+            }
+
+    result = _create_sample_result()
+    result.risk_attribution = Fake()  # type: ignore[assignment]
+    data = _attribution_data(result)
+    assert data is not None
+    assert data["weights"] == {}
+    html = _build_risk_attribution_table(result, _get_theme_colors("light"))
+    assert "0.0500" in html
+    assert "Symbol" not in html
+
+
+def test_attribution_data_unusable_top_level_mapping_is_absent() -> None:
+    """A to_dict mapping that cannot be copied to dict is treated absent."""
+    from collections.abc import Mapping
+
+    from quant_trading.backtest.report import _attribution_data
+
+    class BadTopMapping(Mapping):
+        def __getitem__(self, key: Any) -> Any:
+            raise RuntimeError("boom")
+
+        def __iter__(self) -> Any:
+            raise RuntimeError("boom")
+
+        def __len__(self) -> int:
+            return 0
+
+        def keys(self) -> Any:
+            raise RuntimeError("boom")
+
+    class Fake:
+        def to_dict(self) -> Any:
+            return BadTopMapping()
+
+    result = _create_sample_result()
+    result.risk_attribution = Fake()  # type: ignore[assignment]
+    assert _attribution_data(result) is None
+    assert _build_risk_attribution_table(result, _get_theme_colors("light")) == ""
+    comparison = _build_comparison_risk_attribution(
+        [("A", result)], _get_theme_colors("light")
+    )
+    assert "Risk Attribution Comparison" in comparison
+    assert "N/A" in comparison
+
+
+def test_comparison_attribution_numpy_array_does_not_leak() -> None:
+    """A numpy-array attribution must not leak from the truthiness gate."""
+    result = _create_sample_result()
+    result.risk_attribution = np.array([1, 2])  # type: ignore[assignment]
+    assert _build_risk_attribution_table(result, _get_theme_colors("light")) == ""
+    comparison = _build_comparison_risk_attribution(
+        [("A", result)], _get_theme_colors("light")
+    )
+    assert "Risk Attribution Comparison" in comparison
+    assert "N/A" in comparison
+
+
+def test_comparison_attribution_empty_dict_renders_section() -> None:
+    """Identity gate: an empty-dict attribution counts as present."""
+    result = _create_sample_result()
+    result.risk_attribution = {}  # type: ignore[assignment]
+    assert _build_risk_attribution_table(result, _get_theme_colors("light")) != ""
+    comparison = _build_comparison_risk_attribution(
+        [("A", result)], _get_theme_colors("light")
+    )
+    assert "Risk Attribution Comparison" in comparison
+
+
+def test_attribution_data_deleted_attribute_is_absent() -> None:
+    """Deleting risk_attribution treats it as absent at every site."""
+    from quant_trading.backtest.report import _attribution_data
+
+    result = _create_sample_result()
+    del result.risk_attribution
+    assert _attribution_data(result) is None
+    assert _build_risk_attribution_table(result, _get_theme_colors("light")) == ""
+    comparison = _build_comparison_risk_attribution(
+        [("A", result)], _get_theme_colors("light")
+    )
+    assert comparison == ""
