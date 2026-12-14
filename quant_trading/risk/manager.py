@@ -617,16 +617,38 @@ class PortfolioRisk:
         """Total portfolio value.
 
         Returns:
-            Equal to ``total_market_value``.
+            Equal to ``total_market_value`` after coercion: a finite
+            non-bool ``Real`` (including ``int``, ``np.float64``,
+            ``np.int64``, ``Fraction``) becomes a plain ``float`` equal
+            to the stored value, finite negatives preserved; bool/
+            ``np.bool_``, ``Decimal``, ``str`` (numeric strings are never
+            parsed), ``None``, list, non-finite, and oversized values
+            become plain ``0.0``. A missing or deleted attribute yields
+            ``0.0``. The stored ``total_market_value`` is never mutated.
 
         Examples:
             >>> from quant_trading.risk.manager import PortfolioRisk
             >>> pr = PortfolioRisk(total_market_value=100000.0, cash=50000.0, positions_value=50000.0)
             >>> pr.total_value
             100000.0
+            >>> from decimal import Decimal
+            >>> pr.total_market_value = Decimal("5")
+            >>> pr.total_value
+            0.0
+            >>> pr.total_market_value == Decimal("5")
+            True
+            >>> pr.total_market_value = "x"
+            >>> pr.total_value
+            0.0
+            >>> pr.total_market_value = float("nan")
+            >>> pr.total_value
+            0.0
+            >>> pr.total_market_value = -25.0
+            >>> pr.total_value
+            -25.0
 
         """
-        return self.total_market_value
+        return _plain(getattr(self, "total_market_value", None))
 
 
 class RiskManager:
