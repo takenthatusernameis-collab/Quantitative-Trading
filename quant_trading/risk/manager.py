@@ -12,6 +12,7 @@ True
 
 import math
 import numbers
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, cast
@@ -33,17 +34,29 @@ from quant_trading.risk.metrics import (
 from quant_trading.strategies.base import Position, Signal
 
 
-def _series_to_mapping(series: pd.Series) -> dict[str, float]:
-    """Copy a series into a plain mapping keyed by its index labels.
+def _series_to_mapping(series: Any) -> dict[str, float]:
+    """Copy a series (or mapping) into a plain mapping keyed by its labels.
 
     Args:
-        series: Series to convert. An empty series yields an empty mapping.
+        series: A ``pd.Series`` (or mapping) to convert. An empty series
+            yields an empty mapping; any other value also yields ``{}`` so
+            a post-construction mutation cannot leak at serialization.
 
     Returns:
-        Mapping from index label to float value.
+        Mapping from index label to plain float value. Each value is gated
+        through the strict ``_plain`` contract (see ``_coerce_finite_float``):
+        a finite non-bool ``Real`` becomes a plain ``float``, everything
+        else (``Decimal``, numeric string, ``None``, non-finite, oversized)
+        becomes ``0.0``. Numeric strings are never parsed.
 
     """
-    return {str(label): float(value) for label, value in series.items()}
+    if not isinstance(series, (pd.Series, Mapping)):
+        return {}
+    mapping: dict[str, float] = {}
+    for label, value in series.items():
+        coerced = _coerce_finite_float(value)
+        mapping[str(label)] = coerced if coerced is not None else 0.0
+    return mapping
 
 
 def _mapping_to_series(data: Any) -> pd.Series:
@@ -94,6 +107,36 @@ def _coerce_finite_float(value: Any) -> float | None:
     except OverflowError:
         return None
     return result if math.isfinite(result) else None
+
+
+def _plain(value: Any) -> float:
+    """Coerce a float field value to a plain ``float``, falling back to 0.0.
+
+    A finite non-bool ``Real`` (including ``int``, ``np.float64``, ``np.int64``,
+    ``Fraction``) becomes a plain ``float`` equal to the stored value;
+    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-finite, and
+    oversized values become plain ``0.0``. Numeric strings are never parsed.
+    """
+    coerced = _coerce_finite_float(value)
+    return coerced if coerced is not None else 0.0
+
+
+def _plain_int(value: Any) -> int:
+    """Coerce a count field value to a plain ``int``, falling back to 0.
+
+    A finite non-bool integral (including integral floats/``Fraction``/
+    ``np.int64``) becomes a plain ``int`` equal to the stored value;
+    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-integral,
+    non-finite, and oversized values become plain ``0``.
+    """
+    if isinstance(value, (bool, np.bool_)):
+        return 0
+    if isinstance(value, numbers.Integral):
+        return int(value) if _coerce_finite_float(value) is not None else 0
+    coerced = _coerce_finite_float(value)
+    if coerced is None or not coerced.is_integer():
+        return 0
+    return int(coerced)
 
 
 def _validate_confidence(confidence: float) -> None:
@@ -255,20 +298,32 @@ class RiskAttribution:
             position symbol for ``weights``, ``marginal_var``,
             ``component_var``, and ``volatility_contributions``.
 
+        A post-construction mutation is sanitized: each aggregate float
+        field is gated through the strict local ``_plain`` (see
+        ``BacktestMetrics.to_dict``), and each per-position series is gated
+        through ``_series_to_mapping`` (plain-``float`` values keyed by
+        ``str(symbol)``; a non-Series/mapping serializes as ``{}``).
+        Numeric strings are never parsed, stored fields are never mutated,
+        and range validation remains ``from_dict``'s job.
+
         Examples:
+            >>> from decimal import Decimal
             >>> from quant_trading.risk.manager import RiskAttribution
             >>> import pandas as pd
             >>> attribution = RiskAttribution(portfolio_var=0.03, component_var=pd.Series([0.03], index=["AAPL"]))
             >>> attribution.to_dict()["component_var"]
             {'AAPL': 0.03}
+            >>> attribution.portfolio_var = Decimal("0.03")
+            >>> attribution.to_dict()["portfolio_var"]
+            0.0
 
         """
         return {
-            "confidence": self.confidence,
-            "positions_value": self.positions_value,
-            "portfolio_value": self.portfolio_value,
-            "portfolio_var": self.portfolio_var,
-            "portfolio_volatility": self.portfolio_volatility,
+            "confidence": _plain(self.confidence),
+            "positions_value": _plain(self.positions_value),
+            "portfolio_value": _plain(self.portfolio_value),
+            "portfolio_var": _plain(self.portfolio_var),
+            "portfolio_volatility": _plain(self.portfolio_volatility),
             "weights": _series_to_mapping(self.weights),
             "marginal_var": _series_to_mapping(self.marginal_var),
             "component_var": _series_to_mapping(self.component_var),

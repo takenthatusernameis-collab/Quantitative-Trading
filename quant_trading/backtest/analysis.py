@@ -104,6 +104,61 @@ def _finite(value: Any, default: float = 0.0) -> float:
     return result if math.isfinite(result) else default
 
 
+def _coerce_finite_float(value: Any) -> float | None:
+    """Return ``value`` as a plain ``float`` if it is a finite non-bool Real.
+
+    Booleans (including ``np.bool_``), non-``Real`` values (``Decimal``,
+    ``str``, ``None``, ...), non-finite values, and oversized reals whose
+    ``float()`` conversion overflows all return ``None`` so callers can
+    sanitize them instead of leaking ``TypeError``/``OverflowError``.
+    Numeric strings are *not* parsed. Mirrors the local helper in
+    ``backtest/metrics.py``.
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        return None
+    try:
+        result = float(value)
+    except OverflowError:
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _plain(value: Any) -> float:
+    """Coerce a float field value to a plain ``float``, falling back to 0.0.
+
+    A finite non-bool ``Real`` (including ``int``, ``np.float64``, ``np.int64``,
+    ``Fraction``) becomes a plain ``float`` equal to the stored value;
+    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-finite, and
+    oversized values become plain ``0.0``. Numeric strings are never parsed.
+    """
+    coerced = _coerce_finite_float(value)
+    return coerced if coerced is not None else 0.0
+
+
+def _plain_int(value: Any) -> int:
+    """Coerce a count field value to a plain ``int``, falling back to 0.
+
+    A finite non-bool integral (including integral floats/``Fraction``/
+    ``np.int64``) becomes a plain ``int`` equal to the stored value;
+    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-integral,
+    non-finite, and oversized values become plain ``0``.
+    """
+    if isinstance(value, (bool, np.bool_)):
+        return 0
+    if isinstance(value, numbers.Integral):
+        return int(value) if _coerce_finite_float(value) is not None else 0
+    coerced = _coerce_finite_float(value)
+    if coerced is None or not coerced.is_integer():
+        return 0
+    return int(coerced)
+
+
+def _regime_value(value: Any) -> str:
+    """Return a regime label's string value, falling back to ``"unknown"``."""
+    label = getattr(value, "value", None)
+    return label if isinstance(label, str) else "unknown"
+
+
 @dataclass
 class BacktestRegimeAnalysis:
     """Regime analysis attached to a single ``BacktestResult``.
@@ -343,7 +398,20 @@ class BacktestRegimeAnalysis:
             return percentage, the annualization factor, and serialized
             segments.
 
+        A post-construction mutation is sanitized: ``window``/
+        ``periods_per_year`` are gated through a plain-``int`` preserving
+        gate, the threshold and result float fields through the strict
+        local ``_plain`` (see ``BacktestMetrics.to_dict``), a result without
+        a string-valued ``current_regime`` serializes as ``"unknown"``, and
+        a missing/unusable ``result`` serializes its nested fields as the
+        defaults (``"unknown"``/``0.0``/``[]``). A non-list/tuple
+        ``segments`` serializes as ``[]`` and a segment element without a
+        callable ``to_dict`` returning a dict is skipped. Numeric
+        strings are never parsed, stored fields are never mutated, and
+        range validation remains ``__post_init__``/``from_dict``'s job.
+
         Examples:
+            >>> from decimal import Decimal
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> from quant_trading.backtest.metrics import BacktestMetrics
             >>> from quant_trading.backtest.analysis import analyze_regimes
@@ -372,17 +440,35 @@ class BacktestRegimeAnalysis:
             'unknown'
             >>> analysis.to_dict()["periods_per_year"]
             252
+            >>> analysis.vol_threshold = Decimal("5")
+            >>> analysis.window = "x"
+            >>> analysis.to_dict()["vol_threshold"], analysis.to_dict()["window"]
+            (0.0, 0)
 
         """
+        result = getattr(self, "result", None)
+        segments: list[dict[str, Any]] = []
+        raw_segments = getattr(result, "segments", None)
+        if isinstance(raw_segments, (list, tuple)):
+            for segment in raw_segments:
+                to_dict = getattr(segment, "to_dict", None)
+                if not callable(to_dict):
+                    continue
+                try:
+                    serialized = to_dict()
+                except Exception:  # noqa: BLE001
+                    continue
+                if isinstance(serialized, dict):
+                    segments.append(serialized)
         return {
-            "window": self.window,
-            "vol_threshold": self.vol_threshold,
-            "return_threshold": self.return_threshold,
-            "periods_per_year": self.periods_per_year,
-            "current_regime": self.result.current_regime.value,
-            "total_volatility": self.result.total_volatility,
-            "total_return_pct": self.result.total_return_pct,
-            "segments": [s.to_dict() for s in self.result.segments],
+            "window": _plain_int(self.window),
+            "vol_threshold": _plain(self.vol_threshold),
+            "return_threshold": _plain(self.return_threshold),
+            "periods_per_year": _plain_int(self.periods_per_year),
+            "current_regime": _regime_value(getattr(result, "current_regime", None)),
+            "total_volatility": _plain(getattr(result, "total_volatility", None)),
+            "total_return_pct": _plain(getattr(result, "total_return_pct", None)),
+            "segments": segments,
         }
 
     @classmethod

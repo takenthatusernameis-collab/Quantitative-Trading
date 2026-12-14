@@ -103,6 +103,84 @@ def _finite(value: Any, default: float = 0.0) -> float:
     return result if math.isfinite(result) else default
 
 
+def _coerce_finite_float(value: Any) -> float | None:
+    """Return ``value`` as a plain ``float`` if it is a finite non-bool Real.
+
+    Booleans (including ``np.bool_``), non-``Real`` values (``Decimal``,
+    ``str``, ``None``, ...), non-finite values, and oversized reals whose
+    ``float()`` conversion overflows all return ``None`` so callers can
+    sanitize them instead of leaking ``TypeError``/``OverflowError``.
+    Numeric strings are *not* parsed. Mirrors the local helper in
+    ``backtest/metrics.py``.
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        return None
+    try:
+        result = float(value)
+    except OverflowError:
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _plain(value: Any) -> float:
+    """Coerce a float field value to a plain ``float``, falling back to 0.0.
+
+    A finite non-bool ``Real`` (including ``int``, ``np.float64``, ``np.int64``,
+    ``Fraction``) becomes a plain ``float`` equal to the stored value;
+    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-finite, and
+    oversized values become plain ``0.0``. Numeric strings are never parsed.
+    """
+    coerced = _coerce_finite_float(value)
+    return coerced if coerced is not None else 0.0
+
+
+def _plain_int(value: Any) -> int:
+    """Coerce a count field value to a plain ``int``, falling back to 0.
+
+    A finite non-bool integral (including integral floats/``Fraction``/
+    ``np.int64``) becomes a plain ``int`` equal to the stored value;
+    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-integral,
+    non-finite, and oversized values become plain ``0``.
+    """
+    if isinstance(value, (bool, np.bool_)):
+        return 0
+    if isinstance(value, numbers.Integral):
+        return int(value) if _coerce_finite_float(value) is not None else 0
+    coerced = _coerce_finite_float(value)
+    if coerced is None or not coerced.is_integer():
+        return 0
+    return int(coerced)
+
+
+def _iso(value: Any) -> str | None:
+    """Return ISO-8601 string for a datetime, or None for anything else.
+
+    Mirrors ``backtest/engine.py``'s ``_iso``: a ``datetime`` (including
+    ``pd.Timestamp``) whose ``isoformat()`` succeeds and returns a ``str``
+    serializes to that string; a ``str`` is never parsed at serialization
+    time, and every other value serializes as ``None``.
+    """
+    if not isinstance(value, datetime):
+        return None
+    try:
+        serialized = value.isoformat()
+    except Exception:  # noqa: BLE001
+        return None
+    return serialized if isinstance(serialized, str) else None
+
+
+def _serialized_metrics(value: Any) -> dict[str, Any] | None:
+    """Return ``value.to_dict()`` as a plain dict, or None when unusable."""
+    to_dict = getattr(value, "to_dict", None)
+    if not callable(to_dict):
+        return None
+    try:
+        serialized = to_dict()
+    except Exception:  # noqa: BLE001
+        return None
+    return dict(serialized) if isinstance(serialized, dict) else None
+
+
 def _coerce_datetime(value: Any) -> datetime | None:
     """Coerce a value to a datetime, accepting ISO-8601 strings.
 
@@ -619,23 +697,50 @@ class MonteCarloResult:
             metadata, and ISO-formatted timestamps. Simulation and original
             metrics are serialized via :meth:`BacktestMetrics.to_dict`.
 
+        A post-construction mutation is sanitized: ``n_simulations`` is
+        gated through a plain-``int`` preserving gate, ``confidence_level``
+        through the strict local ``_plain``, and the timestamps through
+        ``_iso`` (a non-datetime serializes as ``None``, which
+        :meth:`from_dict` reads back as the epoch, mirroring
+        ``backtest/engine.py``). A non-list/tuple ``simulations`` serializes
+        as ``[]``, an element without a callable ``to_dict`` returning a
+        dict is skipped (mirroring ``from_dict`` dropping non-dict
+        simulations), and an unusable ``original_metrics`` serializes as
+        the default metrics (mirroring ``from_dict``'s ``{}`` fallback).
+        Numeric strings are never parsed and stored fields are never
+        mutated; range validation remains ``__post_init__``/``from_dict``'s
+        job.
+
         Examples:
             >>> from datetime import datetime
+            >>> from decimal import Decimal
             >>> from quant_trading.monte_carlo.simulator import MonteCarloResult
             >>> from quant_trading.backtest.metrics import BacktestMetrics
             >>> sims = [BacktestMetrics(total_return_pct=r) for r in (-5.0, 2.0, 10.0)]
             >>> mc = MonteCarloResult(simulations=sims, original_metrics=BacktestMetrics(), n_simulations=3, confidence_level=0.95, start_time=datetime(2024, 1, 1), end_time=datetime(2024, 1, 2))
             >>> mc.to_dict()["n_simulations"]
             3
+            >>> mc.confidence_level = Decimal("0.5")
+            >>> mc.n_simulations = "x"
+            >>> mc.start_time = "2024-01-01"
+            >>> mc.to_dict()["confidence_level"], mc.to_dict()["n_simulations"], mc.to_dict()["start_time"]
+            (0.0, 0, None)
 
         """
+        raw_simulations = self.simulations if isinstance(self.simulations, (list, tuple)) else []
+        simulations = [
+            serialized
+            for simulation in raw_simulations
+            if (serialized := _serialized_metrics(simulation)) is not None
+        ]
+        original = _serialized_metrics(self.original_metrics)
         return {
-            "simulations": [s.to_dict() for s in self.simulations],
-            "original_metrics": self.original_metrics.to_dict(),
-            "n_simulations": self.n_simulations,
-            "confidence_level": self.confidence_level,
-            "start_time": self.start_time.isoformat(),
-            "end_time": self.end_time.isoformat(),
+            "simulations": simulations,
+            "original_metrics": original if original is not None else BacktestMetrics().to_dict(),
+            "n_simulations": _plain_int(self.n_simulations),
+            "confidence_level": _plain(self.confidence_level),
+            "start_time": _iso(self.start_time),
+            "end_time": _iso(self.end_time),
         }
 
     @classmethod

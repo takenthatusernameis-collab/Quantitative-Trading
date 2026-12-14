@@ -83,6 +83,61 @@ def _finite(value: Any, default: float = 0.0) -> float:
     return result if math.isfinite(result) else default
 
 
+def _coerce_finite_float(value: Any) -> float | None:
+    """Return ``value`` as a plain ``float`` if it is a finite non-bool Real.
+
+    Booleans (including ``np.bool_``), non-``Real`` values (``Decimal``,
+    ``str``, ``None``, ...), non-finite values, and oversized reals whose
+    ``float()`` conversion overflows all return ``None`` so callers can
+    sanitize them instead of leaking ``TypeError``/``OverflowError``.
+    Numeric strings are *not* parsed. Mirrors the local helper in
+    ``backtest/metrics.py``.
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        return None
+    try:
+        result = float(value)
+    except OverflowError:
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _plain(value: Any) -> float:
+    """Coerce a float field value to a plain ``float``, falling back to 0.0.
+
+    A finite non-bool ``Real`` (including ``int``, ``np.float64``, ``np.int64``,
+    ``Fraction``) becomes a plain ``float`` equal to the stored value;
+    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-finite, and
+    oversized values become plain ``0.0``. Numeric strings are never parsed.
+    """
+    coerced = _coerce_finite_float(value)
+    return coerced if coerced is not None else 0.0
+
+
+def _plain_int(value: Any) -> int:
+    """Coerce a count field value to a plain ``int``, falling back to 0.
+
+    A finite non-bool integral (including integral floats/``Fraction``/
+    ``np.int64``) becomes a plain ``int`` equal to the stored value;
+    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-integral,
+    non-finite, and oversized values become plain ``0``.
+    """
+    if isinstance(value, (bool, np.bool_)):
+        return 0
+    if isinstance(value, numbers.Integral):
+        return int(value) if _coerce_finite_float(value) is not None else 0
+    coerced = _coerce_finite_float(value)
+    if coerced is None or not coerced.is_integer():
+        return 0
+    return int(coerced)
+
+
+def _regime_value(value: Any) -> str:
+    """Return a regime label's string value, falling back to ``"unknown"``."""
+    label = getattr(value, "value", None)
+    return label if isinstance(label, str) else "unknown"
+
+
 class Regime(Enum):
     """Market regime labels.
 
@@ -177,24 +232,37 @@ class RegimeSegment:
             ``start``, ``end``, ``start_index``, ``end_index``,
             ``volatility``, and ``return_pct``.
 
+        A post-construction mutation of a numeric field is sanitized: the
+        float fields are gated through the strict local ``_plain`` and the
+        index fields through a plain-``int`` preserving gate (see
+        ``BacktestMetrics.to_dict``); a label without a string ``value``
+        serializes as ``"unknown"``. ``start``/``end`` keep their ``str()``
+        serialization. Numeric strings are never parsed, stored fields are
+        never mutated, and range validation remains ``from_dict``'s job.
+
         Examples:
             >>> import pandas as pd
+            >>> from decimal import Decimal
             >>> from quant_trading.regime.detector import RegimeSegment, Regime
             >>> seg = RegimeSegment(regime=Regime.BULL_LOW_VOL, start=pd.Timestamp("2024-01-01"), end=pd.Timestamp("2024-01-31"), start_index=0, end_index=20, volatility=0.1, return_pct=5.0)
             >>> seg.to_dict()["regime"]
             'bull_low_vol'
             >>> seg.to_dict()["return_pct"]
             5.0
+            >>> seg.volatility = Decimal("5")
+            >>> seg.start_index = "x"
+            >>> seg.to_dict()["volatility"], seg.to_dict()["start_index"]
+            (0.0, 0)
 
         """
         return {
-            "regime": self.regime.value,
+            "regime": _regime_value(self.regime),
             "start": str(self.start),
             "end": str(self.end),
-            "start_index": self.start_index,
-            "end_index": self.end_index,
-            "volatility": self.volatility,
-            "return_pct": self.return_pct,
+            "start_index": _plain_int(self.start_index),
+            "end_index": _plain_int(self.end_index),
+            "volatility": _plain(self.volatility),
+            "return_pct": _plain(self.return_pct),
         }
 
     @classmethod
@@ -300,8 +368,17 @@ class RegimeResult:
             ``current_regime``, ``total_volatility``, and
             ``total_return_pct``.
 
+        A post-construction mutation is sanitized like
+        :meth:`RegimeSegment.to_dict`: the float fields are gated through
+        the strict local ``_plain``, ``n_segments`` through a plain-``int``
+        preserving gate, labels without a string ``value`` serialize as
+        ``"unknown"``, a non-list/tuple ``segments``/``regimes`` serializes
+        as ``[]``, and a segment element without a callable ``to_dict``
+        returning a dict is skipped. Stored fields are never mutated.
+
         Examples:
             >>> import pandas as pd
+            >>> from decimal import Decimal
             >>> from quant_trading.regime.detector import RegimeResult, RegimeSegment, Regime
             >>> seg = RegimeSegment(regime=Regime.BULL_LOW_VOL, start=pd.Timestamp("2024-01-01"), end=pd.Timestamp("2024-01-31"), start_index=0, end_index=20, volatility=0.1, return_pct=5.0)
             >>> result = RegimeResult(segments=[seg], regimes=[Regime.BULL_LOW_VOL], n_segments=1, current_regime=Regime.BULL_LOW_VOL, total_volatility=0.15, total_return_pct=10.0)
@@ -311,15 +388,32 @@ class RegimeResult:
             'bull_low_vol'
             >>> len(result.to_dict()["segments"])
             1
+            >>> result.total_volatility = Decimal("5")
+            >>> result.n_segments = "x"
+            >>> result.to_dict()["total_volatility"], result.to_dict()["n_segments"]
+            (0.0, 0)
 
         """
+        segments: list[dict[str, Any]] = []
+        raw_segments = self.segments if isinstance(self.segments, (list, tuple)) else []
+        for segment in raw_segments:
+            to_dict = getattr(segment, "to_dict", None)
+            if not callable(to_dict):
+                continue
+            try:
+                serialized = to_dict()
+            except Exception:  # noqa: BLE001
+                continue
+            if isinstance(serialized, dict):
+                segments.append(serialized)
+        raw_regimes = self.regimes if isinstance(self.regimes, (list, tuple)) else []
         return {
-            "segments": [s.to_dict() for s in self.segments],
-            "regimes": [r.value for r in self.regimes],
-            "n_segments": self.n_segments,
-            "current_regime": self.current_regime.value,
-            "total_volatility": self.total_volatility,
-            "total_return_pct": self.total_return_pct,
+            "segments": segments,
+            "regimes": [_regime_value(regime) for regime in raw_regimes],
+            "n_segments": _plain_int(self.n_segments),
+            "current_regime": _regime_value(self.current_regime),
+            "total_volatility": _plain(self.total_volatility),
+            "total_return_pct": _plain(self.total_return_pct),
         }
 
     @classmethod

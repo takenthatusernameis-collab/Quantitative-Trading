@@ -33,6 +33,7 @@ True
 
 import math
 import numbers
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -92,6 +93,127 @@ def _finite(value: Any, default: float = 0.0) -> float:
     except (TypeError, ValueError, OverflowError):
         return default
     return result if math.isfinite(result) else default
+
+
+def _coerce_finite_float(value: Any) -> float | None:
+    """Return ``value`` as a plain ``float`` if it is a finite non-bool Real.
+
+    Booleans (including ``np.bool_``), non-``Real`` values (``Decimal``,
+    ``str``, ``None``, ...), non-finite values, and oversized reals whose
+    ``float()`` conversion overflows all return ``None`` so callers can
+    sanitize them instead of leaking ``TypeError``/``OverflowError``.
+    Numeric strings are *not* parsed. Mirrors the local helper in
+    ``backtest/metrics.py``.
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        return None
+    try:
+        result = float(value)
+    except OverflowError:
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _plain(value: Any) -> float:
+    """Coerce a float field value to a plain ``float``, falling back to 0.0.
+
+    A finite non-bool ``Real`` (including ``int``, ``np.float64``, ``np.int64``,
+    ``Fraction``) becomes a plain ``float`` equal to the stored value;
+    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-finite, and
+    oversized values become plain ``0.0``. Numeric strings are never parsed.
+    """
+    coerced = _coerce_finite_float(value)
+    return coerced if coerced is not None else 0.0
+
+
+def _plain_int(value: Any) -> int:
+    """Coerce a count field value to a plain ``int``, falling back to 0.
+
+    A finite non-bool integral (including integral floats/``Fraction``/
+    ``np.int64``) becomes a plain ``int`` equal to the stored value;
+    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-integral,
+    non-finite, and oversized values become plain ``0``.
+    """
+    if isinstance(value, (bool, np.bool_)):
+        return 0
+    if isinstance(value, numbers.Integral):
+        return int(value) if _coerce_finite_float(value) is not None else 0
+    coerced = _coerce_finite_float(value)
+    if coerced is None or not coerced.is_integer():
+        return 0
+    return int(coerced)
+
+
+_SYMBOL_FLOAT_KEYS = frozenset(
+    {
+        "win_rate",
+        "total_pnl",
+        "avg_pnl",
+        "avg_win",
+        "avg_loss",
+        "largest_win",
+        "largest_loss",
+    }
+)
+_SYMBOL_COUNT_KEYS = frozenset({"total_trades", "winning_trades", "losing_trades"})
+
+
+def _plain_returns(value: Any) -> dict[str, float] | None:
+    """Gate a monthly/weekly returns mapping, preserving ``None``.
+
+    A mapping becomes a new dict with ``str`` keys and plain-``float``
+    values (unusable values -> ``0.0``); ``None`` stays ``None`` and any
+    other non-mapping value serializes as ``None`` (the field default).
+    """
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        return None
+    return {str(key): _plain(item) for key, item in value.items()}
+
+
+def _plain_symbol_value(key: Any, value: Any) -> Any:
+    """Gate one ``symbol_stats`` inner value by its key's declared type."""
+    if key in _SYMBOL_COUNT_KEYS:
+        return _plain_int(value)
+    if key in _SYMBOL_FLOAT_KEYS:
+        return _plain(value)
+    # Unknown keys keep a plain scalar (mirroring the engine's nested
+    # sanitizer): bool stays bool, integral stays int, other finite reals
+    # become float, str/None pass through, everything else becomes None.
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, str) or value is None:
+        return value
+    if isinstance(value, numbers.Integral):
+        return _plain_int(value)
+    if isinstance(value, numbers.Real):
+        coerced = _coerce_finite_float(value)
+        return coerced if coerced is not None else None
+    return None
+
+
+def _plain_symbol_stats(value: Any) -> dict[str, dict[str, Any]] | None:
+    """Gate per-symbol stats, preserving ``None``.
+
+    A mapping becomes a new dict keyed by ``str(symbol)`` whose inner
+    mappings gate each known count/float key through ``_plain_int``/
+    ``_plain``; a non-mapping inner value serializes as ``{}``. ``None``
+    stays ``None`` and any other non-mapping value serializes as ``None``.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        return None
+    sanitized: dict[str, dict[str, Any]] = {}
+    for symbol, stats in value.items():
+        if not isinstance(stats, Mapping):
+            sanitized[str(symbol)] = {}
+            continue
+        sanitized[str(symbol)] = {
+            str(key): _plain_symbol_value(key, item) for key, item in stats.items()
+        }
+    return sanitized
 
 
 @dataclass
@@ -210,43 +332,62 @@ class TradeAnalysis:
         Returns:
             Dictionary of all computed trade statistics.
 
+        A post-construction mutation is sanitized: each float field is
+        gated through the strict local ``_plain``, each count field through
+        a plain-``int`` preserving gate, and ``current_streak_type`` keeps
+        its value only when it is a ``str`` (else ``""``). The
+        ``monthly_returns``/``weekly_returns`` mappings are copied with
+        plain-``float`` values and ``symbol_stats`` is copied with each
+        known count/float key gated by its declared type; a non-mapping
+        container serializes as ``None`` (the field default, which
+        ``None`` itself preserves). Numeric strings are never parsed,
+        stored fields are never mutated, and range validation remains
+        ``from_dict``'s job.
+
         Examples:
+            >>> from decimal import Decimal
             >>> ta = TradeAnalysis(total_trades=3, win_rate=0.75, total_pnl=1250.5)
             >>> ta.to_dict()["win_rate"]
             0.75
             >>> ta.to_dict()["total_trades"]
             3
+            >>> ta.win_rate = Decimal("0.5")
+            >>> ta.total_trades = "x"
+            >>> ta.to_dict()["win_rate"], ta.to_dict()["total_trades"]
+            (0.0, 0)
 
         """
         return {
-            "total_trades": self.total_trades,
-            "winning_trades": self.winning_trades,
-            "losing_trades": self.losing_trades,
-            "win_rate": self.win_rate,
-            "total_pnl": self.total_pnl,
-            "open_position_pnl": self.open_position_pnl,
-            "avg_pnl": self.avg_pnl,
-            "median_pnl": self.median_pnl,
-            "std_pnl": self.std_pnl,
-            "avg_win": self.avg_win,
-            "avg_loss": self.avg_loss,
-            "largest_win": self.largest_win,
-            "largest_loss": self.largest_loss,
-            "profit_factor": self.profit_factor,
-            "avg_holding_period": self.avg_holding_period,
-            "median_holding_period": self.median_holding_period,
-            "min_holding_period": self.min_holding_period,
-            "max_holding_period": self.max_holding_period,
-            "max_consecutive_wins": self.max_consecutive_wins,
-            "max_consecutive_losses": self.max_consecutive_losses,
-            "current_streak": self.current_streak,
-            "current_streak_type": self.current_streak_type,
-            "monthly_returns": self.monthly_returns,
-            "weekly_returns": self.weekly_returns,
-            "symbol_stats": self.symbol_stats,
-            "expectancy": self.expectancy,
-            "sharpe_ratio": self.sharpe_ratio,
-            "sortino_ratio": self.sortino_ratio,
+            "total_trades": _plain_int(self.total_trades),
+            "winning_trades": _plain_int(self.winning_trades),
+            "losing_trades": _plain_int(self.losing_trades),
+            "win_rate": _plain(self.win_rate),
+            "total_pnl": _plain(self.total_pnl),
+            "open_position_pnl": _plain(self.open_position_pnl),
+            "avg_pnl": _plain(self.avg_pnl),
+            "median_pnl": _plain(self.median_pnl),
+            "std_pnl": _plain(self.std_pnl),
+            "avg_win": _plain(self.avg_win),
+            "avg_loss": _plain(self.avg_loss),
+            "largest_win": _plain(self.largest_win),
+            "largest_loss": _plain(self.largest_loss),
+            "profit_factor": _plain(self.profit_factor),
+            "avg_holding_period": _plain(self.avg_holding_period),
+            "median_holding_period": _plain(self.median_holding_period),
+            "min_holding_period": _plain(self.min_holding_period),
+            "max_holding_period": _plain(self.max_holding_period),
+            "max_consecutive_wins": _plain_int(self.max_consecutive_wins),
+            "max_consecutive_losses": _plain_int(self.max_consecutive_losses),
+            "current_streak": _plain_int(self.current_streak),
+            "current_streak_type": self.current_streak_type
+            if isinstance(self.current_streak_type, str)
+            else "",
+            "monthly_returns": _plain_returns(self.monthly_returns),
+            "weekly_returns": _plain_returns(self.weekly_returns),
+            "symbol_stats": _plain_symbol_stats(self.symbol_stats),
+            "expectancy": _plain(self.expectancy),
+            "sharpe_ratio": _plain(self.sharpe_ratio),
+            "sortino_ratio": _plain(self.sortino_ratio),
         }
 
     @classmethod
