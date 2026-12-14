@@ -239,8 +239,13 @@ class RebalanceAction:
         unusable value (bool, non-``Real``, non-finite, oversized, or negative)
         emits plain ``0.0`` and finite non-negative numpy/Fraction/int mutations
         emit a plain ``float`` with the mutated value. The stored field is not
-        mutated. ``timestamp`` is serialized through :func:`_iso` (see its
-        contract for post-construction mutations).
+        mutated. ``symbol``/``action``/``reason`` are likewise type-gated: a
+        ``str`` (incl. ``str`` subclass/``np.str_``) passes through unchanged
+        (with no enum validation on ``action``), while every other value
+        serializes as the ``from_dict`` default (``""`` for ``symbol`` and
+        ``reason``, ``"hold"`` for ``action``) without mutating the stored
+        field, so ``json.dumps`` always works. ``timestamp`` is serialized
+        through :func:`_iso` (see its contract for post-construction mutations).
 
         Returns:
             Dictionary with keys ``symbol``, ``action``, ``quantity``,
@@ -259,15 +264,24 @@ class RebalanceAction:
             ('AAPL', 'buy', 10.0, 'target_allocation')
             >>> d["timestamp"]
             '2026-01-01T12:00:00'
+            >>> action.symbol = 123
+            >>> action.action = None
+            >>> action.reason = 456
+            >>> d = action.to_dict()
+            >>> d["symbol"], d["action"], d["reason"]
+            ('', 'hold', '')
 
         """
         q = _coerce_finite_float(self.quantity)
         quantity = q if q is not None and q >= 0 else 0.0
+        serialized_symbol = self.symbol if isinstance(self.symbol, str) else ""
+        serialized_action = self.action if isinstance(self.action, str) else "hold"
+        serialized_reason = self.reason if isinstance(self.reason, str) else ""
         return {
-            "symbol": self.symbol,
-            "action": self.action,
+            "symbol": serialized_symbol,
+            "action": serialized_action,
             "quantity": quantity,
-            "reason": self.reason,
+            "reason": serialized_reason,
             "timestamp": _iso(self.timestamp),
         }
 
@@ -352,8 +366,13 @@ class RebalanceExecution:
     def to_dict(self) -> dict[str, Any]:
         """Convert the rebalance execution to a plain dictionary.
 
-        ``timestamp`` is serialized through :func:`_iso` (see its contract
-        for post-construction mutations).
+        ``symbol``/``action``/``reason`` are type-gated: a ``str`` (incl.
+        ``str`` subclass/``np.str_``) passes through unchanged (with no enum
+        validation on ``action``), while every other value serializes as the
+        ``from_dict`` default (``""`` for ``symbol`` and ``reason``,
+        ``"hold"`` for ``action``) without mutating the stored field, so
+        ``json.dumps`` always works. ``timestamp`` is serialized through
+        :func:`_iso` (see its contract for post-construction mutations).
 
         Returns:
             Dictionary with keys ``symbol``, ``action``,
@@ -378,16 +397,25 @@ class RebalanceExecution:
             ('AAPL', 'buy', 150.0, -1500.0)
             >>> d["timestamp"]
             '2026-01-01T12:00:00'
+            >>> execution.symbol = 123
+            >>> execution.action = None
+            >>> execution.reason = 456
+            >>> d = execution.to_dict()
+            >>> d["symbol"], d["action"], d["reason"]
+            ('', 'hold', '')
 
         """
+        serialized_symbol = self.symbol if isinstance(self.symbol, str) else ""
+        serialized_action = self.action if isinstance(self.action, str) else "hold"
+        serialized_reason = self.reason if isinstance(self.reason, str) else ""
         return {
-            "symbol": self.symbol,
-            "action": self.action,
+            "symbol": serialized_symbol,
+            "action": serialized_action,
             "requested_quantity": self.requested_quantity,
             "executed_quantity": self.executed_quantity,
             "price": self.price,
             "cash_effect": self.cash_effect,
-            "reason": self.reason,
+            "reason": serialized_reason,
             "timestamp": _iso(self.timestamp),
         }
 

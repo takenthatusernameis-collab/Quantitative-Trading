@@ -2229,3 +2229,313 @@ class TestShouldRebalancePostMutationLastRebalance:
         rebalancer.last_rebalance = last  # type: ignore[assignment]
         assert rebalancer.should_rebalance() is True
         assert rebalancer.last_rebalance is last
+
+
+class TestRebalanceActionStringPostMutationCoercion:
+    """Post-construction mutation of string fields is sanitized.
+
+    ``RebalanceAction.to_dict`` passes a ``str`` ``symbol``/``action``/``reason``
+    through unchanged (no enum validation on ``action``) and serializes every
+    other value as the ``from_dict`` default (``""``/``"hold"``/``""``). Stored
+    fields are never mutated.
+    """
+
+    BAD_VALUES = (
+        123,
+        None,
+        True,
+        False,
+        3.14,
+        [1],
+        {"a": 1},
+        Decimal(5),
+        b"AAPL",
+        np.int64(123),
+    )
+
+    @staticmethod
+    def _make() -> RebalanceAction:
+        return RebalanceAction(
+            symbol="AAPL",
+            action="buy",
+            quantity=10.0,
+            reason="target_allocation",
+            timestamp=datetime(2026, 1, 1, 12, 0, 0),
+        )
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_symbol_serializes_empty(self, bad: object) -> None:
+        """To_dict emits "" for a non-str symbol, without leaking."""
+        action = self._make()
+        action.symbol = bad  # type: ignore[assignment]
+        data = action.to_dict()
+        assert data["symbol"] == ""
+        assert type(data["symbol"]) is str
+        assert data["action"] == "buy"
+        assert data["quantity"] == 10.0
+        assert data["reason"] == "target_allocation"
+        json.dumps(data)
+        assert action.symbol is bad
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_action_serializes_hold(self, bad: object) -> None:
+        """To_dict emits "hold" for a non-str action, without leaking."""
+        action = self._make()
+        action.action = bad  # type: ignore[assignment]
+        data = action.to_dict()
+        assert data["action"] == "hold"
+        assert type(data["action"]) is str
+        assert data["symbol"] == "AAPL"
+        assert data["quantity"] == 10.0
+        assert data["reason"] == "target_allocation"
+        json.dumps(data)
+        assert action.action is bad
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_reason_serializes_empty(self, bad: object) -> None:
+        """To_dict emits "" for a non-str reason, without leaking."""
+        action = self._make()
+        action.reason = bad  # type: ignore[assignment]
+        data = action.to_dict()
+        assert data["reason"] == ""
+        assert type(data["reason"]) is str
+        assert data["symbol"] == "AAPL"
+        assert data["action"] == "buy"
+        assert data["quantity"] == 10.0
+        json.dumps(data)
+        assert action.reason is bad
+
+    def test_to_dict_all_string_fields_unusable_serialize_defaults(self) -> None:
+        """All three fields bad at once serialize as ""/"hold"/"", stored untouched."""
+        action = self._make()
+        action.symbol = 123  # type: ignore[assignment]
+        action.action = None  # type: ignore[assignment]
+        action.reason = Decimal(5)  # type: ignore[assignment]
+        data = action.to_dict()
+        assert data["symbol"] == ""
+        assert data["action"] == "hold"
+        assert data["reason"] == ""
+        assert data["quantity"] == 10.0
+        json.dumps(data)
+        assert action.symbol == 123
+        assert action.action is None
+        assert isinstance(action.reason, Decimal)
+
+    @pytest.mark.parametrize(
+        "mutated_symbol,mutated_action,mutated_reason",
+        [
+            ("MSFT", "sell", "some_reason"),
+            ("", "hold", ""),
+            ("AAPL", "bogus", "some_reason"),
+            ("AAPL", "", ""),
+            (np.str_("MSFT"), np.str_("sell"), np.str_("some_reason")),
+        ],
+    )
+    def test_to_dict_string_fields_pass_through(
+        self, mutated_symbol: object, mutated_action: object, mutated_reason: object
+    ) -> None:
+        """Any str symbol/action/reason passes through unchanged (no enum check)."""
+        action = self._make()
+        action.symbol = mutated_symbol  # type: ignore[assignment]
+        action.action = mutated_action  # type: ignore[assignment]
+        action.reason = mutated_reason  # type: ignore[assignment]
+        data = action.to_dict()
+        assert data["symbol"] == mutated_symbol
+        assert data["action"] == mutated_action
+        assert data["reason"] == mutated_reason
+        assert isinstance(data["symbol"], str)
+        assert isinstance(data["action"], str)
+        assert isinstance(data["reason"], str)
+        json.dumps(data)
+        assert action.symbol is mutated_symbol
+        assert action.action is mutated_action
+        assert action.reason is mutated_reason
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly constructed action serializes exactly as before."""
+        action = self._make()
+        data = action.to_dict()
+        assert data == {
+            "symbol": "AAPL",
+            "action": "buy",
+            "quantity": 10.0,
+            "reason": "target_allocation",
+            "timestamp": "2026-01-01T12:00:00",
+        }
+        json.dumps(data)
+        restored = RebalanceAction.from_dict(action.to_dict())
+        assert restored == action
+
+    def test_round_trip_after_bad_string_mutation(self) -> None:
+        """Bad-mutated string fields round-trip as ""/"hold"."""
+        action = self._make()
+        action.symbol = Decimal(5)  # type: ignore[assignment]
+        action.action = [1]  # type: ignore[assignment]
+        action.reason = 123  # type: ignore[assignment]
+        restored = RebalanceAction.from_dict(json.loads(json.dumps(action.to_dict())))
+        assert restored.symbol == ""
+        assert restored.action == "hold"
+        assert restored.reason == ""
+        assert restored.quantity == 10.0
+
+
+class TestRebalanceExecutionStringPostMutationCoercion:
+    """Post-construction mutation of string fields is sanitized.
+
+    ``RebalanceExecution.to_dict`` passes a ``str``
+    ``symbol``/``action``/``reason`` through unchanged (no enum validation on
+    ``action``) and serializes every other value as the ``from_dict`` default
+    (``""``/``"hold"``/``""``). Stored fields are never mutated. Numeric
+    fields are out of scope and pass through unchanged.
+    """
+
+    BAD_VALUES = (
+        123,
+        None,
+        True,
+        False,
+        3.14,
+        [1],
+        {"a": 1},
+        Decimal(5),
+        b"AAPL",
+        np.int64(123),
+    )
+
+    @staticmethod
+    def _make() -> RebalanceExecution:
+        return RebalanceExecution(
+            symbol="AAPL",
+            action="buy",
+            requested_quantity=10.0,
+            executed_quantity=10.0,
+            price=150.0,
+            cash_effect=-1500.0,
+            reason="target_allocation",
+            timestamp=datetime(2026, 1, 1, 12, 0, 0),
+        )
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_symbol_serializes_empty(self, bad: object) -> None:
+        """To_dict emits "" for a non-str symbol, without leaking."""
+        execution = self._make()
+        execution.symbol = bad  # type: ignore[assignment]
+        data = execution.to_dict()
+        assert data["symbol"] == ""
+        assert type(data["symbol"]) is str
+        assert data["action"] == "buy"
+        assert data["requested_quantity"] == 10.0
+        assert data["executed_quantity"] == 10.0
+        assert data["price"] == 150.0
+        assert data["cash_effect"] == -1500.0
+        assert data["reason"] == "target_allocation"
+        json.dumps(data)
+        assert execution.symbol is bad
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_action_serializes_hold(self, bad: object) -> None:
+        """To_dict emits "hold" for a non-str action, without leaking."""
+        execution = self._make()
+        execution.action = bad  # type: ignore[assignment]
+        data = execution.to_dict()
+        assert data["action"] == "hold"
+        assert type(data["action"]) is str
+        assert data["symbol"] == "AAPL"
+        assert data["price"] == 150.0
+        assert data["reason"] == "target_allocation"
+        json.dumps(data)
+        assert execution.action is bad
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_reason_serializes_empty(self, bad: object) -> None:
+        """To_dict emits "" for a non-str reason, without leaking."""
+        execution = self._make()
+        execution.reason = bad  # type: ignore[assignment]
+        data = execution.to_dict()
+        assert data["reason"] == ""
+        assert type(data["reason"]) is str
+        assert data["symbol"] == "AAPL"
+        assert data["action"] == "buy"
+        assert data["cash_effect"] == -1500.0
+        json.dumps(data)
+        assert execution.reason is bad
+
+    def test_to_dict_all_string_fields_unusable_serialize_defaults(self) -> None:
+        """All three fields bad at once serialize as ""/"hold"/"", stored untouched."""
+        execution = self._make()
+        execution.symbol = 123  # type: ignore[assignment]
+        execution.action = None  # type: ignore[assignment]
+        execution.reason = Decimal(5)  # type: ignore[assignment]
+        data = execution.to_dict()
+        assert data["symbol"] == ""
+        assert data["action"] == "hold"
+        assert data["reason"] == ""
+        assert data["requested_quantity"] == 10.0
+        assert data["executed_quantity"] == 10.0
+        assert data["price"] == 150.0
+        assert data["cash_effect"] == -1500.0
+        json.dumps(data)
+        assert execution.symbol == 123
+        assert execution.action is None
+        assert isinstance(execution.reason, Decimal)
+
+    @pytest.mark.parametrize(
+        "mutated_symbol,mutated_action,mutated_reason",
+        [
+            ("MSFT", "sell", "some_reason"),
+            ("", "hold", ""),
+            ("AAPL", "bogus", "some_reason"),
+            ("AAPL", "", ""),
+            (np.str_("MSFT"), np.str_("sell"), np.str_("some_reason")),
+        ],
+    )
+    def test_to_dict_string_fields_pass_through(
+        self, mutated_symbol: object, mutated_action: object, mutated_reason: object
+    ) -> None:
+        """Any str symbol/action/reason passes through unchanged (no enum check)."""
+        execution = self._make()
+        execution.symbol = mutated_symbol  # type: ignore[assignment]
+        execution.action = mutated_action  # type: ignore[assignment]
+        execution.reason = mutated_reason  # type: ignore[assignment]
+        data = execution.to_dict()
+        assert data["symbol"] == mutated_symbol
+        assert data["action"] == mutated_action
+        assert data["reason"] == mutated_reason
+        assert isinstance(data["symbol"], str)
+        assert isinstance(data["action"], str)
+        assert isinstance(data["reason"], str)
+        json.dumps(data)
+        assert execution.symbol is mutated_symbol
+        assert execution.action is mutated_action
+        assert execution.reason is mutated_reason
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly constructed execution serializes exactly as before."""
+        execution = self._make()
+        data = execution.to_dict()
+        assert data == {
+            "symbol": "AAPL",
+            "action": "buy",
+            "requested_quantity": 10.0,
+            "executed_quantity": 10.0,
+            "price": 150.0,
+            "cash_effect": -1500.0,
+            "reason": "target_allocation",
+            "timestamp": "2026-01-01T12:00:00",
+        }
+        json.dumps(data)
+        restored = RebalanceExecution.from_dict(execution.to_dict())
+        assert restored == execution
+
+    def test_round_trip_after_bad_string_mutation(self) -> None:
+        """Bad-mutated string fields round-trip as ""/"hold"."""
+        execution = self._make()
+        execution.symbol = Decimal(5)  # type: ignore[assignment]
+        execution.action = [1]  # type: ignore[assignment]
+        execution.reason = 123  # type: ignore[assignment]
+        restored = RebalanceExecution.from_dict(json.loads(json.dumps(execution.to_dict())))
+        assert restored.symbol == ""
+        assert restored.action == "hold"
+        assert restored.reason == ""
+        assert restored.price == 150.0
+        assert restored.cash_effect == -1500.0
