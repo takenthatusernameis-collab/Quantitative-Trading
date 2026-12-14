@@ -485,24 +485,80 @@ class PortfolioRisk:
             ``positions_value``, ``leverage``, ``current_drawdown``,
             ``peak_value``, and ``risk_attribution`` when present.
 
+        A post-construction mutation is sanitized: each of the six float
+        fields is gated through the strict local ``_plain`` (a finite
+        non-bool ``Real`` becomes a plain ``float`` equal to the stored
+        value, finite negatives preserved; bool/``np.bool_``/``Decimal``/
+        ``str``/``None``/list/non-finite/oversized -> plain ``0.0``;
+        numeric strings are never parsed). ``risk_attribution`` is
+        emitted only when the stored value's callable ``to_dict()``
+        succeeds and returns a ``Mapping``, recursively sanitized by a
+        local int-preserving ``_safe``; ``None``/missing, a non-callable
+        or raising ``to_dict``, or a non-mapping result omits the key
+        entirely. Stored fields are never mutated and ``json.dumps``
+        always works.
+
         Examples:
-            >>> from quant_trading.risk.manager import PortfolioRisk
-            >>> pr = PortfolioRisk(total_market_value=100000.0, cash=50000.0, positions_value=50000.0)
-            >>> d = pr.to_dict()
-            >>> d["cash"], d["positions_value"]
-            (50000.0, 50000.0)
+            >>> from decimal import Decimal
+            >>> from quant_trading.risk.manager import PortfolioRisk, RiskAttribution
+            >>> pr = PortfolioRisk(total_market_value=100000.0, cash=50000.0)
+            >>> pr.to_dict()["cash"]
+            50000.0
+            >>> pr.cash = Decimal("50000.0")
+            >>> pr.to_dict()["cash"], pr.cash == Decimal("50000.0")
+            (0.0, True)
+            >>> pr.risk_attribution = Decimal("5")
+            >>> "risk_attribution" in pr.to_dict()
+            False
+            >>> pr.risk_attribution = RiskAttribution(portfolio_var=0.03)
+            >>> pr.to_dict()["risk_attribution"]["portfolio_var"]
+            0.03
 
         """
+
+        def _safe(value: Any, active: tuple[int, ...] = ()) -> Any:
+            if value is None or isinstance(value, str):
+                return value
+            if isinstance(value, (bool, np.bool_)):
+                return bool(value)
+            if isinstance(value, numbers.Integral):
+                return int(value)
+            if isinstance(value, numbers.Real):
+                return _plain(value)
+            if isinstance(value, Mapping):
+                marker = id(value)
+                if marker in active:
+                    return None
+                nested = active + (marker,)
+                return {
+                    (k if isinstance(k, str) else str(k)): _safe(v, nested)
+                    for k, v in value.items()
+                }
+            if isinstance(value, (list, tuple)):
+                marker = id(value)
+                if marker in active:
+                    return None
+                nested = active + (marker,)
+                return [_safe(item, nested) for item in value]
+            return None
+
         data: dict[str, Any] = {
-            "total_market_value": self.total_market_value,
-            "cash": self.cash,
-            "positions_value": self.positions_value,
-            "leverage": self.leverage,
-            "current_drawdown": self.current_drawdown,
-            "peak_value": self.peak_value,
+            "total_market_value": _plain(self.total_market_value),
+            "cash": _plain(self.cash),
+            "positions_value": _plain(self.positions_value),
+            "leverage": _plain(self.leverage),
+            "current_drawdown": _plain(self.current_drawdown),
+            "peak_value": _plain(self.peak_value),
         }
-        if self.risk_attribution is not None:
-            data["risk_attribution"] = self.risk_attribution.to_dict()
+        value = getattr(self, "risk_attribution", None)
+        if value is not None:
+            try:
+                to_dict = getattr(value, "to_dict", None)
+                serialized = to_dict() if callable(to_dict) else None
+            except Exception:  # noqa: BLE001
+                serialized = None
+            if isinstance(serialized, Mapping):
+                data["risk_attribution"] = _safe(serialized)
         return data
 
     @classmethod

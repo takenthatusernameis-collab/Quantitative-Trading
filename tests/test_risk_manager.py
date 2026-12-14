@@ -3226,5 +3226,423 @@ class TestRiskAttributionToDictPostMutationCoercion:
         assert restored.to_dict() == data
 
 
+class TestPortfolioRiskToDictPostMutationCoercion:
+    """Post-construction mutation of ``PortfolioRisk`` fields is sanitized.
+
+    ``PortfolioRisk.to_dict`` gates every field it reads: the six float
+    fields through the strict local ``_plain`` (a finite non-bool ``Real``
+    --- including ``int``/``np.float64``/``np.int64``/``Fraction`` ---
+    becomes a plain ``float`` equal to the stored value, finite negatives
+    preserved exactly incl. negative ``current_drawdown``;
+    bool/``np.bool_``/``Decimal``/``str``/``None``/list/non-finite/
+    oversized -> plain ``0.0``), and ``risk_attribution`` is emitted only
+    when the stored value's callable ``to_dict()`` succeeds and returns a
+    ``Mapping``, recursively sanitized by an int-preserving ``_safe``
+    (``None``/``str`` preserved, bool -> plain ``bool``, ints stay plain
+    ``int``, other finite reals -> plain ``float``, mappings recursed with
+    ``str(k)`` for non-``str`` keys, lists/tuples -> lists, everything
+    else -> ``None``, cycles -> ``None`` at the revisit). A ``None``/
+    missing value, a non-callable or raising ``to_dict``, or a
+    non-mapping result omits the key entirely (the ``from_dict``
+    non-dict -> ``None`` fallback). Numeric strings are never parsed at
+    serialization (``from_dict``, by contrast, still parses them).
+    Stored fields are never mutated and ``json.dumps`` always works.
+    """
+
+    FLOAT_FIELDS: ClassVar[tuple[str, ...]] = (
+        "total_market_value",
+        "cash",
+        "positions_value",
+        "leverage",
+        "current_drawdown",
+        "peak_value",
+    )
+    BAD_VALUES: ClassVar[tuple[Any, ...]] = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "100",
+        "3.14",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+    )
+    FINITE_VALUES: ClassVar[tuple[tuple[Any, float], ...]] = (
+        (100, 100.0),
+        (150.0, 150.0),
+        (np.float64(2.5), 2.5),
+        (np.int64(7), 7.0),
+        (Fraction(3, 2), 1.5),
+        (-0.5, -0.5),
+    )
+    BAD_ATTRIBUTION_VALUES: ClassVar[tuple[Any, ...]] = (
+        Decimal(5),
+        123,
+        1.5,
+        "x",
+        True,
+        float("nan"),
+        b"x",
+        {1},
+        [1],
+        [{"a": 1}],
+        {"confidence": 0.9},
+        ({"a": 1},),
+    )
+    NON_MAPPING_RESULTS: ClassVar[tuple[Any, ...]] = (
+        Decimal(5),
+        [{"a": 1}],
+        "x",
+        123,
+        None,
+        True,
+        1.5,
+    )
+
+    @staticmethod
+    def _make() -> PortfolioRisk:
+        return PortfolioRisk(
+            total_market_value=100000.0,
+            cash=50000.0,
+            positions_value=50000.0,
+            leverage=1.5,
+            current_drawdown=-0.1,
+            peak_value=110000.0,
+        )
+
+    @staticmethod
+    def _constructed_expected() -> dict[str, Any]:
+        """Expected dict for a freshly constructed portfolio risk."""
+        return {
+            "total_market_value": 100000.0,
+            "cash": 50000.0,
+            "positions_value": 50000.0,
+            "leverage": 1.5,
+            "current_drawdown": -0.1,
+            "peak_value": 110000.0,
+        }
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_float_field_unusable_serializes_zero(self, field: str, bad: Any) -> None:
+        """A mutated unusable float field serializes as plain ``0.0``."""
+        pr = self._make()
+        setattr(pr, field, bad)
+        data = pr.to_dict()
+        assert getattr(pr, field) is bad
+        assert data[field] == 0.0
+        assert type(data[field]) is float
+        expected = self._constructed_expected()
+        expected[field] = 0.0
+        assert data == expected
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", FINITE_VALUES)
+    def test_float_field_finite_serializes_plain_float(
+        self, field: str, mutated: Any, expected_value: float
+    ) -> None:
+        """A finite mutated float field serializes as a plain ``float``."""
+        pr = self._make()
+        setattr(pr, field, mutated)
+        data = pr.to_dict()
+        assert getattr(pr, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is float
+        expected = self._constructed_expected()
+        expected[field] = expected_value
+        assert data == expected
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    def test_deleted_float_field_serializes_zero(self, field: str) -> None:
+        """A deleted float attribute falls back to the class default ``0.0``."""
+        pr = self._make()
+        delattr(pr, field)
+        data = pr.to_dict()
+        assert field not in vars(pr)
+        expected = self._constructed_expected()
+        expected[field] = 0.0
+        assert data == expected
+        json.dumps(data)
+
+    def test_numeric_string_not_parsed_at_serialization(self) -> None:
+        """Strict ``to_dict`` never parses numeric strings (unlike ``from_dict``)."""
+        pr = self._make()
+        pr.cash = "50000.0"  # type: ignore[assignment]
+        data = pr.to_dict()
+        assert data["cash"] == 0.0
+        assert type(data["cash"]) is float
+        assert pr.cash == "50000.0"
+        # The lenient from_dict path still parses the same string.
+        assert PortfolioRisk.from_dict({"cash": "50000.0"}).cash == 50000.0
+
+    @pytest.mark.parametrize("bad", BAD_ATTRIBUTION_VALUES)
+    def test_unusable_attribution_omitted(self, bad: Any) -> None:
+        """A mutated unusable ``risk_attribution`` serializes as absent."""
+        pr = self._make()
+        field = "risk_attribution"
+        setattr(pr, field, bad)
+        data = pr.to_dict()
+        assert getattr(pr, field) is bad
+        assert "risk_attribution" not in data
+        assert data == self._constructed_expected()
+        json.dumps(data)
+
+    def test_bare_object_attribution_omitted(self) -> None:
+        """A bare ``object()`` attribution is omitted, not raw."""
+        pr = self._make()
+        sentinel = object()
+        pr.risk_attribution = sentinel  # type: ignore[assignment]
+        data = pr.to_dict()
+        assert pr.risk_attribution is sentinel
+        assert "risk_attribution" not in data
+        assert data == self._constructed_expected()
+        json.dumps(data)
+
+    def test_none_and_deleted_attribution_omitted(self) -> None:
+        """``None`` and a deleted attribution attribute stay absent."""
+        pr = self._make()
+        assert "risk_attribution" not in pr.to_dict()
+        delattr(pr, "risk_attribution")
+        data = pr.to_dict()
+        assert "risk_attribution" not in vars(pr)
+        assert "risk_attribution" not in data
+        assert data == self._constructed_expected()
+        json.dumps(data)
+
+    def test_raising_to_dict_omitted(self) -> None:
+        """A ``to_dict()`` that raises omits the key instead of leaking."""
+
+        class BadAttribution:
+            def to_dict(self) -> dict[str, Any]:
+                raise RuntimeError("boom")
+
+        pr = self._make()
+        bad = BadAttribution()
+        pr.risk_attribution = bad  # type: ignore[assignment]
+        data = pr.to_dict()
+        assert pr.risk_attribution is bad
+        assert "risk_attribution" not in data
+        assert data == self._constructed_expected()
+        json.dumps(data)
+
+    def test_non_callable_to_dict_omitted(self) -> None:
+        """A non-callable ``to_dict`` attribute omits the key."""
+
+        class NonCallableAttribution:
+            to_dict = 123
+
+        pr = self._make()
+        bad = NonCallableAttribution()
+        pr.risk_attribution = bad  # type: ignore[assignment]
+        data = pr.to_dict()
+        assert pr.risk_attribution is bad
+        assert "risk_attribution" not in data
+        assert data == self._constructed_expected()
+        json.dumps(data)
+
+    @pytest.mark.parametrize("returned", NON_MAPPING_RESULTS)
+    def test_non_mapping_to_dict_result_omitted(self, returned: Any) -> None:
+        """A ``to_dict()`` returning a non-mapping omits the key."""
+
+        class WeirdAttribution:
+            def to_dict(self) -> object:
+                return returned
+
+        pr = self._make()
+        pr.risk_attribution = WeirdAttribution()  # type: ignore[assignment]
+        data = pr.to_dict()
+        assert "risk_attribution" not in data
+        assert data == self._constructed_expected()
+        json.dumps(data)
+
+    def test_mapping_with_bad_leaves_sanitized(self) -> None:
+        """A mapping result is recursively sanitized, ints preserved."""
+
+        class MixedAttribution:
+            def to_dict(self) -> dict[str, Any]:
+                return {
+                    "bad_decimal": Decimal(5),
+                    "bad_object": object(),
+                    "bad_bytes": b"x",
+                    "bad_set": {1},
+                    "non_finite": float("nan"),
+                    "oversized_fraction": Fraction(10**400, 1),
+                    "count": 5,
+                    "np_count": np.int64(7),
+                    "ratio": Fraction(3, 2),
+                    "np_ratio": np.float64(2.5),
+                    "flag": True,
+                    "np_flag": np.bool_(True),
+                    "nothing": None,
+                    "label": "bull",
+                    "pair": (1, "a"),
+                    "nested": {"amount": Decimal(5), "n": 2},
+                }
+
+        pr = self._make()
+        attribution = MixedAttribution()
+        pr.risk_attribution = attribution  # type: ignore[assignment]
+        data = pr.to_dict()
+        assert pr.risk_attribution is attribution
+        assert data["risk_attribution"] == {
+            "bad_decimal": None,
+            "bad_object": None,
+            "bad_bytes": None,
+            "bad_set": None,
+            "non_finite": 0.0,
+            "oversized_fraction": 0.0,
+            "count": 5,
+            "np_count": 7,
+            "ratio": 1.5,
+            "np_ratio": 2.5,
+            "flag": True,
+            "np_flag": True,
+            "nothing": None,
+            "label": "bull",
+            "pair": [1, "a"],
+            "nested": {"amount": None, "n": 2},
+        }
+        nested = data["risk_attribution"]
+        assert type(nested["count"]) is int
+        assert type(nested["np_count"]) is int
+        assert type(nested["ratio"]) is float
+        assert type(nested["np_ratio"]) is float
+        assert type(nested["flag"]) is bool
+        json.dumps(data)
+
+    def test_non_str_keys_and_collision(self) -> None:
+        """Non-``str`` mapping keys serialize via ``str(k)``, last-wins."""
+
+        class KeyedAttribution:
+            def to_dict(self) -> dict[Any, Any]:
+                return {123: 0.5, "123": 0.6, True: 1}
+
+        pr = self._make()
+        pr.risk_attribution = KeyedAttribution()  # type: ignore[assignment]
+        data = pr.to_dict()
+        assert data["risk_attribution"] == {"123": 0.6, "True": 1}
+        json.dumps(data)
+
+    def test_cycle_sanitized_to_none_at_revisit(self) -> None:
+        """A self-referential mapping breaks the cycle with ``None``."""
+
+        class CyclicAttribution:
+            def to_dict(self) -> dict[str, Any]:
+                raw: dict[str, Any] = {"name": "loop"}
+                raw["self"] = raw
+                return raw
+
+        pr = self._make()
+        pr.risk_attribution = CyclicAttribution()  # type: ignore[assignment]
+        data = pr.to_dict()
+        assert data["risk_attribution"] == {"name": "loop", "self": None}
+        json.dumps(data)
+
+    def test_shared_submapping_serializes_fully_twice(self) -> None:
+        """Shared (non-cyclic) submappings are not mistaken for cycles."""
+
+        class SharedAttribution:
+            def to_dict(self) -> dict[str, Any]:
+                shared = {"n": 1}
+                return {"a": shared, "b": shared}
+
+        pr = self._make()
+        pr.risk_attribution = SharedAttribution()  # type: ignore[assignment]
+        data = pr.to_dict()
+        assert data["risk_attribution"] == {"a": {"n": 1}, "b": {"n": 1}}
+        json.dumps(data)
+
+    def test_real_attribution_byte_identical(self) -> None:
+        """A real attribution serializes exactly as its own ``to_dict``."""
+        pr = self._make()
+        attribution = RiskAttribution(
+            confidence=0.9,
+            portfolio_var=-0.02,
+            weights=pd.Series([0.5, 0.5], index=["AAPL", "MSFT"]),
+        )
+        pr.risk_attribution = attribution
+        data = pr.to_dict()
+        assert pr.risk_attribution is attribution
+        assert data["risk_attribution"] == attribution.to_dict()
+        expected = self._constructed_expected()
+        expected["risk_attribution"] = attribution.to_dict()
+        assert data == expected
+        json.dumps(data)
+
+    def test_mutated_real_attribution_serializes_sanitized(self) -> None:
+        """A mutated real attribution emits its own sanitized dict."""
+        pr = self._make()
+        attribution = RiskAttribution(portfolio_var=0.03)
+        attribution.portfolio_var = Decimal(5)  # type: ignore[assignment]
+        pr.risk_attribution = attribution
+        data = pr.to_dict()
+        assert attribution.portfolio_var == Decimal(5)
+        assert data["risk_attribution"] == attribution.to_dict()
+        assert data["risk_attribution"]["portfolio_var"] == 0.0
+        json.dumps(data)
+
+    def test_constructed_state_byte_identical(self) -> None:
+        """A constructed portfolio risk serializes to the expected dict."""
+        assert self._make().to_dict() == self._constructed_expected()
+        pr = self._make()
+        pr.risk_attribution = RiskAttribution()
+        expected = self._constructed_expected()
+        expected["risk_attribution"] = RiskAttribution().to_dict()
+        assert pr.to_dict() == expected
+
+    def test_round_trip_constructed_no_attribution(self) -> None:
+        """A constructed state without attribution round-trips exactly."""
+        pr = self._make()
+        data = pr.to_dict()
+        restored = PortfolioRisk.from_dict(data)
+        assert restored.to_dict() == data
+        assert restored == pr
+
+    def test_round_trip_with_real_attribution(self) -> None:
+        """A constructed state with a real attribution round-trips."""
+        pr = self._make()
+        pr.risk_attribution = RiskAttribution(
+            portfolio_var=-0.02,
+            weights=pd.Series([0.5], index=["AAPL"]),
+        )
+        data = pr.to_dict()
+        restored = PortfolioRisk.from_dict(data)
+        assert restored.to_dict() == data
+
+    def test_omitted_attribution_round_trip_idempotent(self) -> None:
+        """An omitted attribution stays omitted across a round-trip."""
+        pr = self._make()
+        field = "risk_attribution"
+        setattr(pr, field, Decimal(5))
+        data = pr.to_dict()
+        assert "risk_attribution" not in data
+        restored = PortfolioRisk.from_dict(data)
+        assert restored.risk_attribution is None
+        assert restored.to_dict() == data
+        assert "risk_attribution" not in restored.to_dict()
+
+    def test_all_bad_mutation_round_trip_idempotent(self) -> None:
+        """All-bad mutations sanitize to defaults that round-trip exactly."""
+        pr = self._make()
+        for field in self.FLOAT_FIELDS:
+            setattr(pr, field, Decimal(5))
+        bad_attribution = Decimal(5)
+        pr.risk_attribution = bad_attribution  # type: ignore[assignment]
+        data = pr.to_dict()
+        assert data == {field: 0.0 for field in self.FLOAT_FIELDS}
+        assert pr.risk_attribution is bad_attribution
+        json.dumps(data)
+        restored = PortfolioRisk.from_dict(data)
+        assert restored.to_dict() == data
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
