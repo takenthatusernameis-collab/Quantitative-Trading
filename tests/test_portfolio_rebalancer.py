@@ -3183,3 +3183,581 @@ class TestRebalancerHistoryContainerCoercion:
         restored = Rebalancer.from_dict(json.loads(json.dumps(data)), rebalancer.portfolio)
         assert restored.rebalance_history == []
         assert restored.to_dict() == data
+
+
+class TestRebalancerHistoryContentsCoercion:
+    """Mapping ``rebalance_history`` entry *contents* are gated at ``to_dict``.
+
+    Entry contents other than ``timestamp`` (already ``_iso``-gated) were
+    spread raw, so a mutated ``{"portfolio_value": Decimal(5)}`` or
+    ``{"actions": [Decimal(5)]}`` broke ``json.dumps``. Contract pinned
+    here: present known keys use the established field gates
+    (``portfolio_value`` and the execution numerics through the strict
+    finite-float ``_plain`` -> ``0.0``; ``actions`` keeps only ``str``
+    items of a ``list`` else ``[]``; ``executions`` keeps only mapping
+    items of a ``list`` else ``[]``, with present
+    ``symbol``/``action``/``reason`` str-gated to ``""``/``"hold"``/``""``);
+    every other key (and other execution keys) goes through a generic
+    recursive sanitizer (``None``/``str`` preserved, ``bool`` ->
+    plain ``bool``, finite non-bool ``Real`` -> plain ``float`` else
+    ``0.0``, mappings -> ``str``-keyed dicts, ``list``/``tuple`` ->
+    lists, everything else -> ``None``, cycles -> ``None`` at the
+    revisit). Non-``str`` entry keys serialize as ``str(k)``
+    (last-wins). Absent keys stay absent except ``timestamp``, which
+    is always serialized as before. Stored fields are never mutated
+    and ``json.dumps`` always works.
+    """
+
+    BAD_NUMERIC = (
+        Decimal(5),
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        True,
+        False,
+        np.bool_(True),
+        np.bool_(False),
+        "100000.0",
+        None,
+        [1],
+        {"v": 1},
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        b"x",
+    )
+
+    BAD_STRING = (
+        Decimal(5),
+        123,
+        1.5,
+        True,
+        None,
+        [1],
+        {"v": 1},
+        b"AAPL",
+        np.int64(123),
+    )
+
+    @staticmethod
+    def _make(entry: dict[str, Any]) -> Rebalancer:
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        rebalancer = Rebalancer(
+            portfolio,
+            frequency="monthly",
+            target_allocation={"AAPL": 0.6},
+            rebalance_threshold=0.05,
+        )
+        rebalancer.last_rebalance = datetime(2024, 1, 15, 9, 30)
+        rebalancer.rebalance_history = [entry]
+        return rebalancer
+
+    @pytest.mark.parametrize("bad", BAD_NUMERIC)
+    def test_portfolio_value_bad_serializes_zero(self, bad: object) -> None:
+        """An unusable portfolio_value serializes as plain 0.0."""
+        entry: dict[str, Any] = {
+            "timestamp": datetime(2024, 1, 15, 9, 30),
+            "actions": ["AAPL"],
+            "portfolio_value": bad,
+        }
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [
+            {
+                "timestamp": "2024-01-15T09:30:00",
+                "actions": ["AAPL"],
+                "portfolio_value": 0.0,
+            }
+        ]
+        assert type(data["rebalance_history"][0]["portfolio_value"]) is float
+        json.dumps(data)
+        assert rebalancer.rebalance_history[0] is entry
+        assert entry["portfolio_value"] is bad
+        assert entry["actions"] == ["AAPL"]
+
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            (100000.0, 100000.0),
+            (100000, 100000.0),
+            (0, 0.0),
+            (-0.5, -0.5),
+            (np.float64(2.5), 2.5),
+            (np.int64(7), 7.0),
+            (Fraction(5, 2), 2.5),
+        ],
+    )
+    def test_portfolio_value_finite_serializes_plain_float(
+        self, raw: object, expected: float
+    ) -> None:
+        """A finite portfolio_value serializes as a plain equal float."""
+        entry: dict[str, Any] = {"timestamp": None, "portfolio_value": raw}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        serialized = data["rebalance_history"][0]["portfolio_value"]
+        assert type(serialized) is float
+        assert serialized == expected
+        json.dumps(data)
+        assert entry["portfolio_value"] is raw
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            Decimal(5),
+            "AAPL",
+            123,
+            1.5,
+            True,
+            None,
+            {"AAPL": 1},
+            b"AAPL",
+            np.int64(123),
+        ],
+    )
+    def test_actions_non_list_serializes_empty(self, bad: object) -> None:
+        """A non-list actions value serializes as [] (no str iteration)."""
+        entry: dict[str, Any] = {"timestamp": None, "actions": bad}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [{"timestamp": None, "actions": []}]
+        json.dumps(data)
+        assert entry["actions"] is bad
+
+    def test_actions_tuple_serializes_empty(self) -> None:
+        """A mutated tuple actions value serializes as [] deliberately."""
+        entry: dict[str, Any] = {"timestamp": None, "actions": ("AAPL",)}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [{"timestamp": None, "actions": []}]
+        json.dumps(data)
+        assert entry["actions"] == ("AAPL",)
+
+    def test_actions_list_keeps_only_str_items(self) -> None:
+        """Actions list items are filtered to str (np.str_ kept)."""
+        actions: list[Any] = [
+            "AAPL",
+            123,
+            None,
+            Decimal(5),
+            True,
+            b"MSFT",
+            np.str_("MSFT"),
+            ["x"],
+            {"a": 1},
+            float("nan"),
+        ]
+        entry: dict[str, Any] = {"timestamp": None, "actions": actions}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [{"timestamp": None, "actions": ["AAPL", "MSFT"]}]
+        json.dumps(data)
+        assert entry["actions"] is actions
+        assert len(actions) == 10
+        assert actions[0] == "AAPL"
+        assert actions[3] == Decimal(5)
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            Decimal(5),
+            "AAPL",
+            123,
+            True,
+            None,
+            {"symbol": "AAPL"},
+            b"x",
+        ],
+    )
+    def test_executions_non_list_serializes_empty(self, bad: object) -> None:
+        """A non-list executions value serializes as []."""
+        entry: dict[str, Any] = {"timestamp": None, "executions": bad}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [{"timestamp": None, "executions": []}]
+        json.dumps(data)
+        assert entry["executions"] is bad
+
+    def test_executions_skips_non_mapping_and_gates_fields(self) -> None:
+        """Executions: non-mappings skipped, present fields gated."""
+        good_exec: dict[str, Any] = {
+            "symbol": "AAPL",
+            "action": "buy",
+            "requested_quantity": 10.0,
+            "executed_quantity": 9.0,
+            "price": 150.0,
+            "cash_effect": -1350.0,
+            "reason": "target_allocation",
+        }
+        entry: dict[str, Any] = {
+            "timestamp": None,
+            "executions": [good_exec, 123, None, "x", [1], Decimal(5)],
+        }
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [{"timestamp": None, "executions": [good_exec]}]
+        json.dumps(data)
+        assert entry["executions"][0] is good_exec
+        assert len(entry["executions"]) == 6
+
+    @pytest.mark.parametrize("bad", BAD_STRING)
+    @pytest.mark.parametrize(
+        "field,fallback",
+        [("symbol", ""), ("action", "hold"), ("reason", "")],
+    )
+    def test_execution_string_fields_bad_serialize_fallback(
+        self, bad: object, field: str, fallback: str
+    ) -> None:
+        """Bad execution symbol/action/reason serialize to defaults."""
+        exec_entry: dict[str, Any] = {"symbol": "AAPL", "action": "buy", "reason": "r"}
+        exec_entry[field] = bad
+        entry: dict[str, Any] = {"timestamp": None, "executions": [exec_entry]}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        serialized = data["rebalance_history"][0]["executions"][0]
+        assert serialized[field] == fallback
+        assert type(serialized[field]) is str
+        json.dumps(data)
+        assert exec_entry[field] is bad
+
+    @pytest.mark.parametrize("bad", BAD_NUMERIC)
+    @pytest.mark.parametrize(
+        "field",
+        ["requested_quantity", "executed_quantity", "price", "cash_effect"],
+    )
+    def test_execution_numeric_fields_bad_serialize_zero(self, bad: object, field: str) -> None:
+        """Bad execution numerics serialize as plain 0.0."""
+        exec_entry: dict[str, Any] = {
+            "symbol": "AAPL",
+            "action": "buy",
+            "requested_quantity": 10.0,
+            "executed_quantity": 9.0,
+            "price": 150.0,
+            "cash_effect": -1350.0,
+            "reason": "r",
+        }
+        exec_entry[field] = bad
+        entry: dict[str, Any] = {"timestamp": None, "executions": [exec_entry]}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        serialized = data["rebalance_history"][0]["executions"][0]
+        assert serialized[field] == 0.0
+        assert type(serialized[field]) is float
+        json.dumps(data)
+        assert exec_entry[field] is bad
+
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            (10, 10.0),
+            (np.int64(3), 3.0),
+            (np.float64(2.5), 2.5),
+            (Fraction(5, 2), 2.5),
+            (-100.0, -100.0),
+        ],
+    )
+    def test_execution_numeric_finite_serializes_plain_float(
+        self, raw: object, expected: float
+    ) -> None:
+        """Finite execution numerics serialize as plain equal floats."""
+        exec_entry: dict[str, Any] = {"symbol": "AAPL", "price": raw}
+        entry: dict[str, Any] = {"timestamp": None, "executions": [exec_entry]}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        serialized = data["rebalance_history"][0]["executions"][0]["price"]
+        assert type(serialized) is float
+        assert serialized == expected
+        json.dumps(data)
+        assert exec_entry["price"] is raw
+
+    def test_execution_good_and_unknown_keys(self) -> None:
+        """Good execution unchanged; unknown execution keys sanitized."""
+        exec_entry: dict[str, Any] = {
+            "symbol": "AAPL",
+            "action": "buy",
+            "requested_quantity": 10.0,
+            "executed_quantity": 9.0,
+            "price": 150.0,
+            "cash_effect": -1350.0,
+            "reason": "target_allocation",
+            "extra": {"flag": True, "count": 2, "bad": Decimal(5)},
+        }
+        entry: dict[str, Any] = {"timestamp": None, "executions": [exec_entry]}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"][0]["executions"] == [
+            {
+                "symbol": "AAPL",
+                "action": "buy",
+                "requested_quantity": 10.0,
+                "executed_quantity": 9.0,
+                "price": 150.0,
+                "cash_effect": -1350.0,
+                "reason": "target_allocation",
+                "extra": {"flag": True, "count": 2.0, "bad": None},
+            }
+        ]
+        json.dumps(data)
+        assert exec_entry["extra"]["bad"] == Decimal(5)
+
+    def test_execution_absent_keys_stay_absent(self) -> None:
+        """Only present execution keys are gated; none are injected."""
+        entry: dict[str, Any] = {"timestamp": None, "executions": [{"symbol": "AAPL"}]}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"][0]["executions"] == [{"symbol": "AAPL"}]
+        json.dumps(data)
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            Decimal(5),
+            b"x",
+            {1, 2},
+            frozenset({1}),
+            datetime(2024, 1, 15, 9, 30),
+            date(2024, 1, 15),
+            time(12, 0, 0),
+            1 + 2j,
+        ],
+    )
+    def test_unknown_key_unsupported_serializes_none(self, bad: object) -> None:
+        """Unsupported unknown-key values serialize as None."""
+        entry: dict[str, Any] = {"timestamp": None, "custom": bad}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [{"timestamp": None, "custom": None}]
+        json.dumps(data)
+        assert entry["custom"] is bad
+
+    def test_unknown_key_object_serializes_none(self) -> None:
+        """An arbitrary object unknown-key value serializes as None."""
+        sentinel = object()
+        entry: dict[str, Any] = {"timestamp": None, "custom": sentinel}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [{"timestamp": None, "custom": None}]
+        json.dumps(data)
+        assert entry["custom"] is sentinel
+
+    def test_unknown_key_good_nested_preserved_sanitized(self) -> None:
+        """Good nested unknown values preserved; numerics plain float."""
+        entry: dict[str, Any] = {
+            "timestamp": None,
+            "custom": {
+                "count": 2,
+                "ratio": 0.5,
+                "flag": True,
+                "off": False,
+                "name": "x",
+                "nothing": None,
+                "vals": [1, 2.5, "y", False, None, np.int64(3), np.float64(1.5), np.bool_(True)],
+                "pair": (1, "a"),
+            },
+        }
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"][0]["custom"] == {
+            "count": 2.0,
+            "ratio": 0.5,
+            "flag": True,
+            "off": False,
+            "name": "x",
+            "nothing": None,
+            "vals": [1.0, 2.5, "y", False, None, 3.0, 1.5, True],
+            "pair": [1.0, "a"],
+        }
+        json.dumps(data)
+        assert type(data["rebalance_history"][0]["custom"]["count"]) is float
+        assert type(data["rebalance_history"][0]["custom"]["vals"][7]) is bool
+
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), 10**400, Fraction(10**400, 1)])
+    def test_unknown_key_nonfinite_or_oversized_serializes_zero(self, bad: object) -> None:
+        """Non-finite/oversized unknown numerics serialize as 0.0."""
+        entry: dict[str, Any] = {"timestamp": None, "custom": {"v": bad}}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"][0]["custom"] == {"v": 0.0}
+        assert type(data["rebalance_history"][0]["custom"]["v"]) is float
+        json.dumps(data)
+        assert entry["custom"]["v"] is bad
+
+    def test_unknown_key_nested_bad_values_sanitized(self) -> None:
+        """Nested Decimal/bytes in unknown values serialize as None."""
+        entry: dict[str, Any] = {
+            "timestamp": None,
+            "custom": {"vals": [Decimal(5), b"x", "AAPL"], "inner": {"d": Decimal(5)}},
+        }
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"][0]["custom"] == {
+            "vals": [None, None, "AAPL"],
+            "inner": {"d": None},
+        }
+        json.dumps(data)
+
+    def test_non_str_entry_keys_serialize_as_str(self) -> None:
+        """Non-str entry keys serialize as str(k), stored keys intact."""
+        entry: dict[Any, Any] = {123: "a", True: "b", None: "e", Decimal(5): "c"}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [
+            {"123": "a", "True": "b", "None": "e", "5": "c", "timestamp": None}
+        ]
+        json.dumps(data)
+        assert set(entry.keys()) == {123, True, None, Decimal(5)}
+
+    def test_non_str_entry_key_collision_last_wins(self) -> None:
+        """A str(k) key collision resolves last-wins."""
+        entry: dict[Any, Any] = {123: 1, "123": 2}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [{"123": 2.0, "timestamp": None}]
+        json.dumps(data)
+        assert entry[123] == 1
+        assert entry["123"] == 2
+
+    def test_self_referential_unknown_list_serializes_none_at_revisit(self) -> None:
+        """A self-referential unknown list does not recurse forever."""
+        loop: list[Any] = []
+        loop.append(loop)
+        entry: dict[str, Any] = {"timestamp": None, "loop": loop}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [{"timestamp": None, "loop": [None]}]
+        json.dumps(data)
+        assert entry["loop"] is loop
+        assert loop[0] is loop
+
+    def test_self_referential_entry_serializes_none_at_revisit(self) -> None:
+        """A self-referential entry serializes None at the revisit."""
+        entry: dict[str, Any] = {"timestamp": None, "actions": ["AAPL"]}
+        entry["loop_dict"] = entry
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        serialized = data["rebalance_history"][0]
+        assert serialized["loop_dict"]["loop_dict"] is None
+        assert serialized["loop_dict"]["actions"] == ["AAPL"]
+        json.dumps(data)
+        assert entry["loop_dict"] is entry
+
+    def test_absent_known_keys_stay_absent_except_timestamp(self) -> None:
+        """Absent known keys are not injected; timestamp always present."""
+        entry: dict[str, Any] = {"custom": "x"}
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [{"custom": "x", "timestamp": None}]
+        json.dumps(data)
+        assert entry == {"custom": "x"}
+
+    def test_good_construction_entry_serializes_unchanged(self) -> None:
+        """Constructed-style entries (incl executions) unchanged."""
+        entry: dict[str, Any] = {
+            "timestamp": datetime(2024, 1, 15, 9, 30),
+            "actions": ["AAPL"],
+            "portfolio_value": 100000.0,
+            "executions": [
+                {
+                    "symbol": "AAPL",
+                    "action": "buy",
+                    "requested_quantity": 10.0,
+                    "executed_quantity": 9.0,
+                    "price": 150.0,
+                    "cash_effect": -1350.0,
+                    "reason": "target_allocation",
+                }
+            ],
+        }
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [
+            {
+                "timestamp": "2024-01-15T09:30:00",
+                "actions": ["AAPL"],
+                "portfolio_value": 100000.0,
+                "executions": [
+                    {
+                        "symbol": "AAPL",
+                        "action": "buy",
+                        "requested_quantity": 10.0,
+                        "executed_quantity": 9.0,
+                        "price": 150.0,
+                        "cash_effect": -1350.0,
+                        "reason": "target_allocation",
+                    }
+                ],
+            }
+        ]
+        json.dumps(data)
+
+    def test_round_trip_bad_contents_idempotent(self) -> None:
+        """Bad contents round-trip via JSON and are idempotent."""
+        exec_entry: dict[str, Any] = {
+            "symbol": 123,
+            "action": None,
+            "requested_quantity": Decimal(5),
+            "executed_quantity": "9",
+            "price": float("nan"),
+            "cash_effect": 10**400,
+            "reason": True,
+            "extra": [Decimal(5), 1],
+        }
+        entry: dict[str, Any] = {
+            "timestamp": None,
+            "actions": ["AAPL", 123, Decimal(5)],
+            "portfolio_value": Decimal(5),
+            "executions": [exec_entry],
+            "custom": {"vals": [Decimal(5), b"x"], 123: "a"},
+        }
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [
+            {
+                "timestamp": None,
+                "actions": ["AAPL"],
+                "portfolio_value": 0.0,
+                "executions": [
+                    {
+                        "symbol": "",
+                        "action": "hold",
+                        "requested_quantity": 0.0,
+                        "executed_quantity": 0.0,
+                        "price": 0.0,
+                        "cash_effect": 0.0,
+                        "reason": "",
+                        "extra": [None, 1.0],
+                    }
+                ],
+                "custom": {"vals": [None, None], "123": "a"},
+            }
+        ]
+        json.dumps(data)
+        assert entry["portfolio_value"] == Decimal(5)
+        restored = Rebalancer.from_dict(json.loads(json.dumps(data)), rebalancer.portfolio)
+        assert restored.to_dict() == data
+
+    def test_round_trip_good_entry_stabilizes_after_restore(self) -> None:
+        """Good contents survive restore; second cycle is stable.
+
+        History timestamps restored from a serialized dict are ISO
+        strings, which ``_iso`` serializes as ``None`` (the established
+        82nd-session contract, unchanged here), so the first restore
+        normalizes the timestamp and the second cycle is identical.
+        """
+        entry: dict[str, Any] = {
+            "timestamp": datetime(2024, 1, 15, 9, 30),
+            "actions": ["AAPL"],
+            "portfolio_value": 100000.0,
+        }
+        rebalancer = self._make(entry)
+        data = rebalancer.to_dict()
+        json.dumps(data)
+        restored = Rebalancer.from_dict(json.loads(json.dumps(data)), rebalancer.portfolio)
+        restored_data = restored.to_dict()
+        assert restored_data["rebalance_history"] == [
+            {"timestamp": None, "actions": ["AAPL"], "portfolio_value": 100000.0}
+        ]
+        restored2 = Rebalancer.from_dict(
+            json.loads(json.dumps(restored_data)), rebalancer.portfolio
+        )
+        assert restored2.to_dict() == restored_data

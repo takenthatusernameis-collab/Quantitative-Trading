@@ -1673,13 +1673,37 @@ class Rebalancer:
         ``pd.Timestamp``) with a working ``isoformat`` serializes as its ISO
         string and ``None`` as ``None``, while every other value serializes
         as ``None``. The ``rebalance_history`` container itself is gated:
-        a ``list`` serializes its mapping entries exactly as before
-        (non-mapping entries are skipped; timestamps through ``_iso``),
-        while every non-``list`` mutated container (for example
+        a ``list`` serializes its mapping entries (non-mapping entries are
+        skipped; timestamps through ``_iso``; contents as below), while
+        every non-``list`` mutated container (for example
         ``rebalance_history=123``, ``None``, a dict, or a tuple/generator)
         serializes as ``[]`` (the ``from_dict`` fallback), so iteration
         can never leak a ``TypeError`` or break ``json.dumps``. Stored
         fields are never mutated.
+
+        Mapping entry *contents* are gated per present key (absent keys
+        stay absent, except ``timestamp``): a present
+        ``portfolio_value`` goes through the strict finite-float gate
+        (finite non-bool ``Real`` -> plain ``float``, else plain ``0.0``);
+        a present ``actions`` keeps only the ``str`` items of a ``list``
+        (any non-``list``, including a tuple, -> ``[]``); a present
+        ``executions`` keeps only the mapping items of a ``list`` (any
+        non-``list`` -> ``[]``), gating each present execution
+        ``symbol``/``reason`` to ``""`` and ``action`` to ``"hold"`` when
+        not a ``str`` and each present numeric field
+        (``requested_quantity``/``executed_quantity``/``price``/
+        ``cash_effect``) through the strict finite-float gate. Every
+        other key (including other execution keys) goes through a generic
+        recursive sanitizer: ``None``/``str`` are preserved, ``bool``
+        (incl. ``np.bool_``) -> plain ``bool``, a finite non-bool ``Real``
+        -> plain ``float`` (non-finite/oversized -> plain ``0.0``),
+        mappings -> dicts with ``str(k)`` for non-``str`` keys
+        (last-wins on collision), ``list``/``tuple`` -> lists, and
+        everything else (``Decimal``, bytes, sets, ``datetime``/``date``
+        values, arbitrary objects) -> ``None``; a container revisited
+        through a cycle -> ``None`` at the revisit. Non-``str`` entry
+        keys likewise serialize as ``str(k)``. Stored fields are never
+        mutated, so ``json.dumps`` always works.
 
         Returns:
             Dictionary with keys ``frequency``, ``target_allocation``,
@@ -1713,6 +1737,15 @@ class Rebalancer:
             []
             >>> rebalancer.rebalance_history
             123
+            >>> from decimal import Decimal
+            >>> rebalancer.rebalance_history = [
+            ...     {"actions": ["AAPL", 123], "portfolio_value": Decimal(5)}
+            ... ]
+            >>> d = rebalancer.to_dict()
+            >>> d["rebalance_history"]
+            [{'actions': ['AAPL'], 'portfolio_value': 0.0, 'timestamp': None}]
+            >>> rebalancer.rebalance_history
+            [{'actions': ['AAPL', 123], 'portfolio_value': Decimal('5')}]
 
         """
         risk_manager_config = None
@@ -1736,17 +1769,88 @@ class Rebalancer:
             else 0.05
         )
 
-        if isinstance(self.rebalance_history, list):
-            serialized_history = [
-                {
-                    **entry,
-                    "timestamp": _iso(entry.get("timestamp")),
+        def _safe(value: Any, active: tuple[int, ...] = ()) -> Any:
+            if value is None or isinstance(value, str):
+                return value
+            if isinstance(value, (bool, np.bool_)):
+                return bool(value)
+            if isinstance(value, numbers.Real):
+                return _plain(value)
+            if isinstance(value, Mapping):
+                marker = id(value)
+                if marker in active:
+                    return None
+                nested = active + (marker,)
+                return {
+                    (k if isinstance(k, str) else str(k)): _safe(v, nested)
+                    for k, v in value.items()
                 }
-                for entry in self.rebalance_history
-                if isinstance(entry, Mapping)
-            ]
-        else:
-            serialized_history = []
+            if isinstance(value, (list, tuple)):
+                marker = id(value)
+                if marker in active:
+                    return None
+                nested = active + (marker,)
+                return [_safe(item, nested) for item in value]
+            return None
+
+        def _safe_actions(value: Any) -> list[Any]:
+            if not isinstance(value, list):
+                return []
+            return [item for item in value if isinstance(item, str)]
+
+        def _safe_executions(value: Any) -> list[dict[str, Any]]:
+            if not isinstance(value, list):
+                return []
+            serialized_executions: list[dict[str, Any]] = []
+            for exec_entry in value:
+                if not isinstance(exec_entry, Mapping):
+                    continue
+                serialized_exec: dict[str, Any] = {}
+                for exec_key, exec_value in exec_entry.items():
+                    serialized_key = exec_key if isinstance(exec_key, str) else str(exec_key)
+                    if isinstance(exec_key, str) and exec_key in ("symbol", "reason"):
+                        serialized_exec[serialized_key] = (
+                            exec_value if isinstance(exec_value, str) else ""
+                        )
+                    elif isinstance(exec_key, str) and exec_key == "action":
+                        serialized_exec[serialized_key] = (
+                            exec_value if isinstance(exec_value, str) else "hold"
+                        )
+                    elif isinstance(exec_key, str) and exec_key in (
+                        "requested_quantity",
+                        "executed_quantity",
+                        "price",
+                        "cash_effect",
+                    ):
+                        serialized_exec[serialized_key] = _plain(exec_value)
+                    else:
+                        serialized_exec[serialized_key] = _safe(exec_value)
+                serialized_executions.append(serialized_exec)
+            return serialized_executions
+
+        serialized_history: list[dict[str, Any]] = []
+        if isinstance(self.rebalance_history, list):
+            for entry in self.rebalance_history:
+                if not isinstance(entry, Mapping):
+                    continue
+                serialized_entry: dict[str, Any] = {}
+                has_timestamp = False
+                for key, value in entry.items():
+                    serialized_key = key if isinstance(key, str) else str(key)
+                    if isinstance(key, str) and key == "timestamp":
+                        has_timestamp = True
+                        serialized_entry[serialized_key] = _iso(value)
+                    elif isinstance(key, str) and key == "portfolio_value":
+                        serialized_entry[serialized_key] = _plain(value)
+                    elif isinstance(key, str) and key == "actions":
+                        serialized_entry[serialized_key] = _safe_actions(value)
+                    elif isinstance(key, str) and key == "executions":
+                        serialized_entry[serialized_key] = _safe_executions(value)
+                    else:
+                        serialized_entry[serialized_key] = _safe(value)
+                if not has_timestamp and "timestamp" not in serialized_entry:
+                    serialized_entry["timestamp"] = _iso(entry.get("timestamp"))
+                serialized_history.append(serialized_entry)
 
         return {
             "frequency": serialized_frequency,
