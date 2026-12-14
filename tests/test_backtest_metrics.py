@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from fractions import Fraction
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 from unittest.mock import patch
 
 import numpy as np
@@ -1105,3 +1105,270 @@ class TestBacktestMetricsPlainTypeCoercion:
             BacktestMetrics(profit_factor=np.int64(-1))
         with pytest.raises(ValueError, match="invalid num_trades: the value must be non-negative"):
             BacktestMetrics(num_trades=np.int64(-1))
+
+
+class TestBacktestMetricsToDictPostMutationCoercion:
+    """Post-construction mutation of ``BacktestMetrics`` fields is sanitized.
+
+    ``BacktestMetrics.to_dict`` gates every field it reads: each float field
+    is gated through the strict local ``_plain`` (a finite non-bool ``Real``
+    — including ``int``/``np.float64``/``np.int64``/``Fraction`` — becomes
+    a plain ``float`` equal to the stored value, finite negatives and
+    out-of-range values preserved exactly; bool/``np.bool_``/``Decimal``/
+    ``str``/``None``/list/non-finite/oversized -> plain ``0.0``), and each
+    count field is gated through a plain-``int`` preserving gate (a finite
+    non-bool integral incl. integral floats/``Fraction``/``np.int64`` ->
+    plain ``int`` equal value; unusable/non-integral -> plain ``0``).
+    Numeric strings are never parsed. Range and type validation remain
+    ``__post_init__``/``from_dict``'s job: a finite-but-out-of-range value
+    (``win_rate=1.5``, a negative count) is preserved by ``to_dict`` but
+    rejected by ``from_dict``. Stored fields are never mutated and
+    ``json.dumps`` always works.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "100",
+        "3.14",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+    )
+    FLOAT_FIELDS = (
+        "total_return",
+        "total_pnl",
+        "total_return_pct",
+        "annual_return",
+        "annual_return_pct",
+        "volatility",
+        "max_drawdown",
+        "max_drawdown_pct",
+        "sharpe_ratio",
+        "sortino_ratio",
+        "calmar_ratio",
+        "win_rate",
+        "profit_factor",
+        "avg_win",
+        "avg_loss",
+        "largest_win",
+        "largest_loss",
+        "var_95",
+        "var_99",
+        "cvar_95",
+        "cvar_99",
+        "beta",
+        "alpha",
+        "treynor_ratio",
+        "information_ratio",
+        "omega_ratio",
+        "ulcer_index",
+        "unrealized_pnl",
+    )
+    COUNT_FIELDS = (
+        "num_trades",
+        "num_winning_trades",
+        "num_losing_trades",
+    )
+    BAD_INT_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "5",
+        None,
+        [1],
+        5.5,
+        -2.5,
+        Fraction(11, 2),
+        np.float64(5.5),
+        float("nan"),
+        float("inf"),
+    )
+    GOOD_INT_VALUES = (
+        (5, 5),
+        (0, 0),
+        (np.int64(7), 7),
+        (np.int32(3), 3),
+        (np.uint64(9), 9),
+        (5.0, 5),
+        (np.float64(5.0), 5),
+        (Fraction(5, 1), 5),
+        (-3, -3),
+    )
+    FINITE_VALUES = (
+        (100, 100.0),
+        (150.0, 150.0),
+        (np.float64(2.5), 2.5),
+        (np.int64(7), 7.0),
+        (Fraction(3, 2), 1.5),
+    )
+    EXPECTED: ClassVar[dict[str, object]] = {
+        "total_return": 0.0,
+        "total_pnl": 0.0,
+        "total_return_pct": 0.0,
+        "annual_return": 0.0,
+        "annual_return_pct": 0.0,
+        "volatility": 0.0,
+        "max_drawdown": 0.0,
+        "max_drawdown_pct": 0.0,
+        "sharpe_ratio": 0.0,
+        "sortino_ratio": 0.0,
+        "calmar_ratio": 0.0,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "num_trades": 0,
+        "num_winning_trades": 0,
+        "num_losing_trades": 0,
+        "avg_win": 0.0,
+        "avg_loss": 0.0,
+        "largest_win": 0.0,
+        "largest_loss": 0.0,
+        "var_95": 0.0,
+        "var_99": 0.0,
+        "cvar_95": 0.0,
+        "cvar_99": 0.0,
+        "beta": 0.0,
+        "alpha": 0.0,
+        "treynor_ratio": 0.0,
+        "information_ratio": 0.0,
+        "omega_ratio": 0.0,
+        "ulcer_index": 0.0,
+        "unrealized_pnl": 0.0,
+    }
+
+    @staticmethod
+    def _make() -> BacktestMetrics:
+        return BacktestMetrics()
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_float_field_unusable_serializes_zero(self, field: str, bad: object) -> None:
+        """A mutated unusable float field serializes as plain ``0.0``."""
+        metrics = self._make()
+        setattr(metrics, field, bad)
+        data = metrics.to_dict()
+        assert getattr(metrics, field) is bad
+        assert data[field] == 0.0
+        assert type(data[field]) is float
+        assert data == self.EXPECTED
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", COUNT_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_INT_VALUES)
+    def test_count_field_unusable_serializes_zero_int(self, field: str, bad: object) -> None:
+        """A mutated unusable count field serializes as plain ``0``."""
+        metrics = self._make()
+        setattr(metrics, field, bad)
+        data = metrics.to_dict()
+        assert getattr(metrics, field) is bad
+        assert data[field] == 0
+        assert type(data[field]) is int
+        assert data == self.EXPECTED
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", FINITE_VALUES)
+    def test_float_field_finite_serializes_plain_float(
+        self, field: str, mutated: object, expected_value: float
+    ) -> None:
+        """A finite mutated float field serializes as a plain ``float``."""
+        metrics = self._make()
+        setattr(metrics, field, mutated)
+        data = metrics.to_dict()
+        assert getattr(metrics, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is float
+        expected_data = dict(self.EXPECTED)
+        expected_data[field] = expected_value
+        assert data == expected_data
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", COUNT_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", GOOD_INT_VALUES)
+    def test_count_field_integral_serializes_plain_int(
+        self, field: str, mutated: object, expected_value: int
+    ) -> None:
+        """A finite integral count field serializes as a plain ``int``."""
+        metrics = self._make()
+        setattr(metrics, field, mutated)
+        data = metrics.to_dict()
+        assert getattr(metrics, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is int
+        expected_data = dict(self.EXPECTED)
+        expected_data[field] = expected_value
+        assert data == expected_data
+        json.dumps(data)
+
+    def test_finite_out_of_range_and_negative_count_preserved_by_to_dict(self) -> None:
+        """Finite-but-out-of-range floats and a negative count survive to_dict."""
+        metrics = self._make()
+        metrics.win_rate = 1.5
+        metrics.profit_factor = -1.0
+        metrics.num_trades = -3
+        data = metrics.to_dict()
+        assert data["win_rate"] == 1.5
+        assert type(data["win_rate"]) is float
+        assert data["profit_factor"] == -1.0
+        assert data["num_trades"] == -3
+        assert type(data["num_trades"]) is int
+        assert data["total_return"] == 0.0
+        with pytest.raises(ValueError, match="non-negative"):
+            BacktestMetrics.from_dict(data)
+        with pytest.raises(ValueError, match=r"must be in \[0, 1\]"):
+            BacktestMetrics.from_dict({"win_rate": 1.5})
+        with pytest.raises(ValueError, match="non-negative"):
+            BacktestMetrics.from_dict({"num_trades": -3})
+
+    def test_numeric_strings_not_parsed(self) -> None:
+        """Numeric strings are not parsed by to_dict (unlike the lenient _finite)."""
+        from quant_trading.backtest.metrics import _finite
+
+        metrics = self._make()
+        metrics.sharpe_ratio = "1.5"  # type: ignore[assignment]
+        metrics.num_trades = "5"  # type: ignore[assignment]
+        data = metrics.to_dict()
+        assert data["sharpe_ratio"] == 0.0
+        assert type(data["sharpe_ratio"]) is float
+        assert data["num_trades"] == 0
+        assert type(data["num_trades"]) is int
+        # Pin: the lenient _finite still parses numeric strings.
+        assert _finite("3.14") == 3.14
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly built metrics serializes exactly as before, by equality."""
+        metrics = self._make()
+        data = metrics.to_dict()
+        assert data == self.EXPECTED
+        for field in self.FLOAT_FIELDS:
+            assert type(data[field]) is float
+        for field in self.COUNT_FIELDS:
+            assert type(data[field]) is int
+        json.dumps(data)
+        restored = BacktestMetrics.from_dict(data)
+        assert restored.to_dict() == data
+
+    def test_round_trip_after_all_bad_mutation(self) -> None:
+        """Bad-mutated fields round-trip to the defaults, stabilizing on cycle 2."""
+        metrics = self._make()
+        for field in self.FLOAT_FIELDS:
+            setattr(metrics, field, Decimal(5))
+        for field in self.COUNT_FIELDS:
+            setattr(metrics, field, Decimal(5))
+        data = metrics.to_dict()
+        assert data == self.EXPECTED
+        json.dumps(data)
+        restored = BacktestMetrics.from_dict(data)
+        assert restored.to_dict() == self.EXPECTED
+        assert BacktestMetrics.from_dict(restored.to_dict()).to_dict() == self.EXPECTED

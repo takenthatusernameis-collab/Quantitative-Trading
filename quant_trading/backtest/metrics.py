@@ -94,6 +94,56 @@ def _finite(value: Any, default: float = 0.0) -> float:
     return result if math.isfinite(result) else default
 
 
+def _coerce_finite_float(value: Any) -> float | None:
+    """Return ``value`` as a plain ``float`` if it is a finite non-bool Real.
+
+    Booleans (including ``np.bool_``), non-``Real`` values (``Decimal``,
+    ``str``, ``None``, ...), non-finite values, and oversized reals whose
+    ``float()`` conversion overflows all return ``None`` so callers can
+    sanitize them instead of leaking ``TypeError``/``OverflowError``.
+    Numeric strings are *not* parsed.
+
+    Mirrors the local helper in ``engine.py``.
+    """
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        return None
+    try:
+        result = float(value)
+    except OverflowError:
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _plain(value: Any) -> float:
+    """Coerce a float field value to a plain ``float``, falling back to 0.0.
+
+    A finite non-bool ``Real`` (including ``int``, ``np.float64``, ``np.int64``,
+    ``Fraction``) becomes a plain ``float`` equal to the stored value;
+    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-finite, and
+    oversized values become plain ``0.0``. Numeric strings are never parsed.
+    """
+    coerced = _coerce_finite_float(value)
+    return coerced if coerced is not None else 0.0
+
+
+def _plain_int(value: Any) -> int:
+    """Coerce a count field value to a plain ``int``, falling back to 0.
+
+    A finite non-bool integral (including integral floats/``Fraction``/
+    ``np.int64``) becomes a plain ``int`` equal to the stored value;
+    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-integral,
+    non-finite, and oversized values become plain ``0``.
+    """
+    if isinstance(value, (bool, np.bool_)):
+        return 0
+    if isinstance(value, numbers.Integral):
+        return int(value) if _coerce_finite_float(value) is not None else 0
+    coerced = _coerce_finite_float(value)
+    if coerced is None or not coerced.is_integer():
+        return 0
+    return int(coerced)
+
+
 @dataclass
 class BacktestMetrics:
     """Comprehensive backtest performance metrics.
@@ -301,7 +351,23 @@ class BacktestMetrics:
             Dictionary containing all metric values with keys matching
             the attribute names of this dataclass.
 
+        A post-construction mutation of any field is sanitized: each float
+        field is gated through the strict local ``_plain`` (a finite
+        non-bool ``Real`` — including ``int``, ``np.float64``, ``np.int64``,
+        ``Fraction`` — becomes a plain ``float`` equal to the stored value,
+        finite negatives preserved; bool/``np.bool_``/``Decimal``/``str``/
+        ``None``/list/non-finite/oversized -> plain ``0.0``), and each count
+        field is gated through a plain-``int`` preserving gate (a finite
+        non-bool integral — including integral floats/``Fraction``/
+        ``np.int64`` — becomes a plain ``int`` equal to the stored value;
+        unusable -> plain ``0``; finite negatives preserved). Numeric strings
+        are never parsed.
+        Range and type validation remain ``__post_init__``/``from_dict``'s
+        job: a finite-but-out-of-range value (``win_rate=1.5``, a negative
+        count) is preserved by ``to_dict`` but rejected by ``from_dict``.
+
         Examples:
+            >>> from decimal import Decimal
             >>> from quant_trading.backtest.metrics import BacktestMetrics
             >>> metrics = BacktestMetrics(total_return=1000.0, sharpe_ratio=1.5, num_trades=3)
             >>> as_dict = metrics.to_dict()
@@ -309,40 +375,44 @@ class BacktestMetrics:
             (1000.0, 1.5, 3)
             >>> as_dict["win_rate"]
             0.0
+            >>> metrics.total_return = Decimal("5")
+            >>> metrics.num_trades = "x"
+            >>> metrics.to_dict()["total_return"], metrics.to_dict()["num_trades"]
+            (0.0, 0)
 
         """
         return {
-            "total_return": self.total_return,
-            "total_pnl": self.total_pnl,
-            "total_return_pct": self.total_return_pct,
-            "annual_return": self.annual_return,
-            "annual_return_pct": self.annual_return_pct,
-            "volatility": self.volatility,
-            "max_drawdown": self.max_drawdown,
-            "max_drawdown_pct": self.max_drawdown_pct,
-            "sharpe_ratio": self.sharpe_ratio,
-            "sortino_ratio": self.sortino_ratio,
-            "calmar_ratio": self.calmar_ratio,
-            "win_rate": self.win_rate,
-            "profit_factor": self.profit_factor,
-            "num_trades": self.num_trades,
-            "num_winning_trades": self.num_winning_trades,
-            "num_losing_trades": self.num_losing_trades,
-            "avg_win": self.avg_win,
-            "avg_loss": self.avg_loss,
-            "largest_win": self.largest_win,
-            "largest_loss": self.largest_loss,
-            "var_95": self.var_95,
-            "var_99": self.var_99,
-            "cvar_95": self.cvar_95,
-            "cvar_99": self.cvar_99,
-            "beta": self.beta,
-            "alpha": self.alpha,
-            "treynor_ratio": self.treynor_ratio,
-            "information_ratio": self.information_ratio,
-            "omega_ratio": self.omega_ratio,
-            "ulcer_index": self.ulcer_index,
-            "unrealized_pnl": self.unrealized_pnl,
+            "total_return": _plain(self.total_return),
+            "total_pnl": _plain(self.total_pnl),
+            "total_return_pct": _plain(self.total_return_pct),
+            "annual_return": _plain(self.annual_return),
+            "annual_return_pct": _plain(self.annual_return_pct),
+            "volatility": _plain(self.volatility),
+            "max_drawdown": _plain(self.max_drawdown),
+            "max_drawdown_pct": _plain(self.max_drawdown_pct),
+            "sharpe_ratio": _plain(self.sharpe_ratio),
+            "sortino_ratio": _plain(self.sortino_ratio),
+            "calmar_ratio": _plain(self.calmar_ratio),
+            "win_rate": _plain(self.win_rate),
+            "profit_factor": _plain(self.profit_factor),
+            "num_trades": _plain_int(self.num_trades),
+            "num_winning_trades": _plain_int(self.num_winning_trades),
+            "num_losing_trades": _plain_int(self.num_losing_trades),
+            "avg_win": _plain(self.avg_win),
+            "avg_loss": _plain(self.avg_loss),
+            "largest_win": _plain(self.largest_win),
+            "largest_loss": _plain(self.largest_loss),
+            "var_95": _plain(self.var_95),
+            "var_99": _plain(self.var_99),
+            "cvar_95": _plain(self.cvar_95),
+            "cvar_99": _plain(self.cvar_99),
+            "beta": _plain(self.beta),
+            "alpha": _plain(self.alpha),
+            "treynor_ratio": _plain(self.treynor_ratio),
+            "information_ratio": _plain(self.information_ratio),
+            "omega_ratio": _plain(self.omega_ratio),
+            "ulcer_index": _plain(self.ulcer_index),
+            "unrealized_pnl": _plain(self.unrealized_pnl),
         }
 
     @classmethod
