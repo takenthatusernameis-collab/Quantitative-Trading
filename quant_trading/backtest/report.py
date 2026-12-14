@@ -11,7 +11,7 @@ import base64
 import io
 import math
 import numbers
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
 from datetime import datetime
 from html import escape as _html_escape
@@ -109,6 +109,74 @@ def _escape(value: Any) -> str:
         ''
     """
     return _html_escape("" if value is None else str(value))
+
+
+def _attribution_data(result: BacktestResult) -> dict[str, Any] | None:
+    """Extract and sanitize risk attribution data from a BacktestResult.
+
+    Retrieves the ``risk_attribution`` attribute and safely serializes it via
+    its ``to_dict`` method if callable. The returned dictionary is sanitized
+    so that the four breakdown keys (``weights``, ``marginal_var``,
+    ``component_var``, ``volatility_contributions``) are guaranteed to be
+    mappings (empty dict when the stored value is not a mapping). This
+    prevents downstream ``AttributeError`` when calling ``.keys()`` on
+    non-mapping values.
+
+    Behavior:
+    - ``None`` or missing attribution -> ``None``
+    - ``to_dict`` is a raising property or raises on call -> omitted (``None``)
+    - ``to_dict`` exists but is not callable -> falls back to raw value only
+      when there is no callable ``to_dict`` at all (preserving raw-dict
+      rendering), else omitted
+    - ``to_dict`` returns non-``Mapping`` -> omitted
+    - Final value not a ``Mapping`` -> ``None``
+    - Breakdown keys coerced to ``{}`` when not a ``Mapping``
+
+    Args:
+        result: BacktestResult potentially carrying a risk_attribution.
+
+    Returns:
+        Sanitized attribution dictionary, or ``None`` when unavailable.
+    """
+    attr = getattr(result, "risk_attribution", None)
+    if attr is None:
+        return None
+
+    # Retrieve to_dict inside try to catch raising properties
+    try:
+        to_dict = getattr(attr, "to_dict", None)
+    except Exception:
+        # Raising property -> treat as absent
+        return None
+
+    if callable(to_dict):
+        # Callable to_dict: call it and handle exceptions
+        try:
+            data = to_dict()
+        except Exception:
+            return None
+        if not isinstance(data, Mapping):
+            return None
+    else:
+        # No callable to_dict: fall back to raw value (preserves raw-dict rendering)
+        data = attr
+        if not isinstance(data, Mapping):
+            return None
+
+    # Convert to dict and sanitize breakdown keys
+    sanitized = dict(data)
+    breakdown_keys = (
+        "weights",
+        "marginal_var",
+        "component_var",
+        "volatility_contributions",
+    )
+    for key in breakdown_keys:
+        value = sanitized.get(key)
+        if not isinstance(value, Mapping):
+            sanitized[key] = {}
+
+    return sanitized
 
 
 @dataclass
@@ -892,12 +960,8 @@ def _build_trades_table(result: BacktestResult, colors: dict[str, str], max_rows
 
 def _build_risk_attribution_table(result: BacktestResult, colors: dict[str, str]) -> str:
     """Build HTML risk attribution table."""
-    attr = getattr(result, "risk_attribution", None)
-    if attr is None:
-        return ""
-
-    data = attr.to_dict() if hasattr(attr, "to_dict") else attr
-    if not isinstance(data, dict):
+    data = _attribution_data(result)
+    if data is None:
         return ""
 
     summary_rows = [
@@ -1875,15 +1939,11 @@ def _build_comparison_risk_attribution(
         bg = colors["table_row_even"] if i % 2 == 0 else colors["table_row_odd"]
         html.append(f'<tr><td style="background:{bg}">{metric_name}</td>')
         for _, result in results:
-            attr = getattr(result, "risk_attribution", None)
-            if attr is not None:
-                data = attr.to_dict() if hasattr(attr, "to_dict") else attr
-                if isinstance(data, dict):
-                    try:
-                        value = metric_fn(data)
-                    except (TypeError, ValueError, KeyError):
-                        value = "N/A"
-                else:
+            data = _attribution_data(result)
+            if data is not None:
+                try:
+                    value = metric_fn(data)
+                except (TypeError, ValueError, KeyError):
                     value = "N/A"
             else:
                 value = "N/A"
@@ -1893,12 +1953,8 @@ def _build_comparison_risk_attribution(
 
     # Per-symbol breakdown for each strategy
     for idx, (name, result) in enumerate(results):
-        attr = getattr(result, "risk_attribution", None)
-        if attr is None:
-            continue
-
-        data = attr.to_dict() if hasattr(attr, "to_dict") else attr
-        if not isinstance(data, dict):
+        data = _attribution_data(result)
+        if data is None:
             continue
 
         symbols = sorted(
@@ -1965,11 +2021,8 @@ def _create_comparison_risk_attribution_chart(
     var_values: list[float] = []
     vol_values: list[float] = []
     for name, result in results:
-        attr = getattr(result, "risk_attribution", None)
-        if attr is None:
-            continue
-        data = attr.to_dict() if hasattr(attr, "to_dict") else attr
-        if not isinstance(data, dict):
+        data = _attribution_data(result)
+        if data is None:
             continue
         strategy_names.append(name)
         var_values.append(_finite(data.get("portfolio_var", 0)))
