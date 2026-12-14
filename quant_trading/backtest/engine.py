@@ -575,15 +575,37 @@ class BacktestResult:
     def num_trades(self) -> int:
         """Number of completed round trips.
 
+        A finite non-bool integral (including integral floats and
+        ``Fraction``) becomes a plain ``int`` equal to the stored value
+        (negative counts preserved); bool/``np.bool_``, ``Decimal``,
+        ``str`` (never parsed), ``None``, list, non-integral, non-finite,
+        and oversized values become plain ``0``, mirroring ``to_dict``'s
+        ``total_trades`` gate. A missing ``metrics`` attribute yields
+        ``0``. The stored metric is never mutated.
+
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> result = BacktestResult.from_dict({"num_trades": 4})
             >>> result.num_trades
             4
+            >>> result.metrics.num_trades = "x"
+            >>> result.num_trades
+            0
+            >>> result.metrics.num_trades = 5.5
+            >>> result.num_trades
+            0
 
         """
-
-        return int(getattr(self.metrics, "num_trades", 0) or 0)
+        metrics = getattr(self, "metrics", None)
+        value = getattr(metrics, "num_trades", None) if metrics is not None else None
+        if isinstance(value, (bool, np.bool_)):
+            return 0
+        if isinstance(value, numbers.Integral):
+            return int(value) if _coerce_finite_float(value) is not None else 0
+        coerced = _coerce_finite_float(value)
+        if coerced is None or not coerced.is_integer():
+            return 0
+        return int(coerced)
 
     @property
     def trade_count(self) -> int:
@@ -603,116 +625,201 @@ class BacktestResult:
     def win_rate(self) -> float:
         """Win rate as a fraction (0.0-1.0).
 
+        A missing ``metrics`` attribute and any non-``Real``, non-finite,
+        or overflowing value (including ``nan``/``inf``, ``Decimal``,
+        strings, lists, and oversized ints) are sanitized to ``0.0``;
+            finite negatives and finite out-of-range values are preserved
+        exactly. The stored metric is never mutated.
+
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> result = BacktestResult.from_dict({"win_rate": 0.75})
             >>> result.win_rate
             0.75
+            >>> result.metrics.win_rate = "x"
+            >>> result.win_rate
+            0.0
 
         """
-
-        return float(getattr(self.metrics, "win_rate", 0.0) or 0.0)
+        metrics = getattr(self, "metrics", None)
+        value = getattr(metrics, "win_rate", None) if metrics is not None else None
+        coerced = _coerce_finite_float(value)
+        return coerced if coerced is not None else 0.0
 
     @property
     def sharpe_ratio(self) -> float:
         """Annualized Sharpe ratio.
+
+        A missing ``metrics`` attribute and any non-``Real``, non-finite,
+        or overflowing value (including ``nan``/``inf``, ``Decimal``,
+        strings, lists, and oversized ints) are sanitized to ``0.0``;
+            finite negatives and finite out-of-range values are preserved
+        exactly. The stored metric is never mutated.
 
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> result = BacktestResult.from_dict({"sharpe_ratio": 1.5})
             >>> result.sharpe_ratio
             1.5
+            >>> result.metrics.sharpe_ratio = "x"
+            >>> result.sharpe_ratio
+            0.0
 
         """
-
-        return float(getattr(self.metrics, "sharpe_ratio", 0.0) or 0.0)
+        metrics = getattr(self, "metrics", None)
+        value = getattr(metrics, "sharpe_ratio", None) if metrics is not None else None
+        coerced = _coerce_finite_float(value)
+        return coerced if coerced is not None else 0.0
 
     @property
     def sortino_ratio(self) -> float:
         """Annualized Sortino ratio.
+
+        A missing ``metrics`` attribute and any non-``Real``, non-finite,
+        or overflowing value (including ``nan``/``inf``, ``Decimal``,
+        strings, lists, and oversized ints) are sanitized to ``0.0``;
+            finite negatives and finite out-of-range values are preserved
+        exactly. The stored metric is never mutated.
 
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> result = BacktestResult.from_dict({"sortino_ratio": 2.0})
             >>> result.sortino_ratio
             2.0
+            >>> result.metrics.sortino_ratio = "x"
+            >>> result.sortino_ratio
+            0.0
 
         """
-
-        return float(getattr(self.metrics, "sortino_ratio", 0.0) or 0.0)
+        metrics = getattr(self, "metrics", None)
+        value = getattr(metrics, "sortino_ratio", None) if metrics is not None else None
+        coerced = _coerce_finite_float(value)
+        return coerced if coerced is not None else 0.0
 
     @property
     def calmar_ratio(self) -> float:
         """Calmar ratio.
+
+        A missing ``metrics`` attribute and any non-``Real``, non-finite,
+        or overflowing value (including ``nan``/``inf``, ``Decimal``,
+        strings, lists, and oversized ints) are sanitized to ``0.0``;
+            finite negatives and finite out-of-range values are preserved
+        exactly. The stored metric is never mutated.
 
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> result = BacktestResult.from_dict({"calmar_ratio": 0.8})
             >>> result.calmar_ratio
             0.8
+            >>> result.metrics.calmar_ratio = "x"
+            >>> result.calmar_ratio
+            0.0
 
         """
-
-        return float(getattr(self.metrics, "calmar_ratio", 0.0) or 0.0)
+        metrics = getattr(self, "metrics", None)
+        value = getattr(metrics, "calmar_ratio", None) if metrics is not None else None
+        coerced = _coerce_finite_float(value)
+        return coerced if coerced is not None else 0.0
 
     @property
     def profit_factor(self) -> float:
         """Profit factor.
+
+        A missing ``metrics`` attribute and any non-``Real``, non-finite,
+        or overflowing value (including ``nan``/``inf``, ``Decimal``,
+        strings, lists, and oversized ints) are sanitized to ``0.0``;
+            finite negatives and finite out-of-range values are preserved
+        exactly. The stored metric is never mutated.
 
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> result = BacktestResult.from_dict({"profit_factor": 1.3})
             >>> result.profit_factor
             1.3
+            >>> result.metrics.profit_factor = "x"
+            >>> result.profit_factor
+            0.0
 
         """
-
-        return float(getattr(self.metrics, "profit_factor", 0.0) or 0.0)
+        metrics = getattr(self, "metrics", None)
+        value = getattr(metrics, "profit_factor", None) if metrics is not None else None
+        coerced = _coerce_finite_float(value)
+        return coerced if coerced is not None else 0.0
 
     @property
     def max_drawdown_pct(self) -> float:
         """Maximum drawdown as a percentage.
+
+        A missing ``metrics`` attribute and any non-``Real``, non-finite,
+        or overflowing value (including ``nan``/``inf``, ``Decimal``,
+        strings, lists, and oversized ints) are sanitized to ``0.0``;
+            finite negatives and finite out-of-range values are preserved
+        exactly. The stored metric is never mutated.
 
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> result = BacktestResult.from_dict({"max_drawdown_pct": -12.5})
             >>> result.max_drawdown_pct
             -12.5
+            >>> result.metrics.max_drawdown_pct = "x"
+            >>> result.max_drawdown_pct
+            0.0
 
         """
-
-        return float(getattr(self.metrics, "max_drawdown_pct", 0.0) or 0.0)
+        metrics = getattr(self, "metrics", None)
+        value = getattr(metrics, "max_drawdown_pct", None) if metrics is not None else None
+        coerced = _coerce_finite_float(value)
+        return coerced if coerced is not None else 0.0
 
     @property
     def max_drawdown(self) -> float:
         """Maximum drawdown as a decimal.
+
+        A missing ``metrics`` attribute and any non-``Real``, non-finite,
+        or overflowing value (including ``nan``/``inf``, ``Decimal``,
+        strings, lists, and oversized ints) are sanitized to ``0.0``;
+            finite negatives and finite out-of-range values are preserved
+        exactly. The stored metric is never mutated.
 
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> result = BacktestResult.from_dict({"max_drawdown": -0.125})
             >>> result.max_drawdown
             -0.125
+            >>> result.metrics.max_drawdown = "x"
+            >>> result.max_drawdown
+            0.0
 
         """
-
-        return float(getattr(self.metrics, "max_drawdown", 0.0) or 0.0)
+        metrics = getattr(self, "metrics", None)
+        value = getattr(metrics, "max_drawdown", None) if metrics is not None else None
+        coerced = _coerce_finite_float(value)
+        return coerced if coerced is not None else 0.0
 
     @property
     def total_pnl(self) -> float:
         """Total realized PnL.
+
+        A missing ``metrics`` attribute and any non-``Real``, non-finite,
+        or overflowing value (including ``nan``/``inf``, ``Decimal``,
+        strings, lists, and oversized ints) are sanitized to ``0.0``;
+            finite negatives and finite out-of-range values are preserved
+        exactly. The stored metric is never mutated.
 
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> result = BacktestResult.from_dict({"total_pnl": 5000.0})
             >>> result.total_pnl
             5000.0
+            >>> result.metrics.total_pnl = "x"
+            >>> result.total_pnl
+            0.0
 
         """
-
-        metrics = self.metrics
-        if metrics is None:
-            return 0.0
-        return float(getattr(metrics, "total_pnl", 0.0) or 0.0)
+        metrics = getattr(self, "metrics", None)
+        value = getattr(metrics, "total_pnl", None) if metrics is not None else None
+        coerced = _coerce_finite_float(value)
+        return coerced if coerced is not None else 0.0
 
     def to_dataframe(self) -> pd.DataFrame:
         """Convert key results to a DataFrame.

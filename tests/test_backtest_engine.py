@@ -572,6 +572,200 @@ class TestBacktestResultUnrealizedPnlCoercion:
         del result.metrics
         assert result.unrealized_pnl == 0.0
 
+
+class TestBacktestResultMetricPropertiesCoercion:
+    """The remaining ``BacktestResult`` metric properties sanitize mutated metrics.
+
+    ``win_rate``/``sharpe_ratio``/``sortino_ratio``/``calmar_ratio``/
+    ``profit_factor``/``max_drawdown_pct``/``max_drawdown``/``total_pnl``
+    read the metric via ``getattr`` on ``getattr(self, "metrics", None)``
+    and coerce through the module's strict ``_coerce_finite_float``:
+    a finite non-bool ``Real`` becomes a plain ``float`` equal to the
+    stored value (finite negatives and finite out-of-range values
+    preserved exactly); bool/``np.bool_``, ``Decimal``, ``str`` (numeric
+    strings are never parsed), ``None``, list, non-finite, and oversized
+    values become plain ``0.0``. ``num_trades``/``trade_count`` mirror
+    ``to_dict``'s ``_plain_int``: a finite non-bool integral becomes a
+    plain ``int`` equal to the stored value (negative counts preserved);
+    bool/``Decimal``/``str``/non-integral/non-finite/oversized become
+    plain ``0`` (the former silent ``int(5.5) == 5`` truncation is gone).
+    Stored metrics are never mutated.
+    """
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "win_rate",
+            "sharpe_ratio",
+            "sortino_ratio",
+            "calmar_ratio",
+            "profit_factor",
+            "max_drawdown_pct",
+            "max_drawdown",
+            "total_pnl",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "x",
+            [1],
+            None,
+            True,
+            False,
+            np.bool_(True),
+            Decimal("5"),
+            "1.5",
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            10**400,
+        ],
+    )
+    def test_mutated_float_metric_returns_zero(self, field: str, value: object) -> None:
+        result = BacktestResult.from_dict({})
+        setattr(result.metrics, field, value)
+        got = getattr(result, field)
+        assert got == 0.0
+        assert type(got) is float
+        # Stored value is never mutated or coerced in place.
+        assert getattr(result.metrics, field) is value
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "win_rate",
+            "sharpe_ratio",
+            "sortino_ratio",
+            "calmar_ratio",
+            "profit_factor",
+            "max_drawdown_pct",
+            "max_drawdown",
+            "total_pnl",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (250.0, 250.0),
+            (-25.0, -25.0),
+            (0, 0.0),
+            (100, 100.0),
+            (np.float64(2.5), 2.5),
+            (np.int64(7), 7.0),
+            (Fraction(5, 2), 2.5),
+        ],
+    )
+    def test_finite_float_metric_passes_through_as_plain_float(
+        self, field: str, value: object, expected: float
+    ) -> None:
+        result = BacktestResult.from_dict({})
+        setattr(result.metrics, field, value)
+        got = getattr(result, field)
+        assert got == expected
+        assert type(got) is float
+
+    def test_finite_out_of_range_float_metric_preserved(self) -> None:
+        result = BacktestResult.from_dict({})
+        result.metrics.win_rate = 1.5  # type: ignore[assignment]
+        result.metrics.profit_factor = -1.0  # type: ignore[assignment]
+        assert result.win_rate == 1.5
+        assert type(result.win_rate) is float
+        assert result.profit_factor == -1.0
+        assert type(result.profit_factor) is float
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "x",
+            "5",
+            [1],
+            None,
+            True,
+            False,
+            np.bool_(True),
+            Decimal("5"),
+            5.5,
+            Fraction(5, 2),
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            10**400,
+            Fraction(10**400, 1),
+        ],
+    )
+    def test_mutated_num_trades_returns_zero(self, value: object) -> None:
+        result = BacktestResult.from_dict({"num_trades": 4})
+        result.metrics.num_trades = value  # type: ignore[assignment]
+        assert result.num_trades == 0
+        assert type(result.num_trades) is int
+        assert result.trade_count == 0
+        assert type(result.trade_count) is int
+        assert result.metrics.num_trades is value
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (5, 5),
+            (0, 0),
+            (-3, -3),
+            (np.int64(7), 7),
+            (np.int32(3), 3),
+            (np.uint64(9), 9),
+            (5.0, 5),
+            (np.float64(5.0), 5),
+            (Fraction(5, 1), 5),
+        ],
+    )
+    def test_integral_num_trades_passes_through_as_plain_int(
+        self, value: object, expected: int
+    ) -> None:
+        result = BacktestResult.from_dict({"num_trades": 4})
+        result.metrics.num_trades = value  # type: ignore[assignment]
+        assert result.num_trades == expected
+        assert type(result.num_trades) is int
+        assert result.trade_count == expected
+        assert type(result.trade_count) is int
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "win_rate",
+            "sharpe_ratio",
+            "sortino_ratio",
+            "calmar_ratio",
+            "profit_factor",
+            "max_drawdown_pct",
+            "max_drawdown",
+            "total_pnl",
+            "num_trades",
+            "trade_count",
+        ],
+    )
+    def test_missing_metrics_attribute_returns_zero(self, field: str) -> None:
+        result = BacktestResult.from_dict({})
+        del result.metrics
+        got = getattr(result, field)
+        assert got == 0.0 or got == 0
+        assert type(got) in (float, int)
+
+    @pytest.mark.parametrize("field", ["win_rate", "sharpe_ratio", "total_pnl", "num_trades"])
+    def test_deleted_metric_field_returns_zero(self, field: str) -> None:
+        result = BacktestResult.from_dict({})
+        delattr(result.metrics, field)
+        got = getattr(result, field)
+        assert got == 0.0 or got == 0
+        assert type(got) in (float, int)
+
+    @pytest.mark.parametrize("field", ["win_rate", "total_pnl", "num_trades"])
+    def test_none_metrics_returns_zero(self, field: str) -> None:
+        result = BacktestResult.from_dict({})
+        result.metrics = None  # type: ignore[assignment]
+        got = getattr(result, field)
+        assert got == 0.0 or got == 0
+        assert type(got) in (float, int)
+
+
 def test_backtest_result_to_json_writes_file(tmp_path: Path) -> None:
     """to_json() writes the serialized object to ``path`` and returns the same text."""
     from quant_trading.backtest.metrics import BacktestMetrics
