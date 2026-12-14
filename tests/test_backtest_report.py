@@ -3488,7 +3488,12 @@ def test_generate_comparison_report_escapes_untrusted_text() -> None:
 
 def test_attribution_data_mixed_type_breakdown_keys_become_str() -> None:
     """Mixed-type breakdown keys must not leak from sorted() downstream."""
-    from quant_trading.backtest.report import _attribution_data
+    from quant_trading.backtest.report import (
+        _attribution_data,
+        _build_comparison_risk_attribution,
+        _build_risk_attribution_table,
+        _get_theme_colors,
+    )
 
     weights: dict[Any, float] = {1: 0.5, "AAPL": 0.25, None: 0.1}
     raw = {"portfolio_var": 0.05, "weights": weights}
@@ -3527,7 +3532,11 @@ def test_attribution_data_breakdown_key_collision_last_wins() -> None:
 
 def test_attribution_data_breakdown_items_raises_becomes_empty() -> None:
     """A breakdown mapping whose items() raises renders with empty breakdown."""
-    from quant_trading.backtest.report import _attribution_data
+    from quant_trading.backtest.report import (
+        _attribution_data,
+        _build_risk_attribution_table,
+        _get_theme_colors,
+    )
 
     class RaisingItemsAttribution(dict):
         def items(self) -> Any:
@@ -3554,7 +3563,12 @@ def test_attribution_data_unusable_top_level_mapping_is_absent() -> None:
     """A to_dict mapping that cannot be copied to dict is treated absent."""
     from collections.abc import Mapping
 
-    from quant_trading.backtest.report import _attribution_data
+    from quant_trading.backtest.report import (
+        _attribution_data,
+        _build_comparison_risk_attribution,
+        _build_risk_attribution_table,
+        _get_theme_colors,
+    )
 
     class BadTopMapping(Mapping):
         def __getitem__(self, key: Any) -> Any:
@@ -3586,6 +3600,12 @@ def test_attribution_data_unusable_top_level_mapping_is_absent() -> None:
 
 def test_comparison_attribution_numpy_array_does_not_leak() -> None:
     """A numpy-array attribution must not leak from the truthiness gate."""
+    from quant_trading.backtest.report import (
+        _build_comparison_risk_attribution,
+        _build_risk_attribution_table,
+        _get_theme_colors,
+    )
+
     result = _create_sample_result()
     result.risk_attribution = np.array([1, 2])  # type: ignore[assignment]
     assert _build_risk_attribution_table(result, _get_theme_colors("light")) == ""
@@ -3598,6 +3618,12 @@ def test_comparison_attribution_numpy_array_does_not_leak() -> None:
 
 def test_comparison_attribution_empty_dict_renders_section() -> None:
     """Identity gate: an empty-dict attribution counts as present."""
+    from quant_trading.backtest.report import (
+        _build_comparison_risk_attribution,
+        _build_risk_attribution_table,
+        _get_theme_colors,
+    )
+
     result = _create_sample_result()
     result.risk_attribution = {}  # type: ignore[assignment]
     assert _build_risk_attribution_table(result, _get_theme_colors("light")) != ""
@@ -3609,7 +3635,12 @@ def test_comparison_attribution_empty_dict_renders_section() -> None:
 
 def test_attribution_data_deleted_attribute_is_absent() -> None:
     """Deleting risk_attribution treats it as absent at every site."""
-    from quant_trading.backtest.report import _attribution_data
+    from quant_trading.backtest.report import (
+        _attribution_data,
+        _build_comparison_risk_attribution,
+        _build_risk_attribution_table,
+        _get_theme_colors,
+    )
 
     result = _create_sample_result()
     del result.risk_attribution

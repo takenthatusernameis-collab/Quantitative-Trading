@@ -1,3 +1,32 @@
+## Session 2026-12-14 (98th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 97th session's assigned next task: fixed the 6 pre-existing `NameError` failures in `tests/test_backtest_report.py` by adding the missing local report imports to the 6 affected test functions. No source changes; `_attribution_data` and `quant_trading/backtest/report.py` untouched, per the assignment.
+
+### What changed
+- `tests/test_backtest_report.py` — added missing local imports (parenthesized, mirroring existing style): `test_attribution_data_mixed_type_breakdown_keys_become_str` (`_build_comparison_risk_attribution`, `_build_risk_attribution_table`, `_get_theme_colors` alongside `_attribution_data`), `test_attribution_data_breakdown_items_raises_becomes_empty` (`_build_risk_attribution_table`, `_get_theme_colors`), `test_attribution_data_unusable_top_level_mapping_is_absent` (all three), `test_comparison_attribution_numpy_array_does_not_leak` (all three; previously no local import at all), `test_comparison_attribution_empty_dict_renders_section` (all three), `test_attribution_data_deleted_attribute_is_absent` (all three alongside `_attribution_data`). +35/-4, tests only.
+- `HANDOFF_NEXT_AGENT.md` — this 98th entry only (on top of the 97th).
+
+### Verified (this session)
+- Pre-fix reproduction: `tests/test_backtest_report.py` **6 failed, 117 passed, 63 skipped** — all 6 the assigned `NameError: name '_build_risk_attribution_table' is not defined`.
+- Post-fix: the 6 named tests individually **6 passed**; full `tests/test_backtest_report.py` **123 passed, 63 skipped** (117 + 6, 0 failed; matplotlib-dependent tests still skip — unchanged).
+- Consumer batch (`test_serialization_roundtrip` + `test_from_dict_robustness` + `test_edge_case_invariants` + `test_backtest_engine` + `test_backtest_metrics`): **1786 passed**.
+- `git diff --check` clean; all added lines <=100 chars (pre-existing >100-char lines elsewhere untouched). `ruff`/`black`/`mypy` are **not installed** in this environment; not run and not claimed. Full suite (`pytest -q`, ~700s) not rerun.
+- `tests/test_repository_integrity.py`: **3 failed, 50 passed, 3 skipped** — unchanged pre-existing empty-Examples guards; this test-only change adds none.
+
+### Failed approaches
+- None (straightforward missing-import fix; all 6 went green on first rerun, confirming the diagnosis that only the imports were missing — the underlying `_attribution_data` behavior was already correct).
+
+### Remains unresolved
+- `PortfolioRisk.total_value` property (`quant_trading/risk/manager.py:615-629`) returns `self.total_market_value` raw. Fresh probe this session: mutated `Decimal("5")` -> `Decimal('5')`, `"x"` -> `"x"`, `[1]` -> `[1]`, `None` -> `None`, `True` -> `True`, `nan`/`inf` pass through, `10**400` passes through as a raw oversized `int`, finite `100` passes through as `int` (not plain `float`); deleted `total_market_value` already yields `0.0` via the dataclass class default. `to_dict` is unaffected (already gated through the module's strict `_plain` at `manager.py:112` in the 96th session). Natural next slice, mirroring the 97th session's `BacktestResult.unrealized_pnl` gating. See next task.
+- Generic-sanitizer pathological limits (custom mapping whose `.items()` raises, non-`str` key whose `__str__` raises, recursion-depth nesting) — accepted series precedent; cycles guarded.
+- `test_repository_integrity.py`: 3 pre-existing failures (empty-Examples guards); mypy tool absent. `test_mean_variance.py` requires scipy (not installed); network provider tests require API keys; matplotlib absent (63 report tests skipped).
+
+### Next task (one, bounded)
+Gate `PortfolioRisk.total_value` only (`quant_trading/risk/manager.py:615-629`; do not touch `PortfolioRisk.to_dict`, already gated in the 96th session, and do not touch the direct `total_market_value` readers elsewhere in the module): return `_plain(getattr(self, "total_market_value", None))` using the module's existing strict `_plain` (`manager.py:112`) — the `getattr` mirrors the 97th session's `BacktestResult.unrealized_pnl` pattern (`quant_trading/backtest/engine.py:532`); a deleted field already yields the class default `0.0`, and `getattr(..., None)` -> `_plain` -> `0.0` must also yield `0.0` — pin both. Contract: finite non-bool `Real` (incl. `int`/`np.float64`/`np.int64`/`Fraction`/negative `-25.0`) -> plain `float` equal value (`type is float`); bool/`np.bool_`/`Decimal`/`str` (numeric strings *not* parsed)/`None`/list/non-finite (`nan`/`inf`/`-inf`)/oversized (`10**400`) -> plain `0.0`; stored `total_market_value` never mutated. Extend the property docstring with the contract plus mutated-value doctests (`Decimal`/string/`nan` -> `0.0`, `-25.0` preserved), keeping the existing `100000.0` doctest. Add tests in `tests/test_risk_manager.py` mirroring `TestBacktestResultUnrealizedPnlCoercion` (`tests/test_backtest_engine.py:522`, 97th session): BAD matrix -> `0.0` (type is float) + stored identity; finite variants -> plain equal `float`; deleted `total_market_value` -> `0.0`. Verify: new tests pass; doctests of `quant_trading/risk/manager.py`; `test_risk_manager` + `test_risk_metrics` + `test_risk_attribution` batch and the consumer batch show no new failures. Evidence: fresh probe above (all leaks raw) on current HEAD.
+
+---
+
 ## Session 2026-12-14 (97th) — COMPLETED (handoff to next agent)
 
 ### Task executed
