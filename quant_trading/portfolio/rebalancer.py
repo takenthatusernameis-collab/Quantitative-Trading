@@ -1648,6 +1648,26 @@ class Rebalancer:
         The portfolio reference is not serialized; it must be provided when
         reconstructing the rebalancer via :meth:`from_dict`.
 
+        ``frequency`` is type-gated: a ``str`` (incl. ``str``
+        subclass/``np.str_``) passes through unchanged (with no enum
+        validation), while every non-``str`` serializes as the
+        ``from_dict`` default ``"monthly"`` itself, not ``str(bad)``.
+        ``target_allocation``: a non-mapping mutated value serializes as
+        ``{}`` (the ``from_dict`` fallback) instead of leaking a
+        ``TypeError`` from ``dict(...)``; for a mapping, each value is
+        coerced through :func:`_coerce_finite_float` (a finite non-bool
+        ``Real`` serializes as a plain ``float`` equal to the value —
+        finite negatives preserved; an unusable value serializes as
+        plain ``0.0``, numeric strings are *not* parsed at serialization
+        even though lenient ``from_dict`` parses them) and each
+        non-``str`` key serializes as ``str(k)``, mirroring
+        ``from_dict``. ``rebalance_threshold`` mirrors ``from_dict``
+        (this field has a validated range and a non-``0.0`` default): a
+        finite non-bool ``Real`` in ``[0, 1]`` serializes as a plain
+        ``float`` equal to the value, while every other value — including
+        a finite out-of-range value — serializes as plain ``0.05``.
+        Stored fields are never mutated, so ``json.dumps`` always works.
+
         ``last_rebalance`` and each ``rebalance_history`` entry timestamp are
         serialized through :func:`_iso`: a ``datetime`` (including
         ``pd.Timestamp``) with a working ``isoformat`` serializes as its ISO
@@ -1676,16 +1696,41 @@ class Rebalancer:
             'monthly'
             >>> d["target_allocation"]
             {'AAPL': 0.6}
+            >>> rebalancer.frequency = 123
+            >>> rebalancer.target_allocation = {"AAPL": "0.5"}
+            >>> rebalancer.rebalance_threshold = 2.0
+            >>> d = rebalancer.to_dict()
+            >>> d["frequency"], d["target_allocation"], d["rebalance_threshold"]
+            ('monthly', {'AAPL': 0.0}, 0.05)
+            >>> rebalancer.frequency, rebalancer.rebalance_threshold
+            (123, 2.0)
 
         """
         risk_manager_config = None
         if self.risk_manager is not None:
             risk_manager_config = self.risk_manager.portfolio_limit.to_dict()
 
+        def _plain(value: Any) -> float:
+            coerced = _coerce_finite_float(value)
+            return coerced if coerced is not None else 0.0
+
+        serialized_frequency = self.frequency if isinstance(self.frequency, str) else "monthly"
+        serialized_target_allocation: dict[str, float] = {}
+        if isinstance(self.target_allocation, Mapping):
+            for key, value in self.target_allocation.items():
+                serialized_key = key if isinstance(key, str) else str(key)
+                serialized_target_allocation[serialized_key] = _plain(value)
+        coerced_threshold = _coerce_finite_float(self.rebalance_threshold)
+        serialized_threshold = (
+            coerced_threshold
+            if coerced_threshold is not None and 0.0 <= coerced_threshold <= 1.0
+            else 0.05
+        )
+
         return {
-            "frequency": self.frequency,
-            "target_allocation": dict(self.target_allocation),
-            "rebalance_threshold": self.rebalance_threshold,
+            "frequency": serialized_frequency,
+            "target_allocation": serialized_target_allocation,
+            "rebalance_threshold": serialized_threshold,
             "last_rebalance": _iso(self.last_rebalance),
             "rebalance_history": [
                 {

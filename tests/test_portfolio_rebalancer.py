@@ -2705,3 +2705,335 @@ class TestRebalanceExecutionNumericPostMutationCoercion:
         assert restored.timestamp == datetime(2026, 1, 1, 12, 0, 0)
         for numeric_field in self.NUMERIC_FIELDS:
             assert getattr(restored, numeric_field) == 0.0
+
+
+class TestRebalancerConfigPostMutationCoercion:
+    """Post-construction mutation of config fields is sanitized at ``to_dict``.
+
+    ``frequency``: a ``str`` (incl. subclass/``np.str_``) passes through
+    unchanged with no enum validation, every non-``str`` serializes as the
+    ``from_dict`` default ``"monthly"`` itself (not ``str(bad)``).
+    ``target_allocation``: a non-mapping serializes as ``{}`` (the
+    ``from_dict`` fallback) instead of leaking ``TypeError`` from
+    ``dict(...)``; a mapping's values go through the strict
+    ``_coerce_finite_float`` (finite non-bool ``Real`` -> plain ``float``
+    equal value, negatives preserved; bool/``np.bool_``/``Decimal``/``str``
+    (numeric strings are *not* parsed at serialization, unlike lenient
+    ``from_dict``)/``None``/list/non-finite/oversized -> plain ``0.0``) and
+    non-``str`` keys serialize as ``str(k)``, mirroring ``from_dict``.
+    ``rebalance_threshold`` mirrors ``from_dict`` (this field has a
+    validated range and a non-``0.0`` default, so the Trade-style ``0.0``
+    fallback with out-of-range finite values preserved is deliberately
+    *not* used): a finite non-bool ``Real`` in ``[0, 1]`` -> plain
+    ``float`` equal value; everything else, including finite
+    out-of-range values, -> plain ``0.05``. Stored fields are never
+    mutated and ``json.dumps`` always works.
+    """
+
+    BAD_FREQUENCIES = (
+        123,
+        None,
+        True,
+        False,
+        3.14,
+        [1],
+        {"frequency": "monthly"},
+        Decimal(5),
+        b"monthly",
+        np.int64(123),
+    )
+    GOOD_FREQUENCIES = ("weekly", "daily", "", "bogus", np.str_("weekly"))
+    NON_MAPPING_ALLOCATIONS = (
+        123,
+        None,
+        "AAPL",
+        1.5,
+        True,
+        [1],
+        [("AAPL", 0.6)],
+        {"AAPL"},
+        Decimal(5),
+        b"AAPL",
+        np.int64(123),
+    )
+    BAD_ALLOCATION_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "0.5",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+    )
+    FINITE_ALLOCATION_VALUES = (
+        (1, 1.0),
+        (0.6, 0.6),
+        (np.float64(0.5), 0.5),
+        (np.int64(1), 1.0),
+        (Fraction(1, 2), 0.5),
+        (-0.5, -0.5),
+    )
+    BAD_THRESHOLDS = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "0.1",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+        2.0,
+        -0.5,
+        1.0001,
+        -0.0001,
+    )
+    GOOD_THRESHOLDS = (
+        (0.0, 0.0),
+        (1.0, 1.0),
+        (0.05, 0.05),
+        (0, 0.0),
+        (1, 1.0),
+        (np.float64(0.25), 0.25),
+        (np.int64(0), 0.0),
+        (Fraction(1, 2), 0.5),
+    )
+
+    @staticmethod
+    def _make() -> Rebalancer:
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        return Rebalancer(
+            portfolio,
+            frequency="monthly",
+            target_allocation={"AAPL": 0.6},
+            rebalance_threshold=0.05,
+        )
+
+    @staticmethod
+    def _expected() -> dict[str, object]:
+        return {
+            "frequency": "monthly",
+            "target_allocation": {"AAPL": 0.6},
+            "rebalance_threshold": 0.05,
+            "last_rebalance": None,
+            "rebalance_history": [],
+            "risk_manager_config": None,
+        }
+
+    @pytest.mark.parametrize("bad", BAD_FREQUENCIES)
+    def test_to_dict_unusable_frequency_serializes_monthly(self, bad: object) -> None:
+        """To_dict emits the "monthly" default for a non-str frequency."""
+        rebalancer = self._make()
+        rebalancer.frequency = bad  # type: ignore[assignment]
+        data = rebalancer.to_dict()
+        assert rebalancer.frequency is bad
+        assert data["frequency"] == "monthly"
+        assert type(data["frequency"]) is str
+        assert data == self._expected()
+        json.dumps(data)
+
+    @pytest.mark.parametrize("good", GOOD_FREQUENCIES)
+    def test_to_dict_str_frequency_passes_through(self, good: object) -> None:
+        """A str frequency (incl. np.str_/"bogus") passes through unchanged."""
+        rebalancer = self._make()
+        rebalancer.frequency = good  # type: ignore[assignment]
+        data = rebalancer.to_dict()
+        assert rebalancer.frequency is good
+        assert data["frequency"] == good
+        json.dumps(data)
+
+    @pytest.mark.parametrize("bad", NON_MAPPING_ALLOCATIONS)
+    def test_to_dict_non_mapping_allocation_serializes_empty(self, bad: object) -> None:
+        """A non-mapping target_allocation serializes as {} (no TypeError leak)."""
+        rebalancer = self._make()
+        rebalancer.target_allocation = bad  # type: ignore[assignment]
+        data = rebalancer.to_dict()
+        assert rebalancer.target_allocation is bad
+        assert data["target_allocation"] == {}
+        expected = self._expected()
+        expected["target_allocation"] = {}
+        assert data == expected
+        json.dumps(data)
+
+    @pytest.mark.parametrize("bad", BAD_ALLOCATION_VALUES)
+    def test_to_dict_unusable_allocation_value_serializes_zero(self, bad: object) -> None:
+        """An unusable allocation value serializes as plain 0.0."""
+        rebalancer = self._make()
+        mutated = {"AAPL": bad}
+        rebalancer.target_allocation = mutated  # type: ignore[assignment]
+        data = rebalancer.to_dict()
+        assert rebalancer.target_allocation is mutated
+        assert mutated["AAPL"] is bad
+        assert data["target_allocation"] == {"AAPL": 0.0}
+        assert type(data["target_allocation"]["AAPL"]) is float
+        assert data["target_allocation"] is not mutated
+        expected = self._expected()
+        expected["target_allocation"] = {"AAPL": 0.0}
+        assert data == expected
+        json.dumps(data)
+
+    @pytest.mark.parametrize("mutated,expected_value", FINITE_ALLOCATION_VALUES)
+    def test_to_dict_finite_allocation_value_serializes_plain_float(
+        self, mutated: object, expected_value: float
+    ) -> None:
+        """A finite allocation value serializes as a plain float of equal value."""
+        rebalancer = self._make()
+        rebalancer.target_allocation = {"AAPL": mutated}  # type: ignore[assignment, dict-item]
+        data = rebalancer.to_dict()
+        assert rebalancer.target_allocation["AAPL"] is mutated
+        assert data["target_allocation"] == {"AAPL": expected_value}
+        assert type(data["target_allocation"]["AAPL"]) is float
+        json.dumps(data)
+
+    @pytest.mark.parametrize(
+        "mutated,expected",
+        (
+            ({123: 0.5}, {"123": 0.5}),
+            ({True: 0.5}, {"True": 0.5}),
+            ({None: 0.5}, {"None": 0.5}),
+            ({Decimal(5): 0.5}, {"5": 0.5}),
+            ({(1, 2): 0.5}, {"(1, 2)": 0.5}),
+            ({1.5: 0.5}, {"1.5": 0.5}),
+            ({b"AAPL": 0.5}, {"b'AAPL'": 0.5}),
+            ({np.str_("AAPL"): 0.6}, {"AAPL": 0.6}),
+            ({123: 0.5, "123": 0.6}, {"123": 0.6}),
+        ),
+    )
+    def test_to_dict_allocation_non_str_keys_serialize_via_str(
+        self, mutated: dict[object, object], expected: dict[str, float]
+    ) -> None:
+        """Non-str allocation keys serialize as str(k), mirroring from_dict."""
+        rebalancer = self._make()
+        rebalancer.target_allocation = mutated  # type: ignore[assignment]
+        data = rebalancer.to_dict()
+        assert rebalancer.target_allocation is mutated
+        assert data["target_allocation"] == expected
+        json.dumps(data)
+
+    def test_to_dict_allocation_mapping_proxy_serializes_entries(self) -> None:
+        """A non-dict Mapping allocation serializes its entries (not {})."""
+        from types import MappingProxyType
+
+        rebalancer = self._make()
+        rebalancer.target_allocation = MappingProxyType({"AAPL": 0.6})  # type: ignore[assignment]
+        data = rebalancer.to_dict()
+        assert data["target_allocation"] == {"AAPL": 0.6}
+        assert type(data["target_allocation"]["AAPL"]) is float
+        json.dumps(data)
+
+    def test_to_dict_allocation_mixed_good_and_bad_values(self) -> None:
+        """Good entries pass through while bad values/keys are sanitized."""
+        rebalancer = self._make()
+        rebalancer.target_allocation = {"AAPL": 0.6, "MSFT": Decimal(5), 123: 0.4}  # type: ignore[assignment, dict-item]
+        data = rebalancer.to_dict()
+        assert data["target_allocation"] == {"AAPL": 0.6, "MSFT": 0.0, "123": 0.4}
+        json.dumps(data)
+
+    @pytest.mark.parametrize("bad", BAD_THRESHOLDS)
+    def test_to_dict_unusable_threshold_serializes_default(self, bad: object) -> None:
+        """To_dict emits plain 0.05 for an unusable/out-of-range threshold."""
+        rebalancer = self._make()
+        rebalancer.rebalance_threshold = bad  # type: ignore[assignment, has-type]
+        data = rebalancer.to_dict()
+        assert rebalancer.rebalance_threshold is bad  # type: ignore[has-type]
+        assert data["rebalance_threshold"] == 0.05
+        assert type(data["rebalance_threshold"]) is float
+        assert data == self._expected()
+        json.dumps(data)
+
+    @pytest.mark.parametrize("mutated,expected_value", GOOD_THRESHOLDS)
+    def test_to_dict_in_range_threshold_serializes_plain_float(
+        self, mutated: object, expected_value: float
+    ) -> None:
+        """A finite in-range threshold serializes as a plain float of equal value."""
+        rebalancer = self._make()
+        rebalancer.rebalance_threshold = mutated  # type: ignore[assignment, has-type]
+        data = rebalancer.to_dict()
+        assert rebalancer.rebalance_threshold is mutated  # type: ignore[has-type]
+        assert data["rebalance_threshold"] == expected_value
+        assert type(data["rebalance_threshold"]) is float
+        json.dumps(data)
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly constructed rebalancer serializes exactly as before."""
+        rebalancer = self._make()
+        data = rebalancer.to_dict()
+        assert data == self._expected()
+        assert type(data["rebalance_threshold"]) is float
+        assert type(data["target_allocation"]["AAPL"]) is float
+        json.dumps(data)
+        restored = Rebalancer.from_dict(data, rebalancer.portfolio)
+        assert restored.frequency == "monthly"
+        assert restored.target_allocation == {"AAPL": 0.6}
+        assert restored.rebalance_threshold == 0.05  # type: ignore[has-type]
+
+    def test_constructed_int_threshold_serializes_plain_float(self) -> None:
+        """A constructed int threshold serializes as plain float (equality unchanged)."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        rebalancer = Rebalancer(portfolio, rebalance_threshold=1)
+        data = rebalancer.to_dict()
+        assert data["rebalance_threshold"] == 1
+        assert type(data["rebalance_threshold"]) is float
+        assert data["target_allocation"] == {}
+        json.dumps(data)
+
+    def test_round_trip_after_bad_config_mutation(self) -> None:
+        """Bad-mutated config round-trips to defaults and is idempotent."""
+        rebalancer = self._make()
+        rebalancer.frequency = 123  # type: ignore[assignment]
+        rebalancer.target_allocation = {"AAPL": Decimal(5), 123: "0.5"}  # type: ignore[assignment, dict-item]
+        rebalancer.rebalance_threshold = 2.0  # type: ignore[has-type]
+        data = rebalancer.to_dict()
+        assert data["frequency"] == "monthly"
+        assert data["target_allocation"] == {"AAPL": 0.0, "123": 0.0}
+        assert data["rebalance_threshold"] == 0.05
+        json.dumps(data)
+        restored = Rebalancer.from_dict(json.loads(json.dumps(data)), rebalancer.portfolio)
+        assert restored.frequency == "monthly"
+        assert restored.target_allocation == {"AAPL": 0.0, "123": 0.0}
+        assert restored.rebalance_threshold == 0.05  # type: ignore[has-type]
+        assert restored.to_dict() == data
+
+    def test_round_trip_after_non_mapping_allocation_mutation(self) -> None:
+        """A non-mapping allocation round-trips as {} with other fields intact."""
+        rebalancer = self._make()
+        rebalancer.target_allocation = None  # type: ignore[assignment]
+        data = rebalancer.to_dict()
+        assert data["target_allocation"] == {}
+        json.dumps(data)
+        restored = Rebalancer.from_dict(json.loads(json.dumps(data)), rebalancer.portfolio)
+        assert restored.target_allocation == {}
+        assert restored.frequency == "monthly"
+        assert restored.rebalance_threshold == 0.05  # type: ignore[has-type]
+
+    def test_round_trip_bogus_frequency_string_not_validated(self) -> None:
+        """A bogus str frequency passes to_dict/from_dict with no enum check."""
+        rebalancer = self._make()
+        rebalancer.frequency = "bogus"
+        data = rebalancer.to_dict()
+        assert data["frequency"] == "bogus"
+        restored = Rebalancer.from_dict(json.loads(json.dumps(data)), rebalancer.portfolio)
+        assert restored.frequency == "bogus"
+
+    def test_numeric_string_allocation_not_parsed_at_to_dict(self) -> None:
+        """to_dict is strict ("0.5" -> 0.0); lenient from_dict still parses it."""
+        rebalancer = self._make()
+        rebalancer.target_allocation = {"AAPL": "0.5"}  # type: ignore[assignment, dict-item]
+        data = rebalancer.to_dict()
+        assert data["target_allocation"] == {"AAPL": 0.0}
+        restored = Rebalancer.from_dict(data, rebalancer.portfolio)
+        assert restored.target_allocation == {"AAPL": 0.0}
+        lenient = Rebalancer.from_dict(
+            {"frequency": "monthly", "target_allocation": {"AAPL": "0.5"}}, rebalancer.portfolio
+        )
+        assert lenient.target_allocation == {"AAPL": 0.5}
