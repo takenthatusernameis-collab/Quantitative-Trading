@@ -38,6 +38,7 @@ Examples:
 
 import math
 import numbers
+from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from typing import Any
 
@@ -151,6 +152,39 @@ def _plain_int(value: Any) -> int:
     if coerced is None or not coerced.is_integer():
         return 0
     return int(coerced)
+
+
+def _safe(value: Any, active: tuple[int, ...] = ()) -> Any:
+    """Recursively sanitize a serialized nested mapping, preserving ints.
+
+    Mirrors the int-preserving ``_safe`` in ``backtest/engine.py``:
+    ``None``/``str`` pass through, bool becomes plain ``bool``, finite
+    non-bool integrals stay plain ``int``, other finite reals become plain
+    ``float`` via ``_plain``, mappings become dicts with ``str(k)`` for
+    non-``str`` keys, lists/tuples become lists, everything else becomes
+    ``None``, and a container revisited through a cycle becomes ``None``.
+    """
+    if value is None or isinstance(value, str):
+        return value
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, numbers.Integral):
+        return int(value)
+    if isinstance(value, numbers.Real):
+        return _plain(value)
+    if isinstance(value, Mapping):
+        marker = id(value)
+        if marker in active:
+            return None
+        nested = active + (marker,)
+        return {(k if isinstance(k, str) else str(k)): _safe(v, nested) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        marker = id(value)
+        if marker in active:
+            return None
+        nested = active + (marker,)
+        return [_safe(item, nested) for item in value]
+    return None
 
 
 def _regime_value(value: Any) -> str:
@@ -406,7 +440,9 @@ class BacktestRegimeAnalysis:
         a missing/unusable ``result`` serializes its nested fields as the
         defaults (``"unknown"``/``0.0``/``[]``). A non-list/tuple
         ``segments`` serializes as ``[]`` and a segment element without a
-        callable ``to_dict`` returning a dict is skipped. Numeric
+        callable ``to_dict`` returning a dict is skipped; a returned
+        segment mapping is recursively sanitized (see ``_safe``) so a
+        bad-leaf custom ``to_dict`` cannot break ``json.dumps``. Numeric
         strings are never parsed, stored fields are never mutated, and
         range validation remains ``__post_init__``/``from_dict``'s job.
 
@@ -457,9 +493,9 @@ class BacktestRegimeAnalysis:
                 try:
                     serialized = to_dict()
                 except Exception:  # noqa: BLE001
-                    continue
+                    serialized = None
                 if isinstance(serialized, dict):
-                    segments.append(serialized)
+                    segments.append(_safe(serialized))
         return {
             "window": _plain_int(self.window),
             "vol_threshold": _plain(self.vol_threshold),

@@ -41,6 +41,7 @@ True
 import math
 import numbers
 import os
+from collections.abc import Mapping
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
@@ -152,6 +153,39 @@ def _plain_int(value: Any) -> int:
     return int(coerced)
 
 
+def _safe(value: Any, active: tuple[int, ...] = ()) -> Any:
+    """Recursively sanitize a serialized nested mapping, preserving ints.
+
+    Mirrors the int-preserving ``_safe`` in ``backtest/engine.py``:
+    ``None``/``str`` pass through, bool becomes plain ``bool``, finite
+    non-bool integrals stay plain ``int``, other finite reals become plain
+    ``float`` via ``_plain``, mappings become dicts with ``str(k)`` for
+    non-``str`` keys, lists/tuples become lists, everything else becomes
+    ``None``, and a container revisited through a cycle becomes ``None``.
+    """
+    if value is None or isinstance(value, str):
+        return value
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, numbers.Integral):
+        return int(value)
+    if isinstance(value, numbers.Real):
+        return _plain(value)
+    if isinstance(value, Mapping):
+        marker = id(value)
+        if marker in active:
+            return None
+        nested = active + (marker,)
+        return {(k if isinstance(k, str) else str(k)): _safe(v, nested) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        marker = id(value)
+        if marker in active:
+            return None
+        nested = active + (marker,)
+        return [_safe(item, nested) for item in value]
+    return None
+
+
 def _iso(value: Any) -> str | None:
     """Return ISO-8601 string for a datetime, or None for anything else.
 
@@ -170,7 +204,7 @@ def _iso(value: Any) -> str | None:
 
 
 def _serialized_metrics(value: Any) -> dict[str, Any] | None:
-    """Return ``value.to_dict()`` as a plain dict, or None when unusable."""
+    """Return ``value.to_dict()`` as a sanitized plain dict, or None."""
     to_dict = getattr(value, "to_dict", None)
     if not callable(to_dict):
         return None
@@ -178,7 +212,10 @@ def _serialized_metrics(value: Any) -> dict[str, Any] | None:
         serialized = to_dict()
     except Exception:  # noqa: BLE001
         return None
-    return dict(serialized) if isinstance(serialized, dict) else None
+    if not isinstance(serialized, dict):
+        return None
+    sanitized: dict[str, Any] = _safe(serialized)
+    return sanitized
 
 
 def _coerce_datetime(value: Any) -> datetime | None:
@@ -705,7 +742,8 @@ class MonteCarloResult:
         ``backtest/engine.py``). A non-list/tuple ``simulations`` serializes
         as ``[]``, an element without a callable ``to_dict`` returning a
         dict is skipped (mirroring ``from_dict`` dropping non-dict
-        simulations), and an unusable ``original_metrics`` serializes as
+        simulations; a returned metrics mapping is recursively sanitized,
+        see ``_safe``), and an unusable ``original_metrics`` serializes as
         the default metrics (mirroring ``from_dict``'s ``{}`` fallback).
         Numeric strings are never parsed and stored fields are never
         mutated; range validation remains ``__post_init__``/``from_dict``'s
@@ -727,20 +765,22 @@ class MonteCarloResult:
             (0.0, 0, None)
 
         """
-        raw_simulations = self.simulations if isinstance(self.simulations, (list, tuple)) else []
+        raw_simulations = getattr(self, "simulations", None)
+        if not isinstance(raw_simulations, (list, tuple)):
+            raw_simulations = []
         simulations = [
             serialized
             for simulation in raw_simulations
             if (serialized := _serialized_metrics(simulation)) is not None
         ]
-        original = _serialized_metrics(self.original_metrics)
+        original = _serialized_metrics(getattr(self, "original_metrics", None))
         return {
             "simulations": simulations,
             "original_metrics": original if original is not None else BacktestMetrics().to_dict(),
-            "n_simulations": _plain_int(self.n_simulations),
-            "confidence_level": _plain(self.confidence_level),
-            "start_time": _iso(self.start_time),
-            "end_time": _iso(self.end_time),
+            "n_simulations": _plain_int(getattr(self, "n_simulations", None)),
+            "confidence_level": _plain(getattr(self, "confidence_level", None)),
+            "start_time": _iso(getattr(self, "start_time", None)),
+            "end_time": _iso(getattr(self, "end_time", None)),
         }
 
     @classmethod

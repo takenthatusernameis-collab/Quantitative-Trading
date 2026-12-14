@@ -379,9 +379,9 @@ class TradeAnalysis:
             "max_consecutive_wins": _plain_int(self.max_consecutive_wins),
             "max_consecutive_losses": _plain_int(self.max_consecutive_losses),
             "current_streak": _plain_int(self.current_streak),
-            "current_streak_type": self.current_streak_type
-            if isinstance(self.current_streak_type, str)
-            else "",
+            "current_streak_type": (
+                self.current_streak_type if isinstance(self.current_streak_type, str) else ""
+            ),
             "monthly_returns": _plain_returns(self.monthly_returns),
             "weekly_returns": _plain_returns(self.weekly_returns),
             "symbol_stats": _plain_symbol_stats(self.symbol_stats),

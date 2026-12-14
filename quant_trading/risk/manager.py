@@ -121,24 +121,6 @@ def _plain(value: Any) -> float:
     return coerced if coerced is not None else 0.0
 
 
-def _plain_int(value: Any) -> int:
-    """Coerce a count field value to a plain ``int``, falling back to 0.
-
-    A finite non-bool integral (including integral floats/``Fraction``/
-    ``np.int64``) becomes a plain ``int`` equal to the stored value;
-    bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-integral,
-    non-finite, and oversized values become plain ``0``.
-    """
-    if isinstance(value, (bool, np.bool_)):
-        return 0
-    if isinstance(value, numbers.Integral):
-        return int(value) if _coerce_finite_float(value) is not None else 0
-    coerced = _coerce_finite_float(value)
-    if coerced is None or not coerced.is_integer():
-        return 0
-    return int(coerced)
-
-
 def _validate_confidence(confidence: float) -> None:
     """Reject a confidence level outside the open interval (0, 1).
 

@@ -26,6 +26,7 @@ Examples:
 
 import math
 import numbers
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, cast
@@ -130,6 +131,39 @@ def _plain_int(value: Any) -> int:
     if coerced is None or not coerced.is_integer():
         return 0
     return int(coerced)
+
+
+def _safe(value: Any, active: tuple[int, ...] = ()) -> Any:
+    """Recursively sanitize a serialized nested mapping, preserving ints.
+
+    Mirrors the int-preserving ``_safe`` in ``backtest/engine.py``:
+    ``None``/``str`` pass through, bool becomes plain ``bool``, finite
+    non-bool integrals stay plain ``int``, other finite reals become plain
+    ``float`` via ``_plain``, mappings become dicts with ``str(k)`` for
+    non-``str`` keys, lists/tuples become lists, everything else becomes
+    ``None``, and a container revisited through a cycle becomes ``None``.
+    """
+    if value is None or isinstance(value, str):
+        return value
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, numbers.Integral):
+        return int(value)
+    if isinstance(value, numbers.Real):
+        return _plain(value)
+    if isinstance(value, Mapping):
+        marker = id(value)
+        if marker in active:
+            return None
+        nested = active + (marker,)
+        return {(k if isinstance(k, str) else str(k)): _safe(v, nested) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        marker = id(value)
+        if marker in active:
+            return None
+        nested = active + (marker,)
+        return [_safe(item, nested) for item in value]
+    return None
 
 
 def _regime_value(value: Any) -> str:
@@ -256,13 +290,13 @@ class RegimeSegment:
 
         """
         return {
-            "regime": _regime_value(self.regime),
-            "start": str(self.start),
-            "end": str(self.end),
-            "start_index": _plain_int(self.start_index),
-            "end_index": _plain_int(self.end_index),
-            "volatility": _plain(self.volatility),
-            "return_pct": _plain(self.return_pct),
+            "regime": _regime_value(getattr(self, "regime", None)),
+            "start": str(getattr(self, "start", None)),
+            "end": str(getattr(self, "end", None)),
+            "start_index": _plain_int(getattr(self, "start_index", None)),
+            "end_index": _plain_int(getattr(self, "end_index", None)),
+            "volatility": _plain(getattr(self, "volatility", None)),
+            "return_pct": _plain(getattr(self, "return_pct", None)),
         }
 
     @classmethod
@@ -374,7 +408,8 @@ class RegimeResult:
         preserving gate, labels without a string ``value`` serialize as
         ``"unknown"``, a non-list/tuple ``segments``/``regimes`` serializes
         as ``[]``, and a segment element without a callable ``to_dict``
-        returning a dict is skipped. Stored fields are never mutated.
+        returning a dict is skipped (a returned mapping is recursively
+        sanitized, see ``_safe``). Stored fields are never mutated.
 
         Examples:
             >>> import pandas as pd
@@ -395,7 +430,9 @@ class RegimeResult:
 
         """
         segments: list[dict[str, Any]] = []
-        raw_segments = self.segments if isinstance(self.segments, (list, tuple)) else []
+        raw_segments = getattr(self, "segments", None)
+        if not isinstance(raw_segments, (list, tuple)):
+            raw_segments = []
         for segment in raw_segments:
             to_dict = getattr(segment, "to_dict", None)
             if not callable(to_dict):
@@ -403,17 +440,19 @@ class RegimeResult:
             try:
                 serialized = to_dict()
             except Exception:  # noqa: BLE001
-                continue
+                serialized = None
             if isinstance(serialized, dict):
-                segments.append(serialized)
-        raw_regimes = self.regimes if isinstance(self.regimes, (list, tuple)) else []
+                segments.append(_safe(serialized))
+        raw_regimes = getattr(self, "regimes", None)
+        if not isinstance(raw_regimes, (list, tuple)):
+            raw_regimes = []
         return {
             "segments": segments,
             "regimes": [_regime_value(regime) for regime in raw_regimes],
-            "n_segments": _plain_int(self.n_segments),
-            "current_regime": _regime_value(self.current_regime),
-            "total_volatility": _plain(self.total_volatility),
-            "total_return_pct": _plain(self.total_return_pct),
+            "n_segments": _plain_int(getattr(self, "n_segments", None)),
+            "current_regime": _regime_value(getattr(self, "current_regime", None)),
+            "total_volatility": _plain(getattr(self, "total_volatility", None)),
+            "total_return_pct": _plain(getattr(self, "total_return_pct", None)),
         }
 
     @classmethod
