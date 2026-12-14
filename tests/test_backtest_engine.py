@@ -4067,3 +4067,147 @@ class TestTradeTimestampPostMutationCoercion:
         restored = Trade.from_dict(trade.to_dict())
         assert restored == trade
         assert restored.timestamp == datetime(2024, 1, 1, 12, 0, 0)
+
+
+class TestTradeNumericPostMutationCoercion:
+    """Post-construction mutation of numeric fields is sanitized at ``to_dict``.
+
+    ``Trade.to_dict`` serializes ``quantity``/``price``/``commission``/
+    ``slippage``/``realized_pnl`` through ``_coerce_finite_float``: a finite
+    non-bool ``Real`` (incl. int/``np.float64``/``np.int64``/``Fraction``)
+    becomes a plain ``float`` equal to the mutated value (finite negatives
+    preserved exactly; no ``>= 0`` gate on any field), while an unusable
+    value (bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list,
+    non-finite, oversized) serializes as plain ``0.0`` — the
+    ``Trade.from_dict`` ``_finite`` default. Stored fields are never
+    mutated and ``json.dumps`` always works. Constructed values serialize
+    as before by equality (constructed ``quantity=100`` int becomes plain
+    ``100.0``). String/timestamp gating is out of scope here and unchanged.
+    """
+
+    BAD_VALUES = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "100",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+    )
+    NUMERIC_FIELDS = ("quantity", "price", "commission", "slippage", "realized_pnl")
+    FINITE_VALUES = (
+        (100, 100.0),
+        (150.0, 150.0),
+        (np.float64(2.5), 2.5),
+        (np.int64(7), 7.0),
+        (Fraction(3, 2), 1.5),
+    )
+
+    @staticmethod
+    def _make() -> Trade:
+        return Trade(
+            symbol="AAPL",
+            action="buy",
+            quantity=100,
+            price=150.0,
+            timestamp=datetime(2024, 1, 1, 12, 0, 0),
+            commission=0.001,
+            slippage=0.0005,
+            realized_pnl=250.0,
+        )
+
+    @staticmethod
+    def _expected(field: str) -> dict[str, object]:
+        expected: dict[str, object] = {
+            "symbol": "AAPL",
+            "action": "buy",
+            "quantity": 100.0,
+            "price": 150.0,
+            "timestamp": "2024-01-01T12:00:00",
+            "commission": 0.001,
+            "slippage": 0.0005,
+            "realized_pnl": 250.0,
+        }
+        expected[field] = 0.0
+        return expected
+
+    @pytest.mark.parametrize("field", NUMERIC_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_numeric_serializes_zero(self, field: str, bad: object) -> None:
+        """To_dict emits plain 0.0 for an unusable mutated numeric field."""
+        trade = self._make()
+        setattr(trade, field, bad)
+        data = trade.to_dict()
+        assert getattr(trade, field) is bad
+        assert data[field] == 0.0
+        assert type(data[field]) is float
+        for numeric_field in self.NUMERIC_FIELDS:
+            assert type(data[numeric_field]) is float
+        assert data == self._expected(field)
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", NUMERIC_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", FINITE_VALUES)
+    def test_to_dict_finite_numeric_serializes_plain_float(
+        self, field: str, mutated: object, expected_value: float
+    ) -> None:
+        """A finite mutated numeric serializes as a plain float of equal value."""
+        trade = self._make()
+        setattr(trade, field, mutated)
+        data = trade.to_dict()
+        assert getattr(trade, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is float
+        json.dumps(data)
+
+    def test_to_dict_negative_realized_pnl_preserved(self) -> None:
+        """A finite negative realized_pnl passes through exactly (no >= 0 gate)."""
+        trade = self._make()
+        trade.realized_pnl = -100.0
+        data = trade.to_dict()
+        assert data["realized_pnl"] == -100.0
+        assert type(data["realized_pnl"]) is float
+        json.dumps(data)
+        assert Trade.from_dict(data).realized_pnl == -100.0
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly constructed trade serializes exactly as before by equality."""
+        trade = self._make()
+        data = trade.to_dict()
+        assert data == {
+            "symbol": "AAPL",
+            "action": "buy",
+            "quantity": 100,
+            "price": 150.0,
+            "timestamp": "2024-01-01T12:00:00",
+            "commission": 0.001,
+            "slippage": 0.0005,
+            "realized_pnl": 250.0,
+        }
+        assert type(data["quantity"]) is float
+        json.dumps(data)
+        restored = Trade.from_dict(trade.to_dict())
+        assert restored == trade
+
+    def test_round_trip_after_bad_numeric_mutation(self) -> None:
+        """Bad-mutated numeric fields round-trip as 0.0, strings/timestamp intact."""
+        trade = self._make()
+        for field in self.NUMERIC_FIELDS:
+            setattr(trade, field, Decimal(5))
+        data = trade.to_dict()
+        for numeric_field in self.NUMERIC_FIELDS:
+            assert data[numeric_field] == 0.0
+            assert type(data[numeric_field]) is float
+        json.dumps(data)
+        restored = Trade.from_dict(json.loads(json.dumps(data)))
+        assert restored.symbol == "AAPL"
+        assert restored.action == "buy"
+        assert restored.timestamp == datetime(2024, 1, 1, 12, 0, 0)
+        for numeric_field in self.NUMERIC_FIELDS:
+            assert getattr(restored, numeric_field) == 0.0

@@ -320,8 +320,15 @@ class Trade:
         works for those fields. ``timestamp`` is serialized through
         :func:`_iso` (see its contract for post-construction mutations);
         note ``from_dict`` maps a ``None`` timestamp to the epoch
-        ``datetime(1970, 1, 1)``. All numeric fields are passed through
-        unchanged. The computed ``cost``, ``fee``, and ``pnl`` properties
+        ``datetime(1970, 1, 1)``. The numeric fields ``quantity``,
+        ``price``, ``commission``, ``slippage``, and ``realized_pnl`` are
+        coerced through ``_coerce_finite_float`` at serialization time: a
+        finite non-bool ``Real`` (incl. int/``np.float64``/``np.int64``/
+        ``Fraction``) serializes as a plain ``float`` equal to the value
+        (finite negatives preserved exactly), while an unusable value
+        serializes as plain ``0.0`` (the ``from_dict`` ``_finite`` default)
+        without mutating the stored field, so ``json.dumps`` always works.
+        The computed ``cost``, ``fee``, and ``pnl`` properties
         are derived and are not included.
 
         Returns:
@@ -342,19 +349,30 @@ class Trade:
             >>> d = trade.to_dict()
             >>> d["symbol"], d["action"], d["timestamp"]
             ('', 'hold', None)
+            >>> trade.quantity = "100"
+            >>> trade.price = None
+            >>> trade.to_dict()["quantity"], trade.to_dict()["price"]
+            (0.0, 0.0)
+            >>> trade.quantity, trade.price
+            ('100', None)
 
         """
+
+        def _plain(value: Any) -> float:
+            coerced = _coerce_finite_float(value)
+            return coerced if coerced is not None else 0.0
+
         serialized_symbol = self.symbol if isinstance(self.symbol, str) else ""
         serialized_action = self.action if isinstance(self.action, str) else "hold"
         return {
             "symbol": serialized_symbol,
             "action": serialized_action,
-            "quantity": self.quantity,
-            "price": self.price,
+            "quantity": _plain(self.quantity),
+            "price": _plain(self.price),
             "timestamp": _iso(self.timestamp),
-            "commission": self.commission,
-            "slippage": self.slippage,
-            "realized_pnl": self.realized_pnl,
+            "commission": _plain(self.commission),
+            "slippage": _plain(self.slippage),
+            "realized_pnl": _plain(self.realized_pnl),
         }
 
     @classmethod
