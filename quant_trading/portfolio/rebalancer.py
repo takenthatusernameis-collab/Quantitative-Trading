@@ -1672,11 +1672,14 @@ class Rebalancer:
         serialized through :func:`_iso`: a ``datetime`` (including
         ``pd.Timestamp``) with a working ``isoformat`` serializes as its ISO
         string and ``None`` as ``None``, while every other value serializes
-        as ``None``. A history entry that is not a mapping (for example a
-        post-construction mutation such as ``rebalance_history=[123]``)
-        cannot be spread and is skipped at serialization, so it never leaks
-        a ``TypeError`` or breaks ``json.dumps``. Stored fields are never
-        mutated.
+        as ``None``. The ``rebalance_history`` container itself is gated:
+        a ``list`` serializes its mapping entries exactly as before
+        (non-mapping entries are skipped; timestamps through ``_iso``),
+        while every non-``list`` mutated container (for example
+        ``rebalance_history=123``, ``None``, a dict, or a tuple/generator)
+        serializes as ``[]`` (the ``from_dict`` fallback), so iteration
+        can never leak a ``TypeError`` or break ``json.dumps``. Stored
+        fields are never mutated.
 
         Returns:
             Dictionary with keys ``frequency``, ``target_allocation``,
@@ -1704,6 +1707,12 @@ class Rebalancer:
             ('monthly', {'AAPL': 0.0}, 0.05)
             >>> rebalancer.frequency, rebalancer.rebalance_threshold
             (123, 2.0)
+            >>> rebalancer.rebalance_history = 123
+            >>> d = rebalancer.to_dict()
+            >>> d["rebalance_history"]
+            []
+            >>> rebalancer.rebalance_history
+            123
 
         """
         risk_manager_config = None
@@ -1727,19 +1736,24 @@ class Rebalancer:
             else 0.05
         )
 
-        return {
-            "frequency": serialized_frequency,
-            "target_allocation": serialized_target_allocation,
-            "rebalance_threshold": serialized_threshold,
-            "last_rebalance": _iso(self.last_rebalance),
-            "rebalance_history": [
+        if isinstance(self.rebalance_history, list):
+            serialized_history = [
                 {
                     **entry,
                     "timestamp": _iso(entry.get("timestamp")),
                 }
                 for entry in self.rebalance_history
                 if isinstance(entry, Mapping)
-            ],
+            ]
+        else:
+            serialized_history = []
+
+        return {
+            "frequency": serialized_frequency,
+            "target_allocation": serialized_target_allocation,
+            "rebalance_threshold": serialized_threshold,
+            "last_rebalance": _iso(self.last_rebalance),
+            "rebalance_history": serialized_history,
             "risk_manager_config": risk_manager_config,
         }
 

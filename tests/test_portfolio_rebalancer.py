@@ -3037,3 +3037,149 @@ class TestRebalancerConfigPostMutationCoercion:
             {"frequency": "monthly", "target_allocation": {"AAPL": "0.5"}}, rebalancer.portfolio
         )
         assert lenient.target_allocation == {"AAPL": 0.5}
+
+
+class TestRebalancerHistoryContainerCoercion:
+    """The ``rebalance_history`` *container* is gated at ``to_dict``.
+
+    ``Rebalancer.to_dict`` iterates ``self.rebalance_history``, so a
+    post-construction mutation to a non-``list`` (e.g. ``123``, ``None``,
+    ``Decimal(5)``, ``"AAPL"``, a dict such as ``{"actions": [...]}``,
+    ``True``) leaks ``TypeError`` from iteration. Following
+    ``from_dict`` (non-``list`` -> ``[]``) and the
+    ``target_allocation`` isinstance-gate philosophy, a ``list``
+    serializes its mapping entries exactly as before (non-mapping entries
+    skipped, timestamps through ``_iso``), while every non-``list``
+    mutated container serializes as ``[]`` — deliberately including a
+    mutated tuple or generator, which serializes entries today but which
+    construction and ``from_dict`` always produce as a ``list``. Stored
+    fields are never mutated and ``json.dumps`` always works.
+    """
+
+    BAD_CONTAINERS = (
+        123,
+        None,
+        True,
+        False,
+        Decimal(5),
+        "AAPL",
+        {"actions": ["AAPL"]},
+        b"AAPL",
+        np.int64(123),
+    )
+
+    @staticmethod
+    def _make() -> Rebalancer:
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        rebalancer = Rebalancer(
+            portfolio,
+            frequency="monthly",
+            target_allocation={"AAPL": 0.6},
+            rebalance_threshold=0.05,
+        )
+        rebalancer.last_rebalance = datetime(2024, 1, 15, 9, 30)
+        rebalancer.rebalance_history = [
+            {
+                "timestamp": datetime(2024, 1, 15, 9, 30),
+                "actions": ["AAPL"],
+                "portfolio_value": 100000.0,
+            }
+        ]
+        return rebalancer
+
+    @staticmethod
+    def _expected() -> dict[str, object]:
+        return {
+            "frequency": "monthly",
+            "target_allocation": {"AAPL": 0.6},
+            "rebalance_threshold": 0.05,
+            "last_rebalance": "2024-01-15T09:30:00",
+            "rebalance_history": [
+                {
+                    "timestamp": "2024-01-15T09:30:00",
+                    "actions": ["AAPL"],
+                    "portfolio_value": 100000.0,
+                }
+            ],
+            "risk_manager_config": None,
+        }
+
+    @pytest.mark.parametrize("bad", BAD_CONTAINERS)
+    def test_to_dict_non_list_container_serializes_empty(self, bad: object) -> None:
+        """A non-list rebalance_history container serializes as [] (no TypeError leak)."""
+        rebalancer = self._make()
+        rebalancer.rebalance_history = bad  # type: ignore[assignment]
+        data = rebalancer.to_dict()
+        assert rebalancer.rebalance_history is bad
+        assert data["rebalance_history"] == []
+        expected = self._expected()
+        expected["rebalance_history"] = []
+        assert data == expected
+        json.dumps(data)
+
+    def test_to_dict_list_entries_serialized_unchanged(self) -> None:
+        """A list of mapping entries serializes exactly as before (mixed good/bad)."""
+        rebalancer = self._make()
+        good = {
+            "timestamp": datetime(2024, 1, 15, 9, 30),
+            "actions": ["AAPL"],
+            "portfolio_value": 100000.0,
+        }
+        rebalancer.rebalance_history = [good, 123, "not-a-dict", None, [1]]
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == [
+            {
+                "timestamp": "2024-01-15T09:30:00",
+                "actions": ["AAPL"],
+                "portfolio_value": 100000.0,
+            }
+        ]
+        json.dumps(data)
+        assert rebalancer.rebalance_history == [good, 123, "not-a-dict", None, [1]]
+
+    def test_to_dict_tuple_container_serializes_empty(self) -> None:
+        """A mutated tuple of entries serializes as [] (from_dict always yields a list)."""
+        rebalancer = self._make()
+        entry = {
+            "timestamp": datetime(2024, 1, 15, 9, 30),
+            "actions": ["AAPL"],
+        }
+        container = (entry,)
+        rebalancer.rebalance_history = container  # type: ignore[assignment]
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == []
+        json.dumps(data)
+        assert rebalancer.rebalance_history is container
+
+    def test_to_dict_generator_container_serializes_empty(self) -> None:
+        """A mutated generator of entries serializes as [] (from_dict always yields a list)."""
+        rebalancer = self._make()
+        entry = {
+            "timestamp": datetime(2024, 1, 15, 9, 30),
+            "actions": ["AAPL"],
+        }
+        container = (e for e in [entry])
+        rebalancer.rebalance_history = container  # type: ignore[assignment]
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == []
+        json.dumps(data)
+        assert rebalancer.rebalance_history is container
+
+    def test_constructed_state_serializes_unchanged(self) -> None:
+        """Cleanly constructed state serializes exactly as before."""
+        rebalancer = self._make()
+        data = rebalancer.to_dict()
+        assert data == self._expected()
+        json.dumps(data)
+
+    def test_round_trip_after_bad_container_mutation(self) -> None:
+        """A bad-mutated container round-trips to [] and is idempotent."""
+        rebalancer = self._make()
+        rebalancer.rebalance_history = 123  # type: ignore[assignment]
+        data = rebalancer.to_dict()
+        assert data["rebalance_history"] == []
+        json.dumps(data)
+        restored = Rebalancer.from_dict(json.loads(json.dumps(data)), rebalancer.portfolio)
+        assert restored.rebalance_history == []
+        assert restored.to_dict() == data
