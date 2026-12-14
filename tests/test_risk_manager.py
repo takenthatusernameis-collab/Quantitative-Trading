@@ -1,5 +1,6 @@
 """Tests for the risk manager."""
 
+import json
 import math
 from decimal import Decimal
 from fractions import Fraction
@@ -2970,6 +2971,259 @@ class TestCheckSignalPortfolioValueCoercion:
         result = rm.check_signal(self._make(), portfolio_value=cast(float, "100000"))
         assert result.passed is True
         assert result.violations == []
+
+
+class TestRiskAttributionToDictPostMutationCoercion:
+    """Post-construction mutation of ``RiskAttribution`` fields is sanitized.
+
+    ``RiskAttribution.to_dict`` gates every field it reads: each aggregate
+    float field through the strict local ``_plain`` (a finite non-bool
+    ``Real`` --- including ``int``/``np.float64``/``np.int64``/``Fraction``
+    --- becomes a plain ``float`` equal to the stored value, finite
+    negatives preserved exactly; bool/``np.bool_``/``Decimal``/``str``/
+    ``None``/list/non-finite/oversized -> plain ``0.0``), and each
+    per-position series through ``_series_to_mapping`` (plain-``float``
+    values keyed by ``str(symbol)``; a non-Series/mapping value, or a
+    deleted series attribute, serializes as ``{}``). Numeric strings are
+    never parsed at serialization (``from_dict``, by contrast, still
+    parses them --- pinned by ``TestRiskAttributionSerialization``).
+    Stored fields are never mutated and ``json.dumps`` always works.
+    """
+
+    BAD_VALUES: ClassVar[tuple[Any, ...]] = (
+        10**400,
+        -(10**400),
+        Fraction(10**400, 1),
+        True,
+        False,
+        np.bool_(True),
+        Decimal(5),
+        "100",
+        "3.14",
+        None,
+        [1],
+        float("nan"),
+        float("inf"),
+        -float("inf"),
+    )
+    FLOAT_FIELDS: ClassVar[tuple[str, ...]] = (
+        "confidence",
+        "positions_value",
+        "portfolio_value",
+        "portfolio_var",
+        "portfolio_volatility",
+    )
+    SERIES_FIELDS: ClassVar[tuple[str, ...]] = (
+        "weights",
+        "marginal_var",
+        "component_var",
+        "volatility_contributions",
+    )
+    BAD_SERIES_CONTAINERS: ClassVar[tuple[Any, ...]] = (
+        123,
+        None,
+        "AAPL",
+        [0.5],
+        (0.5,),
+        {0.5},
+        Decimal(5),
+        True,
+        b"AAPL",
+    )
+    FINITE_VALUES: ClassVar[tuple[tuple[Any, float], ...]] = (
+        (100, 100.0),
+        (150.0, 150.0),
+        (np.float64(2.5), 2.5),
+        (np.int64(7), 7.0),
+        (Fraction(3, 2), 1.5),
+        (-0.5, -0.5),
+    )
+
+    @staticmethod
+    def _constructed_expected() -> dict[str, Any]:
+        """Expected dict for a freshly constructed (default) attribution."""
+        return {
+            "confidence": 0.95,
+            "positions_value": 0.0,
+            "portfolio_value": 0.0,
+            "portfolio_var": 0.0,
+            "portfolio_volatility": 0.0,
+            "weights": {},
+            "marginal_var": {},
+            "component_var": {},
+            "volatility_contributions": {},
+        }
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_float_field_unusable_serializes_zero(self, field: str, bad: Any) -> None:
+        """A mutated unusable float field serializes as plain ``0.0``."""
+        attribution = RiskAttribution()
+        setattr(attribution, field, bad)
+        data = attribution.to_dict()
+        assert getattr(attribution, field) is bad
+        assert data[field] == 0.0
+        assert type(data[field]) is float
+        expected = self._constructed_expected()
+        expected[field] = 0.0
+        assert data == expected
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", FLOAT_FIELDS)
+    @pytest.mark.parametrize("mutated,expected_value", FINITE_VALUES)
+    def test_float_field_finite_serializes_plain_float(
+        self, field: str, mutated: Any, expected_value: float
+    ) -> None:
+        """A finite mutated float field serializes as a plain ``float``."""
+        attribution = RiskAttribution()
+        setattr(attribution, field, mutated)
+        data = attribution.to_dict()
+        assert getattr(attribution, field) is mutated
+        assert data[field] == expected_value
+        assert type(data[field]) is float
+        expected = self._constructed_expected()
+        expected[field] = expected_value
+        assert data == expected
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", SERIES_FIELDS)
+    @pytest.mark.parametrize("bad", BAD_SERIES_CONTAINERS)
+    def test_series_field_non_series_serializes_empty(self, field: str, bad: Any) -> None:
+        """A mutated non-Series/mapping series field serializes as ``{}``."""
+        attribution = RiskAttribution()
+        setattr(attribution, field, bad)
+        data = attribution.to_dict()
+        assert getattr(attribution, field) is bad
+        assert data[field] == {}
+        expected = self._constructed_expected()
+        assert data == expected
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", SERIES_FIELDS)
+    def test_deleted_series_field_serializes_empty(self, field: str) -> None:
+        """A deleted series attribute serializes as ``{}`` (no AttributeError)."""
+        attribution = RiskAttribution()
+        delattr(attribution, field)
+        data = attribution.to_dict()
+        assert field not in vars(attribution)
+        assert data[field] == {}
+        assert data == self._constructed_expected()
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", SERIES_FIELDS)
+    def test_series_bad_values_serialize_zero(self, field: str) -> None:
+        """Unusable values inside a Series serialize as plain ``0.0``."""
+        bad_series = pd.Series(
+            [Decimal(5), float("nan"), float("inf"), True, "0.5", None, 10**400, np.bool_(True)],
+            index=["A", "B", "C", "D", "E", "F", "G", "H"],
+            dtype=object,
+        )
+        attribution = RiskAttribution()
+        setattr(attribution, field, bad_series)
+        data = attribution.to_dict()
+        assert getattr(attribution, field) is bad_series
+        assert data[field] == {label: 0.0 for label in "ABCDEFGH"}
+        assert all(type(value) is float for value in data[field].values())
+        json.dumps(data)
+
+    @pytest.mark.parametrize("field", SERIES_FIELDS)
+    def test_series_finite_values_serialize_plain_float(self, field: str) -> None:
+        """Finite values inside a Series serialize as plain equal ``float``s."""
+        series = pd.Series(
+            [1, np.int64(2), Fraction(3, 2), -0.25],
+            index=["A", "B", "C", "D"],
+            dtype=object,
+        )
+        attribution = RiskAttribution()
+        setattr(attribution, field, series)
+        data = attribution.to_dict()
+        assert getattr(attribution, field) is series
+        assert data[field] == {"A": 1.0, "B": 2.0, "C": 1.5, "D": -0.25}
+        assert all(type(value) is float for value in data[field].values())
+        json.dumps(data)
+
+    def test_series_mapping_and_non_str_keys(self) -> None:
+        """A mutated mapping/Series serializes with ``str(label)`` keys."""
+        attribution = RiskAttribution()
+        attribution.weights = {  # type: ignore[assignment]
+            "AAPL": Decimal(5),
+            123: 0.5,
+            "MSFT": np.int64(1),
+        }
+        attribution.component_var = pd.Series(  # type: ignore[assignment]
+            [-0.01, 0.02], index=[123, True]
+        )
+        data = attribution.to_dict()
+        assert data["weights"] == {"AAPL": 0.0, "123": 0.5, "MSFT": 1.0}
+        assert data["component_var"] == {"123": -0.01, "True": 0.02}
+        json.dumps(data)
+
+    def test_series_label_collision_last_wins(self) -> None:
+        """Labels colliding after ``str()`` conversion resolve last-wins."""
+        attribution = RiskAttribution()
+        attribution.weights = pd.Series([0.5, 0.6], index=[123, "123"])  # type: ignore[assignment]
+        assert attribution.to_dict()["weights"] == {"123": 0.6}
+
+    def test_numeric_string_not_parsed_at_serialization(self) -> None:
+        """Strict ``to_dict`` never parses numeric strings (unlike ``from_dict``)."""
+        attribution = RiskAttribution()
+        attribution.confidence = "0.95"  # type: ignore[assignment]
+        data = attribution.to_dict()
+        assert data["confidence"] == 0.0
+        assert type(data["confidence"]) is float
+        # The lenient from_dict path still parses the same string.
+        assert RiskAttribution.from_dict({"confidence": "0.99"}).confidence == 0.99
+
+    def test_constructed_state_byte_identical(self) -> None:
+        """A constructed attribution serializes to the expected dict."""
+        attribution = RiskAttribution(
+            confidence=0.9,
+            positions_value=50000.0,
+            portfolio_value=100000.0,
+            portfolio_var=-0.02,
+            portfolio_volatility=0.15,
+            weights=pd.Series([0.5, 0.5], index=["AAPL", "MSFT"]),
+            component_var=pd.Series([-0.01], index=["AAPL"]),
+        )
+        data = attribution.to_dict()
+        assert data == {
+            "confidence": 0.9,
+            "positions_value": 50000.0,
+            "portfolio_value": 100000.0,
+            "portfolio_var": -0.02,
+            "portfolio_volatility": 0.15,
+            "weights": {"AAPL": 0.5, "MSFT": 0.5},
+            "marginal_var": {},
+            "component_var": {"AAPL": -0.01},
+            "volatility_contributions": {},
+        }
+        json.dumps(data)
+
+    def test_round_trip_constructed(self) -> None:
+        """A constructed attribution round-trips through from_dict/to_dict."""
+        attribution = RiskAttribution(
+            confidence=0.9,
+            portfolio_var=-0.02,
+            weights=pd.Series([0.5], index=["AAPL"]),
+        )
+        data = attribution.to_dict()
+        restored = RiskAttribution.from_dict(data)
+        assert restored.to_dict() == data
+
+    def test_all_bad_mutation_round_trip_idempotent(self) -> None:
+        """All-bad mutations sanitize to defaults that round-trip exactly."""
+        attribution = RiskAttribution()
+        for field in self.FLOAT_FIELDS:
+            setattr(attribution, field, Decimal(5))
+        for field in self.SERIES_FIELDS:
+            setattr(attribution, field, 123)
+        data = attribution.to_dict()
+        expected = self._constructed_expected()
+        expected["confidence"] = 0.0
+        assert data == expected
+        json.dumps(data)
+        restored = RiskAttribution.from_dict(data)
+        assert restored.to_dict() == data
 
 
 if __name__ == "__main__":

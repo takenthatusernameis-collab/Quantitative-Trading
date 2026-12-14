@@ -284,7 +284,8 @@ class RiskAttribution:
         field is gated through the strict local ``_plain`` (see
         ``BacktestMetrics.to_dict``), and each per-position series is gated
         through ``_series_to_mapping`` (plain-``float`` values keyed by
-        ``str(symbol)``; a non-Series/mapping serializes as ``{}``).
+        ``str(symbol)``; a non-Series/mapping or deleted series attribute
+        serializes as ``{}``).
         Numeric strings are never parsed, stored fields are never mutated,
         and range validation remains ``from_dict``'s job.
 
@@ -298,6 +299,9 @@ class RiskAttribution:
             >>> attribution.portfolio_var = Decimal("0.03")
             >>> attribution.to_dict()["portfolio_var"]
             0.0
+            >>> del attribution.weights
+            >>> attribution.to_dict()["weights"]
+            {}
 
         """
         return {
@@ -306,10 +310,12 @@ class RiskAttribution:
             "portfolio_value": _plain(self.portfolio_value),
             "portfolio_var": _plain(self.portfolio_var),
             "portfolio_volatility": _plain(self.portfolio_volatility),
-            "weights": _series_to_mapping(self.weights),
-            "marginal_var": _series_to_mapping(self.marginal_var),
-            "component_var": _series_to_mapping(self.component_var),
-            "volatility_contributions": _series_to_mapping(self.volatility_contributions),
+            "weights": _series_to_mapping(getattr(self, "weights", None)),
+            "marginal_var": _series_to_mapping(getattr(self, "marginal_var", None)),
+            "component_var": _series_to_mapping(getattr(self, "component_var", None)),
+            "volatility_contributions": _series_to_mapping(
+                getattr(self, "volatility_contributions", None)
+            ),
         }
 
     @classmethod

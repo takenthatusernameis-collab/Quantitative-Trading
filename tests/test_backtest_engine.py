@@ -4911,7 +4911,16 @@ class TestBacktestResultOptionalAnalysisCoercion:
         assert BacktestResult.from_dict(data).to_dict() == data
 
     def test_mutated_real_objects_sanitized_or_omitted(self) -> None:
-        """Mutated real analyses: bad leaves -> ``None``, raising -> omitted."""
+        """Mutated real analyses sanitize at their own ``to_dict`` boundary.
+
+        The nested classes gate their own fields (94th-session series), so a
+        mutated real object no longer raises inside ``to_dict``: a bad
+        ``regime.result``/``monte_carlo.simulations`` serializes as the
+        defaults and the field is emitted (not omitted), and bad leaves in
+        trade/attribution serialize as ``0``/``0.0`` rather than ``None``
+        (the generic ``_safe`` mapping used for raw mappings still maps
+        bad leaves to ``None`` --- see the raw-mapping test below).
+        """
         from quant_trading.backtest.analysis import BacktestRegimeAnalysis
         from quant_trading.backtest.trade_analysis import TradeAnalysis
         from quant_trading.monte_carlo.simulator import MonteCarloResult
@@ -4931,11 +4940,25 @@ class TestBacktestResultOptionalAnalysisCoercion:
         result.trade_analysis = trade
         result.risk_attribution = attribution
         data = result.to_dict()
-        assert "regime_analysis" not in data
-        assert "monte_carlo" not in data
-        assert data["trade_analysis"]["total_trades"] is None
-        assert data["risk_attribution"]["confidence"] is None
+        assert data["regime_analysis"] == {
+            "window": 20,
+            "vol_threshold": 0.0,
+            "return_threshold": 0.0,
+            "periods_per_year": 252,
+            "current_regime": "unknown",
+            "total_volatility": 0.0,
+            "total_return_pct": 0.0,
+            "segments": [],
+        }
+        assert data["monte_carlo"]["simulations"] == []
+        assert data["monte_carlo"]["n_simulations"] == 0
+        assert data["monte_carlo"]["confidence_level"] == 0.95
+        assert data["trade_analysis"]["total_trades"] == 0
+        assert type(data["trade_analysis"]["total_trades"]) is int
+        assert data["risk_attribution"]["confidence"] == 0.0
+        assert type(data["risk_attribution"]["confidence"]) is float
         assert trade.total_trades == Decimal(5)
+        assert attribution.confidence == Decimal(5)
         json.dumps(data)
 
     def test_omitted_fields_round_trip_idempotently(self) -> None:
