@@ -109,6 +109,37 @@ def _coerce_finite_float(value: Any) -> float | None:
     return result if math.isfinite(result) else None
 
 
+def _iso(value: datetime | None) -> str | None:
+    """Return ISO-8601 string for a datetime, or None for anything else.
+
+    A ``datetime`` (including ``pd.Timestamp``, a ``datetime`` subclass)
+    whose ``isoformat()`` succeeds and returns a ``str`` serializes to that
+    string, and ``None`` serializes as ``None``, as before. Every other
+    value — a ``str`` (never parsed at serialization time), a plain
+    ``date``/``time``, a number, a ``Decimal``, a broken-``isoformat``
+    subclass, or a non-``str`` ``isoformat()`` result — serializes as
+    ``None`` so a post-construction mutation cannot leak at ``to_dict``
+    or break ``json.dumps``. The input is never mutated. Mirrors the
+    local helpers in ``portfolio/rebalancer.py`` and ``risk/limits.py``.
+
+    Examples:
+        >>> from datetime import datetime
+        >>> from quant_trading.backtest.engine import _iso
+        >>> _iso(datetime(2024, 1, 15, 12, 30, 45))
+        '2024-01-15T12:30:45'
+        >>> _iso(None)
+        >>> _iso("2024-01-15T12:30:45")
+
+    """
+    if not isinstance(value, datetime):
+        return None
+    try:
+        serialized = value.isoformat()
+    except Exception:  # noqa: BLE001
+        return None
+    return serialized if isinstance(serialized, str) else None
+
+
 def _plain_signal_strength(signal: Signal) -> float:
     """Return a signal's strength as a plain finite float (unusable → ``0.0``).
 
@@ -279,11 +310,19 @@ class Trade:
         return self.realized_pnl
 
     def to_dict(self) -> dict[str, Any]:
-        """Convert the trade to a plain, JSON-safe dictionary.
+        """Convert the trade to a plain dictionary.
 
-        The ``timestamp`` is serialized as an ISO 8601 string; all numeric
-        fields are passed through unchanged. The computed ``cost``, ``fee``,
-        and ``pnl`` properties are derived and are not included.
+        ``symbol``/``action`` are type-gated: a ``str`` (incl. ``str``
+        subclass/``np.str_``) passes through unchanged (with no enum
+        validation on ``action``), while every other value serializes as
+        the ``from_dict`` default (``""`` for ``symbol``, ``"hold"`` for
+        ``action``) without mutating the stored field, so ``json.dumps``
+        works for those fields. ``timestamp`` is serialized through
+        :func:`_iso` (see its contract for post-construction mutations);
+        note ``from_dict`` maps a ``None`` timestamp to the epoch
+        ``datetime(1970, 1, 1)``. All numeric fields are passed through
+        unchanged. The computed ``cost``, ``fee``, and ``pnl`` properties
+        are derived and are not included.
 
         Returns:
             Dictionary with keys ``symbol``, ``action``, ``quantity``,
@@ -297,14 +336,22 @@ class Trade:
             >>> trade = Trade(symbol="AAPL", action="buy", quantity=100, price=150.0, timestamp=ts, commission=0.001, slippage=0.0005)
             >>> isinstance(trade.to_dict(), dict)
             True
+            >>> trade.symbol = 123
+            >>> trade.action = None
+            >>> trade.timestamp = "2024-01-01T12:00:00"
+            >>> d = trade.to_dict()
+            >>> d["symbol"], d["action"], d["timestamp"]
+            ('', 'hold', None)
 
         """
+        serialized_symbol = self.symbol if isinstance(self.symbol, str) else ""
+        serialized_action = self.action if isinstance(self.action, str) else "hold"
         return {
-            "symbol": self.symbol,
-            "action": self.action,
+            "symbol": serialized_symbol,
+            "action": serialized_action,
             "quantity": self.quantity,
             "price": self.price,
-            "timestamp": self.timestamp.isoformat(),
+            "timestamp": _iso(self.timestamp),
             "commission": self.commission,
             "slippage": self.slippage,
             "realized_pnl": self.realized_pnl,

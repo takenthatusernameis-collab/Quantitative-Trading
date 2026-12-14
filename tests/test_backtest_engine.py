@@ -1,7 +1,7 @@
 """Tests for the backtest engine."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
@@ -16,6 +16,7 @@ from quant_trading.backtest.engine import (
     BacktestEngine,
     BacktestResult,
     Trade,
+    _iso,
     run_backtest,
 )
 from quant_trading.backtest.metrics import calculate_backtest_metrics
@@ -3749,3 +3750,320 @@ class TestNonFiniteDeserialization:
         assert result.metrics.max_drawdown == 0.0
         assert result.metrics.win_rate == 0.0
         assert result.metrics.profit_factor == 0.0
+
+
+class TestTradeStringPostMutationCoercion:
+    """Post-construction mutation of string fields is sanitized.
+
+    ``Trade.to_dict`` passes a ``str`` ``symbol``/``action`` through unchanged
+    (no enum validation on ``action``) and serializes every other value as
+    the ``from_dict`` default (``""``/``"hold"``). Stored fields are never
+    mutated. Numeric fields are out of scope and pass through unchanged.
+    """
+
+    BAD_VALUES = (
+        123,
+        None,
+        True,
+        False,
+        3.14,
+        [1],
+        {"a": 1},
+        Decimal(5),
+        b"AAPL",
+        np.int64(123),
+    )
+
+    @staticmethod
+    def _make() -> Trade:
+        return Trade(
+            symbol="AAPL",
+            action="buy",
+            quantity=100,
+            price=150.0,
+            timestamp=datetime(2024, 1, 1, 12, 0, 0),
+            commission=0.001,
+            slippage=0.0005,
+            realized_pnl=250.0,
+        )
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_symbol_serializes_empty(self, bad: object) -> None:
+        """To_dict emits "" for a non-str symbol, without leaking."""
+        trade = self._make()
+        trade.symbol = bad  # type: ignore[assignment]
+        data = trade.to_dict()
+        assert data["symbol"] == ""
+        assert type(data["symbol"]) is str
+        assert data["action"] == "buy"
+        assert data["quantity"] == 100
+        assert data["price"] == 150.0
+        assert data["timestamp"] == "2024-01-01T12:00:00"
+        assert data["commission"] == 0.001
+        assert data["slippage"] == 0.0005
+        assert data["realized_pnl"] == 250.0
+        json.dumps(data)
+        assert trade.symbol is bad
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_action_serializes_hold(self, bad: object) -> None:
+        """To_dict emits "hold" for a non-str action, without leaking."""
+        trade = self._make()
+        trade.action = bad  # type: ignore[assignment]
+        data = trade.to_dict()
+        assert data["action"] == "hold"
+        assert type(data["action"]) is str
+        assert data["symbol"] == "AAPL"
+        assert data["quantity"] == 100
+        assert data["price"] == 150.0
+        assert data["timestamp"] == "2024-01-01T12:00:00"
+        json.dumps(data)
+        assert trade.action is bad
+
+    def test_to_dict_both_string_fields_unusable_serialize_defaults(self) -> None:
+        """Both fields bad at once serialize as ""/"hold", stored untouched."""
+        trade = self._make()
+        trade.symbol = 123  # type: ignore[assignment]
+        trade.action = Decimal(5)  # type: ignore[assignment]
+        data = trade.to_dict()
+        assert data["symbol"] == ""
+        assert data["action"] == "hold"
+        assert data["quantity"] == 100
+        json.dumps(data)
+        assert trade.symbol == 123
+        assert isinstance(trade.action, Decimal)
+
+    @pytest.mark.parametrize(
+        "mutated_symbol,mutated_action",
+        [
+            ("MSFT", "sell"),
+            ("", "hold"),
+            ("AAPL", "bogus"),
+            ("AAPL", ""),
+            (np.str_("MSFT"), np.str_("sell")),
+        ],
+    )
+    def test_to_dict_string_fields_pass_through(
+        self, mutated_symbol: object, mutated_action: object
+    ) -> None:
+        """Any str symbol/action passes through unchanged (no enum check)."""
+        trade = self._make()
+        trade.symbol = mutated_symbol  # type: ignore[assignment]
+        trade.action = mutated_action  # type: ignore[assignment]
+        data = trade.to_dict()
+        assert data["symbol"] == mutated_symbol
+        assert data["action"] == mutated_action
+        assert isinstance(data["symbol"], str)
+        assert isinstance(data["action"], str)
+        json.dumps(data)
+        assert trade.symbol is mutated_symbol
+        assert trade.action is mutated_action
+
+    def test_constructed_state_unchanged(self) -> None:
+        """A cleanly constructed trade serializes exactly as before."""
+        trade = self._make()
+        data = trade.to_dict()
+        assert data == {
+            "symbol": "AAPL",
+            "action": "buy",
+            "quantity": 100,
+            "price": 150.0,
+            "timestamp": "2024-01-01T12:00:00",
+            "commission": 0.001,
+            "slippage": 0.0005,
+            "realized_pnl": 250.0,
+        }
+        json.dumps(data)
+        restored = Trade.from_dict(trade.to_dict())
+        assert restored == trade
+
+    def test_round_trip_after_bad_string_mutation(self) -> None:
+        """Bad-mutated string fields round-trip as ""/"hold"."""
+        trade = self._make()
+        trade.symbol = Decimal(5)  # type: ignore[assignment]
+        trade.action = [1]  # type: ignore[assignment]
+        restored = Trade.from_dict(json.loads(json.dumps(trade.to_dict())))
+        assert restored.symbol == ""
+        assert restored.action == "hold"
+        assert restored.quantity == 100
+        assert restored.price == 150.0
+        assert restored.timestamp == datetime(2024, 1, 1, 12, 0, 0)
+
+
+class TestTradeTimestampPostMutationCoercion:
+    """Post-construction mutation of ``timestamp`` is sanitized at ``to_dict``.
+
+    ``_iso`` (used by ``Trade.to_dict``) serializes a ``datetime`` (including
+    ``pd.Timestamp``, a ``datetime`` subclass) with a working ``isoformat``
+    as its ISO string and ``None`` as ``None``, as before; every other value
+    serializes as ``None`` — including a ``str`` (strings are never parsed
+    at serialization time, even though ``from_dict`` parses them), a plain
+    ``date``/``time``, and a non-``datetime`` object that merely has an
+    ``isoformat`` method. Stored fields are never mutated, and ``from_dict``
+    maps the ``None`` back to the epoch ``datetime(1970, 1, 1)``.
+    """
+
+    BAD_VALUES = (
+        "2024-01-01T12:00:00",
+        Decimal(5),
+        123,
+        1.5,
+        True,
+        False,
+        np.int64(123),
+        [1],
+        {"iso": "2024-01-01T12:00:00"},
+        date(2024, 1, 1),
+        time(12, 0, 0),
+    )
+
+    GOOD_VALUES = (
+        (datetime(2024, 1, 1, 12, 0, 0), "2024-01-01T12:00:00"),
+        (pd.Timestamp("2024-01-01 12:00:00"), "2024-01-01T12:00:00"),
+        (
+            datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+            "2024-01-01T12:00:00+00:00",
+        ),
+    )
+
+    @staticmethod
+    def _make() -> Trade:
+        return Trade(
+            symbol="AAPL",
+            action="buy",
+            quantity=100,
+            price=150.0,
+            timestamp=datetime(2024, 1, 1, 12, 0, 0),
+            commission=0.001,
+            slippage=0.0005,
+            realized_pnl=250.0,
+        )
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_iso_unusable_value_serializes_none(self, bad: object) -> None:
+        """_iso emits None for a non-datetime value, without leaking."""
+        assert _iso(bad) is None  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("bad", BAD_VALUES)
+    def test_to_dict_unusable_timestamp_serializes_none(self, bad: object) -> None:
+        """To_dict emits None for a non-datetime timestamp, no leak."""
+        trade = self._make()
+        trade.timestamp = bad  # type: ignore[assignment]
+        data = trade.to_dict()
+        assert data["timestamp"] is None
+        assert data["symbol"] == "AAPL"
+        assert data["action"] == "buy"
+        assert data["quantity"] == 100
+        assert data["price"] == 150.0
+        assert data["commission"] == 0.001
+        assert data["slippage"] == 0.0005
+        assert data["realized_pnl"] == 250.0
+        json.dumps(data)
+        assert trade.timestamp is bad
+        assert Trade.from_dict(data).timestamp == datetime(1970, 1, 1)
+
+    @pytest.mark.parametrize("mutated,expected", GOOD_VALUES)
+    def test_iso_good_datetime_serializes_iso(self, mutated: object, expected: str) -> None:
+        """_iso emits the ISO string for a real datetime, as before."""
+        assert _iso(mutated) == expected  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("mutated,expected", GOOD_VALUES)
+    def test_to_dict_good_timestamp_serializes_iso(self, mutated: object, expected: str) -> None:
+        """A mutated real datetime timestamp serializes as ISO, as before."""
+        trade = self._make()
+        trade.timestamp = mutated  # type: ignore[assignment]
+        assert trade.to_dict()["timestamp"] == expected
+        json.dumps(trade.to_dict())
+        assert trade.timestamp is mutated
+
+    def test_iso_none_stays_none(self) -> None:
+        """_iso(None) is None, as before."""
+        assert _iso(None) is None
+
+    def test_to_dict_none_timestamp_stays_none(self) -> None:
+        """A mutated-to-None timestamp serializes as None, no leak."""
+        trade = self._make()
+        trade.timestamp = None  # type: ignore[assignment]
+        data = trade.to_dict()
+        assert data["timestamp"] is None
+        json.dumps(data)
+        assert trade.timestamp is None
+        assert Trade.from_dict(data).timestamp == datetime(1970, 1, 1)
+
+    def test_to_dict_mutated_string_is_not_parsed(self) -> None:
+        """A mutated str serializes as None even though from_dict parses strs."""
+        mutated = "2024-01-01T12:00:00"
+        trade = self._make()
+        trade.timestamp = mutated  # type: ignore[assignment]
+        assert trade.to_dict()["timestamp"] is None
+        assert trade.timestamp is mutated
+        # from_dict's string parsing is unchanged.
+        assert Trade.from_dict({"timestamp": mutated}).timestamp == datetime(2024, 1, 1, 12, 0, 0)
+
+    def test_to_dict_non_datetime_with_isoformat_serializes_none(self) -> None:
+        """A duck-typed isoformat() on a non-datetime does not serialize."""
+
+        class FakeDatetime:
+            def isoformat(self) -> str:
+                return "2024-01-01T12:00:00"
+
+        mutated = FakeDatetime()
+        assert _iso(mutated) is None  # type: ignore[arg-type]
+        trade = self._make()
+        trade.timestamp = mutated  # type: ignore[assignment]
+        assert trade.to_dict()["timestamp"] is None
+        json.dumps(trade.to_dict())
+        assert trade.timestamp is mutated
+
+    def test_to_dict_broken_isoformat_serializes_none(self) -> None:
+        """A datetime whose isoformat() fails serializes as None, no leak."""
+
+        class BrokenTimestamp(datetime):
+            def isoformat(self, *args: object, **kwargs: object) -> str:
+                raise RuntimeError("boom")
+
+        mutated = BrokenTimestamp(2024, 1, 1, 12, 0, 0)
+        assert _iso(mutated) is None
+        trade = self._make()
+        trade.timestamp = mutated
+        assert trade.to_dict()["timestamp"] is None
+        json.dumps(trade.to_dict())
+        assert trade.timestamp is mutated
+
+    @pytest.mark.parametrize("returned", [123, Decimal(5), None, b"2024-01-01"])
+    def test_to_dict_non_str_isoformat_result_serializes_none(self, returned: object) -> None:
+        """A datetime whose isoformat() returns a non-str serializes as None."""
+
+        class WeirdTimestamp(datetime):
+            def isoformat(self, *args: object, **kwargs: object) -> object:
+                return returned
+
+        mutated = WeirdTimestamp(2024, 1, 1, 12, 0, 0)
+        assert _iso(mutated) is None
+        trade = self._make()
+        trade.timestamp = mutated
+        assert trade.to_dict()["timestamp"] is None
+        json.dumps(trade.to_dict())
+        assert trade.timestamp is mutated
+
+    def test_constructed_state_serializes_unchanged(self) -> None:
+        """Plain constructed state produces exactly the pre-fix dict."""
+        trade = self._make()
+        assert trade.to_dict() == {
+            "symbol": "AAPL",
+            "action": "buy",
+            "quantity": 100,
+            "price": 150.0,
+            "timestamp": "2024-01-01T12:00:00",
+            "commission": 0.001,
+            "slippage": 0.0005,
+            "realized_pnl": 250.0,
+        }
+        json.dumps(trade.to_dict())
+
+    def test_constructed_round_trip_unchanged(self) -> None:
+        """from_dict(to_dict()) restores the constructed trade."""
+        trade = self._make()
+        restored = Trade.from_dict(trade.to_dict())
+        assert restored == trade
+        assert restored.timestamp == datetime(2024, 1, 1, 12, 0, 0)
