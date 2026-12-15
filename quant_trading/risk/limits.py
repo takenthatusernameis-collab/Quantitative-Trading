@@ -924,9 +924,14 @@ class CheckResult:
             True
             >>> CheckResult(passed=False).ok
             False
+            >>> res = CheckResult(passed=True)
+            >>> res.passed = "x"
+            >>> res.ok
+            False
 
         """
-        return self.passed
+        value = getattr(self, "passed", False)
+        return bool(isinstance(value, bool) and value)
 
     def add_violation(self, message: str) -> None:
         """Add a violation and mark result as failed.

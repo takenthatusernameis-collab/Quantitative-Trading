@@ -504,6 +504,43 @@ class TestCheckResult:
         assert result.timestamp == datetime(2024, 1, 2, 3, 4, 5)
 
 
+class TestCheckResultOkCoercion:
+    """Tests for CheckResult.ok gating of mutated non-bool stored values."""
+
+    def test_ok_passthrough_true_and_false(self) -> None:
+        """Genuine bool stored values pass through unchanged."""
+        assert CheckResult(passed=True).ok is True
+        assert CheckResult(passed=False).ok is False
+
+    @pytest.mark.parametrize(
+        "bad_value",
+        [None, 123, 1, "x", [1]],
+    )
+    def test_ok_bad_matrix_returns_false_and_preserves_stored(self, bad_value: object) -> None:
+        """Every non-bool mutation returns plain False without mutating storage."""
+        result = CheckResult(passed=True)
+        result.passed = bad_value  # type: ignore[assignment]
+        assert result.ok is False
+        assert type(result.ok) is bool
+        assert result.passed is bad_value
+
+    def test_ok_deleted_returns_false_without_attr(self) -> None:
+        """A deleted passed attribute yields plain False and leaves no attribute."""
+        result = CheckResult(passed=True)
+        del result.passed
+        assert not hasattr(result, "passed")
+        assert result.ok is False
+        assert type(result.ok) is bool
+
+    def test_ok_valid_replacement_returns_itself(self) -> None:
+        """A valid bool replacement returns itself."""
+        result = CheckResult(passed=False)
+        result.passed = True
+        assert result.ok is True
+        result.passed = False
+        assert result.ok is False
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
 
