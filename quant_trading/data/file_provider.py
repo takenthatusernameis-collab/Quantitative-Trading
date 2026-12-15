@@ -368,10 +368,34 @@ class FileDataProvider(DataProvider):
     def name(self) -> str:
         """Return the provider name.
 
+        The stored identifier is returned as-is only when it is a genuine
+        ``str``; anything else (deleted, ``None``, a number, bytes, a tuple,
+        ...) yields a plain ``""`` -- no ``str()`` coercion of an invented
+        identifier. ``np.str_`` values pass through as-is, mirroring the
+        ``isinstance(x, str)`` precedent used elsewhere in the codebase
+        (e.g. ``backtest/engine.py``, ``strategies/base.py``). Stored
+        ``_name`` is never mutated.
+
         Examples:
-            The identifier passed at construction, defaulting to ``"file"``.
+            >>> import tempfile
+            >>> import pandas as pd
+            >>> from quant_trading.data.file_provider import FileDataProvider
+            >>> with tempfile.TemporaryDirectory() as tmp:
+            ...     df = pd.DataFrame({"date": pd.date_range("2024-01-01",
+            ...                                      periods=1),
+            ...                          "open": [100.0], "high": [101.0],
+            ...                          "low": [99.0], "close": [100.5],
+            ...                          "volume": [1000]})
+            ...     df.to_csv(f"{tmp}/AAPL.csv", index=False)
+            ...     provider = FileDataProvider(tmp)
+            ...     provider._name = None  # type: ignore[assignment]
+            ...     provider.name
+            ''
         """
-        return self._name
+        stored = getattr(self, "_name", None)
+        if isinstance(stored, str):
+            return stored
+        return ""
 
     def fetch(
         self,

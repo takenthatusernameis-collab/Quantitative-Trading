@@ -1,8 +1,10 @@
 """Tests for the FileDataProvider."""
 
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -522,6 +524,58 @@ class TestFileDataProvider:
         assert provider.name == "my_provider"
         result = provider.fetch(["AAPL"])
         assert result.data["AAPL"].source == "my_provider"
+
+    class TestFileProviderNameCoercion:
+        """Coercion contract for the ``name`` property.
+
+        A genuine ``str`` stored value is returned as-is; anything else
+        (deleted, ``None``, a number, bytes, a tuple, ...) yields a plain
+        ``""`` -- never ``str()``-coerced. ``np.str_`` passes through as-is
+        (the codebase ``isinstance(x, str)`` precedent).
+        """
+
+        @pytest.mark.parametrize(
+            "bad_value",
+            [None, 123, [1], True, Decimal(5), b"file", (1, 2)],
+        )
+        def test_bad_values_return_empty_string(self, tmp_path: Path, bad_value):
+            _create_test_csv(tmp_path)
+            provider = FileDataProvider(tmp_path)
+            provider._name = bad_value  # type: ignore[assignment]
+            assert provider._name is bad_value  # stored identity intact
+            result = provider.name
+            assert result == ""
+            assert type(result) is str
+            assert provider._name is bad_value  # never mutated
+
+        def test_deleted_name_returns_empty_string(self, tmp_path: Path):
+            _create_test_csv(tmp_path)
+            provider = FileDataProvider(tmp_path)
+            del provider._name
+            assert provider.name == ""
+            assert type(provider.name) is str
+
+        def test_valid_default_passthrough(self, tmp_path: Path):
+            _create_test_csv(tmp_path)
+            provider = FileDataProvider(tmp_path)
+            assert provider.name == "file"
+            assert type(provider.name) is str
+
+        def test_valid_custom_passthrough(self, tmp_path: Path):
+            _create_test_csv(tmp_path)
+            provider = FileDataProvider(tmp_path, name="my_provider")
+            assert provider.name == "my_provider"
+            assert type(provider.name) is str
+
+        def test_np_str_passes_through(self, tmp_path: Path):
+            _create_test_csv(tmp_path)
+            provider = FileDataProvider(tmp_path)
+            value = np.str_("custom")
+            provider._name = value  # type: ignore[assignment]
+            result = provider.name
+            assert result == "custom"
+            assert type(result) is np.str_
+            assert provider._name is value  # stored identity intact, never mutated
 
     def test_custom_config(self, tmp_path: Path):
         df = pd.DataFrame(

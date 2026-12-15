@@ -1,3 +1,70 @@
+## Session 2026-12-15 (108th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 107th session's assigned next task: gate `FileDataProvider.name`
+(`quant_trading/data/file_provider.py:367-374`, bare `return self._name`).
+
+### What changed
+- `quant_trading/data/file_provider.py` — `name` now reads
+  `stored = getattr(self, "_name", None)`; a genuine `str` stored value is
+  returned as-is (this passes `np.str_` through as-is, mirroring the
+  `isinstance(x, str)` precedent in `backtest/engine.py:471-472` and
+  `strategies/base.py:264-265` — pinned in a test asserting `type is
+  np.str_`); anything else (deleted/`None`/`123`/`[1]`/`True`/`Decimal`/
+  `bytes`/tuple) -> plain `""` (never `str()`-coerced). Stored `_name` is
+  never mutated. Docstring gained the contract plus a mutated doctest
+  (`_name = None` -> `""`); the existing `create_file_provider` doctest
+  (`provider.name` -> `'file'` at :504) is unchanged and still green.
+- `tests/test_file_provider.py` (+54 lines) — new
+  `TestFileProviderNameCoercion`: valid default/custom passthrough (`type is
+  str`); parametrized BAD matrix (`None`/`123`/`[1]`/`True`/`Decimal(5)`/
+  `b"file"`/tuple) -> plain `""` (`type is str`) + stored identity (direct
+  assignment with `# type: ignore[assignment]`); deleted `_name` -> `""`;
+  `np.str_` passes through as-is (`type is np.str_`) + stored identity.
+  Added top-level imports `numpy as np` and `Decimal`.
+
+### Verified (this session)
+- `TestFileProviderNameCoercion` + existing `test_file_provider.py`: **54
+  passed, 9 skipped** (9 skips are parquet-availability skips, pre-existing).
+- Doctests of `quant_trading/data/file_provider.py`: **5 passed**.
+- `ruff check .`: **all checks passed**. `black --check quant_trading/
+  tests/`: **181 files unchanged**. `git diff --check` clean; all added
+  lines <=100 chars. `tests/test_repository_integrity.py`: **55 passed, 1
+  skipped** (matches baseline; ruff/black now installed in the venv so no
+  env drift failures).
+
+### Failed approaches
+- None. First doctest draft placed `provider.name -> 'file'` output mid-
+  `with`-block followed by more source, which doctest misparsed as expected
+  output; fixed by making the mutated `_name = None -> ''` read the final
+  statement (valid `'file'` passthrough is covered by the existing
+  `create_file_provider` doctest).
+
+### Remains unresolved
+- Environment-only failures (unchanged): SciPy missing
+  (`test_mean_variance.py`, `portfolio/mean_variance.py` doctests),
+  scikit-optimize missing (`walk_forward.py` doctest), network provider
+  tests need API keys, matplotlib absent (chart tests skip), mypy absent
+  from the venv.
+- Generic-sanitizer pathological limits (accepted series precedent).
+
+### Next task (one, bounded)
+The property-sanitization series is now complete (every ungated property
+from the 104th audit — `GridSearch.n_combinations`, `CheckResult.ok`,
+`FetchResult.is_success`/`has_errors`/`has_missing`, `RiskManager.returns`,
+`FileDataProvider.name` — is gated). Run the full suite
+(`pytest -q`, ~700s, with repo addopts `-m "not slow and not network"`) from
+the isolated venv at
+`/home/runner/work/_temp/kilo-tmp/kilo/venv` (Python 3.12.16) with
+`PYTHONPATH` pointing at the repo, to confirm no regressions across the whole
+repo now that the series is complete. Expect only known environmental
+skips/failures: SciPy-dependent `test_mean_variance`,
+scikit-optimize `walk_forward.py` doctest, network provider tests (API keys),
+matplotlib chart tests (skip). Integrity is green at 55 passed, 1 skipped in
+this venv. Do not commit unless explicitly asked.
+
+---
+
 ## Session 2026-12-15 (107th) — COMPLETED (handoff to next agent)
 
 ### Task executed
