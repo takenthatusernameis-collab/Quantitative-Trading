@@ -1,3 +1,109 @@
+## Session 2026-12-15 (105th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 104th session's assigned next task: gate
+`GridSearch.n_combinations` (`quant_trading/optimization/grid_search.py:667-703`).
+On inspection the source gate + docstring contract + mutated-`None`
+doctest were already landed at HEAD in commit `6fc8e57` (24 insertions);
+what was missing was the prescribed test matrix in
+`tests/test_optimization.py`. This session added only those tests and
+verified the whole slice (no source/logic changes).
+
+### What changed
+- `tests/test_optimization.py` (+39 lines, after
+  `test_grid_search_n_combinations` at :1514): lightweight
+  `_make_grid_search_n_combinations()` helper (`strategy_cls=None`,
+  2-value grid); valid-count test (`== 2`, `type is int`);
+  parametrized BAD matrix (`None`/`123`/`"x"`/`{"a": 1}`/`(1, 2)` ->
+  plain `0`, `type is int`, stored identity unchanged via direct
+  assignment with `# type: ignore[assignment]`); deleted-field test
+  (`del optimizer._combinations` -> plain `0`, no attr);
+  replacement-list test (3-item list -> `3`, identity preserved).
+  **8 new test cases** (5 parametrized).
+
+### Verified (this session)
+- Pre-change probe at HEAD: valid `2`; `None`/`123`/`"x"`/dict/tuple ->
+  `0` (`type is int`, identity preserved); deleted -> `0`; replacement
+  3-item list -> `3`. Source gate already correct and untouched.
+- New tests: `pytest -k n_combinations` **9 passed** (1 pre-existing +
+  8 new). Doctests of `quant_trading/optimization/grid_search.py`:
+  **10 passed**.
+- `tests/test_optimization.py` full file: **374 passed, 121 skipped**
+  in the isolated venv
+  (`/home/runner/work/_temp/kilo-tmp/kilo/venv/bin/python`, 3.12.16).
+  Combined with integrity: **429 passed, 122 skipped**.
+- `tests/test_repository_integrity.py` (venv): **55 passed, 1 skipped**
+  — matches the 104th baseline. (System `/usr/bin/python3` lacks
+  ruff/black/mypy modules, giving a misleading 53 passed/3 skipped;
+  always use the venv.)
+- `ruff check .`: **all checks passed** (initial draft used
+  `setattr(obj, "_combinations", v)` / `getattr(obj, "_combinations")`
+  with constant attrs -> `B010`/`B009` flagged by both ruff and the
+  integrity freshness test; switched to direct assignment/access per
+  the `test_backtest_analysis.py` segments precedent). `black --check
+  quant_trading/ tests/`: **181 files unchanged**. `git diff --check`
+  clean. `mypy` is not installed in either interpreter in this
+  environment, so mypy was **not** run this session (the
+  `# type: ignore[assignment]` on the parametrized assignment covers
+  the obvious site if mypy is run next session).
+- Full suite (`pytest -q`, ~700s) not rerun; focused suites above are
+  green and the only change is additive tests.
+
+### Failed approaches
+- `setattr`/`getattr` with constant attribute names in tests (see
+  above): ruff `B010`/`B009` + integrity `ruff check failed`. Fixed by
+  direct attribute assignment/access. Lesson: in tests, direct
+  assignment is the house style for mutated-field matrices
+  (`test_backtest_analysis.py:987,997`); reserve `setattr`/`getattr`
+  constants for non-constant field names (e.g.
+  `TestOptimizationResultDurationSecondsCoercion` parametrizes the
+  field name itself).
+
+### Remains unresolved
+- Environment-only failures (unchanged): SciPy missing
+  (`test_mean_variance.py`, `portfolio/mean_variance.py` doctests),
+  scikit-optimize missing (`walk_forward.py` doctest), network
+  provider tests need API keys, matplotlib absent (chart tests skip),
+  mypy absent from both interpreters here.
+- Generic-sanitizer pathological limits (accepted series precedent).
+- Remaining ungated-property candidates from the 104th audit, probed
+  again this session for the first: `CheckResult.ok`
+  (`risk/limits.py:914-929`, bare `return self.passed`) — mutant probe:
+  `"x"` -> `"x"`, `[1]` -> `[1]`, `None` -> `None`, `123`/`1`/`0` ->
+  raw int, deleted -> `AttributeError`. Consumers are fail-critical:
+  `backtest/engine.py:1626` (`if not portfolio_check.ok and
+  halt_on_portfolio_violation`) and `:1796` (`if not risk_result.ok`),
+  so a mutated truthy non-bool would silently pass a risk halt.
+  Still also open (unprobed this session):
+  `FetchResult.is_success`/`has_errors`/`has_missing`
+  (`data/providers.py:283-328`), `RiskManager.returns`
+  (`risk/manager.py:1595`), `FileProvider.name` raw `self._name`.
+
+### Next task (one, bounded)
+Gate `CheckResult.ok` only (`quant_trading/risk/limits.py:914-929`).
+Pin the fail-safe contract: read via `getattr(self, "passed", False)`;
+return plain `True` only when the stored value is a genuine `bool`
+(`isinstance(v, bool)`) and truthy, plain `False` otherwise — every
+non-bool/deleted/`None` mutation (including truthy `"x"`/`[1]`/`1`)
+must return plain `False` (`type is bool`), **not** `bool(v)` coercion
+(a mutated truthy string must not pass the engine's risk halt at
+`engine.py:1626,1796`). Stored `passed` is never mutated. Extend the
+property docstring with this contract plus a mutated-value doctest
+(e.g. `res.passed = "x"` -> `False`), keeping the existing
+`True`/`False` doctests. Add tests in `tests/test_limits.py` near the
+existing `ok` assertions (:459-475): valid `True`/`False` passthrough
+(`is True`/`is False`); BAD matrix (deleted / `None` / `123` / `1` /
+`"x"` / `[1]`) -> plain `False` (`type is bool`) + stored identity;
+valid replacement `True`/`False` -> itself. Inline the gate in the
+property (no new module helper, to avoid new integrity obligations).
+Verify: new tests pass; `tests/test_limits.py` and the risk-manager
+consumers stay green; doctests of `quant_trading/risk/limits.py`
+pass; integrity stays **55 passed, 1 skipped** (venv); `ruff check .`
+and `black --check quant_trading/ tests/` still 0 findings. Do not
+commit unless explicitly asked.
+
+---
+
 ## Session 2026-12-15 (104th) — COMPLETED (handoff to next agent)
 
 ### Task executed

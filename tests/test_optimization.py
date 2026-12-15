@@ -1530,6 +1530,45 @@ def test_grid_search_n_combinations() -> None:
     assert optimizer.n_combinations == 4
 
 
+def _make_grid_search_n_combinations() -> GridSearch:
+    param_grid = ParameterGrid()
+    param_grid.add(ParameterSpace("fast_period", values=[5, 10], param_type=int))
+    return GridSearch(strategy_cls=None, param_grid=param_grid)
+
+
+def test_grid_search_n_combinations_valid_count_is_plain_int() -> None:
+    optimizer = _make_grid_search_n_combinations()
+    assert optimizer.n_combinations == 2
+    assert type(optimizer.n_combinations) is int
+
+
+@pytest.mark.parametrize("value", [None, 123, "x", {"a": 1}, (1, 2)])
+def test_grid_search_n_combinations_mutated_bad_values_return_plain_zero(value: object) -> None:
+    optimizer = _make_grid_search_n_combinations()
+    optimizer._combinations = value  # type: ignore[assignment]
+    assert optimizer.n_combinations == 0
+    assert type(optimizer.n_combinations) is int
+    # Stored value is never mutated or coerced in place.
+    assert optimizer._combinations is value
+
+
+def test_grid_search_n_combinations_deleted_returns_plain_zero() -> None:
+    optimizer = _make_grid_search_n_combinations()
+    del optimizer._combinations
+    assert optimizer.n_combinations == 0
+    assert type(optimizer.n_combinations) is int
+    assert not hasattr(optimizer, "_combinations")
+
+
+def test_grid_search_n_combinations_replacement_list_returns_length() -> None:
+    optimizer = _make_grid_search_n_combinations()
+    replacement = [{"fast_period": 5}, {"fast_period": 10}, {"fast_period": 15}]
+    optimizer._combinations = replacement
+    assert optimizer.n_combinations == 3
+    assert type(optimizer.n_combinations) is int
+    assert optimizer._combinations is replacement
+
+
 def test_grid_search_pytest_time_cap_respects_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """The pytest-time combination cap is read from ``QT_TEST_MAX_GRID_COMBINATIONS``.
 
