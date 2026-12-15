@@ -229,6 +229,164 @@ def test_trade_fee_property() -> None:
     assert sell.fee == pytest.approx(100 * 150.0 * 0.0015)
 
 
+class TestTradeCostFeePnlCoercion:
+    """``Trade.cost``/``Trade.fee``/``Trade.pnl`` sanitize mutated operands.
+
+    Each property reads its operands (``quantity``, ``price``,
+    ``commission``, ``slippage``; ``realized_pnl`` for ``pnl``) through the
+    module's strict ``_coerce_finite_float``: a finite non-bool ``Real``
+    becomes a plain ``float`` equal to the stored value (finite negatives
+    preserved); bool/``np.bool_``, ``Decimal``, ``str`` (numeric strings are
+    never parsed), ``None``, list, non-finite and oversized values become
+    plain ``0.0``. The stored object is never mutated.
+    """
+
+    BAD = [
+        "x",
+        "1.5",
+        [1],
+        None,
+        True,
+        False,
+        np.bool_(True),
+        np.bool_(False),
+        Decimal("5"),
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        10**400,
+    ]
+
+    @pytest.mark.parametrize("bad", BAD)
+    def test_cost_bad_operand_returns_zero(self, bad: object) -> None:
+        trade = Trade(
+            symbol="AAPL",
+            action="buy",
+            quantity=100,
+            price=150.0,
+            timestamp=datetime(2024, 1, 1),
+        )
+        for attr in ("quantity", "price", "commission", "slippage"):
+            setattr(trade, attr, bad)  # type: ignore[assignment]
+            got = trade.cost
+            assert got == 0.0
+            assert type(got) is float
+            assert getattr(trade, attr) is bad
+
+    @pytest.mark.parametrize("bad", BAD)
+    def test_fee_bad_operand_returns_zero(self, bad: object) -> None:
+        trade = Trade(
+            symbol="AAPL",
+            action="buy",
+            quantity=100,
+            price=150.0,
+            timestamp=datetime(2024, 1, 1),
+            commission=0.001,
+            slippage=0.0005,
+        )
+        for attr in ("quantity", "price", "commission", "slippage"):
+            setattr(trade, attr, bad)  # type: ignore[assignment]
+            got = trade.fee
+            assert got == 0.0
+            assert type(got) is float
+            assert getattr(trade, attr) is bad
+
+    @pytest.mark.parametrize("bad", BAD)
+    def test_pnl_bad_realized_pnl_returns_zero(self, bad: object) -> None:
+        trade = Trade(
+            symbol="AAPL",
+            action="buy",
+            quantity=100,
+            price=150.0,
+            timestamp=datetime(2024, 1, 1),
+        )
+        trade.realized_pnl = bad  # type: ignore[assignment]
+        got = trade.pnl
+        assert got == 0.0
+        assert type(got) is float
+        assert trade.realized_pnl is bad
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (100, 15000.0),
+            (150.0, 22500.0),
+            (-100, -15000.0),
+            (np.float64(2.5), 375.0),
+            (np.int64(7), 1050.0),
+            (Fraction(5, 2), 375.0),
+            (0, 0.0),
+            (-25.0, -3750.0),
+        ],
+    )
+    def test_cost_finite_operand_passes_through(self, value: object, expected: float) -> None:
+        trade = Trade(
+            symbol="AAPL",
+            action="buy",
+            quantity=100,
+            price=150.0,
+            timestamp=datetime(2024, 1, 1),
+        )
+        trade.quantity = value  # type: ignore[assignment]
+        got = trade.cost
+        assert got == expected
+        assert type(got) is float
+        assert trade.quantity is value
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (100, 22.5),
+            (250.0, 56.25),
+            (-25.0, -5.625),
+            (0, 0.0),
+            (np.float64(2.5), 0.5625),
+            (Fraction(5, 2), 0.5625),
+        ],
+    )
+    def test_fee_finite_operand_passes_through(self, value: object, expected: float) -> None:
+        trade = Trade(
+            symbol="AAPL",
+            action="buy",
+            quantity=100,
+            price=150.0,
+            timestamp=datetime(2024, 1, 1),
+            commission=0.001,
+            slippage=0.0005,
+        )
+        trade.quantity = value  # type: ignore[assignment]
+        got = trade.fee
+        assert got == expected
+        assert type(got) is float
+        assert trade.quantity is value
+
+    @pytest.mark.parametrize(
+        "value,expected",
+        [
+            (250.0, 250.0),
+            (-25.0, -25.0),
+            (0, 0.0),
+            (100, 100.0),
+            (np.float64(2.5), 2.5),
+            (np.int64(7), 7.0),
+            (Fraction(5, 2), 2.5),
+        ],
+    )
+    def test_pnl_finite_realized_pnl_passes_through(self, value: object, expected: float) -> None:
+        trade = Trade(
+            symbol="AAPL",
+            action="buy",
+            quantity=100,
+            price=150.0,
+            timestamp=datetime(2024, 1, 1),
+        )
+        trade.realized_pnl = value  # type: ignore[assignment]
+        got = trade.pnl
+        assert got == expected
+        assert type(got) is float
+        assert trade.realized_pnl is value
+
+
 def test_backtest_engine_initialization() -> None:
     """Test BacktestEngine initialization."""
     config = BacktestConfig(initial_capital=50000.0)

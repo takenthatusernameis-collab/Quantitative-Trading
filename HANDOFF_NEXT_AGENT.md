@@ -1,4 +1,32 @@
-## Session 2026-12-15 (100th) — COMPLETED (handoff to next agent)
+## Session 2026-12-15 (101st) — COMPLETED (handoff to next agent)
+
+### Task executed
+Selected and executed a bounded next task from the unresolved list (the 100th-session `BacktestRegimeAnalysis` assignment and `Rebalancer.to_dict` rebalance_history gating were both already pre-landed in HEAD): hardened `Trade.cost`, `Trade.fee` and `Trade.pnl` in `quant_trading/backtest/engine.py`, which leaked `TypeError` for mutated `quantity`/`price`/`commission`/`slippage` (`"x"`/`None`/`Decimal(5)`/`[1]`/`True`) and returned `realized_pnl` raw.
+
+### What changed
+- `quant_trading/backtest/engine.py` — `cost`/`fee` now read `quantity`/`price`/`commission`/`slippage` via the module's existing strict `_coerce_finite_float` and return plain `0.0` when any operand is bool/`np.bool_`/`Decimal`/`str` (numeric strings not parsed)/`None`/list/non-finite/oversized; finite non-bool `Real` operands pass through as plain `float` (finite negatives preserved); the final result is re-coerced so overflow yields `0.0` instead of `inf`. `pnl` now coerces `realized_pnl` the same way (plain `0.0` for bad values, negatives preserved). Stored fields never mutated. Each docstring gained the contract plus mutated-value doctests; existing doctests kept.
+- `tests/test_backtest_engine.py` — new `TestTradeCostFeePnlCoercion` (60 tests): BAD matrix (13 values) x `cost`/`fee`/`pnl` -> plain `0.0` (`type is float`) + stored identity; finite variants x each property -> plain equal `float` + stored identity.
+
+### Verified (this session)
+- Fresh pre-fix probe confirmed every leak (cost/fee `TypeError` on `str`/`None`/`Decimal`/`list`/`bool`; `pnl` passthrough of `[1]`/`Decimal`/`"x"`/`None`/`nan`).
+- Post-fix: `quant_trading/backtest/engine.py` doctests **34 passed**; `TestTradeCostFeePnlCoercion` + `test_trade_cost_calculation` + `test_trade_fee_property` **62 passed**.
+- Consumer/related batch (`test_backtest_engine` + `test_trade_analysis` + `test_portfolio` + `test_serialization_roundtrip` + `test_from_dict_robustness` + `test_edge_case_invariants`): **2420 passed**, no regressions.
+- `tests/test_repository_integrity.py`: **5 failed, 50 passed, 1 skipped** — identical to the clean stashed tree (pre-existing ruff-version drift: newer ruff flags `BLE001` in `backtest/report.py` and `FURB157`-style `Decimal("5")` suggestions in untouched test lines). My change adds **0** new failures.
+- `git diff --check` clean; all added lines <=100 chars; `black`/`ruff` not installed in this venv (only pytest/numpy/pandas); not run and not claimed. Full suite (`pytest -q`, ~700s) not rerun.
+
+### Remains unresolved
+- Generic-sanitizer pathological limits (custom mapping whose `.items()` raises, non-`str` key whose `__str__` raises, recursion-depth nesting) — accepted series precedent; cycles guarded.
+- `test_repository_integrity.py`: 5 pre-existing env failures (ruff-version drift, identical on clean tree); `test_mean_variance.py` requires scipy; network provider tests require API keys; matplotlib absent (chart tests skip).
+- Property-sanitization series is now complete: `duration_seconds` (MonteCarlo/Optimization), `BacktestRegimeAnalysis` (`n_segments`/`current_regime`/`segments`), `BacktestResult` metrics, `PortfolioRisk.total_value`/`to_dict`, `Trade.cost`/`fee`/`pnl`, `Rebalancer.to_dict` rebalance_history — all gated. No open leak in this family.
+
+### Failed approaches
+- None (straightforward gate through existing `_coerce_finite_float`).
+
+### Next task (one, bounded)
+Run the full suite (`pytest -q`, ~700s, with repo addopts `-m "not slow and not network"`) from the isolated venv at `/home/runner/work/_temp/kilo-tmp/kilo/venv` (Python 3.12.16, numpy 2.5.5, pandas 3.1.2, pytest 9.2.0) with `PYTHONPATH` pointing at the repo, to confirm no regressions across the whole repo now that individual batches are green. Expect only known skips/failures: scipy-dependent `test_mean_variance`, network tests, matplotlib chart tests, and the 5 pre-existing `test_repository_integrity.py` env failures. Do not commit unless explicitly asked.
+
+---
+
 
 ### Task executed
 Executed the 99th session's assigned next task: gated both

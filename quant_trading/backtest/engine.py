@@ -237,10 +237,16 @@ class Trade:
         are credited (cost is reduced) by the commission and slippage rates.
 
         Returns:
-            The gross trade value adjusted for commission and slippage. A
-            non-finite ``quantity``, ``price``, ``commission`` or ``slippage``
-            yields ``0.0`` instead of NaN/inf, so a malformed trade cannot
-            poison downstream aggregation.
+            The gross trade value adjusted for commission and slippage as a
+            plain ``float``. Each of ``quantity``, ``price``, ``commission``
+            and ``slippage`` is coerced through the module's strict
+            ``_coerce_finite_float``: a finite non-bool ``Real`` becomes a
+            plain ``float`` (finite negatives preserved); bool/``np.bool_``,
+            ``Decimal``, ``str`` (numeric strings are never parsed), ``None``,
+            list, non-finite and oversized values yield plain ``0.0``. The
+            final result is likewise coerced, so an overflowing multiplication
+            yields ``0.0`` instead of ``inf``. Stored fields are never
+            mutated.
 
         Examples:
             >>> from datetime import datetime
@@ -248,20 +254,37 @@ class Trade:
             >>> t = Trade(symbol="AAPL", action="buy", quantity=100, price=150.0, timestamp=datetime(2024, 1, 1))
             >>> t.cost
             15000.0
+            >>> from decimal import Decimal
+            >>> t = Trade(symbol="AAPL", action="buy", quantity=100, price=150.0, timestamp=datetime(2024, 1, 1), commission=Decimal("0.001"))
+            >>> t.cost
+            0.0
+            >>> t.quantity = "x"
+            >>> t.cost
+            0.0
+            >>> t = Trade(symbol="AAPL", action="buy", quantity=100, price=None, timestamp=datetime(2024, 1, 1))
+            >>> t.cost
+            0.0
+            >>> t.quantity = True
+            >>> t.cost
+            0.0
+            >>> t = Trade(symbol="AAPL", action="buy", quantity=100, price=150.0, timestamp=datetime(2024, 1, 1), commission=0.001, slippage=0.0005)
+            >>> t.cost
+            15022.499999999998
 
         """
-        if not (
-            math.isfinite(self.quantity)
-            and math.isfinite(self.price)
-            and math.isfinite(self.commission)
-            and math.isfinite(self.slippage)
-        ):
+        quantity = _coerce_finite_float(self.quantity)
+        price = _coerce_finite_float(self.price)
+        commission = _coerce_finite_float(self.commission)
+        slippage = _coerce_finite_float(self.slippage)
+        if None in (quantity, price, commission, slippage):
             return 0.0
-        base = self.quantity * self.price
+        base = quantity * price
         if self.action in ("buy", "cover"):
-            return base * (1 + self.commission + self.slippage)
+            result = base * (1 + commission + slippage)
         else:
-            return base * (1 - self.commission - self.slippage)
+            result = base * (1 - commission - slippage)
+        coerced = _coerce_finite_float(result)
+        return coerced if coerced is not None else 0.0
 
     @property
     def fee(self) -> float:
@@ -271,44 +294,76 @@ class Trade:
                 for both buys and sells.
 
                 Returns:
-                    ``quantity * price * (commission + slippage)``. A non-finite
-                    ``quantity``, ``price``, ``commission`` or ``slippage`` yields
-                    ``0.0`` instead of NaN/inf.
+            ``quantity * price * (commission + slippage)`` as a plain
+            ``float``. Each operand is coerced through the module's strict
+            ``_coerce_finite_float``: a finite non-bool ``Real`` becomes a
+            plain ``float``; bool/``np.bool_``, ``Decimal``, ``str`` (numeric
+            strings are never parsed), ``None``, list, non-finite and oversized
+            values yield plain ``0.0``. An overflowing result yields ``0.0``.
+            Stored fields are never mutated.
 
         Examples:
-                >>> from datetime import datetime
-                >>> from quant_trading.backtest.engine import Trade
-                >>> buy = Trade(symbol="AAPL", action="buy", quantity=100, price=150.0, timestamp=datetime(2024, 1, 1), commission=0.001, slippage=0.0005)
-                >>> buy.fee
-                22.5
+            >>> from datetime import datetime
+            >>> from quant_trading.backtest.engine import Trade
+            >>> buy = Trade(symbol="AAPL", action="buy", quantity=100, price=150.0, timestamp=datetime(2024, 1, 1), commission=0.001, slippage=0.0005)
+            >>> buy.fee
+            22.5
+            >>> buy.quantity = "x"
+            >>> buy.fee
+            0.0
+            >>> from decimal import Decimal
+            >>> buy = Trade(symbol="AAPL", action="buy", quantity=100, price=150.0, timestamp=datetime(2024, 1, 1), commission=Decimal("5"))
+            >>> buy.fee
+            0.0
+            >>> buy.price = None
+            >>> buy.fee
+            0.0
 
         """
-        if not (
-            math.isfinite(self.quantity)
-            and math.isfinite(self.price)
-            and math.isfinite(self.commission)
-            and math.isfinite(self.slippage)
-        ):
+        quantity = _coerce_finite_float(self.quantity)
+        price = _coerce_finite_float(self.price)
+        commission = _coerce_finite_float(self.commission)
+        slippage = _coerce_finite_float(self.slippage)
+        if None in (quantity, price, commission, slippage):
             return 0.0
-        return self.quantity * self.price * (self.commission + self.slippage)
+        coerced = _coerce_finite_float(quantity * price * (commission + slippage))
+        return coerced if coerced is not None else 0.0
 
     @property
     def pnl(self) -> float:
         """Realized PnL for this trade.
 
         Returns:
-            The realized PnL. This is ``0.0`` for opening trades and is set
-            on closing trades when the position is exited.
+            The realized PnL as a plain ``float``. ``realized_pnl`` is
+            coerced through the module's strict ``_coerce_finite_float``: a
+            finite non-bool ``Real`` becomes a plain ``float`` (finite
+            negatives preserved); bool/``np.bool_``, ``Decimal``, ``str``,
+            ``None``, list, non-finite and oversized values yield plain
+            ``0.0``. Stored fields are never mutated.
 
         Examples:
             >>> from datetime import datetime
+            >>> from decimal import Decimal
             >>> from quant_trading.backtest.engine import Trade
             >>> t = Trade(symbol="AAPL", action="buy", quantity=100, price=150.0, timestamp=datetime(2024, 1, 1))
             >>> t.pnl
             0.0
+            >>> t.realized_pnl = -25.0
+            >>> t.pnl
+            -25.0
+            >>> t.realized_pnl = Decimal(5)
+            >>> t.pnl
+            0.0
+            >>> t.realized_pnl = "x"
+            >>> t.pnl
+            0.0
+            >>> t.realized_pnl = float("nan")
+            >>> t.pnl
+            0.0
 
         """
-        return self.realized_pnl
+        coerced = _coerce_finite_float(self.realized_pnl)
+        return coerced if coerced is not None else 0.0
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the trade to a plain dictionary.
