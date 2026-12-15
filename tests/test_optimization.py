@@ -7,7 +7,8 @@ import os
 from collections.abc import Callable
 from concurrent.futures import Future, _base
 from concurrent.futures.process import BrokenProcessPool, ProcessPoolExecutor
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
@@ -6340,3 +6341,100 @@ class TestRandomSearchParallelRecoveryDemo:
         assert best_params == {"x": 3}
         assert best_result is None
         assert {r["params"]["x"] for r in all_results} == {1, 2, 3}
+
+
+class TestOptimizationResultDurationSecondsCoercion:
+    """The ``duration_seconds`` property sanitizes mutated times instead of leaking.
+
+    ``OptimizationResult.duration_seconds`` reads
+    ``start_time``/``end_time`` via ``getattr`` and only subtracts when
+    both are ``datetime`` instances (including ``pd.Timestamp``): a
+    plain ``float`` seconds value is returned (negative durations
+    preserved exactly). A missing/deleted attribute, ``None``, a
+    non-``datetime`` mutated value (a mutated ISO string is *not*
+    parsed), an aware/naive mismatch, or a ``NaT`` falls back to
+    ``None``. Stored fields are never mutated.
+    """
+
+    def _make(self) -> OptimizationResult:
+        return OptimizationResult(
+            best_params={},
+            best_score=1.0,
+            start_time=datetime(2024, 1, 1),
+            end_time=datetime(2024, 1, 2),
+        )
+
+    @pytest.mark.parametrize("field_name", ["start_time", "end_time"])
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "x",
+            "2024-01-01T00:00:00",
+            None,
+            123,
+            Decimal(5),
+            [1],
+            date(2024, 1, 1),
+            pd.NaT,
+        ],
+    )
+    def test_mutated_non_datetime_returns_none(self, field_name: str, value: object) -> None:
+        result = self._make()
+        setattr(result, field_name, value)
+        assert result.duration_seconds is None
+        # Stored value is never mutated or coerced in place.
+        assert getattr(result, field_name) is value
+
+    @pytest.mark.parametrize(
+        "start_time,end_time,expected",
+        [
+            (datetime(2024, 1, 1), datetime(2024, 1, 2), 86400.0),
+            (
+                datetime(2024, 1, 1, tzinfo=timezone.utc),
+                datetime(2024, 1, 2, tzinfo=timezone.utc),
+                86400.0,
+            ),
+            (pd.Timestamp("2024-01-01"), pd.Timestamp("2024-01-02"), 86400.0),
+            (datetime(2024, 1, 2), datetime(2024, 1, 1), -86400.0),
+            (
+                datetime(2024, 1, 1),
+                datetime(2024, 1, 1) + timedelta(seconds=1.5),
+                1.5,
+            ),
+        ],
+    )
+    def test_valid_datetime_pairs_return_exact_seconds(
+        self, start_time: object, end_time: object, expected: float
+    ) -> None:
+        result = self._make()
+        result.start_time = start_time  # type: ignore[assignment]
+        result.end_time = end_time  # type: ignore[assignment]
+        assert result.duration_seconds == expected
+        assert type(result.duration_seconds) is float
+
+    @pytest.mark.parametrize(
+        "start_time,end_time",
+        [
+            (datetime(2024, 1, 1), datetime(2024, 1, 2, tzinfo=timezone.utc)),
+            (datetime(2024, 1, 1, tzinfo=timezone.utc), datetime(2024, 1, 2)),
+        ],
+    )
+    def test_aware_naive_mismatch_returns_none(
+        self, start_time: datetime, end_time: datetime
+    ) -> None:
+        result = self._make()
+        result.start_time = start_time
+        result.end_time = end_time
+        assert result.duration_seconds is None
+        assert result.start_time is start_time
+        assert result.end_time is end_time
+
+    @pytest.mark.parametrize("field_name", ["start_time", "end_time"])
+    def test_deleted_time_attribute_returns_none(self, field_name: str) -> None:
+        result = self._make()
+        delattr(result, field_name)
+        assert result.duration_seconds is None
+
+    def test_unset_times_return_none(self) -> None:
+        result = OptimizationResult(best_params={}, best_score=1.0)
+        assert result.duration_seconds is None

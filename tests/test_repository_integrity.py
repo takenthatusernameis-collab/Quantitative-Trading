@@ -2169,7 +2169,6 @@ _EXAMPLES_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
         ("quant_trading/optimization/base.py", "_evaluate_params"),
         ("quant_trading/optimization/base.py", "_run_single_backtest"),
         ("quant_trading/optimization/base.py", "add"),
-        ("quant_trading/optimization/base.py", "duration_seconds"),
         ("quant_trading/optimization/base.py", "from_dict"),
         ("quant_trading/optimization/base.py", "from_dict"),
         ("quant_trading/optimization/base.py", "generate_combinations"),

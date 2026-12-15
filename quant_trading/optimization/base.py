@@ -909,10 +909,47 @@ class OptimizationResult:
 
     @property
     def duration_seconds(self) -> float | None:
-        """Elapsed wall-clock seconds between start and end, or None."""
-        if self.start_time and self.end_time:
-            return (self.end_time - self.start_time).total_seconds()
-        return None
+        """Elapsed wall-clock seconds between start and end, or None.
+
+        Both times are read via ``getattr`` and must be ``datetime``
+        instances (including ``pd.Timestamp``); only then is the
+        subtraction attempted and its plain ``float`` ``total_seconds()``
+        returned, with negative durations preserved exactly. Every other
+        case -- a missing/deleted attribute, ``None``, a non-``datetime``
+        mutated value (a mutated ISO string is *not* parsed), an
+        aware/naive mismatch raising ``TypeError`` at subtraction, or a
+        ``NaT`` whose subtraction yields a non-finite seconds value --
+        falls back to ``None``. Stored fields are never mutated.
+
+        Returns:
+            Duration in seconds as a float, or ``None`` when no valid
+            pair of times is available.
+
+        Examples:
+            >>> from datetime import datetime
+            >>> from quant_trading.optimization.base import OptimizationResult
+            >>> r = OptimizationResult(
+            ...     best_params={"x": 1},
+            ...     best_score=1.0,
+            ...     start_time=datetime(2024, 1, 1),
+            ...     end_time=datetime(2024, 1, 2),
+            ... )
+            >>> r.duration_seconds
+            86400.0
+            >>> r.end_time = "x"
+            >>> r.duration_seconds is None
+            True
+
+        """
+        start_time = getattr(self, "start_time", None)
+        end_time = getattr(self, "end_time", None)
+        if not isinstance(start_time, datetime) or not isinstance(end_time, datetime):
+            return None
+        try:
+            seconds = float((end_time - start_time).total_seconds())
+        except (AttributeError, OverflowError, TypeError, ValueError):
+            return None
+        return seconds if math.isfinite(seconds) else None
 
     def to_dataframe(self) -> pd.DataFrame:
         """Convert all results to a DataFrame for analysis.

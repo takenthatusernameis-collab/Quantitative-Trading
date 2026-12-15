@@ -540,6 +540,16 @@ class MonteCarloResult:
     def duration_seconds(self) -> float:
         """Elapsed wall-clock seconds between ``start_time`` and ``end_time``.
 
+        Both times are read via ``getattr`` and must be ``datetime``
+        instances (including ``pd.Timestamp``); only then is the
+        subtraction attempted and its plain ``float`` ``total_seconds()``
+        returned, with negative durations preserved exactly. Every other
+        case -- a missing/deleted attribute, ``None``, a non-``datetime``
+        mutated value (a mutated ISO string is *not* parsed), an
+        aware/naive mismatch raising ``TypeError`` at subtraction, or a
+        ``NaT`` whose subtraction yields a non-finite seconds value --
+        falls back to plain ``0.0``. Stored fields are never mutated.
+
         Returns:
             Duration in seconds as a float.
 
@@ -551,9 +561,20 @@ class MonteCarloResult:
             >>> mc = MonteCarloResult(simulations=[], original_metrics=metrics, n_simulations=0, confidence_level=0.95, start_time=datetime(2024, 1, 1), end_time=datetime(2024, 1, 2))
             >>> mc.duration_seconds
             86400.0
+            >>> mc.end_time = "x"
+            >>> mc.duration_seconds
+            0.0
 
         """
-        return (self.end_time - self.start_time).total_seconds()
+        start_time = getattr(self, "start_time", None)
+        end_time = getattr(self, "end_time", None)
+        if not isinstance(start_time, datetime) or not isinstance(end_time, datetime):
+            return 0.0
+        try:
+            seconds = float((end_time - start_time).total_seconds())
+        except (AttributeError, OverflowError, TypeError, ValueError):
+            return 0.0
+        return seconds if math.isfinite(seconds) else 0.0
 
     def get_percentile(self, metric: str, percentile: float) -> float:
         """Get the percentile value for a metric across simulations.

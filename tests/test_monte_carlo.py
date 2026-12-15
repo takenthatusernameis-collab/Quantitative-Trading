@@ -2,7 +2,7 @@
 
 import json
 from concurrent.futures import Future
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
 from typing import Any, cast
@@ -1838,6 +1838,103 @@ class TestMonteCarloResultToDictPostMutationCoercion:
         # Second cycle: from_dict converts None timestamps to epoch
         assert data2["start_time"] == "1970-01-01T00:00:00"
         assert data2["end_time"] == "1970-01-01T00:00:00"
+
+
+class TestMonteCarloResultDurationSecondsCoercion:
+    """The ``duration_seconds`` property sanitizes mutated times instead of leaking.
+
+    ``MonteCarloResult.duration_seconds`` reads ``start_time``/``end_time``
+    via ``getattr`` and only subtracts when both are ``datetime``
+    instances (including ``pd.Timestamp``): a plain ``float`` seconds
+    value is returned (negative durations preserved exactly). A
+    missing/deleted attribute, ``None``, a non-``datetime`` mutated value
+    (a mutated ISO string is *not* parsed), an aware/naive mismatch, or
+    a ``NaT`` falls back to plain ``0.0``. Stored fields are never mutated.
+    """
+
+    def _make(self) -> MonteCarloResult:
+        return MonteCarloResult(
+            simulations=[],
+            original_metrics=BacktestMetrics(),
+            n_simulations=0,
+            confidence_level=0.95,
+            start_time=datetime(2024, 1, 1),
+            end_time=datetime(2024, 1, 2),
+        )
+
+    @pytest.mark.parametrize("field_name", ["start_time", "end_time"])
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "x",
+            "2024-01-01T00:00:00",
+            None,
+            123,
+            Decimal(5),
+            [1],
+            date(2024, 1, 1),
+            pd.NaT,
+        ],
+    )
+    def test_mutated_non_datetime_returns_zero(self, field_name: str, value: object) -> None:
+        mc = self._make()
+        setattr(mc, field_name, value)
+        assert mc.duration_seconds == 0.0
+        assert type(mc.duration_seconds) is float
+        # Stored value is never mutated or coerced in place.
+        assert getattr(mc, field_name) is value
+
+    @pytest.mark.parametrize(
+        "start_time,end_time,expected",
+        [
+            (datetime(2024, 1, 1), datetime(2024, 1, 2), 86400.0),
+            (
+                datetime(2024, 1, 1, tzinfo=timezone.utc),
+                datetime(2024, 1, 2, tzinfo=timezone.utc),
+                86400.0,
+            ),
+            (pd.Timestamp("2024-01-01"), pd.Timestamp("2024-01-02"), 86400.0),
+            (datetime(2024, 1, 2), datetime(2024, 1, 1), -86400.0),
+            (
+                datetime(2024, 1, 1),
+                datetime(2024, 1, 1) + timedelta(seconds=1.5),
+                1.5,
+            ),
+        ],
+    )
+    def test_valid_datetime_pairs_return_exact_seconds(
+        self, start_time: object, end_time: object, expected: float
+    ) -> None:
+        mc = self._make()
+        mc.start_time = start_time  # type: ignore[assignment]
+        mc.end_time = end_time  # type: ignore[assignment]
+        assert mc.duration_seconds == expected
+        assert type(mc.duration_seconds) is float
+
+    @pytest.mark.parametrize(
+        "start_time,end_time",
+        [
+            (datetime(2024, 1, 1), datetime(2024, 1, 2, tzinfo=timezone.utc)),
+            (datetime(2024, 1, 1, tzinfo=timezone.utc), datetime(2024, 1, 2)),
+        ],
+    )
+    def test_aware_naive_mismatch_returns_zero(
+        self, start_time: datetime, end_time: datetime
+    ) -> None:
+        mc = self._make()
+        mc.start_time = start_time
+        mc.end_time = end_time
+        assert mc.duration_seconds == 0.0
+        assert type(mc.duration_seconds) is float
+        assert mc.start_time is start_time
+        assert mc.end_time is end_time
+
+    @pytest.mark.parametrize("field_name", ["start_time", "end_time"])
+    def test_deleted_time_attribute_returns_zero(self, field_name: str) -> None:
+        mc = self._make()
+        delattr(mc, field_name)
+        assert mc.duration_seconds == 0.0
+        assert type(mc.duration_seconds) is float
 
 
 if __name__ == "__main__":

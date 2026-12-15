@@ -1,3 +1,159 @@
+## Session 2026-12-15 (100th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 99th session's assigned next task: gated both
+`duration_seconds` properties — `MonteCarloResult.duration_seconds`
+(`quant_trading/monte_carlo/simulator.py:540`, return type `float`) and
+`OptimizationResult.duration_seconds`
+(`quant_trading/optimization/base.py:911`, return type `float | None`) —
+which were not yet in HEAD. Fresh pre-fix probe confirmed both leaked:
+mutated `"x"`/ISO-string/`None`/`123`/`Decimal(5)`/`[1]` times raised
+`TypeError` at the bare subtraction, aware/naive mismatches raised
+`TypeError`, deleted `MonteCarloResult` times raised `AttributeError`
+(`OptimizationResult` deleted/`None` times already yielded `None` via
+the dataclass field default), and `date` pairs silently subtracted.
+
+### What changed
+- `quant_trading/monte_carlo/simulator.py` — `duration_seconds` now reads
+  both times via `getattr(self, "start_time"/"end_time", None)`; only
+  when both are `datetime` instances (incl. `pd.Timestamp`) is the
+  subtraction attempted inside
+  `try/except (AttributeError, OverflowError, TypeError, ValueError)`,
+  returning plain `float(total_seconds())` when finite (negative
+  durations preserved exactly); every other case (missing/deleted,
+  `None`, non-`datetime` incl. `date` and unparsed ISO strings,
+  aware/naive mismatch, `NaT`) falls back to plain `0.0`. Docstring
+  gained the contract plus a mutated-value doctest (`end_time = "x"` ->
+  `0.0`), keeping the `86400.0` doctest.
+- `quant_trading/optimization/base.py` — same gating with fallback
+  `None` (mirroring the pre-existing missing-time branch). The one-liner
+  docstring gained the contract, a `Returns:` section, and an
+  `Examples:` section (`86400.0` for a valid pair, mutated `"x"` ->
+  `None`).
+- `NaT` extension beyond the 99th-session spec (justified by probe):
+  `pd.NaT` *is* a `datetime` subclass and `NaT - datetime` yields `nan`
+  seconds, so an `isinstance`-only gate leaked `nan` (first run of the
+  new tests: 4 failed on exactly this). Both properties therefore also
+  require `math.isfinite(seconds)`; pinned in both docstrings and tests.
+- `tests/test_monte_carlo.py` — new
+  `TestMonteCarloResultDurationSecondsCoercion` (25 tests): BAD matrix
+  (8 values incl. ISO string, `Decimal(5)`, `date(2024,1,1)`, `pd.NaT`)
+  x both fields -> plain `0.0` + stored identity (variable-name
+  `setattr`); valid naive/aware/`pd.Timestamp` pairs, negative duration,
+  fractional seconds -> exact plain `float`; aware/naive mismatch both
+  directions -> `0.0`; deleted `start_time`/`end_time` -> `0.0`.
+  Top-level import extended (`date, timedelta, timezone`).
+- `tests/test_optimization.py` — new
+  `TestOptimizationResultDurationSecondsCoercion` (26 tests): same
+  matrix -> `None` + stored identity; deleted times -> `None`
+  (regression pin); unset times -> `None`. Top-level imports extended
+  (`date, timezone`, `Decimal`).
+- `tests/test_repository_integrity.py` — removed the now-stale
+  `("quant_trading/optimization/base.py", "duration_seconds")` entry
+  from `_EXAMPLES_ALLOWLIST` (its Examples section is fixed; the
+  allowlist comment at `:2055-2058` instructs removing entries when so).
+- `HANDOFF_NEXT_AGENT.md` — this 100th entry only (on top of the 99th).
+
+### Verified (this session)
+- Environment note: the system python has no numpy/pandas/pytest this
+  session; an isolated venv was created at
+  `/home/runner/work/_temp/kilo-tmp/kilo/venv` (Python 3.12.16, numpy
+  2.5.5, pandas 3.1.2, pytest 9.2.0, plus ruff/black) — outside the repo;
+  a future session may need to recreate it.
+- New tests against pre-fix source (source files temporarily restored
+  to HEAD, then put back): **36 failed, 15 passed**; with the fix:
+  **51 passed**. Post-fix probe: good/negative/`pd.Timestamp` pairs keep
+  exact seconds; ISO/`NaT`/`date`/mismatch/`Decimal`/deleted all fall
+  back in both classes.
+- Doctests of both changed modules: **49 passed**.
+  `tests/test_monte_carlo.py`: **415 passed**.
+  `tests/test_optimization.py`: **366 passed, 121 skipped** (clean-tree
+  baseline 340 passed — the +26 are the new tests). One transient
+  failure on the first full-file run
+  (`test_grid_search_parallel_verbose`, peewee "database is locked")
+  passed alone and on the full rerun; unrelated to this change.
+- Consumer batch (`test_serialization_roundtrip` +
+  `test_from_dict_robustness` + `test_edge_case_invariants`):
+  **119 passed**. `tests/test_repository_integrity.py`: **3 failed,
+  50 passed, 3 skipped** — identical counts to the 99th session, and no
+  failure output mentions `duration_seconds`.
+- `git diff --check` clean; all added lines <=100 chars;
+  `black --check` clean on all 5 changed files; `ruff check` on the
+  changed files reports only 2 pre-existing `FURB157` (`Decimal("5")`)
+  findings in untouched lines of `tests/test_monte_carlo.py:1779,1823`.
+  Full suite (`pytest -q`, ~700s) not rerun.
+
+### Failed approaches
+- First implementation (isinstance gate + `try/except (TypeError,
+  AttributeError)`, as literally specified) leaked `nan` for mutated
+  `pd.NaT` times — 4 new-test failures. Fixed by adding the finiteness
+  requirement on the computed seconds (above); not a spec violation,
+  since a `nan` result contradicts the pinned plain-float contract.
+- Edit-tool slip: extending the top-level `from datetime import ...` in
+  `tests/test_monte_carlo.py` initially replaced a *local* import inside
+  another test (IndentationError); corrected immediately with
+  uniquely-anchored edits and confirmed by `py_compile` + green tests.
+  Use surrounding context, not bare import lines, for future edits in
+  files with local imports.
+
+### Remains unresolved
+- `Trade.cost`/`fee`/`pnl` properties (`quant_trading/backtest/engine.py`
+  ~232-311): mutated `quantity="x"`/`price=Decimal(5)`/
+  `commission=None` leak `TypeError` from the arithmetic; mutated
+  `realized_pnl=[1]` passes raw through `pnl`. Pinned out of scope by
+  the 87th session; a later slice needs its own contract decision
+  (arithmetic on gated operands vs `0.0` fallback).
+- `Rebalancer.to_dict` `rebalance_history` entry *contents* gating
+  (90th session's next task) still open; not re-probed this session.
+- Generic-sanitizer pathological limits (custom mapping whose
+  `.items()` raises, non-`str` key whose `__str__` raises,
+  recursion-depth nesting) — accepted series precedent; cycles guarded.
+- `test_repository_integrity.py`: 3 pre-existing failures (empty-Examples
+  guards on other helpers; unchanged). `test_mean_variance.py` requires
+  scipy (not installed); network provider tests require API keys;
+  matplotlib absent (report chart tests skip).
+
+### Next task (one, bounded)
+Gate the three delegating properties of `BacktestRegimeAnalysis` only:
+`n_segments` (`quant_trading/backtest/analysis.py:331-361`),
+`current_regime` (`:363-393`), and `segments` (`:395-425`), each currently
+a bare `return self.result.<attr>`. Fresh probe this session (on
+`BacktestRegimeAnalysis.from_dict({})`): mutated `result=Decimal(5)` /
+`"x"` / `None` / `123` and a deleted `result` all leak `AttributeError`
+from all three properties; `from_dict({})` defaults are
+`n_segments == 0`, `current_regime == Regime.UNKNOWN`,
+`segments == []`. Contract to pin: read the delegate via
+`getattr(self, "result", None)`, then the attribute via
+`getattr(result, "<attr>", None)`; validate the delegated value before
+returning — `n_segments` through a plain-`int` gate (mirror the strict
+local helpers already in `analysis.py`, cf. `RegimeResult.to_dict` in
+`quant_trading/regime/detector.py:391-407` which gates its own
+`n_segments`/`current_regime` fields) with fallback `0`; `current_regime`
+only when it is a `Regime` member, else `Regime.UNKNOWN`; `segments` only
+when it is a list, else `[]` — and explicitly decide and pin copy-vs-same
+list for a valid `segments` (returning the internal list preserves
+today's identity behavior). Before choosing, also probe a *real*
+`RegimeResult` with mutated fields (`result.n_segments = "x"`,
+`result.current_regime = "bull"`, `result.segments = "x"`/not-a-list) —
+the delegate-side mutations, not just a mutated `result` — and pin those
+too. Stored objects are never mutated. Extend each property docstring
+(they all have Examples sections with doctests) with the contract plus a
+mutated-value doctest, keeping the existing doctests. Add tests in
+`tests/test_backtest_analysis.py` mirroring this session's
+`TestMonteCarloResultDurationSecondsCoercion` /
+`TestOptimizationResultDurationSecondsCoercion`: missing/deleted/bad-type
+`result` x all three properties -> fallback + stored identity; valid
+delegate passthrough (incl. the segments identity/copy pin);
+delegate-field mutation matrix. Rerun `tests/test_backtest_analysis.py`,
+doctests of `quant_trading/backtest/analysis.py`, and the consumer
+batch; expect `test_repository_integrity.py` unchanged at 3 pre-existing
+failures (note all three properties are in `_EXAMPLES_ALLOWLIST` — if
+their Examples sections already parse, leave the entries; do not add
+new failures). Evidence: probe above on current HEAD. Do not commit
+unless explicitly asked.
+
+---
+
 ## Session 2026-12-14 (99th) — COMPLETED (handoff to next agent)
 
 ### Task executed
