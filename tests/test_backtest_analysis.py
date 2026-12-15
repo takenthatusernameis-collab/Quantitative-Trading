@@ -922,6 +922,157 @@ class TestBacktestRegimeAnalysisToDictPostMutationCoercion:
         assert data1["return_threshold"] == 0.0
 
 
+class TestBacktestRegimeAnalysisDelegatingPropertiesCoercion:
+    """The three delegating properties sanitize a mutated delegate instead of leaking.
+
+    ``BacktestRegimeAnalysis.n_segments`` / ``current_regime`` / ``segments``
+    read the internal ``result`` via ``getattr(self, "result", None)`` and then
+    the delegated attribute via ``getattr(result, "<attr>", None)``.
+    ``n_segments`` is gated through a plain-``int`` gate (fallback ``0``).
+    ``current_regime`` is returned only when it is a ``Regime`` enum member
+    (fallback ``Regime.UNKNOWN``). ``segments`` is returned only when it is a
+    ``list`` (the same list object, preserving identity; fallback ``[]``).
+    A missing/deleted ``result`` attribute, a non-``RegimeResult`` delegate,
+    or a mutated delegate field all fall back cleanly. Stored fields are never
+    mutated.
+    """
+
+    def _make(self) -> BacktestRegimeAnalysis:
+        from quant_trading.regime.detector import RegimeResult
+
+        eq = pd.Series(
+            [100000, 105000], index=[pd.Timestamp("2024-01-01"), pd.Timestamp("2024-01-31")]
+        )
+        return BacktestRegimeAnalysis(result=RegimeResult(), equity_curve=eq)
+
+    @pytest.mark.parametrize("property_name", ["n_segments", "current_regime", "segments"])
+    @pytest.mark.parametrize(
+        "result_value",
+        [
+            "x",
+            Decimal(5),
+            None,
+            ("tuple", "not", "list"),
+            float("nan"),
+            float("inf"),
+        ],
+    )
+    def test_mutated_result_field_returns_fallback(self, property_name: str, result_value: object) -> None:
+        analysis = self._make()
+        setattr(analysis.result, property_name.replace("n_segments", "n_segments").replace("current_regime", "current_regime").replace("segments", "segments"), result_value)
+        value = getattr(analysis, property_name)
+        if property_name == "n_segments":
+            assert value == 0
+            assert type(value) is int
+        elif property_name == "current_regime":
+            assert value == Regime.UNKNOWN
+            assert isinstance(value, Regime)
+        else:  # segments
+            assert value == []
+            assert type(value) is list
+        # Stored value on delegate is never mutated or coerced in place.
+        assert getattr(analysis.result, property_name) is result_value
+
+    @pytest.mark.parametrize("result_value", [123, 5.5, -3, 0])
+    def test_n_segments_valid_integer_passthrough(self, result_value: object) -> None:
+        analysis = self._make()
+        analysis.result.n_segments = result_value
+        expected = int(result_value) if isinstance(result_value, (int, float)) and float(result_value).is_integer() else 0
+        if isinstance(result_value, float) and not float(result_value).is_integer():
+            expected = 0
+        assert analysis.n_segments == expected
+        assert type(analysis.n_segments) is int
+        assert analysis.result.n_segments is result_value
+
+    @pytest.mark.parametrize("result_value", [[1], ["a", "b"], []])
+    def test_segments_valid_list_passthrough(self, result_value: object) -> None:
+        analysis = self._make()
+        analysis.result.segments = result_value
+        assert analysis.segments is analysis.result.segments
+        assert analysis.segments == result_value
+
+    def test_deleted_result_attribute_returns_fallback(self) -> None:
+        analysis = self._make()
+        delattr(analysis, "result")
+        assert analysis.n_segments == 0
+        assert type(analysis.n_segments) is int
+        assert analysis.current_regime == Regime.UNKNOWN
+        assert isinstance(analysis.current_regime, Regime)
+        assert analysis.segments == []
+        assert type(analysis.segments) is list
+
+    def test_valid_delegate_passthrough_n_segments(self) -> None:
+        analysis = self._make()
+        analysis.result.n_segments = 5
+        assert analysis.n_segments == 5
+        assert type(analysis.n_segments) is int
+
+    def test_valid_delegate_passthrough_current_regime(self) -> None:
+        analysis = self._make()
+        analysis.result.current_regime = Regime.BULL_LOW_VOL
+        assert analysis.current_regime == Regime.BULL_LOW_VOL
+        assert analysis.current_regime is analysis.result.current_regime
+
+    def test_valid_delegate_passthrough_segments_identity(self) -> None:
+        from quant_trading.regime.detector import RegimeSegment
+
+        analysis = self._make()
+        seg = RegimeSegment(regime=Regime.BULL_LOW_VOL, start=pd.Timestamp("2024-01-01"), end=pd.Timestamp("2024-01-31"), start_index=0, end_index=20, volatility=0.1, return_pct=5.0)
+        analysis.result.segments = [seg]
+        assert analysis.segments is analysis.result.segments
+        assert analysis.segments == [seg]
+
+    def test_delegate_mutation_n_segments(self) -> None:
+        """Mutating delegate's n_segments to bad values falls back to 0."""
+        import math
+        from quant_trading.regime.detector import RegimeResult
+
+        analysis = self._make()
+        # Create a fresh RegimeResult to test delegate-side mutations
+        delegate = RegimeResult()
+        delegate.n_segments = "x"
+        analysis.result = delegate
+        assert analysis.n_segments == 0
+        assert type(analysis.n_segments) is int
+        assert delegate.n_segments == "x"
+
+        delegate.n_segments = Decimal(5)
+        assert analysis.n_segments == 0
+        assert delegate.n_segments == Decimal(5)
+
+        delegate.n_segments = 5.5
+        assert analysis.n_segments == 0
+        assert delegate.n_segments == 5.5
+
+        delegate.n_segments = float("nan")
+        assert analysis.n_segments == 0
+        assert math.isnan(delegate.n_segments)
+
+    def test_delegate_mutation_current_regime(self) -> None:
+        """Mutating delegate's current_regime to non-Regime falls back to UNKNOWN."""
+        from quant_trading.regime.detector import RegimeResult
+
+        analysis = self._make()
+        delegate = RegimeResult()
+        for bad in ("bull", 123, Decimal(5), None, [1], float("nan")):
+            delegate.current_regime = bad
+            assert analysis.current_regime == Regime.UNKNOWN
+            assert isinstance(analysis.current_regime, Regime)
+            assert delegate.current_regime is bad
+
+    def test_delegate_mutation_segments(self) -> None:
+        """Mutating delegate's segments to non-list falls back to []."""
+        from quant_trading.regime.detector import RegimeResult
+
+        analysis = self._make()
+        delegate = RegimeResult()
+        for bad in ("x", ("tuple",), 123, None, Decimal(5), float("nan")):
+            delegate.segments = bad
+            assert analysis.segments == []
+            assert type(analysis.segments) is list
+            assert delegate.segments is bad
+
+
 if __name__ == "__main__":
     import pytest
 

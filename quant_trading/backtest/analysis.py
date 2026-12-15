@@ -332,6 +332,17 @@ class BacktestRegimeAnalysis:
     def n_segments(self) -> int:
         """Number of detected regime segments.
 
+        The delegate ``result`` is read via ``getattr(self, "result", None)``.
+        The ``n_segments`` attribute is then read via ``getattr(result,
+        "n_segments", None)`` and validated through a plain-``int`` gate
+        (mirroring ``RegimeResult.to_dict``): a finite non-bool integral
+        (including integral floats/``Fraction``/``np.int64``) becomes a plain
+        ``int`` equal to the stored value; bool/``np.bool_``/``Decimal``/
+        ``str``/``None``/list/non-integral/non-finite/oversized values become
+        plain ``0``. A missing or deleted ``result`` attribute, or a
+        non-``RegimeResult`` delegate, also yields ``0``. Stored fields are
+        never mutated.
+
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
             >>> from quant_trading.backtest.metrics import BacktestMetrics
@@ -356,13 +367,38 @@ class BacktestRegimeAnalysis:
             ... )
             >>> analyze_regimes(res).n_segments
             0
+            >>> from decimal import Decimal
+            >>> from quant_trading.regime.detector import RegimeResult
+            >>> analysis = analyze_regimes(res)
+            >>> analysis.result.n_segments = "x"
+            >>> analysis.n_segments
+            0
+            >>> analysis.result.n_segments = Decimal(5)
+            >>> analysis.n_segments
+            0
+            >>> analysis.result.n_segments = None
+            >>> analysis.n_segments
+            0
 
         """
-        return self.result.n_segments
+        result = getattr(self, "result", None)
+        if result is None:
+            return 0
+        value = getattr(result, "n_segments", None)
+        return _plain_int(value)
 
     @property
     def current_regime(self) -> Regime:
         """Regime of the most recent segment.
+
+        The delegate ``result`` is read via ``getattr(self, "result", None)``.
+        The ``current_regime`` attribute is then read via ``getattr(result,
+        "current_regime", None)`` and validated: the value is returned only
+        when it is a ``Regime`` enum member; otherwise ``Regime.UNKNOWN`` is
+        returned. A missing or deleted ``result`` attribute, a non-``RegimeResult``
+        delegate, or a mutated non-``Regime`` value (``str``, ``int``, ``None``,
+        ``Decimal``, etc.) all yield ``Regime.UNKNOWN``. Stored fields are
+        never mutated.
 
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
@@ -388,13 +424,38 @@ class BacktestRegimeAnalysis:
             ... )
             >>> analyze_regimes(res).current_regime.value
             'unknown'
+            >>> from quant_trading.regime import Regime
+            >>> from quant_trading.regime.detector import RegimeResult
+            >>> analysis = analyze_regimes(res)
+            >>> analysis.result.current_regime = "bull"
+            >>> analysis.current_regime.value
+            'unknown'
+            >>> analysis.result.current_regime = 123
+            >>> analysis.current_regime.value
+            'unknown'
+            >>> analysis.result.current_regime = None
+            >>> analysis.current_regime.value
+            'unknown'
 
         """
-        return self.result.current_regime
+        result = getattr(self, "result", None)
+        if result is None:
+            return Regime.UNKNOWN
+        value = getattr(result, "current_regime", None)
+        return value if isinstance(value, Regime) else Regime.UNKNOWN
 
     @property
     def segments(self) -> list[RegimeSegment]:
         """Detected regime segments in chronological order.
+
+        The delegate ``result`` is read via ``getattr(self, "result", None)``.
+        The ``segments`` attribute is then read via ``getattr(result,
+        "segments", None)`` and validated: the value is returned only when it
+        is a ``list`` (the same list object is returned, preserving identity
+        behavior); otherwise an empty list ``[]`` is returned. A missing or
+        deleted ``result`` attribute, a non-``RegimeResult`` delegate, or a
+        mutated non-list value (``str``, ``tuple``, ``int``, ``None``, etc.)
+        all yield ``[]``. Stored fields are never mutated.
 
         Examples:
             >>> from quant_trading.backtest.engine import BacktestResult
@@ -420,9 +481,29 @@ class BacktestRegimeAnalysis:
             ... )
             >>> analyze_regimes(res).segments
             []
+            >>> from quant_trading.regime.detector import RegimeResult, RegimeSegment, Regime
+            >>> analysis = analyze_regimes(res)
+            >>> analysis.result.segments = "x"
+            >>> analysis.segments
+            []
+            >>> analysis.result.segments = ("not", "a", "list")
+            >>> analysis.segments
+            []
+            >>> analysis.result.segments = None
+            >>> analysis.segments
+            []
+            >>> # Valid list is returned with identity preserved
+            >>> seg = RegimeSegment(regime=Regime.BULL_LOW_VOL, start=pd.Timestamp("2024-01-01"), end=pd.Timestamp("2024-01-31"), start_index=0, end_index=20, volatility=0.1, return_pct=5.0)
+            >>> analysis.result.segments = [seg]
+            >>> analysis.segments is analysis.result.segments
+            True
 
         """
-        return self.result.segments
+        result = getattr(self, "result", None)
+        if result is None:
+            return []
+        value = getattr(result, "segments", None)
+        return value if isinstance(value, list) else []
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the analysis to a JSON-friendly dictionary.
