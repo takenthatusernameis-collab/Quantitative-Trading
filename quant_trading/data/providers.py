@@ -285,6 +285,10 @@ class FetchResult:
         """Return True if all requested symbols were fetched successfully.
 
         True only when both :attr:`errors` and :attr:`missing` are empty.
+        Fail-safe: a deleted or non-``dict``/non-``list`` stored value
+        (e.g. ``None``) counts as present, so ``is_success`` is plain
+        ``False`` rather than silently reporting success. Stored fields
+        are never mutated.
 
         Examples:
             >>> from quant_trading.data.providers import FetchResult
@@ -292,13 +296,21 @@ class FetchResult:
             True
             >>> FetchResult(missing=["MSFT"]).is_success
             False
+            >>> res = FetchResult()
+            >>> res.errors = None
+            >>> res.is_success
+            False
 
         """
-        return not self.errors and not self.missing
+        return not self.has_errors and not self.has_missing
 
     @property
     def has_errors(self) -> bool:
         """Return True if any hard errors occurred.
+
+        Fail-safe: only a genuine ``dict`` can report no errors; a
+        deleted or non-``dict`` stored value (e.g. ``None``) counts as
+        errors present. Stored fields are never mutated.
 
         Examples:
             >>> from quant_trading.data.providers import FetchResult
@@ -306,13 +318,23 @@ class FetchResult:
             False
             >>> FetchResult(errors={"AAPL": RuntimeError("boom")}).has_errors
             True
+            >>> res = FetchResult()
+            >>> res.errors = None
+            >>> res.has_errors
+            True
 
         """
-        return bool(self.errors)
+        errors = getattr(self, "errors", None)
+        return bool(not isinstance(errors, dict) or errors)
 
     @property
     def has_missing(self) -> bool:
         """Return True if any symbols returned no data.
+
+        Fail-safe: only a genuine ``list`` can report nothing missing;
+        a deleted or non-``list`` stored value (e.g. ``None`` or a
+        tuple) counts as missing present. Stored fields are never
+        mutated.
 
         Examples:
             >>> from quant_trading.data.providers import FetchResult
@@ -320,9 +342,14 @@ class FetchResult:
             False
             >>> FetchResult(missing=["MSFT"]).has_missing
             True
+            >>> res = FetchResult()
+            >>> res.missing = None
+            >>> res.has_missing
+            True
 
         """
-        return bool(self.missing)
+        missing = getattr(self, "missing", None)
+        return bool(not isinstance(missing, list) or missing)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize this fetch result to a plain dictionary.

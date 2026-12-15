@@ -647,6 +647,85 @@ def test_fetch_result_has_errors_and_is_success() -> None:
     assert not result.is_success
 
 
+class TestFetchResultPropertiesCoercion:
+    """Tests for FetchResult fail-safe gating of mutated stored fields."""
+
+    def test_valid_passthrough(self) -> None:
+        """Genuine empty/populated containers report their literal state."""
+        empty = FetchResult()
+        assert empty.is_success is True
+        assert empty.has_errors is False
+        assert empty.has_missing is False
+
+        failed = FetchResult(errors={"AAPL": RuntimeError("boom")}, missing=["MSFT"])
+        assert failed.is_success is False
+        assert failed.has_errors is True
+        assert failed.has_missing is True
+
+    @pytest.mark.parametrize("bad_value", [None, 123, "x", [1], ("AAPL",), True])
+    def test_bad_errors_counts_as_errors_and_not_success(self, bad_value: object) -> None:
+        """Every non-dict errors mutation is fail-safe: errors present, no success."""
+        result = FetchResult()
+        result.errors = bad_value  # type: ignore[assignment]
+        assert result.has_errors is True
+        assert result.has_missing is False
+        assert result.is_success is False
+        assert type(result.is_success) is bool
+        assert result.errors is bad_value
+
+    @pytest.mark.parametrize("bad_value", [None, 123, "x", {"MSFT": 1}, ("MSFT",), True])
+    def test_bad_missing_counts_as_missing_and_not_success(self, bad_value: object) -> None:
+        """Every non-list missing mutation is fail-safe: missing present, no success."""
+        result = FetchResult()
+        result.missing = bad_value  # type: ignore[assignment]
+        assert result.has_missing is True
+        assert result.has_errors is False
+        assert result.is_success is False
+        assert type(result.is_success) is bool
+        assert result.missing is bad_value
+
+    def test_deleted_errors_counts_as_errors_without_attr(self) -> None:
+        """A deleted errors attribute yields errors present and no success."""
+        result = FetchResult()
+        del result.errors
+        assert not hasattr(result, "errors")
+        assert result.has_errors is True
+        assert result.has_missing is False
+        assert result.is_success is False
+
+    def test_deleted_missing_counts_as_missing_without_attr(self) -> None:
+        """A deleted missing attribute yields missing present and no success."""
+        result = FetchResult()
+        del result.missing
+        assert not hasattr(result, "missing")
+        assert result.has_missing is True
+        assert result.has_errors is False
+        assert result.is_success is False
+
+    def test_deleted_both_counts_as_errors_and_missing(self) -> None:
+        """Deleted errors and missing together still report plain False success."""
+        result = FetchResult()
+        del result.errors
+        del result.missing
+        assert result.has_errors is True
+        assert result.has_missing is True
+        assert result.is_success is False
+
+    def test_valid_replacement_returns_itself(self) -> None:
+        """Valid dict/list replacements report their literal emptiness."""
+        result = FetchResult()
+        result.errors = {"AAPL": RuntimeError("boom")}
+        result.missing = ["MSFT"]
+        assert result.has_errors is True
+        assert result.has_missing is True
+        assert result.is_success is False
+        result.errors = {}
+        result.missing = []
+        assert result.has_errors is False
+        assert result.has_missing is False
+        assert result.is_success is True
+
+
 def test_data_manager_fetch_many_use_cache_false_does_not_store() -> None:
     """fetch_many with use_cache=False returns results without caching them."""
     data = create_synthetic_data(["AAPL"], days=10)

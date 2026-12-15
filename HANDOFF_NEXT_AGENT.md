@@ -1,3 +1,137 @@
+## Session 2026-12-15 (106th) — COMPLETED (handoff to next agent)
+
+### Task executed
+The 105th session's assigned task (gate `CheckResult.ok`) was already
+landed at HEAD in commit `c8d7e58` (source gate at
+`quant_trading/risk/limits.py:933-934` + mutated doctest + 8 tests at
+`tests/test_limits.py:507-541`); no source/test changes were needed or
+made there. This session verified that slice on HEAD (probe: valid
+`True`/`False` passthrough; `None`/`123`/`1`/`0`/`"x"`/`[1]`/deleted ->
+plain `False`, `type is bool`, stored identity preserved) and then
+executed the next bounded slice from the 105th "Remains unresolved"
+list: gated `FetchResult.is_success`/`has_errors`/`has_missing`
+(`quant_trading/data/providers.py:283-325` pre-change).
+
+### What changed
+- `quant_trading/data/providers.py` — `has_errors` now reads
+  `getattr(self, "errors", None)` and returns plain `True` unless the
+  stored value is a genuine `dict` (empty dict -> `False`, non-empty
+  -> `True`); `has_missing` mirrors it with a genuine-`list` gate.
+  `is_success` delegates (`not self.has_errors and not
+  self.has_missing`), preserving the invariant by construction.
+  Fail-safe contract (mirroring the `CheckResult.ok` precedent, and
+  deliberately NOT the segments-style "non-list -> empty" fallback,
+  which would have reported `is_success is True` for
+  `errors=None`): a deleted or non-`dict`/`non-list` stored value
+  (``None``/`123`/`"x"`/`[1]`/tuple/`True`) counts as present, so
+  `has_errors`/`has_missing` are plain `True` and `is_success` plain
+  `False`. Stored fields are never mutated. Each docstring gained the
+  contract plus a mutated-value doctest (`errors = None` ->
+  `has_errors True` / `is_success False`; `missing = None` ->
+  `has_missing True`), keeping the existing doctests.
+- `tests/test_data_providers.py` (+79 lines): new
+  `TestFetchResultPropertiesCoercion` (17 cases) — valid passthrough
+  (empty/populated); parametrized BAD `errors` matrix
+  (`None`/`123`/`"x"`/`[1]`/tuple/`True`) and BAD `missing` matrix
+  (`None`/`123`/`"x"`/dict/tuple/`True`) -> plain `True`/`False`
+  (`type is bool`) + stored identity (direct assignment with
+  `# type: ignore[assignment]`, per the 105th lesson); deleted
+  `errors` / deleted `missing` / deleted both; valid replacement
+  containers -> literal emptiness.
+
+### Verified (this session)
+- Pre-fix probe at HEAD: deleted `errors`/`missing` ->
+  `AttributeError` from all three properties; `errors=None` /
+  `missing=None` -> `is_success True`, `has_* False` (silent success);
+  other truthy mutations happened to report errors/missing via
+  `bool(...)`. Post-fix probe: valid empty -> `True/False/False`;
+  `errors=None` -> `has_errors True`, `is_success False`,
+  stored `None` intact; deleted both -> `True/True/False`; tuple
+  `missing` -> fails safe.
+- New tests: **17 passed**. Doctests of
+  `quant_trading/data/providers.py`: **27 passed**.
+- Combined `tests/test_data_providers.py` + `tests/test_limits.py`
+  (the latter covers the landed `CheckResult.ok` slice, incl.
+  `TestCheckResultOkCoercion` 8 cases; limits doctests **26 passed**):
+  **636 passed**.
+- Consumer batch (`test_file_provider` + `test_synthetic` +
+  integrity): **117 passed, 10 skipped**; integrity alone **55
+  passed, 1 skipped** (venv) — matches the 105th baseline.
+- `ruff check .`: **all checks passed**. `black --check
+  quant_trading/ tests/`: **181 files unchanged**. `git diff --check`
+  clean; all added lines <=100 chars. mypy absent from the venv
+  (unchanged); the one `# type: ignore[assignment]` site type is the
+  obvious bad-assignment one. Full suite (`pytest -q`, ~700s) not
+  rerun; only change beyond the landed `CheckResult.ok` commit is the
+  FetchResult slice above.
+
+### Failed approaches
+- None this session. Recorded decision instead: the strict-type-only
+  fallback (non-`dict` -> treat as empty, à la `segments`/
+  `n_combinations`) was rejected for these properties because it makes
+  `is_success` report success on bogus state (`errors=None` probe);
+  the fail-safe counts-as-present gate above is the pinned contract.
+
+### Remains unresolved
+- Environment-only failures (unchanged): SciPy missing
+  (`test_mean_variance.py`, `portfolio/mean_variance.py` doctests),
+  scikit-optimize missing (`walk_forward.py` doctest), network
+  provider tests need API keys, matplotlib absent (chart tests skip),
+  mypy absent from the venv.
+- Generic-sanitizer pathological limits (accepted series precedent).
+- `RiskManager.returns` (`risk/manager.py:1594-1611`, bare
+  `{symbol: list(values) for ... in self._returns.items()}`) — fresh
+  probe this session: valid copy semantics today (new dict, new
+  lists; copy-isolation pinned by `test_risk_manager.py:2331`);
+  deleted `_returns` -> `AttributeError`; `_returns` =
+  `None`/`123`/`"abc"`/`[1]` -> `AttributeError`; `{"A": None}` ->
+  `TypeError`; `{"A": "xy"}` -> `{"A": ["x", "y"]}` (string split
+  into characters); `{"A": [1, "x", None, True]}` passes raw;
+  `{"A": (0.01, 0.02)}` -> listified; `{123: [0.01]}` passes the
+  non-`str` key raw. See next task.
+- `FileDataProvider.name` (`data/file_provider.py:367-374` pre-change
+  numbering, bare `return self._name`) — fresh probe this session:
+  valid -> `"file"`; mutated `None`/`123`/`[1]`/`True` pass raw;
+  deleted `_name` -> `AttributeError`. Cosmetic identifier, lower
+  value than `returns`; natural following slice (gate: genuine `str`
+  -> itself, else plain `""` — fallback to pin next session).
+
+### Next task (one, bounded)
+Gate `RiskManager.returns` only (`quant_trading/risk/manager.py:1594-1611`).
+Pin this contract: read `stored = getattr(self, "_returns", None)`;
+non-`dict` stored (incl. deleted/`None`/`123`/`"abc"`/`[1]`) -> plain
+`{}`. Per entry: drop entries whose symbol is not a `str` (never
+`str()`-coerce keys into invented symbols); a `str` symbol whose
+values are not a `list` (incl. tuple/`"xy"`/`None`/`123`) -> `[]`
+(never `list(values)` — no character splitting, no tuple acceptance,
+mirroring the list-only gate of `segments`/`n_combinations`); within a
+genuine list, keep only elements passing the module's existing
+`_coerce_finite_float` (`manager.py:92`, finite non-bool `Real` ->
+plain `float`, e.g. `1` -> `1.0`), dropping bad elements entirely
+(not `0.0` placeholders — a fabricated period return is worse than a
+shorter series). Valid path must keep today's copy semantics: new
+dict + new lists, stored `_returns` and inner lists never mutated
+(existing copy-isolation test at `test_risk_manager.py:2331` must
+stay green). Extend the property docstring with the contract plus
+mutated doctests (e.g. `_returns = {"AAPL": [0.01, "x", None]}` ->
+`{"AAPL": [0.01]}`; `_returns = None` -> `{}`), keeping the existing
+doctest. Add tests in `tests/test_risk_manager.py` near the existing
+returns tests (`:2320-2345`): valid copy + copy-isolation regression;
+deleted/non-dict `_returns` -> `{}`; bad-values entries -> `[]` with
+key kept; non-`str` symbol dropped; element BAD matrix
+(`"x"`/`None`/`True`/`"3.14"`/`nan`/`inf`/`10**400`/`Decimal`) dropped
++ stored identity; finite variants (`1`/`np.float64`/`Fraction`/
+negative) -> plain equal `float`s. Inline the gate in the property
+(reusing `_coerce_finite_float`; no new module helper, to avoid new
+integrity obligations). Verify: new tests pass;
+`tests/test_risk_manager.py` green; doctests of
+`quant_trading/risk/manager.py` pass; integrity stays **55 passed,
+1 skipped** (venv); `ruff check .` and
+`black --check quant_trading/ tests/` still 0 findings. Do not commit
+unless explicitly asked.
+
+---
+
 ## Session 2026-12-15 (105th) — COMPLETED (handoff to next agent)
 
 ### Task executed
