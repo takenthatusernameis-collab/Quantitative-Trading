@@ -46,6 +46,15 @@ def test_example_script_runs_documented_invocation(script: Path) -> None:
             "matplotlib",
             reason="run_sensitivity.py requires the optional 'reporting' extra (matplotlib)",
         )
+    # ``run_mean_variance.py`` solves via ``scipy.optimize`` (transitively
+    # provided by the dev extra's scikit-optimize); skip it in core-only
+    # environments instead of red-flagging installations that deliberately
+    # omit optional extras (mirrors the yfinance/matplotlib guards above).
+    if script.name == "run_mean_variance.py":
+        pytest.importorskip(
+            "scipy",
+            reason="run_mean_variance.py requires SciPy (pip install quant-trading[dev])",
+        )
     completed = subprocess.run(
         [sys.executable, str(script)],
         check=False,

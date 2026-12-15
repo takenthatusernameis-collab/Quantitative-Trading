@@ -5,9 +5,17 @@ from unittest.mock import patch
 import pytest
 
 from quant_trading.portfolio.mean_variance import (
+    SCIPY_AVAILABLE,
     MeanVarianceOptimizer,
     MeanVarianceResult,
     optimize_mean_variance,
+)
+
+# ``optimize()`` raises ImportError without SciPy (see
+# ``test_optimize_raises_without_scipy``, which deliberately stays unguarded
+# so the no-SciPy path keeps coverage in core-only environments).
+requires_scipy = pytest.mark.skipif(
+    not SCIPY_AVAILABLE, reason="MeanVarianceOptimizer.optimize requires SciPy"
 )
 
 EXPECTED_RETURNS = {"AAPL": 0.10, "MSFT": 0.12, "GOOGL": 0.08}
@@ -216,22 +224,26 @@ class TestMeanVarianceResultFromDict:
 class TestMeanVarianceOptimize:
     """Tests for MeanVarianceOptimizer.optimize."""
 
+    @requires_scipy
     def test_optimize_weights_sum_to_one(self) -> None:
         result = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE).optimize()
         assert isinstance(result, MeanVarianceResult)
         assert abs(sum(result.weights.values()) - 1.0) < 1e-6
         assert set(result.weights.keys()) == set(EXPECTED_RETURNS.keys())
 
+    @requires_scipy
     def test_long_only_weights_non_negative(self) -> None:
         result = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, long_only=True).optimize()
         assert all(weight >= -1e-9 for weight in result.weights.values())
 
+    @requires_scipy
     def test_optimize_returns_computed_metrics(self) -> None:
         result = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE).optimize()
         assert result.success is True
         assert result.expected_volatility >= 0.0
         assert abs(result.expected_variance - result.expected_volatility**2) < 1e-6
 
+    @requires_scipy
     def test_target_return_respected(self) -> None:
         result = MeanVarianceOptimizer(
             EXPECTED_RETURNS, COVARIANCE, target_return=0.09, long_only=True
@@ -240,16 +252,19 @@ class TestMeanVarianceOptimize:
         assert result.expected_return >= 0.09 - 1e-6
         assert abs(sum(result.weights.values()) - 1.0) < 1e-6
 
+    @requires_scipy
     def test_single_asset_weight_is_one(self) -> None:
         result = MeanVarianceOptimizer({"AAPL": 0.10}, {"AAPL": {"AAPL": 0.04}}).optimize()
         assert result.weights == {"AAPL": 1.0}
         assert result.expected_return == 0.10
 
+    @requires_scipy
     def test_short_selling_allowed(self) -> None:
         result = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE, long_only=False).optimize()
         assert result.success is True
         assert abs(sum(result.weights.values()) - 1.0) < 1e-6
 
+    @requires_scipy
     def test_convenience_wrapper_matches_optimizer(self) -> None:
         direct = MeanVarianceOptimizer(EXPECTED_RETURNS, COVARIANCE).optimize()
         wrapper = optimize_mean_variance(EXPECTED_RETURNS, COVARIANCE)
@@ -268,6 +283,7 @@ class TestMeanVarianceOptimize:
         ):
             optimizer.optimize()
 
+    @requires_scipy
     def test_optimize_ignores_extra_symbols_in_covariance(self) -> None:
         covariance_with_extra = {
             "AAPL": {"AAPL": 0.04, "MSFT": 0.01, "GOOGL": 0.005, "EXTRA": 0.001},
@@ -280,6 +296,7 @@ class TestMeanVarianceOptimize:
         assert set(result.weights.keys()) == set(EXPECTED_RETURNS.keys())
         assert abs(sum(result.weights.values()) - 1.0) < 1e-6
 
+    @requires_scipy
     def test_optimize_ignores_extra_symbols_in_covariance_rows(self) -> None:
         covariance_with_extra_cols = {
             "AAPL": {"AAPL": 0.04, "MSFT": 0.01, "GOOGL": 0.005, "EXTRA_COL": 0.001},
@@ -291,6 +308,7 @@ class TestMeanVarianceOptimize:
         assert set(result.weights.keys()) == set(EXPECTED_RETURNS.keys())
         assert abs(sum(result.weights.values()) - 1.0) < 1e-6
 
+    @requires_scipy
     def test_optimize_failure_raises_runtime_error(self) -> None:
         import numpy as np
 

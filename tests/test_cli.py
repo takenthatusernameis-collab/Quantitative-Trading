@@ -37,6 +37,7 @@ from examples.cli import (
 )
 from quant_trading.backtest.report import MATPLOTLIB_AVAILABLE
 from quant_trading.config.settings import Config
+from quant_trading.portfolio.mean_variance import SCIPY_AVAILABLE
 from quant_trading.strategies.examples import (
     BollingerBandsStrategy,
     DonchianChannelStrategy,
