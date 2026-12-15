@@ -1,3 +1,113 @@
+## Session 2026-12-15 (104th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 103rd session's assigned next task (add `Args:` sections /
+`Examples:` doctests to the ~32 flagged private helpers). On inspection
+that work was already largely landed after the 103rd handoff, in commits
+`e5225e4` (10 files, docstring `Args:`/`Returns:`/`Examples:` additions)
+and `63b96ec` (`strategies/base.py` `_coerce_finite_float` `Args:`): the
+3 integrity failures were already green at HEAD. However the landed
+doctests were never executed and 7 were wrong. This session fixed those
+7 doctest lines only (no logic changes) and verified the whole slice.
+
+### What changed
+- `quant_trading/backtest/analysis.py`, `quant_trading/backtest/metrics.py`,
+  `quant_trading/backtest/trade_analysis.py`,
+  `quant_trading/monte_carlo/simulator.py`, `quant_trading/regime/detector.py`,
+  `quant_trading/risk/manager.py` — `_plain` docstring: `_plain("3.14")`
+  expected `3.14` -> `0.0` (each file, 1 line). Matches the documented
+  contract, "Numeric strings are never parsed"; the landed patch had
+  copied the lenient `_finite("3.14") -> 3.14` doctest. `_finite` itself
+  is untouched and correct.
+- `quant_trading/portfolio/portfolio.py` — `_refresh_total_value`
+  example: `Portfolio(initial_cash=100000.0)` ->
+  `Portfolio(cash=100000.0)` (the dataclass kwarg is `cash`; probe:
+  `Portfolio(cash=100000.0)`, `_refresh_total_value()`, `total_value`
+  is `100000.0`).
+- `HANDOFF_NEXT_AGENT.md` — this 104th entry only (on top of the 103rd).
+
+### Verified (this session)
+- Pre-fix on HEAD: `tests/test_repository_integrity.py` **55 passed,
+  1 skipped** (the 3 docstring failures from the 103rd session were
+  already fixed by `e5225e4`/`63b96ec`), but doctests of the 11 touched
+  modules: **7 failed, 247 passed** (the 6 `_plain("3.14")` failures
+  above + the `Portfolio(initial_cash=...)` `TypeError`).
+- Post-fix: same doctest set **254 passed, 0 failed**. All
+  `quant_trading/` doctests: **645 passed, 4 failed, 11 skipped** — the
+  4 failures are only the known environment ones (SciPy missing:
+  `portfolio/mean_variance.py` x3; scikit-optimize missing:
+  `optimization/walk_forward.py::_create_optimizer` x1).
+- `tests/test_repository_integrity.py`: **55 passed, 1 skipped** (was
+  3 failed, 52 passed in the 103rd session). `ruff check .`: **0
+  findings**. `black --check quant_trading/ tests/`: **0 findings**
+  (181 files unchanged).
+- Backtest consumer batch (`test_backtest_engine` + `test_trade_analysis`
+  + `test_portfolio` + `test_serialization_roundtrip` +
+  `test_from_dict_robustness` + `test_edge_case_invariants`):
+  **2420 passed** — exactly the 101st/103rd baseline, 0 regressions.
+- `git diff --check` clean (7 files, 7 insertions, 7 deletions, plus
+  this handoff). Full suite (`pytest -q`, ~700s) not rerun; isolated
+  venv at `/home/runner/work/_temp/kilo-tmp/kilo/venv` reused.
+
+### Failed approaches
+- The landed `e5225e4` patch: integrity tests check that `Args:` /
+  non-empty `Examples:` sections *exist*, not that the doctests *run*,
+  so wrong expected outputs (`_plain("3.14") -> 3.14` in 6 files) and
+  an invalid constructor kwarg slipped through green. Lesson for the
+  next session: always execute the doctests of touched modules, not
+  just `test_repository_integrity.py`.
+
+### Remains unresolved
+- Environment-only failures (unchanged): `test_mean_variance.py` and
+  `portfolio/mean_variance.py` doctests need SciPy; `walk_forward.py`
+  doctest needs scikit-optimize; network provider tests need API keys;
+  matplotlib absent (chart tests skip).
+- Generic-sanitizer pathological limits (accepted series precedent).
+- Fresh property audit this session (all other `@property` sites read;
+  `Holding`/`Position` `market_value`/`pnl`/`unrealized_pnl*` are
+  already gated). Remaining ungated candidates, probed:
+  `GridSearch.n_combinations` (bare `len(self._combinations)`) leaks
+  `AttributeError` when `_combinations` is deleted and `TypeError` for
+  `None`/`123`; `CheckResult.ok` (`risk/limits.py:915`) returns raw
+  `passed` (`"x"` -> `"x"`, `[1]` -> `[1]`, deleted -> `AttributeError`);
+  `FetchResult.is_success`/`has_errors`/`has_missing`
+  (`data/providers.py:283-328`) leak `AttributeError` on a deleted
+  field; `RiskManager.returns` (`risk/manager.py:1595`) leaks
+  `AttributeError`/`TypeError` for deleted/`None`/`123`-valued
+  `_returns` and splits a mutated string value into characters;
+  `FileProvider.name` returns raw `self._name`. See next task for the
+  first of these.
+
+### Next task (one, bounded)
+Gate `GridSearch.n_combinations` only
+(`quant_trading/optimization/grid_search.py:667-680`, bare
+`return len(self._combinations)`). Evidence (fresh probe this session
+on a grid with 2 combinations): deleted `_combinations` ->
+`AttributeError`; `_combinations = None` / `123` -> `TypeError`. The
+field is built only as a list (`ParameterGrid.generate_combinations`
+at `quant_trading/optimization/base.py:439` returns `list[dict]`, and
+`run()`'s test-cap resample via `random.sample` also yields a list), so
+pin the segments-style contract (`BacktestRegimeAnalysis.segments`,
+100th session): read via `getattr(self, "_combinations", None)`; return
+plain `len(...)` only when it is a `list`, else plain `0` — explicitly
+pin tuple/`str`/`dict` mutations -> `0` (do not silently accept them
+via bare `len()`). Stored `_combinations` is never mutated. Extend the
+property docstring with the contract plus a mutated-value doctest
+(e.g. `_combinations = None` -> `0`), keeping the existing doctest
+(`n_combinations == 2`). Add tests in `tests/test_optimization.py`
+near `test_grid_search_n_combinations` (`:1514`): valid count; BAD
+matrix (deleted / `None` / `123` / `"x"` / dict / tuple) -> plain `0`
+(`type is int`) + stored identity; a valid replacement list ->
+its length. Inline the gate in the property (no new module helper,
+to avoid new integrity obligations). Verify: new tests pass;
+`tests/test_optimization.py` green; doctests of
+`quant_trading/optimization/grid_search.py` pass; integrity stays
+**55 passed, 1 skipped**; `ruff check .` and
+`black --check quant_trading/ tests/` still 0 findings. Do not commit
+unless explicitly asked.
+
+---
+
 ## Session 2026-12-15 (103rd) — COMPLETED (handoff to next agent)
 
 ### Task executed

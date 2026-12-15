@@ -471,7 +471,7 @@ class Portfolio:
 
         Examples:
             >>> from quant_trading.portfolio.portfolio import Portfolio
-            >>> p = Portfolio(initial_cash=100000.0)
+            >>> p = Portfolio(cash=100000.0)
             >>> p._refresh_total_value()
             >>> p.total_value
             100000.0

@@ -160,7 +160,7 @@ def _plain(value: Any) -> float:
         >>> _plain(False)
         0.0
         >>> _plain("3.14")
-        3.14
+        0.0
     """
     coerced = _coerce_finite_float(value)
     return coerced if coerced is not None else 0.0
