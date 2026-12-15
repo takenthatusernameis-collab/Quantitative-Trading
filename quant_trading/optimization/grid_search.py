@@ -668,6 +668,23 @@ class GridSearch(BaseOptimizer):
     def n_combinations(self) -> int:
         """Total number of parameter combinations.
 
+        The stored ``_combinations`` field is always a ``list`` (built by
+        :meth:`ParameterGrid.generate_combinations` and, under the pytest time
+        cap in :meth:`run`, replaced by a sampled ``list`` from
+        :func:`random.sample`). It is never mutated after construction.
+
+        A mutated non-``list`` value (deleted, ``None``, an int, a string, a
+        dict or a tuple) must not leak ``AttributeError``/``TypeError`` nor be
+        silently accepted via bare ``len()`` (a string would return its length).
+        Read through :func:`getattr` with a ``None`` default and return plain
+        ``len(...)`` only when the value is a ``list``; every other case falls
+        back to plain ``0``. Tuple/``str``/``dict`` mutations explicitly return
+        ``0``.
+
+        Returns:
+            Plain ``int``: ``len(self._combinations)`` when it is a ``list``,
+            otherwise plain ``0``.
+
         Examples:
             >>> from quant_trading.optimization.grid_search import GridSearch
             >>> from quant_trading.optimization.base import ParameterGrid, ParameterSpace
@@ -675,9 +692,15 @@ class GridSearch(BaseOptimizer):
             >>> optimizer = GridSearch(strategy_cls=None, param_grid=grid)
             >>> optimizer.n_combinations
             2
+            >>> optimizer._combinations = None
+            >>> optimizer.n_combinations
+            0
 
         """
-        return len(self._combinations)
+        combinations = getattr(self, "_combinations", None)
+        if not isinstance(combinations, list):
+            return 0
+        return len(combinations)
 
 
 def _test_parallel_recovery() -> (
