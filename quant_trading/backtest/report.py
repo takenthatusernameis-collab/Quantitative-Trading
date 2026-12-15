@@ -161,7 +161,7 @@ def _attribution_data(result: BacktestResult) -> dict[str, Any] | None:
     # Retrieve to_dict inside try to catch raising properties
     try:
         to_dict = getattr(attr, "to_dict", None)
-    except Exception:
+    except Exception:  # noqa: BLE001
         # Raising property -> treat as absent
         return None
 
@@ -169,7 +169,7 @@ def _attribution_data(result: BacktestResult) -> dict[str, Any] | None:
         # Callable to_dict: call it and handle exceptions
         try:
             data = to_dict()
-        except Exception:
+        except Exception:  # noqa: BLE001
             return None
         if not isinstance(data, Mapping):
             return None
@@ -184,7 +184,7 @@ def _attribution_data(result: BacktestResult) -> dict[str, Any] | None:
     # a breakdown mapping whose items() raises becomes an empty dict.
     try:
         sanitized = dict(data)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
     breakdown_keys = (
         "weights",
@@ -197,7 +197,7 @@ def _attribution_data(result: BacktestResult) -> dict[str, Any] | None:
         if isinstance(value, Mapping):
             try:
                 sanitized[key] = {str(k): v for k, v in value.items()}
-            except Exception:
+            except Exception:  # noqa: BLE001
                 sanitized[key] = {}
         else:
             sanitized[key] = {}

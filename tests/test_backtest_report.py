@@ -1426,6 +1426,7 @@ def test_build_risk_attribution_table_non_dict_returns_empty() -> None:
 
 # --- New tests for _attribution_data helper and gated read sites ---
 
+
 def _make_result() -> BacktestResult:
     """Create a minimal BacktestResult for attribution testing."""
     return _create_sample_result()
@@ -1583,13 +1584,15 @@ def test_build_risk_attribution_table_non_callable_to_dict_raw_dict() -> None:
         to_dict = "not a function"
 
     result2 = _make_result()
-    result2.risk_attribution = DictLikeAttribution({
-        "confidence": 0.99,
-        "positions_value": 200.0,
-        "portfolio_value": 2000.0,
-        "portfolio_var": 0.1,
-        "portfolio_volatility": 0.25,
-    })
+    result2.risk_attribution = DictLikeAttribution(
+        {
+            "confidence": 0.99,
+            "positions_value": 200.0,
+            "portfolio_value": 2000.0,
+            "portfolio_var": 0.1,
+            "portfolio_volatility": 0.25,
+        }
+    )
     html2 = _build_risk_attribution_table(result2, _get_theme_colors("light"))
     assert "0.1000" in html2
     assert "200.00" in html2
@@ -1693,13 +1696,15 @@ def test_build_comparison_risk_attribution_non_callable_to_dict_raw_dict() -> No
         to_dict = "not a function"
 
     result2 = _make_result()
-    result2.risk_attribution = DictLikeAttribution({
-        "confidence": 0.99,
-        "positions_value": 200.0,
-        "portfolio_value": 2000.0,
-        "portfolio_var": 0.1,
-        "portfolio_volatility": 0.25,
-    })
+    result2.risk_attribution = DictLikeAttribution(
+        {
+            "confidence": 0.99,
+            "positions_value": 200.0,
+            "portfolio_value": 2000.0,
+            "portfolio_var": 0.1,
+            "portfolio_volatility": 0.25,
+        }
+    )
     html2 = _build_comparison_risk_attribution(
         [("Strategy B", result2)], _get_theme_colors("light")
     )
@@ -1814,13 +1819,15 @@ def test_create_comparison_risk_attribution_chart_non_callable_to_dict_raw_dict(
         to_dict = "not a function"
 
     result2 = _make_result()
-    result2.risk_attribution = DictLikeAttribution({
-        "confidence": 0.99,
-        "positions_value": 200.0,
-        "portfolio_value": 2000.0,
-        "portfolio_var": 0.1,
-        "portfolio_volatility": 0.25,
-    })
+    result2.risk_attribution = DictLikeAttribution(
+        {
+            "confidence": 0.99,
+            "positions_value": 200.0,
+            "portfolio_value": 2000.0,
+            "portfolio_var": 0.1,
+            "portfolio_volatility": 0.25,
+        }
+    )
     chart2 = _create_comparison_risk_attribution_chart(
         [("Strategy B", result2)], _get_theme_colors("light"), 150
     )
@@ -3510,9 +3517,7 @@ def test_attribution_data_mixed_type_breakdown_keys_become_str() -> None:
     table = _build_risk_attribution_table(result, _get_theme_colors("light"))
     assert "AAPL" in table
     assert "Weight" in table
-    comparison = _build_comparison_risk_attribution(
-        [("A", result)], _get_theme_colors("light")
-    )
+    comparison = _build_comparison_risk_attribution([("A", result)], _get_theme_colors("light"))
     assert "AAPL" in comparison
 
 
@@ -3591,9 +3596,7 @@ def test_attribution_data_unusable_top_level_mapping_is_absent() -> None:
     result.risk_attribution = Fake()  # type: ignore[assignment]
     assert _attribution_data(result) is None
     assert _build_risk_attribution_table(result, _get_theme_colors("light")) == ""
-    comparison = _build_comparison_risk_attribution(
-        [("A", result)], _get_theme_colors("light")
-    )
+    comparison = _build_comparison_risk_attribution([("A", result)], _get_theme_colors("light"))
     assert "Risk Attribution Comparison" in comparison
     assert "N/A" in comparison
 
@@ -3609,9 +3612,7 @@ def test_comparison_attribution_numpy_array_does_not_leak() -> None:
     result = _create_sample_result()
     result.risk_attribution = np.array([1, 2])  # type: ignore[assignment]
     assert _build_risk_attribution_table(result, _get_theme_colors("light")) == ""
-    comparison = _build_comparison_risk_attribution(
-        [("A", result)], _get_theme_colors("light")
-    )
+    comparison = _build_comparison_risk_attribution([("A", result)], _get_theme_colors("light"))
     assert "Risk Attribution Comparison" in comparison
     assert "N/A" in comparison
 
@@ -3627,9 +3628,7 @@ def test_comparison_attribution_empty_dict_renders_section() -> None:
     result = _create_sample_result()
     result.risk_attribution = {}  # type: ignore[assignment]
     assert _build_risk_attribution_table(result, _get_theme_colors("light")) != ""
-    comparison = _build_comparison_risk_attribution(
-        [("A", result)], _get_theme_colors("light")
-    )
+    comparison = _build_comparison_risk_attribution([("A", result)], _get_theme_colors("light"))
     assert "Risk Attribution Comparison" in comparison
 
 
@@ -3646,7 +3645,5 @@ def test_attribution_data_deleted_attribute_is_absent() -> None:
     del result.risk_attribution
     assert _attribution_data(result) is None
     assert _build_risk_attribution_table(result, _get_theme_colors("light")) == ""
-    comparison = _build_comparison_risk_attribution(
-        [("A", result)], _get_theme_colors("light")
-    )
+    comparison = _build_comparison_risk_attribution([("A", result)], _get_theme_colors("light"))
     assert comparison == ""

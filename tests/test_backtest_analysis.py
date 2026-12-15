@@ -1,14 +1,14 @@
 """Tests for the backtest analysis helpers (regime integration)."""
 
-from datetime import datetime
-from fractions import Fraction
-from typing import ClassVar, cast
-
 import json
+from datetime import datetime
+from decimal import Decimal
+from fractions import Fraction
+from typing import cast
+
 import numpy as np
 import pandas as pd
 import pytest
-from decimal import Decimal
 
 from quant_trading.backtest import (
     BacktestRegimeAnalysis,
@@ -907,7 +907,7 @@ class TestBacktestRegimeAnalysisToDictPostMutationCoercion:
         """
         analysis = self._make()
         for field in self.FLOAT_FIELDS:
-            setattr(analysis, field, Decimal("5"))
+            setattr(analysis, field, Decimal(5))
         # Use valid int values that differ from defaults to verify round-trip
         analysis.window = 10
         analysis.periods_per_year = 52
@@ -957,9 +957,17 @@ class TestBacktestRegimeAnalysisDelegatingPropertiesCoercion:
             float("inf"),
         ],
     )
-    def test_mutated_result_field_returns_fallback(self, property_name: str, result_value: object) -> None:
+    def test_mutated_result_field_returns_fallback(
+        self, property_name: str, result_value: object
+    ) -> None:
         analysis = self._make()
-        setattr(analysis.result, property_name.replace("n_segments", "n_segments").replace("current_regime", "current_regime").replace("segments", "segments"), result_value)
+        setattr(
+            analysis.result,
+            property_name.replace("n_segments", "n_segments")
+            .replace("current_regime", "current_regime")
+            .replace("segments", "segments"),
+            result_value,
+        )
         value = getattr(analysis, property_name)
         if property_name == "n_segments":
             assert value == 0
@@ -977,7 +985,11 @@ class TestBacktestRegimeAnalysisDelegatingPropertiesCoercion:
     def test_n_segments_valid_integer_passthrough(self, result_value: object) -> None:
         analysis = self._make()
         analysis.result.n_segments = result_value
-        expected = int(result_value) if isinstance(result_value, (int, float)) and float(result_value).is_integer() else 0
+        expected = (
+            int(result_value)
+            if isinstance(result_value, (int, float)) and float(result_value).is_integer()
+            else 0
+        )
         if isinstance(result_value, float) and not float(result_value).is_integer():
             expected = 0
         assert analysis.n_segments == expected
@@ -1017,7 +1029,15 @@ class TestBacktestRegimeAnalysisDelegatingPropertiesCoercion:
         from quant_trading.regime.detector import RegimeSegment
 
         analysis = self._make()
-        seg = RegimeSegment(regime=Regime.BULL_LOW_VOL, start=pd.Timestamp("2024-01-01"), end=pd.Timestamp("2024-01-31"), start_index=0, end_index=20, volatility=0.1, return_pct=5.0)
+        seg = RegimeSegment(
+            regime=Regime.BULL_LOW_VOL,
+            start=pd.Timestamp("2024-01-01"),
+            end=pd.Timestamp("2024-01-31"),
+            start_index=0,
+            end_index=20,
+            volatility=0.1,
+            return_pct=5.0,
+        )
         analysis.result.segments = [seg]
         assert analysis.segments is analysis.result.segments
         assert analysis.segments == [seg]
@@ -1025,6 +1045,7 @@ class TestBacktestRegimeAnalysisDelegatingPropertiesCoercion:
     def test_delegate_mutation_n_segments(self) -> None:
         """Mutating delegate's n_segments to bad values falls back to 0."""
         import math
+
         from quant_trading.regime.detector import RegimeResult
 
         analysis = self._make()

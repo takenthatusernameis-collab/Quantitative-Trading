@@ -1776,7 +1776,7 @@ class TestMonteCarloResultToDictPostMutationCoercion:
         """A mutated non-datetime timestamp serializes as ``None``."""
         mc = self._make()
         mc.start_time = "2024-01-01"
-        mc.end_time = Decimal("5")
+        mc.end_time = Decimal(5)
         data = mc.to_dict()
         assert data["start_time"] is None
         assert data["end_time"] is None
@@ -1820,7 +1820,7 @@ class TestMonteCarloResultToDictPostMutationCoercion:
         mc.confidence_level = 0.99
         mc.n_simulations = 7
         mc.start_time = "2024-01-01"
-        mc.end_time = Decimal("5")
+        mc.end_time = Decimal(5)
         data1 = mc.to_dict()
         assert data1["start_time"] is None
         assert data1["end_time"] is None

@@ -3666,7 +3666,7 @@ class TestPortfolioRiskTotalValueCoercion:
             True,
             False,
             np.bool_(True),
-            Decimal("5"),
+            Decimal(5),
             "1.5",
             float("nan"),
             float("inf"),
@@ -3675,9 +3675,7 @@ class TestPortfolioRiskTotalValueCoercion:
         ],
     )
     def test_mutated_non_finite_or_non_real_returns_zero(self, value: object) -> None:
-        pr = PortfolioRisk(
-            total_market_value=100000.0, cash=50000.0, positions_value=50000.0
-        )
+        pr = PortfolioRisk(total_market_value=100000.0, cash=50000.0, positions_value=50000.0)
         pr.total_market_value = value  # type: ignore[assignment]
         assert pr.total_value == 0.0
         assert type(pr.total_value) is float
@@ -3699,17 +3697,13 @@ class TestPortfolioRiskTotalValueCoercion:
     def test_finite_value_passes_through_as_plain_float(
         self, value: object, expected: float
     ) -> None:
-        pr = PortfolioRisk(
-            total_market_value=100000.0, cash=50000.0, positions_value=50000.0
-        )
+        pr = PortfolioRisk(total_market_value=100000.0, cash=50000.0, positions_value=50000.0)
         pr.total_market_value = value  # type: ignore[assignment]
         assert pr.total_value == expected
         assert type(pr.total_value) is float
 
     def test_deleted_total_market_value_returns_zero(self) -> None:
-        pr = PortfolioRisk(
-            total_market_value=100000.0, cash=50000.0, positions_value=50000.0
-        )
+        pr = PortfolioRisk(total_market_value=100000.0, cash=50000.0, positions_value=50000.0)
         del pr.total_market_value
         assert pr.total_value == 0.0
         assert type(pr.total_value) is float

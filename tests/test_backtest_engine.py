@@ -241,7 +241,7 @@ class TestTradeCostFeePnlCoercion:
     plain ``0.0``. The stored object is never mutated.
     """
 
-    BAD = [
+    BAD: ClassVar[list[object]] = [
         "x",
         "1.5",
         [1],
@@ -250,7 +250,7 @@ class TestTradeCostFeePnlCoercion:
         False,
         np.bool_(True),
         np.bool_(False),
-        Decimal("5"),
+        Decimal(5),
         float("nan"),
         float("inf"),
         float("-inf"),
@@ -689,7 +689,7 @@ class TestBacktestResultUnrealizedPnlCoercion:
             True,
             False,
             np.bool_(True),
-            Decimal("5"),
+            Decimal(5),
             "1.5",
             float("nan"),
             float("inf"),
@@ -772,7 +772,7 @@ class TestBacktestResultMetricPropertiesCoercion:
             True,
             False,
             np.bool_(True),
-            Decimal("5"),
+            Decimal(5),
             "1.5",
             float("nan"),
             float("inf"),
@@ -842,7 +842,7 @@ class TestBacktestResultMetricPropertiesCoercion:
             True,
             False,
             np.bool_(True),
-            Decimal("5"),
+            Decimal(5),
             5.5,
             Fraction(5, 2),
             float("nan"),

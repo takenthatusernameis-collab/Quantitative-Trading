@@ -1,11 +1,11 @@
 """Tests for trade analysis module."""
 
+import json
 from datetime import datetime
 from decimal import Decimal
 from fractions import Fraction
-from typing import Any, cast, ClassVar
+from typing import Any, cast
 
-import json
 import numpy as np
 import pandas as pd
 import pytest
@@ -358,8 +358,6 @@ def test_print_trade_analysis() -> None:
     analysis = analyze_trades(result)
     print_trade_analysis(analysis)  # Should not raise
 
-
-import numpy as np
 
 # Additional tests for coverage
 
@@ -1781,7 +1779,7 @@ class TestTradeAnalysisToDictPostMutationCoercion:
         # Mutate unconstrained float fields to bad values
         for field in self.FLOAT_FIELDS:
             if field not in ("profit_factor",):
-                setattr(analysis, field, Decimal("5"))
+                setattr(analysis, field, Decimal(5))
         # Mutate int fields to bad values
         for field in self.INT_FIELDS:
             setattr(analysis, field, "x")
