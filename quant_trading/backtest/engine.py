@@ -100,6 +100,25 @@ def _coerce_finite_float(value: Any) -> float | None:
     Numeric strings are *not* parsed. Mirrors the local helpers in
     ``strategies/base.py``, ``portfolio/portfolio.py``, and
     ``risk/manager.py``.
+
+    Args:
+        value: The value to coerce to a finite float.
+
+    Returns:
+        A plain ``float`` if ``value`` is a finite non-bool ``Real``, otherwise ``None``.
+
+    Examples:
+        >>> _coerce_finite_float(1.5)
+        1.5
+        >>> _coerce_finite_float(42)
+        42.0
+        >>> _coerce_finite_float(float("nan"))
+        >>> _coerce_finite_float(float("inf"))
+        >>> _coerce_finite_float("not a number")
+        >>> _coerce_finite_float(None)
+        >>> _coerce_finite_float(True)
+        >>> _coerce_finite_float(False)
+        >>> _coerce_finite_float("3.14")
     """
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
         return None
@@ -122,6 +141,12 @@ def _iso(value: datetime | None) -> str | None:
     ``None`` so a post-construction mutation cannot leak at ``to_dict``
     or break ``json.dumps``. The input is never mutated. Mirrors the
     local helpers in ``portfolio/rebalancer.py`` and ``risk/limits.py``.
+
+    Args:
+        value: A ``datetime`` object (or ``None``) to serialize.
+
+    Returns:
+        An ISO-8601 string if ``value`` is a valid ``datetime``, otherwise ``None``.
 
     Examples:
         >>> from datetime import datetime
@@ -149,6 +174,31 @@ def _plain_signal_strength(signal: Signal) -> float:
     ``OverflowError`` at the sizing multiplications, or trade as ``1`` for a
     bool. Coercing locally preserves finite numpy/Fraction/int strengths and
     never mutates the signal.
+
+    Args:
+        signal: The signal whose strength to extract and sanitize.
+
+    Returns:
+        A plain finite ``float`` strength, or ``0.0`` if the strength is
+        unusable (non-finite, bool, non-Real, etc.).
+
+    Examples:
+        >>> from quant_trading.strategies.base import Signal
+        >>> s = Signal("AAPL", 1, 0.5)
+        >>> _plain_signal_strength(s)
+        0.5
+        >>> s = Signal("AAPL", 1, float("nan"))
+        >>> _plain_signal_strength(s)
+        0.0
+        >>> s = Signal("AAPL", 1, float("inf"))
+        >>> _plain_signal_strength(s)
+        0.0
+        >>> s = Signal("AAPL", 1, "strong")
+        >>> _plain_signal_strength(s)
+        0.0
+        >>> s = Signal("AAPL", 1, None)
+        >>> _plain_signal_strength(s)
+        0.0
     """
     strength = _coerce_finite_float(signal.strength)
     return strength if strength is not None else 0.0

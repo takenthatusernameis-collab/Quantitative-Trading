@@ -45,6 +45,25 @@ def _coerce_finite_float(value: Any) -> float | None:
     ``str``, ``None``, ...), non-finite values, and oversized reals whose
     ``float()`` conversion overflows all return ``None`` so callers can
     sanitize them to ``0.0`` instead of leaking ``TypeError``/``OverflowError``.
+
+    Args:
+        value: The value to coerce to a finite float.
+
+    Returns:
+        A plain ``float`` if ``value`` is a finite non-bool ``Real``, otherwise ``None``.
+
+    Examples:
+        >>> _coerce_finite_float(1.5)
+        1.5
+        >>> _coerce_finite_float(42)
+        42.0
+        >>> _coerce_finite_float(float("nan"))
+        >>> _coerce_finite_float(float("inf"))
+        >>> _coerce_finite_float("not a number")
+        >>> _coerce_finite_float(None)
+        >>> _coerce_finite_float(True)
+        >>> _coerce_finite_float(False)
+        >>> _coerce_finite_float("3.14")
     """
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
         return None
@@ -446,6 +465,16 @@ class Portfolio:
         non-finite, oversized) becomes ``0.0`` with a ``0.0`` total --
         mirroring the constructor. A derived total that overflows to a
         non-finite value falls back to the (finite) cash balance.
+
+        Returns:
+            None. Updates ``self.cash`` and ``self.total_value`` in place.
+
+        Examples:
+            >>> from quant_trading.portfolio.portfolio import Portfolio
+            >>> p = Portfolio(initial_cash=100000.0)
+            >>> p._refresh_total_value()
+            >>> p.total_value
+            100000.0
         """
         cash = _coerce_finite_float(self.cash)
         if cash is None:

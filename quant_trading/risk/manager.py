@@ -99,6 +99,25 @@ def _coerce_finite_float(value: Any) -> float | None:
     Numeric strings are *not* parsed. Mirrors the local helpers in
     ``strategies/base.py``, ``portfolio/portfolio.py``, and
     ``portfolio/rebalancer.py``.
+
+    Args:
+        value: The value to coerce to a finite float.
+
+    Returns:
+        A plain ``float`` if ``value`` is a finite non-bool ``Real``, otherwise ``None``.
+
+    Examples:
+        >>> _coerce_finite_float(1.5)
+        1.5
+        >>> _coerce_finite_float(42)
+        42.0
+        >>> _coerce_finite_float(float("nan"))
+        >>> _coerce_finite_float(float("inf"))
+        >>> _coerce_finite_float("not a number")
+        >>> _coerce_finite_float(None)
+        >>> _coerce_finite_float(True)
+        >>> _coerce_finite_float(False)
+        >>> _coerce_finite_float("3.14")
     """
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
         return None
@@ -116,6 +135,32 @@ def _plain(value: Any) -> float:
     ``Fraction``) becomes a plain ``float`` equal to the stored value;
     bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-finite, and
     oversized values become plain ``0.0``. Numeric strings are never parsed.
+
+    Args:
+        value: The value to coerce to a plain float.
+
+    Returns:
+        A plain ``float`` equal to the input if finite and non-bool, otherwise ``0.0``.
+
+    Examples:
+        >>> _plain(1.5)
+        1.5
+        >>> _plain(42)
+        42.0
+        >>> _plain(float("nan"))
+        0.0
+        >>> _plain(float("inf"))
+        0.0
+        >>> _plain("not a number")
+        0.0
+        >>> _plain(None)
+        0.0
+        >>> _plain(True)
+        0.0
+        >>> _plain(False)
+        0.0
+        >>> _plain("3.14")
+        3.14
     """
     coerced = _coerce_finite_float(value)
     return coerced if coerced is not None else 0.0

@@ -104,6 +104,25 @@ def _coerce_finite_float(value: Any) -> float | None:
     sanitize them instead of leaking ``TypeError``/``OverflowError``.
     Numeric strings are *not* parsed. Mirrors the local helper in
     ``backtest/metrics.py``.
+
+    Args:
+        value: The value to coerce to a finite float.
+
+    Returns:
+        A plain ``float`` if ``value`` is a finite non-bool ``Real``, otherwise ``None``.
+
+    Examples:
+        >>> _coerce_finite_float(1.5)
+        1.5
+        >>> _coerce_finite_float(42)
+        42.0
+        >>> _coerce_finite_float(float("nan"))
+        >>> _coerce_finite_float(float("inf"))
+        >>> _coerce_finite_float("not a number")
+        >>> _coerce_finite_float(None)
+        >>> _coerce_finite_float(True)
+        >>> _coerce_finite_float(False)
+        >>> _coerce_finite_float("3.14")
     """
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
         return None
@@ -121,6 +140,32 @@ def _plain(value: Any) -> float:
     ``Fraction``) becomes a plain ``float`` equal to the stored value;
     bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-finite, and
     oversized values become plain ``0.0``. Numeric strings are never parsed.
+
+    Args:
+        value: The value to coerce to a plain float.
+
+    Returns:
+        A plain ``float`` equal to the input if finite and non-bool, otherwise ``0.0``.
+
+    Examples:
+        >>> _plain(1.5)
+        1.5
+        >>> _plain(42)
+        42.0
+        >>> _plain(float("nan"))
+        0.0
+        >>> _plain(float("inf"))
+        0.0
+        >>> _plain("not a number")
+        0.0
+        >>> _plain(None)
+        0.0
+        >>> _plain(True)
+        0.0
+        >>> _plain(False)
+        0.0
+        >>> _plain("3.14")
+        3.14
     """
     coerced = _coerce_finite_float(value)
     return coerced if coerced is not None else 0.0
@@ -133,6 +178,35 @@ def _plain_int(value: Any) -> int:
     ``np.int64``) becomes a plain ``int`` equal to the stored value;
     bool/``np.bool_``, ``Decimal``, ``str``, ``None``, list, non-integral,
     non-finite, and oversized values become plain ``0``.
+
+    Args:
+        value: The value to coerce to a plain int.
+
+    Returns:
+        A plain ``int`` equal to the input if finite, integral, and non-bool,
+        otherwise ``0``.
+
+    Examples:
+        >>> _plain_int(42)
+        42
+        >>> _plain_int(42.0)
+        42
+        >>> _plain_int(float("nan"))
+        0
+        >>> _plain_int(float("inf"))
+        0
+        >>> _plain_int("not a number")
+        0
+        >>> _plain_int(None)
+        0
+        >>> _plain_int(True)
+        0
+        >>> _plain_int(False)
+        0
+        >>> _plain_int("42")
+        0
+        >>> _plain_int(3.14)
+        0
     """
     if isinstance(value, (bool, np.bool_)):
         return 0
@@ -164,6 +238,20 @@ def _plain_returns(value: Any) -> dict[str, float] | None:
     A mapping becomes a new dict with ``str`` keys and plain-``float``
     values (unusable values -> ``0.0``); ``None`` stays ``None`` and any
     other non-mapping value serializes as ``None`` (the field default).
+
+    Args:
+        value: A mapping of period keys to return values, or ``None``.
+
+    Returns:
+        A sanitized dict with string keys and plain float values, or ``None``.
+
+    Examples:
+        >>> _plain_returns({"2024-01": 0.05, "2024-02": float("nan")})
+        {'2024-01': 0.05, '2024-02': 0.0}
+        >>> _plain_returns(None)
+        >>> _plain_returns("not a mapping")
+        >>> _plain_returns({"a": 1.0, "b": "bad"})
+        {'a': 1.0, 'b': 0.0}
     """
     if value is None:
         return None
@@ -173,7 +261,34 @@ def _plain_returns(value: Any) -> dict[str, float] | None:
 
 
 def _plain_symbol_value(key: Any, value: Any) -> Any:
-    """Gate one ``symbol_stats`` inner value by its key's declared type."""
+    """Gate one ``symbol_stats`` inner value by its key's declared type.
+
+    Args:
+        key: The statistics key (e.g., "win_rate", "total_trades").
+        value: The value to sanitize based on the key's expected type.
+
+    Returns:
+        A sanitized value: int for count keys, float for float keys,
+        or a plain scalar for unknown keys (bool stays bool, integral stays int,
+        other finite reals become float, str/None pass through, else None).
+
+    Examples:
+        >>> _plain_symbol_value("total_trades", 42)
+        42
+        >>> _plain_symbol_value("total_trades", float("nan"))
+        0
+        >>> _plain_symbol_value("win_rate", 0.65)
+        0.65
+        >>> _plain_symbol_value("win_rate", "bad")
+        0.0
+        >>> _plain_symbol_value("unknown_key", "hello")
+        'hello'
+        >>> _plain_symbol_value("unknown_key", None)
+        >>> _plain_symbol_value("unknown_key", True)
+        True
+        >>> _plain_symbol_value("unknown_key", 3.14)
+        3.14
+    """
     if key in _SYMBOL_COUNT_KEYS:
         return _plain_int(value)
     if key in _SYMBOL_FLOAT_KEYS:
@@ -200,6 +315,21 @@ def _plain_symbol_stats(value: Any) -> dict[str, dict[str, Any]] | None:
     mappings gate each known count/float key through ``_plain_int``/
     ``_plain``; a non-mapping inner value serializes as ``{}``. ``None``
     stays ``None`` and any other non-mapping value serializes as ``None``.
+
+    Args:
+        value: A mapping of symbol to statistics mappings, or ``None``.
+
+    Returns:
+        A sanitized dict with string symbol keys and sanitized inner mappings,
+        or ``None``.
+
+    Examples:
+        >>> _plain_symbol_stats({"AAPL": {"win_rate": 0.6, "total_trades": 10}})
+        {'AAPL': {'win_rate': 0.6, 'total_trades': 10}}
+        >>> _plain_symbol_stats({"AAPL": {"win_rate": float("nan"), "total_trades": "bad"}})
+        {'AAPL': {'win_rate': 0.0, 'total_trades': 0}}
+        >>> _plain_symbol_stats(None)
+        >>> _plain_symbol_stats("not a mapping")
     """
     if value is None:
         return None

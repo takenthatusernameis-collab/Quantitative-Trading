@@ -102,6 +102,25 @@ def _coerce_finite_float(value: Any) -> float | None:
     construction keeps the lenient ``from_dict`` contract out of the
     constructor, which only ever receives already-sanitized values from
     :meth:`RebalanceAction.from_dict`.
+
+    Args:
+        value: The value to coerce to a finite float.
+
+    Returns:
+        A plain ``float`` if ``value`` is a finite non-bool ``Real``, otherwise ``None``.
+
+    Examples:
+        >>> _coerce_finite_float(1.5)
+        1.5
+        >>> _coerce_finite_float(42)
+        42.0
+        >>> _coerce_finite_float(float("nan"))
+        >>> _coerce_finite_float(float("inf"))
+        >>> _coerce_finite_float("not a number")
+        >>> _coerce_finite_float(None)
+        >>> _coerce_finite_float(True)
+        >>> _coerce_finite_float(False)
+        >>> _coerce_finite_float("3.14")
     """
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
         return None

@@ -159,6 +159,12 @@ def _iso(value: datetime | None) -> str | None:
     ``None`` so a post-construction mutation cannot leak at ``to_dict``
     or break ``json.dumps``. The input is never mutated.
 
+    Args:
+        value: A ``datetime`` object (or ``None``) to serialize.
+
+    Returns:
+        An ISO-8601 string if ``value`` is a valid ``datetime``, otherwise ``None``.
+
     Examples:
         >>> from datetime import datetime
         >>> from quant_trading.risk.limits import _iso
