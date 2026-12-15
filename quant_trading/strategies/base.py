@@ -72,6 +72,12 @@ def _coerce_finite_float(value: Any) -> float | None:
     constructor, which only ever receives already-sanitized values from
     :meth:`Position.from_dict`.
 
+    Args:
+        value: The value to coerce to a finite float.
+
+    Returns:
+        A plain ``float`` if ``value`` is a finite non-bool ``Real``, otherwise ``None``.
+
     Examples:
         >>> from quant_trading.strategies.base import _coerce_finite_float
         >>> _coerce_finite_float(1.5)
