@@ -1595,6 +1595,15 @@ class RiskManager:
     def returns(self) -> dict[str, list[float]]:
         """Recorded period returns per symbol.
 
+        Only a genuine ``dict`` stored value is read; a deleted or
+        non-``dict`` value yields ``{}``. Entries whose symbol is not a
+        ``str`` are dropped, a ``str`` symbol whose values are not a
+        ``list`` yields ``[]``, and within a genuine list only finite
+        non-bool ``Real`` elements (see :func:`_coerce_finite_float`)
+        are kept as plain ``float``\\ s — bad elements are dropped
+        entirely. Stored data is never mutated and the result is a
+        fresh dict of fresh lists.
+
         Returns:
             Mapping from symbol to the list of recorded returns, in the order
             they were recorded.
@@ -1606,9 +1615,31 @@ class RiskManager:
             >>> rm.record_return("AAPL", 0.02)
             >>> rm.returns
             {'AAPL': [0.01, 0.02]}
+            >>> rm._returns = {"AAPL": [0.01, "x", None]}
+            >>> rm.returns
+            {'AAPL': [0.01]}
+            >>> rm._returns = None
+            >>> rm.returns
+            {}
 
         """
-        return {symbol: list(values) for symbol, values in self._returns.items()}
+        stored = getattr(self, "_returns", None)
+        if not isinstance(stored, dict):
+            return {}
+        result: dict[str, list[float]] = {}
+        for symbol, values in stored.items():
+            if not isinstance(symbol, str):
+                continue
+            if not isinstance(values, list):
+                result[symbol] = []
+                continue
+            cleaned: list[float] = []
+            for value in values:
+                coerced = _coerce_finite_float(value)
+                if coerced is not None:
+                    cleaned.append(coerced)
+            result[symbol] = cleaned
+        return result
 
     def reset_returns(self) -> None:
         """Drop every recorded return.

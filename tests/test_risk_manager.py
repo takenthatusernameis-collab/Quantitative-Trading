@@ -2344,6 +2344,89 @@ class TestRiskManagerReturnsRecording:
         rm.clear_returns()
         assert rm.returns == {}
 
+    @pytest.mark.parametrize("bad", [None, 123, "abc", [1], (1, 2), True])
+    def test_returns_deleted_or_non_dict_yields_empty(self, bad: Any) -> None:
+        rm = RiskManager()
+        rm._returns = bad  # type: ignore[assignment]
+        assert rm.returns == {}
+        assert rm._returns is bad
+        assert rm.returns is not rm.returns
+
+    def test_returns_deleted_yields_empty(self) -> None:
+        rm = RiskManager()
+        del rm._returns
+        assert rm.returns == {}
+        assert not hasattr(rm, "_returns")
+
+    @pytest.mark.parametrize(
+        "bad_values",
+        [(0.01, 0.02), "xy", None, 123, {"x": 0.01}, True],
+    )
+    def test_returns_non_list_values_yield_empty_list(self, bad_values: Any) -> None:
+        rm = RiskManager()
+        stored: Any = {"AAPL": bad_values, "MSFT": [0.02]}
+        rm._returns = stored  # type: ignore[assignment]
+        assert rm.returns == {"AAPL": [], "MSFT": [0.02]}
+        assert rm._returns is stored
+        assert rm._returns["AAPL"] is bad_values
+
+    def test_returns_non_str_symbol_dropped(self) -> None:
+        rm = RiskManager()
+        stored: Any = {123: [0.01], True: [0.02], None: [0.03], "AAPL": [0.01]}
+        rm._returns = stored  # type: ignore[assignment]
+        assert rm.returns == {"AAPL": [0.01]}
+        assert rm._returns is stored
+
+    def test_returns_bad_elements_dropped_stored_not_mutated(self) -> None:
+        rm = RiskManager()
+        bad_elements: list[Any] = [
+            "x",
+            None,
+            True,
+            False,
+            np.bool_(True),
+            "3.14",
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            10**400,
+            Decimal("0.01"),
+            [0.01],
+            {"x": 0.01},
+        ]
+        stored_list: list[Any] = [0.01, *bad_elements, -0.02]
+        stored: Any = {"AAPL": stored_list}
+        rm._returns = stored  # type: ignore[assignment]
+        assert rm.returns == {"AAPL": [0.01, -0.02]}
+        assert rm._returns is stored
+        assert rm._returns["AAPL"] is stored_list
+        assert stored_list == [0.01, *bad_elements, -0.02]
+
+    def test_returns_finite_variants_coerced_to_plain_floats(self) -> None:
+        rm = RiskManager()
+        stored: Any = {
+            "AAPL": [1, np.float64(0.02), Fraction(1, 100), -0.5, np.int64(2)],
+            "MSFT": [],
+        }
+        rm._returns = stored  # type: ignore[assignment]
+        result = rm.returns
+        assert result == {"AAPL": [1.0, 0.02, 0.01, -0.5, 2.0], "MSFT": []}
+        assert all(type(value) is float for value in result["AAPL"])
+        assert rm._returns is stored
+
+    def test_returns_valid_copy_isolation_after_gate(self) -> None:
+        rm = RiskManager()
+        rm.record_return("AAPL", 0.01)
+        stored = rm._returns
+        result = rm.returns
+        assert result == {"AAPL": [0.01]}
+        assert result is not stored
+        assert result["AAPL"] is not stored["AAPL"]
+        result["AAPL"].append(0.02)
+        result["MSFT"] = [0.03]
+        assert rm.returns == {"AAPL": [0.01]}
+        assert stored == {"AAPL": [0.01]}
+
 
 class TestOpenReturnsFrame:
     """Tests for _open_returns_frame internal method."""

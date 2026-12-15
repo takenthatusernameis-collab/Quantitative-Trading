@@ -1,3 +1,118 @@
+## Session 2026-12-15 (107th) — COMPLETED (handoff to next agent)
+
+### Task executed
+Executed the 106th session's assigned task: gate `RiskManager.returns`
+(`quant_trading/risk/manager.py:1594-1611` pre-change, bare
+`{symbol: list(values) for ... in self._returns.items()}`), pinning
+exactly the contract the 106th handoff specified.
+
+### What changed
+- `quant_trading/risk/manager.py` — `returns` now reads
+  `stored = getattr(self, "_returns", None)`; non-`dict` stored
+  (incl. deleted/`None`/`123`/`"abc"`/`[1]`) -> plain `{}`. Per entry:
+  non-`str` symbols dropped (never `str()`-coerced); a `str` symbol
+  whose values are not a `list` (tuple/`"xy"`/`None`/`123`/dict) ->
+  `[]` with the key kept (never `list(values)` — no character
+  splitting, no tuple acceptance, mirroring the list-only
+  `segments`/`n_combinations` gate); within a genuine list only
+  elements passing the existing `_coerce_finite_float`
+  (`manager.py:92`) are kept as plain `float`s, bad elements dropped
+  entirely (no `0.0` placeholders). Gate is inline in the property
+  reusing `_coerce_finite_float` (no new module helper, per handoff).
+  Valid path keeps copy semantics: fresh dict + fresh lists, stored
+  `_returns`/inner lists never mutated. Docstring gained the contract
+  plus mutated doctests (`{"AAPL": [0.01, "x", None]}` ->
+  `{"AAPL": [0.01]}`; `_returns = None` -> `{}`), keeping the
+  existing doctest.
+- `tests/test_risk_manager.py` (+83 lines) in
+  `TestRiskManagerReturnsRecording`: valid copy-isolation regression
+  (result dict/lists are new objects, mutation does not leak); deleted
+  and parametrized non-dict `_returns` (`None`/`123`/`"abc"`/`[1]`/
+  tuple/`True`) -> `{}` + stored identity + fresh `{}` per access;
+  parametrized non-list values (tuple/`"xy"`/`None`/`123`/dict/`True`)
+  -> `[]` with key kept + stored identity; non-`str` symbols
+  (`123`/`True`/`None`) dropped; element BAD matrix (`"x"`/`None`/
+  `True`/`False`/`np.bool_`/`"3.14"`/`nan`/`inf`/`-inf`/`10**400`/
+  `Decimal`/`[0.01]`/dict) dropped with stored list identity/content
+  intact; finite variants (`1`/`np.float64`/`Fraction`/negative/
+  `np.int64`) -> plain equal `float`s (`type is float` asserted).
+
+### Verified (this session)
+- Pre-fix probe at HEAD reproduced the 106th findings exactly:
+  deleted/non-dict `_returns` -> `AttributeError`; `{"A": None}` ->
+  `TypeError`; `{"A": "xy"}` -> `{"A": ["x", "y"]}`;
+  `{"A": [1, "x", None, True]}` passed raw; tuple values listified;
+  `{123: [0.01]}` kept the non-`str` key. Post-fix probe: valid ->
+  `{"AAPL": [0.01]}`; deleted/`None`/`123`/`"abc"`/`[1]` -> `{}`;
+  `{"A": None}`/`{"A": "xy"}`/`{"A": (0.01, 0.02)}` -> `{"A": []}`;
+  `{"A": [1, "x", None, True]}` -> `{"A": [1.0]}`; `{123: [0.01]}` -> `{}`.
+- `TestRiskManagerReturnsRecording`: **23 passed** (6 pre-existing +
+  17 new). Full `tests/test_risk_manager.py`: **973 passed**.
+  Doctests of `quant_trading/risk/manager.py`: **39 passed**.
+- `ruff check .`: all checks passed. `black --check
+  quant_trading/ tests/`: **181 files unchanged** (ruff/black were
+  absent from this venv; installed via `pip install ruff black` into
+  the user site for this session only — no repo change).
+  `tests/test_repository_integrity.py`: **55 passed, 1 skipped**
+  (mypy absent) — matches the 106th baseline. `git diff --check`
+  clean; all added lines <=100 chars. Full suite (~700s) not rerun;
+  the only change is the `returns` gate above.
+
+### Failed approaches
+- None failed. Recorded decisions (per the 106th contract): tuple
+  values are rejected to `[]` (list-only gate, no `list(values)`
+  fallback) and bad elements are dropped rather than replaced with
+  `0.0`, since a fabricated period return is worse than a shorter
+  series.
+
+### Remains unresolved
+- Environment-only failures (unchanged): SciPy missing
+  (`test_mean_variance.py`, `portfolio/mean_variance.py` doctests),
+  scikit-optimize missing (`walk_forward.py` doctest), network
+  provider tests need API keys, matplotlib absent (chart tests skip),
+  mypy absent from the venv.
+- Generic-sanitizer pathological limits (accepted series precedent).
+- `FileDataProvider.name` (`data/file_provider.py:367-374`, bare
+  `return self._name`) — fresh probe this session: valid -> `"file"`,
+  custom ctor name -> itself; mutated `_name` passes raw
+  (`None`/`123`/`[1]`/`True`/`Decimal(5)`/`Fraction(1, 2)`/`b"file"`/
+  tuple all returned as-is; `np.str_("custom")` returned as
+  `np.str_`); deleted `_name` -> `AttributeError`. Cosmetic
+  identifier, but it feeds `source=self.name` at
+  `file_provider.py:410,439`. See next task.
+
+### Next task (one, bounded)
+Gate `FileDataProvider.name` only
+(`quant_trading/data/file_provider.py:367-374`). Pin this contract:
+read `getattr(self, "_name", None)`; a genuine `str` stored value ->
+itself; anything else (deleted/`None`/`123`/`[1]`/`True`/`Decimal`/
+bytes/tuple) -> plain `""` (never `str()`-coerce an invented
+identifier; empty string is the codebase's existing fallback for
+bogus `source` labels). Decide and document the `np.str_` case
+explicitly: the codebase precedent is `isinstance(..., str)` (e.g.
+`serialized if isinstance(x, str) else ""` in
+`backtest/engine.py:471-472`, `strategies/base.py:264-265`), which
+passes `np.str_` through as-is; if plain-`str` return is required,
+coerce with `str(value)` for `str` instances — whichever is chosen,
+pin it in a test asserting the returned type. Stored `_name` is never
+mutated. Extend the property docstring with the contract plus a
+mutated doctest (e.g. `_name = None` -> `""`), keeping the existing
+doctest at `file_provider.py:504`. Add tests in
+`tests/test_file_provider.py` near `test_custom_name` (`:519-524`):
+valid default/custom passthrough; parametrized BAD matrix
+(`None`/`123`/`[1]`/`True`/`Decimal(5)`/`b"file"`/tuple) -> plain
+`""` (`type is str`) + stored identity (direct assignment with
+`# type: ignore[assignment]`); deleted `_name` -> `""`; the pinned
+`np.str_` behavior. Inline the gate in the property (no new module
+helper, to avoid new integrity obligations). Verify: new tests pass;
+`tests/test_file_provider.py` green; doctests of
+`quant_trading/data/file_provider.py` pass; integrity stays
+**55 passed, 1 skipped** (venv without mypy); `ruff check .` and
+`black --check quant_trading/ tests/` still 0 findings. Do not commit
+unless explicitly asked.
+
+---
+
 ## Session 2026-12-15 (106th) — COMPLETED (handoff to next agent)
 
 ### Task executed
