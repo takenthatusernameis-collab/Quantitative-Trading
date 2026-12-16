@@ -200,6 +200,12 @@ class MeanVarianceOptimizer:
 
     """
 
+    expected_returns: dict[str, float]
+    covariance: dict[str, dict[str, float]]
+    risk_aversion: float
+    long_only: bool
+    target_return: float | None
+
     def __init__(
         self,
         expected_returns: dict[str, float],

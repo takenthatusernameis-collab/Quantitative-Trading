@@ -1074,6 +1074,14 @@ class MonteCarloSimulator:
 
     """
 
+    n_simulations: int
+    confidence_level: float
+    random_state: int | None
+    periods_per_year: int
+    risk_free_rate: float
+    n_jobs: int
+    _rng: np.random.Generator
+
     def __init__(
         self,
         n_simulations: int = 1000,

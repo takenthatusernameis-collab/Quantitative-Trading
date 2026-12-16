@@ -214,6 +214,10 @@ class RandomSearch(BaseOptimizer):
 
     """
 
+    n_iter: int
+    random_state: int | None
+    _rng: np.random.Generator
+
     def __init__(
         self,
         n_iter: int = 100,

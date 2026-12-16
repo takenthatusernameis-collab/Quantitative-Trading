@@ -326,7 +326,7 @@ class Trade:
         price = _coerce_finite_float(self.price)
         commission = _coerce_finite_float(self.commission)
         slippage = _coerce_finite_float(self.slippage)
-        if None in (quantity, price, commission, slippage):
+        if quantity is None or price is None or commission is None or slippage is None:
             return 0.0
         base = quantity * price
         if self.action in ("buy", "cover"):
@@ -374,7 +374,7 @@ class Trade:
         price = _coerce_finite_float(self.price)
         commission = _coerce_finite_float(self.commission)
         slippage = _coerce_finite_float(self.slippage)
-        if None in (quantity, price, commission, slippage):
+        if quantity is None or price is None or commission is None or slippage is None:
             return 0.0
         coerced = _coerce_finite_float(quantity * price * (commission + slippage))
         return coerced if coerced is not None else 0.0
@@ -1805,8 +1805,8 @@ class BacktestEngine:
         # instead of leaking ``TypeError``/``OverflowError`` at the raw
         # ``isfinite``/comparison below.
         coerced_price = _coerce_finite_float(signal.price) if signal.price is not None else None
-        if coerced_price:
-            price = coerced_price
+        if coerced_price is not None:
+            price: float | None = coerced_price
         elif holding is not None:
             price = _coerce_finite_float(holding.current_price)
         else:

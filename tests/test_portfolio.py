@@ -1024,7 +1024,7 @@ class TestHoldingPlainTypeCoercion:
             symbol="AAPL",
             quantity=np.int64(2),
             avg_cost=np.float32(100.0),
-            current_price=Fraction(150, 1),
+            current_price=Fraction(150, 1),  # type: ignore[arg-type]
         )
         self._assert_all_plain_float(holding)
         assert holding.quantity == 2.0
@@ -1045,7 +1045,7 @@ class TestHoldingPlainTypeCoercion:
             symbol="AAPL",
             quantity=np.int64(100),
             avg_cost=np.float32(100.0),
-            current_price=Fraction(150, 1),
+            current_price=Fraction(150, 1),  # type: ignore[arg-type]
         )
         payload = json.dumps(holding.to_dict())
         restored = Holding.from_dict(json.loads(payload))
@@ -1374,7 +1374,7 @@ class TestPortfolioPlainTypeCoercion:
         """numpy/Fraction cash and capital are stored as plain floats."""
         portfolio = Portfolio(
             cash=np.int64(100000),
-            initial_capital=Fraction(100000, 1),
+            initial_capital=Fraction(100000, 1),  # type: ignore[arg-type]
             total_value=np.float32(100000.0),
         )
         self._assert_portfolio_plain(portfolio)
@@ -1398,7 +1398,7 @@ class TestPortfolioPlainTypeCoercion:
             symbol="AAPL",
             quantity=np.int64(100),
             avg_cost=np.int64(100),
-            current_price=Fraction(150, 1),
+            current_price=Fraction(150, 1),  # type: ignore[arg-type]
         )
         portfolio = Portfolio(cash=np.int64(1000), holdings={"AAPL": holding})
         self._assert_portfolio_plain(portfolio)

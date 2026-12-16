@@ -634,6 +634,14 @@ class Rebalancer:
 
     """
 
+    portfolio: Portfolio
+    frequency: str
+    target_allocation: dict[str, float]
+    rebalance_threshold: float
+    risk_manager: RiskManager | None
+    last_rebalance: datetime | None
+    rebalance_history: list[dict[str, Any]]
+
     def __init__(
         self,
         portfolio: Portfolio,

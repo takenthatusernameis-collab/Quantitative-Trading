@@ -1152,6 +1152,22 @@ class BaseOptimizer(ABC):
 
     """
 
+    strategy_cls: type[Strategy]
+    param_grid: ParameterGrid
+    objective: ObjectiveFunction
+    symbols: list[str]
+    start: datetime | None
+    end: datetime | None
+    initial_capital: float
+    commission: float
+    slippage: float
+    interval: str
+    data_manager: Any | None
+    config: Any | None
+    n_jobs: int
+    periods_per_year: int
+    verbose: bool
+
     def __init__(
         self,
         strategy_cls: type[Strategy],

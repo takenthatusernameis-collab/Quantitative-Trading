@@ -1349,7 +1349,7 @@ class TestLimitsPlainTypeCoercion:
         position = PositionLimit(
             max_size=np.int64(1),
             max_value=np.float32(10000.0),
-            stop_loss_pct=Fraction(1, 20),
+            stop_loss_pct=Fraction(1, 20),  # type: ignore[arg-type]
             take_profit_pct=np.float32(0.25),
         )
         for field_name, field_value in position.to_dict().items():
@@ -1359,10 +1359,10 @@ class TestLimitsPlainTypeCoercion:
         portfolio = PortfolioLimit(
             max_positions=np.int64(5),
             max_position_size=np.float32(0.5),
-            max_portfolio_risk=Fraction(1, 50),
+            max_portfolio_risk=Fraction(1, 50),  # type: ignore[arg-type]
             max_drawdown=np.float32(0.25),
             max_leverage=np.int64(2),
-            stop_loss_pct=Fraction(1, 20),
+            stop_loss_pct=Fraction(1, 20),  # type: ignore[arg-type]
         )
         for field_name, field_value in portfolio.to_dict().items():
             expected_type = int if field_name == "max_positions" else float
@@ -1742,7 +1742,7 @@ class TestCheckResultIsoPostMutationCoercion:
         """A datetime whose isoformat() returns a non-str serializes as None."""
 
         class WeirdTimestamp(datetime):
-            def isoformat(self, *args: object, **kwargs: object) -> object:
+            def isoformat(self, *args: object, **kwargs: object) -> object:  # type: ignore[override]
                 return returned
 
         mutated = WeirdTimestamp(2024, 1, 1, 12, 0, 0)

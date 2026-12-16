@@ -357,6 +357,15 @@ class BayesianOptimizer(BaseOptimizer):
 
     """
 
+    n_initial_points: int
+    n_calls: int
+    acq_func: str
+    acq_optimizer: str
+    random_state: int | None
+    noise: float
+    _space: list[Any]
+    _use_named_args: Any
+
     def __init__(
         self,
         strategy_cls: type,

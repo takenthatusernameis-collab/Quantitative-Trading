@@ -717,6 +717,11 @@ class RegimeDetector:
 
     """
 
+    window: int
+    vol_threshold: float
+    return_threshold: float
+    periods_per_year: int
+
     def __init__(
         self,
         window: int = 20,

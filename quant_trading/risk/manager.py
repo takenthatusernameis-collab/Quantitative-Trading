@@ -2104,9 +2104,10 @@ class RiskManager:
         """
         if self.trailing_stop_pct <= 0:
             return None
-        price = _coerce_finite_float(price)
-        if price is None or price <= 0:
+        coerced_price = _coerce_finite_float(price)
+        if coerced_price is None or coerced_price <= 0:
             return None
+        price = coerced_price
 
         position = self.positions.get(symbol)
         if position is None or position.quantity == 0 or position.avg_price <= 0:

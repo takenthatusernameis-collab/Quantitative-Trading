@@ -79,9 +79,9 @@ class TestPositionPlainTypeCoercion:
             symbol="AAPL",
             quantity=np.int64(2),
             avg_price=np.float32(100.0),
-            current_price=Fraction(150, 1),
+            current_price=Fraction(150, 1),  # type: ignore[arg-type]
             unrealized_pnl=np.float64(1000.0),
-            realized_pnl=Fraction(500, 1),
+            realized_pnl=Fraction(500, 1),  # type: ignore[arg-type]
         )
         self._assert_all_plain_float(position)
         assert position.quantity == 2.0
@@ -118,7 +118,7 @@ class TestPositionPlainTypeCoercion:
             symbol="AAPL",
             quantity=np.int64(100),
             avg_price=np.float32(150.0),
-            current_price=Fraction(160, 1),
+            current_price=Fraction(160, 1),  # type: ignore[arg-type]
             unrealized_pnl=1000.0,
             realized_pnl=500.0,
         )
@@ -462,7 +462,7 @@ class TestSignalPlainTypeCoercion:
             symbol="AAPL",
             action="buy",
             strength=np.int64(2),
-            price=Fraction(150, 1),
+            price=Fraction(150, 1),  # type: ignore[arg-type]
         )
         self._assert_plain_floats(signal)
         assert signal.strength == 2.0
@@ -552,7 +552,7 @@ class TestSignalPlainTypeCoercion:
 
     def test_none_strength_sanitizes_to_zero(self) -> None:
         """None strength sanitizes to 0.0."""
-        signal = Signal(symbol="AAPL", action="buy", strength=None, price=150.0)
+        signal = Signal(symbol="AAPL", action="buy", strength=None, price=150.0)  # type: ignore[arg-type]
         self._assert_plain_floats(signal)
         assert signal.strength == 0.0
 

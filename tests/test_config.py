@@ -1025,13 +1025,13 @@ class TestConfigPlainTypeCoercion:
     def test_risk_config_coerces_all_float_fields_to_plain_float(self) -> None:
         config = RiskConfig(
             max_position_size=np.float32(0.5),
-            max_portfolio_risk=Fraction(1, 2),
+            max_portfolio_risk=Fraction(1, 2),  # type: ignore[arg-type]
             stop_loss_pct=np.int64(0),
-            take_profit_pct=Fraction(1, 1),
+            take_profit_pct=Fraction(1, 1),  # type: ignore[arg-type]
             max_drawdown=np.float32(0.5),
             max_leverage=np.int64(2),
             trailing_stop_pct=np.float64(0.5),
-            trailing_stop_activation_pct=Fraction(0, 1),
+            trailing_stop_activation_pct=Fraction(0, 1),  # type: ignore[arg-type]
         )
         for field_name, field_value in config.to_dict().items():
             assert type(field_value) is float, field_name
@@ -1167,14 +1167,14 @@ class TestConfigPlainTypeCoercion:
 
     def test_from_dict_and_config_json_round_trip(self) -> None:
         config = Config(
-            data=DataConfig(synthetic_days=np.int64(10), synthetic_seed=Fraction(42, 1)),
+            data=DataConfig(synthetic_days=np.int64(10), synthetic_seed=Fraction(42, 1)),  # type: ignore[arg-type]
             backtest=BacktestConfig(
                 initial_capital=np.int64(1000),
-                commission=Fraction(1, 2),
+                commission=Fraction(1, 2),  # type: ignore[arg-type]
                 periods_per_year=np.int64(252),
             ),
             risk=RiskConfig(max_drawdown=np.float32(0.5), max_leverage=np.int64(2)),
-            portfolio=PortfolioConfig(max_positions=np.int64(5), min_position_size=Fraction(1, 2)),
+            portfolio=PortfolioConfig(max_positions=np.int64(5), min_position_size=Fraction(1, 2)),  # type: ignore[arg-type]
         )
         restored = Config.from_dict(json.loads(json.dumps(config.to_dict())))
         assert restored == config

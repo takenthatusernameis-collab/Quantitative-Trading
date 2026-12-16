@@ -709,6 +709,28 @@ class WalkForwardOptimizer:
 
     """
 
+    strategy_cls: type[Strategy]
+    param_grid: ParameterGrid
+    objective: ObjectiveFunction
+    symbols: list[str]
+    start: datetime | None
+    end: datetime | None
+    initial_capital: float
+    commission: float
+    slippage: float
+    interval: str
+    data_manager: Any | None
+    config: Any | None
+    n_windows: int
+    train_size: float
+    step_size: float
+    anchored: bool
+    optimizer_type: str
+    optimizer_kwargs: dict[str, Any]
+    periods_per_year: int
+    risk_free_rate: float
+    verbose: bool
+
     def __init__(
         self,
         strategy_cls: type[Strategy],
