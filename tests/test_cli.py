@@ -1151,23 +1151,35 @@ class TestListStrategyParams:
         assert "kwargs:" not in out
 
     def test_every_registered_strategy_can_list_params(self, capsys: CaptureFixture[Any]) -> None:
-        """``list_strategy_params`` succeeds for every registered strategy.
+        """``list_strategy_params`` succeeds for every registered strategy key.
 
         The README documents ``quant-trading --list-strategy-params <key>`` as a
         user-facing way to inspect a strategy's parameters. Every strategy in the
-        registry must survive constructor introspection so the command never
-        crashes on a valid key.
+        registry — primary keys *and* aliases — must survive constructor
+        introspection so the command never crashes on a valid key, and each
+        invocation must echo the strategy's primary key.
         """
-        from quant_trading.strategies import list_strategies
+        from quant_trading.strategies import get_registry, strategy_keys
 
+        registry = get_registry()
         failures: list[str] = []
-        for key in list_strategies():
+        for key in strategy_keys():
             result = list_strategy_params(key)
             out = capsys.readouterr().out
             if result != 0:
                 failures.append(f"{key}: returned {result}")
-            elif key not in out:
-                failures.append(f"{key}: strategy key not echoed in output")
+                continue
+            # Resolve the primary key that the output must echo.
+            primary_key: str | None = None
+            if key in registry.primary_keys():
+                primary_key = key
+            else:
+                primary_key = next(
+                    (pk for pk in registry.primary_keys() if key in registry.aliases_for(pk)),
+                    None,
+                )
+            if primary_key is None or f"Strategy: {primary_key}:" not in out:
+                failures.append(f"{key}: primary key {primary_key!r} not echoed in output")
         assert not failures, "list_strategy_params failed for strategies:\n" + "\n".join(failures)
 
 
