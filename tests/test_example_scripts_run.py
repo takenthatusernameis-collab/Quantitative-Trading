@@ -30,13 +30,12 @@ def _example_scripts() -> list[Path]:
 def test_example_script_runs_documented_invocation(script: Path) -> None:
     """The README-documented ``python examples/run_<name>.py`` exits 0 cleanly."""
     # ``run_backtest.py`` is the repo's networked yfinance example (not part of
-    # the offline demo set, see tests/test_repository_integrity.py). It cannot
-    # run without the yfinance package, so skip it here instead of red-flagging
-    # environments that simply lack that declared runtime dependency.
+    # the offline demo set, see tests/test_repository_integrity.py). It requires
+    # live network access, so it is skipped here and covered by the network-marked
+    # test in tests/test_yfinance_network.py instead.
     if script.name == "run_backtest.py":
-        pytest.importorskip(
-            "yfinance",
-            reason="run_backtest.py requires yfinance (networked example, not offline demo set)",
+        pytest.skip(
+            reason="run_backtest.py requires live network access; covered by the network-marked example test"
         )
     # ``run_sensitivity.py`` renders charts via the optional ``reporting``
     # extra (matplotlib); skip it in core-only environments instead of

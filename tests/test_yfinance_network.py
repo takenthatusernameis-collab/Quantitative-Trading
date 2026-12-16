@@ -5,7 +5,10 @@ via the 'not network' marker in pyproject.toml addopts. Run with:
     pytest -m network
 """
 
+import subprocess
+import sys
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -109,3 +112,28 @@ class TestYFinanceProviderNetwork:
         assert "THIS_SYMBOL_DOES_NOT_EXIST_12345" in result.missing
         assert "THIS_SYMBOL_DOES_NOT_EXIST_12345" not in result.data
         assert "THIS_SYMBOL_DOES_NOT_EXIST_12345" not in result.errors
+
+
+@pytest.mark.network
+class TestBacktestExampleNetwork:
+    """The networked example script runs end to end against live market data."""
+
+    def test_run_backtest_example_executes(self, tmp_path: Path) -> None:
+        script = Path(__file__).resolve().parent.parent / "examples" / "run_backtest.py"
+        completed = subprocess.run(
+            [sys.executable, str(script)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=600,
+            cwd=tmp_path,
+        )
+        output = completed.stdout + completed.stderr
+        assert completed.returncode == 0, (
+            f"`python {script}` exited with code {completed.returncode}\n"
+            f"STDOUT:\n{completed.stdout}\n"
+            f"STDERR:\n{completed.stderr}"
+        )
+        assert (
+            "Traceback" not in output
+        ), f"`python {script}` produced a traceback\noutput:\n{output}"
