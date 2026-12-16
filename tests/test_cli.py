@@ -1150,6 +1150,26 @@ class TestListStrategyParams:
         assert "args:" not in out
         assert "kwargs:" not in out
 
+    def test_every_registered_strategy_can_list_params(self, capsys: CaptureFixture[Any]) -> None:
+        """``list_strategy_params`` succeeds for every registered strategy.
+
+        The README documents ``quant-trading --list-strategy-params <key>`` as a
+        user-facing way to inspect a strategy's parameters. Every strategy in the
+        registry must survive constructor introspection so the command never
+        crashes on a valid key.
+        """
+        from quant_trading.strategies import list_strategies
+
+        failures: list[str] = []
+        for key in list_strategies():
+            result = list_strategy_params(key)
+            out = capsys.readouterr().out
+            if result != 0:
+                failures.append(f"{key}: returned {result}")
+            elif key not in out:
+                failures.append(f"{key}: strategy key not echoed in output")
+        assert not failures, "list_strategy_params failed for strategies:\n" + "\n".join(failures)
+
 
 class TestValidateConfig:
     """Tests for validate_config function."""
