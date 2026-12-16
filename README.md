@@ -422,6 +422,13 @@ quant-trading --list-strategies
 # List available data providers
 quant-trading --list-providers
 
+# List available optimization objectives
+quant-trading --list-objectives
+
+# Inspect a strategy's configurable parameters (primary key or alias)
+quant-trading --list-strategy-params ma
+quant-trading --list-strategy-params rsi_mean_reversion
+
 # Generate a default config.yaml file
 quant-trading --init-config config.yaml
 
