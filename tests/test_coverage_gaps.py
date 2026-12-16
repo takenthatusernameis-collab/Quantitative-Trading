@@ -52,6 +52,9 @@ Covers reachable uncovered branches:
   (duplicate of formatting.py) in the report module's local helper.
 * risk/limits.py:66-67 -- the same ``_finite`` OverflowError branch (duplicate
   of formatting.py/report.py) in the limits module's local helper.
+* risk/limits.py:65 -- the ``math.isfinite(value)`` true-branch return inside
+  the ``try`` in ``_finite`` (risk/limits.py), reached by a finite oversized
+  Real such as ``1e308``;
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
@@ -736,3 +739,9 @@ class TestLimitsFiniteOverflow:
         """_finite returns default on OverflowError (risk/limits.py:66-67)."""
         assert _finite_limits(10**400) == 0.0
         assert _finite_limits(10**400, default=-1.0) == -1.0
+
+
+class TestLimitsFiniteTrueBranch:
+    def test_limits_finite_true_branch_returns_value(self) -> None:
+        """_finite returns float(value) for a finite oversized Real (risk/limits.py:65)."""
+        assert _finite_limits(1e308) == 1e308
