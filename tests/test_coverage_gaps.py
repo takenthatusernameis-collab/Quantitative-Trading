@@ -4,6 +4,9 @@ Covers reachable uncovered branches:
 
 * file_provider.py:135 -- the abstract ``FileReader.read`` body, invoked
   directly on the class (abstractness blocks instantiation, not direct calls);
+* file_provider.py:192-220 -- the ``ParquetReader`` parse-dates, index-column,
+  symbol-column split, and missing-column standardization branches, exercised
+  by monkeypatching ``pd.read_parquet`` (no pyarrow/fastparquet required);
 * file_provider.py:342 and :346 -- ``FileDataProvider._load_symbol`` returning
   the symbol-keyed DataFrame, or ``None`` when the reader omits the symbol;
 * tiingo_provider.py:502 and :561 -- the empty-``priceData`` missing branches
@@ -18,10 +21,9 @@ Covers reachable uncovered branches:
   branches of ``RegimeResult.to_dict``.
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
-Still environmentally unreachable without pyarrow/fastparquet:
-file_provider.py 192-220 (ParquetReader parse/symbol/standardize branches).
 """
 
+from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock, patch
 
@@ -31,6 +33,7 @@ from quant_trading.data.file_provider import (
     FileDataProvider,
     FileFormatConfig,
     FileReader,
+    ParquetReader,
 )
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
@@ -334,3 +337,68 @@ class TestRegimeResultToDictDefensiveBranches:
         result = RegimeResult()
         del result.regimes
         assert result.to_dict()["regimes"] == []
+
+
+def _make_ohlcv_frame(with_symbol: bool = False, date_as_column: bool = True) -> pd.DataFrame:
+    data: dict[str, object] = {
+        "open": [1.0, 2.0, 3.0],
+        "high": [2.0, 3.0, 4.0],
+        "low": [0.5, 1.0, 1.5],
+        "close": [1.5, 2.5, 3.5],
+        "volume": [100, 110, 120],
+    }
+    if with_symbol:
+        data["symbol"] = ["AAPL", "AAPL", "MSFT"]
+    if date_as_column:
+        data["date"] = pd.date_range("2024-01-01", periods=3, freq="D")
+    return cast(pd.DataFrame, pd.DataFrame(data))
+
+
+class TestParquetReaderBranches:
+    def test_parquet_read_parse_dates_branch(self, monkeypatch) -> None:
+        """ParquetReader.read parses date_column and sets the index (lines 192-196)."""
+        monkeypatch.setattr(pd, "read_parquet", lambda path: _make_ohlcv_frame(date_as_column=True))
+        reader = ParquetReader()
+        result = reader.read(
+            Path("x.parquet"),
+            FileFormatConfig(parse_dates=True, date_column="date"),
+        )
+        assert "default" in result
+        assert isinstance(result["default"].index, pd.DatetimeIndex)
+        assert list(result["default"].columns) == ["open", "high", "low", "close", "volume"]
+
+    def test_parquet_read_index_col_branch(self, monkeypatch) -> None:
+        """ParquetReader.read converts the index when index_col is set (lines 197-200)."""
+        monkeypatch.setattr(
+            pd, "read_parquet", lambda path: _make_ohlcv_frame(date_as_column=False)
+        )
+        reader = ParquetReader()
+        result = reader.read(
+            Path("x.parquet"),
+            FileFormatConfig(parse_dates=False, index_col=0),
+        )
+        assert "default" in result
+
+    def test_parquet_split_by_symbol_column(self, monkeypatch) -> None:
+        """ParquetReader._split_by_symbol groups by symbol_column (lines 205-210)."""
+        monkeypatch.setattr(
+            pd,
+            "read_parquet",
+            lambda path: _make_ohlcv_frame(with_symbol=True, date_as_column=True),
+        )
+        reader = ParquetReader()
+        result = reader.read(
+            Path("x.parquet"),
+            FileFormatConfig(parse_dates=True, date_column="date", symbol_column="symbol"),
+        )
+        assert set(result) == {"AAPL", "MSFT"}
+
+    def test_parquet_standardize_fills_missing_columns(self, monkeypatch) -> None:
+        """ParquetReader._standardize_columns fills missing expected columns (lines 218-219)."""
+        frame = pd.DataFrame({"open": [1.0], "high": [2.0], "low": [3.0], "close": [4.0]})
+        monkeypatch.setattr(pd, "read_parquet", lambda path: frame)
+        reader = ParquetReader()
+        result = reader.read(Path("x.parquet"), FileFormatConfig(parse_dates=False))
+        out = result["default"]
+        assert "volume" in out.columns
+        assert out["volume"].isna().all()
