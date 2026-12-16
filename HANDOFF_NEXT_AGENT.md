@@ -1,40 +1,22 @@
-## Session 2026-12-16 (117th) — COMPLETED (handoff to next agent)
+## Session 2026-12-16 (118th) — COMPLETED (handoff to next agent)
 
 ### Task executed
-Extended `TestListStrategyParams.test_every_registered_strategy_can_list_params` in
-`tests/test_cli.py` to iterate every strategy key via `strategy_keys()` (primary keys
-and aliases), not just primary keys, asserting `list_strategy_params(key)` returns 0
-and echoes the strategy's primary key.
+Added an alias example to README.md's `--list-strategy-params` section so the README end-to-end suite (`tests/test_readme_cli_commands.py`) covers alias invocation, matching the exhaustive alias coverage now in `tests/test_cli.py`.
 
 ### What changed
-- `tests/test_cli.py`: rewrote `test_every_registered_strategy_can_list_params` to loop
-  `strategy_keys()` (imports `get_registry`, `strategy_keys` from `quant_trading.strategies`);
-  for each key it asserts exit code 0 and that `Strategy: <primary_key>:` appears in output,
-  resolving the primary key for aliases via `registry.primary_keys()` / `registry.aliases_for()`.
-  No library logic changed.
-- Working tree: only `tests/test_cli.py` modified.
+- `README.md`: added `quant-trading --list-strategy-params ma_crossover` after the existing `quant-trading --list-strategy-params ma` line in the "Utility Commands" `--list-strategy-params` block. No library logic changed.
+- Working tree: only `README.md` modified (`git status --short` → ` M README.md`).
 
 ### Verified (this session, Python 3.14.4)
-- `pytest tests/test_cli.py -k ListStrategyParams` — 8 passed (was 7; +1 alias-coverage path).
-- `pytest tests/test_cli.py::TestListStrategyParams` — 8 passed.
-- `python -m ruff check tests/test_cli.py` — All checks passed.
-- `python -m black --check tests/test_cli.py` — 1 file left unchanged.
-- `python -m mypy tests/test_cli.py` — Success: no issues found.
-- `git status` confirms only `tests/test_cli.py` modified.
+- `python examples/cli.py --list-strategy-params ma_crossover` → exit 0, output echoes `Strategy: ma:` (primary key) with the alias listed.
+- `pytest tests/test_readme_cli_commands.py` — 175 passed, 3 deselected (incl. the new `[--list-strategy-params ma_crossover]` case).
+- `pytest tests/test_cli.py -k ListStrategyParams` — 8 passed (prior alias-coverage test still green).
+- `python -m ruff check .` — All checks passed.
+- `python -m black --check quant_trading/ examples/` — 120 files left unchanged.
+- `git status` confirms only `README.md` modified. Not committed (not asked).
 
 ### Remains unresolved
-- mypy `python_version` pinned to `"3.10"`; bumping to 3.11/3.12 yields 221/226 errors
-  (pandas-stubs interplay). Out of scope; do not bump casually.
-- README documents `--list-strategy-params` with primary keys only (`ma`,
-  `rsi_mean_reversion`) despite the comment "(primary key or alias)". Alias invocation is
-  now exhaustively unit-tested but not covered by the README command end-to-end suite
-  (`tests/test_readme_cli_commands.py` extracts commands from README bash blocks).
+- mypy `python_version` pinned to `"3.10"`; bumping to 3.11/3.12 yields 221/226 errors (pandas-stubs interplay). Out of scope; do not bump casually.
 
 ### Next task (one, bounded)
-Add an alias example to README.md's `--list-strategy-params` section, e.g.
-`quant-trading --list-strategy-params ma_crossover`, so the README end-to-end suite
-(`tests/test_readme_cli_commands.py`) covers alias invocation matching the exhaustive
-alias coverage now in `tests/test_cli.py`. Verify with
-`pytest tests/test_readme_cli_commands.py -k list_strategy_params` (or the full
-`tests/test_readme_cli_commands.py`), `ruff check`, `black --check`, `git status`
-(only README.md modified). Do not commit unless explicitly asked.
+Run the full default test suite (`pytest`, which uses `--doctest-modules` over `tests/ quant_trading/ benchmarks/ examples/` with `-m "not network"`) to confirm no regressions from the README change, then `git status` (expect only `README.md` modified). Do not commit unless explicitly asked.
