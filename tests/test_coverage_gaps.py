@@ -50,6 +50,8 @@ Covers reachable uncovered branches:
   oversized Real whose ``math.isfinite`` raises.
 * backtest/report.py:76-77 -- the same ``_finite`` OverflowError branch
   (duplicate of formatting.py) in the report module's local helper.
+* risk/limits.py:66-67 -- the same ``_finite`` OverflowError branch (duplicate
+  of formatting.py/report.py) in the limits module's local helper.
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
@@ -77,6 +79,7 @@ from quant_trading.data.polygon_provider import PolygonProvider
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.regime.detector import RegimeResult
+from quant_trading.risk.limits import _finite as _finite_limits
 from quant_trading.risk.manager import PortfolioRisk
 from quant_trading.strategies.base import Signal, Strategy
 from quant_trading.utils.formatting import _finite
@@ -726,3 +729,10 @@ class TestReportFiniteOverflow:
         """_finite returns default on OverflowError (backtest/report.py:76-77)."""
         assert _finite_report(10**400) == 0.0
         assert _finite_report(10**400, default=-1.0) == -1.0
+
+
+class TestLimitsFiniteOverflow:
+    def test_limits_finite_overflow_error_returns_default(self) -> None:
+        """_finite returns default on OverflowError (risk/limits.py:66-67)."""
+        assert _finite_limits(10**400) == 0.0
+        assert _finite_limits(10**400, default=-1.0) == -1.0
