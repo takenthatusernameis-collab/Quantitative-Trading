@@ -206,7 +206,7 @@ class GridSearch(BaseOptimizer):
 
     def __init__(
         self,
-        strategy_cls: type,
+        strategy_cls: type | None,
         param_grid: Any,
         objective: Any = None,
         symbols: list[str] | None = None,
@@ -235,7 +235,9 @@ class GridSearch(BaseOptimizer):
         parameter grid is pre-computed and stored on ``self._combinations``.
 
         Args:
-            strategy_cls: Strategy class to instantiate per combination.
+            strategy_cls: Strategy class to instantiate per combination, or None
+                when only testing parameter grid combinatorics without running
+                a backtest.
             param_grid: Parameter grid defining the search space.
             objective: Objective function mapping a backtest result to a score.
             symbols: Symbols to backtest.
@@ -596,6 +598,7 @@ class GridSearch(BaseOptimizer):
             with ProcessPoolExecutor(max_workers=self.n_jobs) as executor:
                 # Submit all tasks and remember each future's combination index
                 submitted: list[Future[Any]] = []
+                assert self.strategy_cls is not None, "strategy_cls must be set to run a backtest"
                 for params in self._combinations:
                     submitted.append(
                         executor.submit(

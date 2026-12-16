@@ -575,7 +575,7 @@ class Strategy(ABC):
                     ):
                         self.parameters[key] = attr
 
-        cls.validate_parameters = _wrapped  # type: ignore[assignment]
+        cls.validate_parameters = _wrapped
 
     def __init__(self, name: str, parameters: dict[str, Any] | None = None) -> None:
         """Initialize the strategy.

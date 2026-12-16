@@ -652,6 +652,7 @@ class RandomSearch(BaseOptimizer):
             with ProcessPoolExecutor(max_workers=self.n_jobs) as executor:
                 # Submit all tasks and remember each future's combination index
                 submitted: list[Future[Any]] = []
+                assert self.strategy_cls is not None, "strategy_cls must be set to run a backtest"
                 for params in combinations:
                     submitted.append(
                         executor.submit(

@@ -1152,7 +1152,7 @@ class BaseOptimizer(ABC):
 
     """
 
-    strategy_cls: type[Strategy]
+    strategy_cls: type[Strategy] | None
     param_grid: ParameterGrid
     objective: ObjectiveFunction
     symbols: list[str]
@@ -1170,7 +1170,7 @@ class BaseOptimizer(ABC):
 
     def __init__(
         self,
-        strategy_cls: type[Strategy],
+        strategy_cls: type[Strategy] | None,
         param_grid: ParameterGrid,
         objective: ObjectiveFunction = maximize_sharpe,
         symbols: list[str] | None = None,
@@ -1189,7 +1189,9 @@ class BaseOptimizer(ABC):
         """Initialize the base optimizer.
 
         Args:
-            strategy_cls: Strategy class to instantiate per combination.
+            strategy_cls: Strategy class to instantiate per combination, or None
+                when only testing parameter grid combinatorics without running
+                a backtest.
             param_grid: Parameter grid defining the search space.
             objective: Objective function mapping a backtest result to a score.
             symbols: Symbols to backtest.
@@ -1336,6 +1338,7 @@ class BaseOptimizer(ABC):
             Instantiated strategy.
 
         """
+        assert self.strategy_cls is not None, "strategy_cls must be set to run a backtest"
         return self.strategy_cls(**params)
 
     def _run_single_backtest(self, params: dict[str, Any]) -> BacktestResult:

@@ -25,7 +25,7 @@ try:
 
     SCIPY_AVAILABLE = True
 except ImportError:  # pragma: no cover - SciPy optional in core-only environments
-    minimize = None  # type: ignore[assignment]
+    minimize = None
     SCIPY_AVAILABLE = False
 
 

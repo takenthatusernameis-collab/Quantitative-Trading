@@ -2203,7 +2203,7 @@ def _walk_forward_optimizer(**overrides: Any) -> WalkForwardOptimizer:
         "train_size": 0.6,
     }
     settings.update(overrides)
-    return WalkForwardOptimizer(**settings)  # type: ignore[arg-type]
+    return WalkForwardOptimizer(**settings)
 
 
 @pytest.mark.parametrize("anchored", [True, False])
@@ -3026,7 +3026,7 @@ def test_walk_forward_risk_free_rate_reaches_combined_metrics() -> None:
             end=datetime(2024, 4, 1),
             initial_capital=100000.0,
             risk_free_rate=risk_free_rate,
-            data_manager=DataManager([MockDataProvider({"AAPL": create_test_data("AAPL", 200)})]),  # type: ignore[list-item]
+            data_manager=DataManager([MockDataProvider({"AAPL": create_test_data("AAPL", 200)})]),
         )
 
     optimizer_default = build_optimizer(0.02)
@@ -5744,18 +5744,24 @@ class TestOptimizerNaNScoreHandling:
         from quant_trading.optimization.base import BaseOptimizer, ParameterGrid, ParameterSpace
 
         class DummyStrategy(Strategy):
-            def generate_signals(self, data):
+            def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
                 return []
 
         class DummyProvider(DataProvider):
-            def __init__(self):
+            def __init__(self) -> None:
                 self._name = "dummy"
 
             @property
-            def name(self):
+            def name(self) -> str:
                 return self._name
 
-            def fetch(self, symbols, start=None, end=None, interval="1d"):
+            def fetch(
+                self,
+                symbols: list[str],
+                start: datetime | None = None,
+                end: datetime | None = None,
+                interval: str = "1d",
+            ) -> FetchResult:
                 result = FetchResult()
                 for symbol in symbols:
                     dates = pd.date_range(end=datetime(2026, 1, 15), periods=10, freq="D")
@@ -5777,10 +5783,10 @@ class TestOptimizerNaNScoreHandling:
                     )
                 return result
 
-            def fetch_latest(self, symbols):
+            def fetch_latest(self, symbols: list[str]) -> FetchResult:
                 return self.fetch(symbols)
 
-            def fetch_many(self, requests):
+            def fetch_many(self, requests: list[dict[str, Any]]) -> dict[str, FetchResult]:
                 return {}
 
         class TestOptimizer(BaseOptimizer):
@@ -5793,7 +5799,7 @@ class TestOptimizerNaNScoreHandling:
         param_grid = ParameterGrid()
         param_grid.add(ParameterSpace("test", values=[1]))
 
-        def nan_objective(result):
+        def nan_objective(result: BacktestResult) -> float:
             return float("nan")
 
         optimizer = TestOptimizer(
@@ -5817,21 +5823,27 @@ class TestOptimizerNaNScoreHandling:
         from quant_trading.optimization.grid_search import GridSearch
 
         class ConditionalNaNStrategy(Strategy):
-            def __init__(self, **kwargs):
+            def __init__(self, **kwargs: Any) -> None:
                 super().__init__("ConditionalNaN", kwargs)
 
-            def generate_signals(self, data):
+            def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
                 return []
 
         class DummyProvider(DataProvider):
-            def __init__(self):
+            def __init__(self) -> None:
                 self._name = "dummy"
 
             @property
-            def name(self):
+            def name(self) -> str:
                 return self._name
 
-            def fetch(self, symbols, start=None, end=None, interval="1d"):
+            def fetch(
+                self,
+                symbols: list[str],
+                start: datetime | None = None,
+                end: datetime | None = None,
+                interval: str = "1d",
+            ) -> FetchResult:
                 result = FetchResult()
                 for symbol in symbols:
                     dates = pd.date_range(end=datetime(2026, 1, 15), periods=10, freq="D")
@@ -5853,10 +5865,10 @@ class TestOptimizerNaNScoreHandling:
                     )
                 return result
 
-            def fetch_latest(self, symbols):
+            def fetch_latest(self, symbols: list[str]) -> FetchResult:
                 return self.fetch(symbols)
 
-            def fetch_many(self, requests):
+            def fetch_many(self, requests: list[dict[str, Any]]) -> dict[str, FetchResult]:
                 return {}
 
         provider = DummyProvider()
@@ -5867,7 +5879,7 @@ class TestOptimizerNaNScoreHandling:
 
         call_count = {"count": 0}
 
-        def conditional_objective(result):
+        def conditional_objective(result: BacktestResult) -> float:
             call_count["count"] += 1
             if call_count["count"] == 2:
                 return float("nan")
@@ -5902,14 +5914,20 @@ class TestBayesianOptimizerCollapsedBounds:
         from quant_trading.data.providers import DataManager, DataProvider, FetchResult, MarketData
 
         class DummyProvider(DataProvider):
-            def __init__(self):
+            def __init__(self) -> None:
                 self._name = "dummy"
 
             @property
-            def name(self):
+            def name(self) -> str:
                 return self._name
 
-            def fetch(self, symbols, start=None, end=None, interval="1d"):
+            def fetch(
+                self,
+                symbols: list[str],
+                start: datetime | None = None,
+                end: datetime | None = None,
+                interval: str = "1d",
+            ) -> FetchResult:
                 result = FetchResult()
                 for symbol in symbols:
                     dates = pd.date_range(end=datetime(2026, 1, 15), periods=60, freq="D")
@@ -5932,10 +5950,10 @@ class TestBayesianOptimizerCollapsedBounds:
                     )
                 return result
 
-            def fetch_latest(self, symbols):
+            def fetch_latest(self, symbols: list[str]) -> FetchResult:
                 return self.fetch(symbols)
 
-            def fetch_many(self, requests):
+            def fetch_many(self, requests: list[dict[str, Any]]) -> dict[str, FetchResult]:
                 return {}
 
         provider = DummyProvider()
@@ -5974,10 +5992,10 @@ class TestBayesianOptimizerCollapsedBounds:
         data_manager = self._make_provider()
 
         class SimpleStrategy(Strategy):
-            def __init__(self, **kwargs):
+            def __init__(self, **kwargs: Any) -> None:
                 super().__init__("Simple", kwargs)
 
-            def generate_signals(self, data):
+            def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
                 return []
 
         param_grid = ParameterGrid()
@@ -6010,10 +6028,10 @@ class TestBayesianOptimizerCollapsedBounds:
         data_manager = self._make_provider()
 
         class SimpleStrategy(Strategy):
-            def __init__(self, **kwargs):
+            def __init__(self, **kwargs: Any) -> None:
                 super().__init__("Simple", kwargs)
 
-            def generate_signals(self, data):
+            def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
                 return []
 
         param_grid = ParameterGrid()
@@ -6139,7 +6157,7 @@ class TestParameterSpacePostInitValidation:
         from quant_trading.optimization.base import ParameterSpace
 
         with pytest.raises(ValueError, match="invalid min_val: must be a finite number"):
-            ParameterSpace("test", min_val=True, max_val=10.0, step=1.0)  # type: ignore[arg-type]
+            ParameterSpace("test", min_val=True, max_val=10.0, step=1.0)
 
     def test_post_init_rejects_list_min_val(self) -> None:
         """Test the isinstance check (line 256) for list type."""
@@ -6169,21 +6187,27 @@ class TestBaseOptimizerEvaluateParamsException:
         from quant_trading.strategies.base import Signal, Strategy
 
         class KeyErrorStrategy(Strategy):
-            def __init__(self, **kwargs):
+            def __init__(self, **kwargs: Any) -> None:
                 super().__init__("KeyError", kwargs)
 
             def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
                 raise KeyError("missing key")
 
         class DummyProvider(DataProvider):
-            def __init__(self):
+            def __init__(self) -> None:
                 self._name = "dummy"
 
             @property
-            def name(self):
+            def name(self) -> str:
                 return self._name
 
-            def fetch(self, symbols, start=None, end=None, interval="1d"):
+            def fetch(
+                self,
+                symbols: list[str],
+                start: datetime | None = None,
+                end: datetime | None = None,
+                interval: str = "1d",
+            ) -> FetchResult:
                 result = FetchResult()
                 for symbol in symbols:
                     dates = pd.date_range(end=datetime(2026, 1, 15), periods=10, freq="D")
@@ -6205,10 +6229,10 @@ class TestBaseOptimizerEvaluateParamsException:
                     )
                 return result
 
-            def fetch_latest(self, symbols):
+            def fetch_latest(self, symbols: list[str]) -> FetchResult:
                 return self.fetch(symbols)
 
-            def fetch_many(self, requests):
+            def fetch_many(self, requests: list[dict[str, Any]]) -> dict[str, FetchResult]:
                 return {}
 
         class TestOptimizer(BaseOptimizer):
@@ -6297,7 +6321,7 @@ class TestFiniteOrZero:
         from quant_trading.optimization.base import _finite_or_zero
 
         for value in [True, False, np.bool_(True), np.bool_(False)]:
-            result = _finite_or_zero(value)
+            result = _finite_or_zero(value)  # type: ignore[arg-type]
             assert result == 0.0
             assert isinstance(result, float)
             assert not isinstance(result, bool)
@@ -6330,7 +6354,7 @@ class TestFiniteOrZero:
         from quant_trading.optimization.base import _finite_or_zero
 
         for value in [Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")]:
-            result = _finite_or_zero(value)
+            result = _finite_or_zero(value)  # type: ignore[arg-type]
             assert type(result) is float
             assert result == 0.0
 
@@ -6343,7 +6367,7 @@ class TestFiniteOrZero:
         # math.isfinite check / float() coercion; they fall back to 0.0
         # rather than raising OverflowError.
         for value in [10**400, -(10**400), Fraction(10**400, 1)]:
-            result = _finite_or_zero(value)
+            result = _finite_or_zero(value)  # type: ignore[arg-type]
             assert type(result) is float
             assert result == 0.0
 

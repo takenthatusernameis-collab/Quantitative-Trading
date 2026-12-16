@@ -86,7 +86,7 @@ class TestMeanVarianceOptimizerConstruction:
 
     def test_bool_expected_return_raises(self) -> None:
         with pytest.raises(TypeError, match="expected_returns\\[.AAPL.\\] must be a number"):
-            MeanVarianceOptimizer({"AAPL": True, "MSFT": 0.08}, COVARIANCE)  # type: ignore[dict-item]
+            MeanVarianceOptimizer({"AAPL": True, "MSFT": 0.08}, COVARIANCE)
 
     def test_non_numeric_expected_return_raises(self) -> None:
         with pytest.raises(TypeError, match="expected_returns\\[.AAPL.\\] must be a number"):
@@ -98,15 +98,15 @@ class TestMeanVarianceOptimizerConstruction:
 
     def test_bool_covariance_value_raises(self) -> None:
         covariance_with_bool = {
-            "AAPL": {"AAPL": True, "MSFT": 0.01},  # type: ignore[dict-item]
+            "AAPL": {"AAPL": True, "MSFT": 0.01},
             "MSFT": {"AAPL": 0.01, "MSFT": 0.05},
         }
         with pytest.raises(TypeError, match="covariance\\[.AAPL.\\]\\[.AAPL.\\] must be a number"):
-            MeanVarianceOptimizer(EXPECTED_RETURNS, covariance_with_bool)  # type: ignore[arg-type]
+            MeanVarianceOptimizer(EXPECTED_RETURNS, covariance_with_bool)
 
     def test_non_numeric_covariance_value_raises(self) -> None:
         covariance_with_string = {
-            "AAPL": {"AAPL": "0.04", "MSFT": 0.01},  # type: ignore[dict-item]
+            "AAPL": {"AAPL": "0.04", "MSFT": 0.01},
             "MSFT": {"AAPL": 0.01, "MSFT": 0.05},
         }
         with pytest.raises(TypeError, match="covariance\\[.AAPL.\\]\\[.AAPL.\\] must be a number"):
@@ -118,7 +118,7 @@ class TestMeanVarianceOptimizerConstruction:
             "MSFT": {"AAPL": 0.01, "MSFT": 0.05},
         }
         with pytest.raises(ValueError, match="covariance\\[.AAPL.\\]\\[.AAPL.\\] must be finite"):
-            MeanVarianceOptimizer(EXPECTED_RETURNS, covariance_with_nan)  # type: ignore[arg-type]
+            MeanVarianceOptimizer(EXPECTED_RETURNS, covariance_with_nan)
 
     def test_non_mapping_expected_returns_raises(self) -> None:
         with pytest.raises(TypeError, match="expected_returns must be a mapping"):
@@ -130,7 +130,7 @@ class TestMeanVarianceOptimizerConstruction:
 
     def test_non_mapping_covariance_row_raises(self) -> None:
         covariance_with_non_mapping_row: dict[str, object] = {
-            "AAPL": "not a dict",  # type: ignore[dict-item]
+            "AAPL": "not a dict",
             "MSFT": {"AAPL": 0.01, "MSFT": 0.05},
         }
         with pytest.raises(TypeError, match="covariance\\[.AAPL.\\] must be a mapping"):
@@ -141,7 +141,7 @@ class TestMeanVarianceResultFromDict:
     """Tests for MeanVarianceResult.from_dict validation."""
 
     @staticmethod
-    def _payload(**overrides: object) -> dict:
+    def _payload(**overrides: object) -> dict[str, object]:
         data: dict[str, object] = {
             "weights": {"AAPL": 0.6, "MSFT": 0.4},
             "expected_return": 0.108,
@@ -312,7 +312,7 @@ class TestMeanVarianceOptimize:
     def test_optimize_failure_raises_runtime_error(self) -> None:
         import numpy as np
 
-        def failing_minimize(*args, **kwargs):
+        def failing_minimize(*args: object, **kwargs: object) -> object:
             class MockResult:
                 success = False
                 message = "Optimization failed to converge"

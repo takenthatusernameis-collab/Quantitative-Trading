@@ -10253,7 +10253,7 @@ class CoppockCurveStrategy(Strategy):
         roc_long = self._rate_of_change(close, self.long_period)
         roc_short = self._rate_of_change(close, self.short_period)
         combined = roc_long + roc_short
-        return cast(pd.Series, self._wma(combined, self.wma_period))
+        return self._wma(combined, self.wma_period)
 
     def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         signals: list[Signal] = []
