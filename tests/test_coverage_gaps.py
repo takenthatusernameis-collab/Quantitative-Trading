@@ -55,6 +55,13 @@ Covers reachable uncovered branches:
 * risk/limits.py:65 -- the ``math.isfinite(value)`` true-branch return inside
   the ``try`` in ``_finite`` (risk/limits.py), reached by a finite oversized
   Real such as ``1e308``;
+* risk/limits.py:68-72 -- the non-finite and unconvertible fallback path
+  in ``_finite`` after the inner ``try`` (duplicate of the
+  formatting/report helpers), reached by ``float("inf")``, ``float("nan")``,
+  a non-Real string such as ``"nan"``, or a value whose ``float()`` raises
+  (e.g. ``object()``); the ``float(value)`` conversion and the final
+  ``result if math.isfinite(result) else default`` (and its
+  ``TypeError``/``ValueError``/``OverflowError`` handler) all execute.
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
@@ -745,3 +752,20 @@ class TestLimitsFiniteTrueBranch:
     def test_limits_finite_true_branch_returns_value(self) -> None:
         """_finite returns float(value) for a finite oversized Real (risk/limits.py:65)."""
         assert _finite_limits(1e308) == 1e308
+
+
+class TestLimitsFiniteNonFinitePath:
+    def test_limits_finite_non_finite_returns_default(self) -> None:
+        """_finite returns default via the float() fallback (risk/limits.py:68-72).
+
+        The inner ``math.isfinite(value)`` check fails for inf/nan, so
+        execution falls through to the ``float(value)`` conversion and the
+        final finiteness check, both of which substitute ``default``; a
+        non-Real value whose ``float()`` raises takes the handler instead.
+        """
+        assert _finite_limits(float("inf")) == 0.0
+        assert _finite_limits(float("nan")) == 0.0
+        assert _finite_limits("nan") == 0.0
+        assert _finite_limits(object()) == 0.0
+        assert _finite_limits(float("inf"), default=-1.0) == -1.0
+        assert _finite_limits("nan", default=-1.0) == -1.0
