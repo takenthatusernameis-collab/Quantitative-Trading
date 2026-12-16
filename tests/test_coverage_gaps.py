@@ -36,7 +36,14 @@ Covers reachable uncovered branches:
 * backtest/engine.py:1115 -- the ``_safe`` sequence-cycle branch of
   ``BacktestResult.to_dict``;
 * backtest/engine.py:1813 -- the ``price``-is-``None`` path of
-  ``_process_signal``.
+  ``_process_signal``;
+* monte_carlo/simulator.py:276, :282, :285 -- the ``_safe`` mapping-cycle,
+  sequence-cycle, and fall-through branches;
+* monte_carlo/simulator.py:314-315 -- the ``_iso`` isoformat-raises branch;
+* monte_carlo/simulator.py:346-347, :349 -- the ``_serialized_metrics``
+  to_dict-raises and non-dict-result branches;
+* strategies/base.py:649, :657 -- the ``get_parameters`` matching-attribute
+  sync and no-matching-attribute fall-through branches.
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
@@ -63,7 +70,7 @@ from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.regime.detector import RegimeResult
 from quant_trading.risk.manager import PortfolioRisk
-from quant_trading.strategies.base import Signal
+from quant_trading.strategies.base import Signal, Strategy
 
 STOCK_PRICE_RESPONSE = [
     {
@@ -603,3 +610,87 @@ class TestProcessSignalPriceNone:
         trades: list[Trade] = []
         engine._process_signal(signal, trades, datetime.now())
         assert trades == []
+
+
+class TestSimulatorSafeCycles:
+    def test_safe_mapping_cycle(self) -> None:
+        """_safe short-cycles on a mapping cycle (simulator.py:276)."""
+        from quant_trading.monte_carlo.simulator import _safe
+
+        cyclic: dict = {}
+        cyclic["self"] = cyclic
+        assert _safe(cyclic) == {"self": None}
+
+    def test_safe_sequence_cycle(self) -> None:
+        """_safe short-cycles on a sequence cycle (simulator.py:282)."""
+        from quant_trading.monte_carlo.simulator import _safe
+
+        cyclic: list = []
+        cyclic.append(cyclic)
+        assert _safe(cyclic) == [None]
+
+    def test_safe_unsupported_type_returns_none(self) -> None:
+        """_safe returns None for types with no branch (simulator.py:285)."""
+        from quant_trading.monte_carlo.simulator import _safe
+
+        assert _safe({1, 2, 3}) is None
+
+
+class TestSimulatorIsoAndSerializedMetrics:
+    def test_iso_isoformat_raise_returns_none(self) -> None:
+        """_iso returns None when isoformat() raises (simulator.py:314-315)."""
+        from quant_trading.monte_carlo.simulator import _iso
+
+        class _BrokenIsoDatetime(datetime):
+            def isoformat(self):
+                raise RuntimeError("boom")
+
+        assert _iso(_BrokenIsoDatetime(2024, 1, 1)) is None
+
+    def test_serialized_metrics_to_dict_raises_returns_none(self) -> None:
+        """_serialized_metrics returns None when to_dict raises (simulator.py:346-347)."""
+        from quant_trading.monte_carlo.simulator import _serialized_metrics
+
+        class _RaisingMetrics:
+            def to_dict(self):
+                raise RuntimeError("boom")
+
+        assert _serialized_metrics(_RaisingMetrics()) is None
+
+    def test_serialized_metrics_to_dict_returns_non_dict(self) -> None:
+        """_serialized_metrics returns None when to_dict returns a non-dict (simulator.py:349)."""
+        from quant_trading.monte_carlo.simulator import _serialized_metrics
+
+        class _ListMetrics:
+            def to_dict(self):
+                return [1, 2, 3]
+
+        assert _serialized_metrics(_ListMetrics()) is None
+
+
+class _IntAttrFloatParamStrategy(Strategy):
+    """Strategy whose parameter is a non-int Real while its attribute is an int."""
+
+    def __init__(self) -> None:
+        super().__init__("Test", {"period": 10.0})
+        self.period = 10
+
+    def validate_parameters(self) -> None:
+        if self.period <= 0:
+            raise ValueError("period must be positive")
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        return []
+
+
+class TestStrategyGetParameters:
+    def test_get_parameters_syncs_int_attribute(self) -> None:
+        """get_parameters copies the int attribute for a non-int Real parameter (base.py:649, 657)."""
+        strategy = _IntAttrFloatParamStrategy()
+        assert strategy.get_parameters() == {"period": 10}
+
+    def test_get_parameters_keeps_value_without_matching_attribute(self) -> None:
+        """get_parameters keeps the parameter value when no attribute matches (base.py:649 false branch)."""
+        strategy = _IntAttrFloatParamStrategy()
+        delattr(strategy, "period")
+        assert strategy.get_parameters() == {"period": 10.0}
