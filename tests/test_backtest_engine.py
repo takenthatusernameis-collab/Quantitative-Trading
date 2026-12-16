@@ -4441,7 +4441,7 @@ class TestTradeTimestampPostMutationCoercion:
         """A datetime whose isoformat() returns a non-str serializes as None."""
 
         class WeirdTimestamp(datetime):
-            def isoformat(self, *args: object, **kwargs: object) -> object:
+            def isoformat(self, *args: object, **kwargs: object) -> object:  # type: ignore[override]
                 return returned
 
         mutated = WeirdTimestamp(2024, 1, 1, 12, 0, 0)

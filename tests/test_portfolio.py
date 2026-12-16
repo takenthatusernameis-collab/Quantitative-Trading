@@ -1456,7 +1456,7 @@ class TestPortfolioPlainTypeCoercion:
 
     def test_json_serializable_and_round_trip(self) -> None:
         """to_dict of a numpy-typed portfolio dumps to JSON and round-trips."""
-        portfolio = Portfolio(cash=np.int64(100000), initial_capital=Fraction(100000, 1))
+        portfolio = Portfolio(cash=np.int64(100000), initial_capital=Fraction(100000, 1))  # type: ignore[arg-type]
         portfolio.add_holding("AAPL", np.int64(100), np.float32(100.0))
         self._assert_portfolio_plain(portfolio)
         self._assert_holding_plain(portfolio.holdings["AAPL"])
@@ -1484,7 +1484,7 @@ class TestPortfolioPlainTypeCoercion:
             "AAPL",
             np.int64(100),
             np.float32(100.0),
-            commission=Fraction(1, 1000),
+            commission=Fraction(1, 1000),  # type: ignore[arg-type]
             slippage=np.float64(0.0005),
         )
         self._assert_portfolio_plain(portfolio)
@@ -1501,7 +1501,7 @@ class TestPortfolioPlainTypeCoercion:
     def test_add_holding_new_short_coerces(self) -> None:
         """A new short from numpy/Fraction inputs stores plain floats."""
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
-        portfolio.add_holding("AAPL", np.int64(-100), Fraction(100, 1))
+        portfolio.add_holding("AAPL", np.int64(-100), Fraction(100, 1))  # type: ignore[arg-type]
         self._assert_portfolio_plain(portfolio)
         holding = portfolio.holdings["AAPL"]
         self._assert_holding_plain(holding)
@@ -1528,7 +1528,7 @@ class TestPortfolioPlainTypeCoercion:
         """Adding to a short coerces quantity/avg_cost/cash/total to plain floats."""
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
         portfolio.add_holding("AAPL", -100, 100.0)
-        portfolio.add_holding("AAPL", np.int64(-50), Fraction(120, 1))
+        portfolio.add_holding("AAPL", np.int64(-50), Fraction(120, 1))  # type: ignore[arg-type]
         self._assert_portfolio_plain(portfolio)
         holding = portfolio.holdings["AAPL"]
         self._assert_holding_plain(holding)
@@ -1541,7 +1541,7 @@ class TestPortfolioPlainTypeCoercion:
         """Reducing a long coerces the remaining quantity and cash to plain floats."""
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
         portfolio.add_holding("AAPL", 100, 100.0)
-        portfolio.add_holding("AAPL", np.float64(-40), Fraction(110, 1))
+        portfolio.add_holding("AAPL", np.float64(-40), Fraction(110, 1))  # type: ignore[arg-type]
         self._assert_portfolio_plain(portfolio)
         holding = portfolio.holdings["AAPL"]
         self._assert_holding_plain(holding)
@@ -1617,7 +1617,7 @@ class TestPortfolioPlainTypeCoercion:
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
         portfolio.add_holding("AAPL", 100, 100.0)
         effect = portfolio.remove_holding(
-            "AAPL", np.int64(50), np.float32(110.0), commission=Fraction(1, 100)
+            "AAPL", np.int64(50), np.float32(110.0), commission=Fraction(1, 100)  # type: ignore[arg-type]
         )
         self._assert_portfolio_plain(portfolio)
         holding = portfolio.holdings["AAPL"]
@@ -1635,7 +1635,7 @@ class TestPortfolioPlainTypeCoercion:
         """Covering a short coerces the (negative) cash effect and quantity."""
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
         portfolio.add_holding("AAPL", -100, 100.0)
-        effect = portfolio.remove_holding("AAPL", np.int64(40), Fraction(90, 1))
+        effect = portfolio.remove_holding("AAPL", np.int64(40), Fraction(90, 1))  # type: ignore[arg-type]
         self._assert_portfolio_plain(portfolio)
         holding = portfolio.holdings["AAPL"]
         self._assert_holding_plain(holding)
@@ -2409,7 +2409,7 @@ class TestPortfolioLastRebalancePostMutationCoercion:
         """A datetime whose isoformat() returns a non-str serializes as None."""
 
         class WeirdTimestamp(datetime):
-            def isoformat(self, *args: object, **kwargs: object) -> object:
+            def isoformat(self, *args: object, **kwargs: object) -> object:  # type: ignore[override]
                 return returned
 
         portfolio = self._make()

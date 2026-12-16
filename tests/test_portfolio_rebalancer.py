@@ -1912,7 +1912,7 @@ class TestRebalancerIsoPostMutationCoercion:
         """A datetime whose isoformat() returns a non-str serializes as None."""
 
         class WeirdTimestamp(datetime):
-            def isoformat(self, *args: object, **kwargs: object) -> object:
+            def isoformat(self, *args: object, **kwargs: object) -> object:  # type: ignore[override]
                 return returned
 
         mutated = WeirdTimestamp(2024, 1, 1, 12, 0, 0)
@@ -2029,7 +2029,7 @@ class TestRebalancerHistoryEntryCoercion:
     def test_to_dict_skips_non_mapping_history_entry(self, bad: object) -> None:
         """A non-mapping history entry is skipped instead of leaking."""
         rebalancer = self._make_rebalancer()
-        rebalancer.rebalance_history = [bad]
+        rebalancer.rebalance_history = [bad]  # type: ignore[list-item]
         data = rebalancer.to_dict()
         assert data["rebalance_history"] == []
         json.dumps(data)
@@ -2044,7 +2044,7 @@ class TestRebalancerHistoryEntryCoercion:
             "actions": ["AAPL"],
             "portfolio_value": 100000.0,
         }
-        rebalancer.rebalance_history = [good, 123, "not-a-dict", None, [1]]
+        rebalancer.rebalance_history = [good, 123, "not-a-dict", None, [1]]  # type: ignore[list-item]
         data = rebalancer.to_dict()
         assert data["rebalance_history"] == [
             {
@@ -3126,7 +3126,7 @@ class TestRebalancerHistoryContainerCoercion:
             "actions": ["AAPL"],
             "portfolio_value": 100000.0,
         }
-        rebalancer.rebalance_history = [good, 123, "not-a-dict", None, [1]]
+        rebalancer.rebalance_history = [good, 123, "not-a-dict", None, [1]]  # type: ignore[list-item]
         data = rebalancer.to_dict()
         assert data["rebalance_history"] == [
             {

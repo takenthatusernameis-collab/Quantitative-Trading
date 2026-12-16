@@ -1737,7 +1737,7 @@ class TestTradeAnalysisToDictPostMutationCoercion:
     def test_current_streak_type_non_str_serializes_empty(self) -> None:
         """A mutated non-str current_streak_type serializes as empty string."""
         analysis = self._make()
-        analysis.current_streak_type = 123
+        analysis.current_streak_type = 123  # type: ignore[assignment]
         data = analysis.to_dict()
         assert data["current_streak_type"] == ""
         json.dumps(data)
@@ -1745,7 +1745,7 @@ class TestTradeAnalysisToDictPostMutationCoercion:
     def test_monthly_returns_non_mapping_serializes_none(self) -> None:
         """A mutated non-mapping monthly_returns serializes as ``None``."""
         analysis = self._make()
-        analysis.monthly_returns = "not a mapping"
+        analysis.monthly_returns = "not a mapping"  # type: ignore[assignment]
         data = analysis.to_dict()
         assert data["monthly_returns"] is None
         json.dumps(data)

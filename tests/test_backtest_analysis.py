@@ -984,7 +984,7 @@ class TestBacktestRegimeAnalysisDelegatingPropertiesCoercion:
     @pytest.mark.parametrize("result_value", [123, 5.5, -3, 0])
     def test_n_segments_valid_integer_passthrough(self, result_value: object) -> None:
         analysis = self._make()
-        analysis.result.n_segments = result_value
+        analysis.result.n_segments = result_value  # type: ignore[assignment]
         expected = (
             int(result_value)
             if isinstance(result_value, (int, float)) and float(result_value).is_integer()
@@ -999,7 +999,7 @@ class TestBacktestRegimeAnalysisDelegatingPropertiesCoercion:
     @pytest.mark.parametrize("result_value", [[1], ["a", "b"], []])
     def test_segments_valid_list_passthrough(self, result_value: object) -> None:
         analysis = self._make()
-        analysis.result.segments = result_value
+        analysis.result.segments = result_value  # type: ignore[assignment]
         assert analysis.segments is analysis.result.segments
         assert analysis.segments == result_value
 
@@ -1051,21 +1051,21 @@ class TestBacktestRegimeAnalysisDelegatingPropertiesCoercion:
         analysis = self._make()
         # Create a fresh RegimeResult to test delegate-side mutations
         delegate = RegimeResult()
-        delegate.n_segments = "x"
+        delegate.n_segments = "x"  # type: ignore[assignment]
         analysis.result = delegate
         assert analysis.n_segments == 0
         assert type(analysis.n_segments) is int
         assert delegate.n_segments == "x"
 
-        delegate.n_segments = Decimal(5)
+        delegate.n_segments = Decimal(5)  # type: ignore[assignment]
         assert analysis.n_segments == 0
         assert delegate.n_segments == Decimal(5)
 
-        delegate.n_segments = 5.5
+        delegate.n_segments = 5.5  # type: ignore[assignment]
         assert analysis.n_segments == 0
         assert delegate.n_segments == 5.5
 
-        delegate.n_segments = float("nan")
+        delegate.n_segments = float("nan")  # type: ignore[assignment]
         assert analysis.n_segments == 0
         assert math.isnan(delegate.n_segments)
 
@@ -1076,7 +1076,7 @@ class TestBacktestRegimeAnalysisDelegatingPropertiesCoercion:
         analysis = self._make()
         delegate = RegimeResult()
         for bad in ("bull", 123, Decimal(5), None, [1], float("nan")):
-            delegate.current_regime = bad
+            delegate.current_regime = bad  # type: ignore[assignment]
             assert analysis.current_regime == Regime.UNKNOWN
             assert isinstance(analysis.current_regime, Regime)
             assert delegate.current_regime is bad
@@ -1088,7 +1088,7 @@ class TestBacktestRegimeAnalysisDelegatingPropertiesCoercion:
         analysis = self._make()
         delegate = RegimeResult()
         for bad in ("x", ("tuple",), 123, None, Decimal(5), float("nan")):
-            delegate.segments = bad
+            delegate.segments = bad  # type: ignore[assignment]
             assert analysis.segments == []
             assert type(analysis.segments) is list
             assert delegate.segments is bad

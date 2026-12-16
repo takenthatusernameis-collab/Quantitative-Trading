@@ -98,7 +98,7 @@ class TestPeriodsPerYearValidators:
         for func in PERIODS_PER_YEAR_FUNCS:
             for value in PERIODS_PER_YEAR_INVALID:
                 with pytest.raises(ValueError, match="must be at least 1"):
-                    func(value)
+                    func(value)  # type: ignore[arg-type]
 
 
 class TestConfidenceValidators:
@@ -115,7 +115,7 @@ class TestConfidenceValidators:
         """Bool, out-of-range numbers, strings and ``None`` are rejected."""
         for value in (np.bool_(True), np.int64(1), 1.5, 1.0, 0.0, "x", None):
             with pytest.raises(ValueError, match="must be in the range"):
-                _metrics_confidence(value)
+                _metrics_confidence(value)  # type: ignore[arg-type]
 
     def test_manager_accepts_numpy_floats(self) -> None:
         """Numpy floats in (0, 1) pass the manager confidence check."""
@@ -126,7 +126,7 @@ class TestConfidenceValidators:
         """Bool and out-of-range numbers are rejected by the manager check."""
         for value in (np.bool_(True), np.int64(1), 1.5, 1.0, 0.0):
             with pytest.raises(ValueError, match="must be in the range"):
-                _manager_confidence(value)
+                _manager_confidence(value)  # type: ignore[arg-type]
 
 
 class TestRiskFreeRateValidator:
@@ -143,7 +143,7 @@ class TestRiskFreeRateValidator:
         """Bool, strings, ``None`` and non-finite values are rejected."""
         for value in (np.bool_(True), "x", None, float("nan"), float("inf")):
             with pytest.raises(ValueError, match="must be finite"):
-                _metrics_risk_free_rate(value)
+                _metrics_risk_free_rate(value)  # type: ignore[arg-type]
 
 
 class TestNonNegativeIntValidator:
@@ -236,7 +236,7 @@ class TestNestedFiniteHelpers:
 
     def test_risk_metrics_rejects_bool_and_numpy_bool(self) -> None:
         """``RiskMetrics.from_dict`` sanitizes bool fields to ``0.0``."""
-        restored = RiskMetrics.from_dict({"var_95": np.bool_(True)})
+        restored = RiskMetrics.from_dict({"var_95": np.bool_(True)})  # type: ignore[dict-item]
         assert restored.var_95 == 0.0
         restored = RiskMetrics.from_dict({"var_95": True})
         assert restored.var_95 == 0.0
@@ -288,7 +288,7 @@ class TestNestedFiniteHelpers:
         for value in oversized:
             assert RiskAttribution.from_dict({"portfolio_var": value}).portfolio_var == 0.0
             assert PortfolioRisk.from_dict({"total_market_value": value}).total_market_value == 0.0
-            assert RiskMetrics.from_dict({"var_95": value}).var_95 == 0.0
+            assert RiskMetrics.from_dict({"var_95": value}).var_95 == 0.0  # type: ignore[dict-item]
             assert Holding.from_dict({"symbol": "AAPL", "quantity": value}).quantity == 0.0
             assert Portfolio.from_dict({"cash": value, "holdings": {}}).cash == 0.0
             trade = Trade.from_dict({"quantity": value, "price": value})
@@ -311,7 +311,7 @@ class TestPercentileValidator:
         """Bool, strings and ``None`` are rejected."""
         for value in (np.bool_(True), "x", None):
             with pytest.raises(ValueError, match="must be in the range"):
-                _validate_percentile(value)
+                _validate_percentile(value)  # type: ignore[arg-type]
 
 
 class TestSyntheticValidators:
@@ -325,7 +325,7 @@ class TestSyntheticValidators:
         """Floats (even integral), strings and ``None`` raise ValueError."""
         for value in (np.float64(10.0), np.float64(10.5), 10.5, "x", None):
             with pytest.raises(ValueError, match="must be an integer"):
-                _validate_synthetic_days(value)
+                _validate_synthetic_days(value)  # type: ignore[arg-type]
 
     def test_seed_accepts_numpy_int(self) -> None:
         """Numpy integer scalars in range pass the seed check."""
@@ -422,7 +422,7 @@ class TestBacktestMetricsPlainTypeCoercion:
         metrics = BacktestMetrics(
             sharpe_ratio=np.int64(2),
             total_return=np.float32(1000.0),
-            win_rate=Fraction(1, 2),
+            win_rate=Fraction(1, 2),  # type: ignore[arg-type]
             num_trades=np.uint64(3),
         )
         assert type(metrics.sharpe_ratio) is float

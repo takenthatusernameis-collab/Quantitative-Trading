@@ -1469,7 +1469,7 @@ def test_attribution_data_non_callable_to_dict() -> None:
         to_dict = "not a function"
 
     result2 = _make_result()
-    result2.risk_attribution = DictLikeAttribution({"confidence": 0.99, "positions_value": 200.0})
+    result2.risk_attribution = DictLikeAttribution({"confidence": 0.99, "positions_value": 200.0})  # type: ignore[assignment]
     data2 = _attribution_data(result2)
     expected2 = {
         "confidence": 0.99,
@@ -1584,7 +1584,7 @@ def test_build_risk_attribution_table_non_callable_to_dict_raw_dict() -> None:
         to_dict = "not a function"
 
     result2 = _make_result()
-    result2.risk_attribution = DictLikeAttribution(
+    result2.risk_attribution = DictLikeAttribution(  # type: ignore[assignment]
         {
             "confidence": 0.99,
             "positions_value": 200.0,
@@ -1696,7 +1696,7 @@ def test_build_comparison_risk_attribution_non_callable_to_dict_raw_dict() -> No
         to_dict = "not a function"
 
     result2 = _make_result()
-    result2.risk_attribution = DictLikeAttribution(
+    result2.risk_attribution = DictLikeAttribution(  # type: ignore[assignment]
         {
             "confidence": 0.99,
             "positions_value": 200.0,
@@ -1819,7 +1819,7 @@ def test_create_comparison_risk_attribution_chart_non_callable_to_dict_raw_dict(
         to_dict = "not a function"
 
     result2 = _make_result()
-    result2.risk_attribution = DictLikeAttribution(
+    result2.risk_attribution = DictLikeAttribution(  # type: ignore[assignment]
         {
             "confidence": 0.99,
             "positions_value": 200.0,

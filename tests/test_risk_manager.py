@@ -1706,7 +1706,7 @@ class TestUpdateTrailingStopPriceCoercion:
     def test_unusable_price_returns_none_and_leaves_state_unchanged(self, value: object) -> None:
         rm = self._setup()
         before = rm.get_trailing_stop("AAPL")
-        assert rm.update_trailing_stop("AAPL", value) is None
+        assert rm.update_trailing_stop("AAPL", value) is None  # type: ignore[arg-type]
         assert rm.get_trailing_stop("AAPL") == before
 
     @pytest.mark.parametrize(
@@ -1725,7 +1725,7 @@ class TestUpdateTrailingStopPriceCoercion:
     )
     def test_finite_real_inputs_match_plain_price_result(self, value: object) -> None:
         rm = self._setup()
-        result = rm.update_trailing_stop("AAPL", value)
+        result = rm.update_trailing_stop("AAPL", value)  # type: ignore[arg-type]
         assert result == pytest.approx(114.0)
         assert type(result) is float
         assert rm.get_trailing_stop("AAPL") == pytest.approx(114.0)
@@ -1733,7 +1733,7 @@ class TestUpdateTrailingStopPriceCoercion:
     def test_disabled_pct_short_circuits_before_price_validation(self) -> None:
         rm = RiskManager(initial_capital=100000.0)
         rm.sync_position("AAPL", Position("AAPL", 100, 100.0, 100.0))
-        assert rm.update_trailing_stop("AAPL", "not a price") is None
+        assert rm.update_trailing_stop("AAPL", "not a price") is None  # type: ignore[arg-type]
         assert rm.get_trailing_stop("AAPL") is None
 
 
@@ -2741,7 +2741,7 @@ class TestSanitizePositionPostMutationCoercion:
         """A sanitized copy carries plain-finite PnL fields."""
         rm = RiskManager()
         pos = self._make()
-        pos.quantity = Decimal(100)  # trigger the copy path
+        pos.quantity = Decimal(100)  # type: ignore[assignment]  # trigger the copy path
         pos.unrealized_pnl = Decimal(5)  # type: ignore[assignment]
         pos.realized_pnl = "5"  # type: ignore[assignment]
         out = rm._sanitize_position(pos)

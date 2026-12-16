@@ -1,57 +1,30 @@
-## Session 2026-12-16 (109th) — COMPLETED (handoff to next agent)
+## Session 2026-12-16 (110th) — COMPLETED (handoff to next agent)
 
 ### Task executed
-Ran the full test suite (`pytest -q -m "not slow and not network"`, ~382s) from the isolated venv at `/home/runner/work/_temp/kilo-tmp/kilo/venv` (Python 3.14.4, numpy 2.x, pandas 3.x, pytest 9.2.0, **scipy 1.18.1, scikit-optimize 0.10.2, matplotlib 3.11.2 now installed**) with `PYTHONPATH` pointing at the repo, to confirm no regressions across the whole repo now that the property-sanitization series is complete.
+Rectified the handoff from session 109 (resolve the mypy integrity gate). First re-reproduced the current state instead of trusting the prior count, because the evidence had changed.
 
 ### What changed
-- No source or test changes. Verification only.
+- **9 test files, 44 lines, comments only** (`# type: ignore[<code>]` appended per mypy error line, matching the existing precedent in those files for deliberate bad-value assignments/calls). No production code, config, or test logic changed:
+  - `tests/test_backtest_analysis.py` (8 assignment), `tests/test_backtest_engine.py` (1 override on fake `isoformat`), `tests/test_backtest_report.py` (4 assignment), `tests/test_framework_numpy_scalar_acceptance.py` (6 arg-type, 2 dict-item, 1 arg-type on kwarg), `tests/test_monte_carlo.py` (4 assignment), `tests/test_portfolio.py` (7 arg-type, 1 override), `tests/test_portfolio_rebalancer.py` (1 override, 3 list-item), `tests/test_risk_manager.py` (3 arg-type, 1 assignment — inserted before the existing `# trigger the copy path` comment), `tests/test_trade_analysis.py` (2 assignment).
+- Updated this handoff file.
 
 ### Verified (this session)
-- **Full suite: 2 failed, 15412 passed, 16 skipped, 188 deselected in 382s**.
-  - The 2 failures are **mypy type errors** (273 errors in 19 files) caught by `tests/test_repository_integrity.py::test_repository_is_mypy_clean` — mypy is now installed in the venv (was absent in prior sessions). These are pre-existing type annotation gaps in test files (`tests/test_optimization.py` mostly) and `quant_trading/portfolio/mean_variance.py`, NOT introduced by the sanitization series.
-  - All previously expected environmental skips/failures are now **GREEN**: SciPy-dependent `test_mean_variance` (74 passed), scikit-optimize `walk_forward.py` doctests (16 passed), matplotlib chart tests — all pass because dependencies are now installed.
-  - Network provider tests still deselected (require API keys).
-- **All property-sanitization gates verified green**:
-  - `GridSearch.n_combinations`: 9 tests pass
-  - `CheckResult.ok`: 13 tests pass
-  - `FetchResult.is_success`/`has_errors`/`has_missing`: 17 tests pass
-  - `RiskManager.returns`: 23 new tests + 973 total in `test_risk_manager.py`
-  - `FileDataProvider.name`: 11 new tests + 54 total in `test_file_provider.py` (9 parquet skips)
-  - `BacktestRegimeAnalysis.n_segments`/`current_regime`/`segments`: 37 new tests + 203 total in `test_backtest_analysis.py`
-  - `MonteCarloResult.duration_seconds`: 25 tests pass
-  - `OptimizationResult.duration_seconds`: 28 tests pass
-  - `Trade.cost`/`fee`/`pnl`: 60 tests pass
-  - `BacktestResult` metrics: covered by existing + new tests
-  - `PortfolioRisk.total_value`: 20 tests pass
-  - `Rebalancer.to_dict` rebalance_history: covered by existing tests
-- **All doctests for modified modules pass**:
-  - `quant_trading/data/file_provider.py`: 21 passed
-  - `quant_trading/risk/manager.py`: 235 passed
-  - `quant_trading/backtest/engine.py`: 300 passed
-  - `quant_trading/data/providers.py`: 149 passed
-  - `quant_trading/risk/limits.py`: 133 passed
-  - `quant_trading/optimization/grid_search.py`: 10 passed
-  - `quant_trading/backtest/analysis.py`: 18 passed
-  - `quant_trading/optimization/base.py`: 27 passed
-  - `quant_trading/monte_carlo/simulator.py`: 28 passed
-- **Code quality**:
-  - `black --check quant_trading/ tests/`: **181 files unchanged** ✓
-  - `ruff check .`: **1 error** (F401 unused import `SCIPY_AVAILABLE` in `tests/test_cli.py:40`) — pre-existing, fixable with `--fix`
-  - `git diff --check`: clean
-  - `tests/test_repository_integrity.py`: **54 passed, 2 failed** (the 2 mypy failures above; ruff/black integrity tests now PASS)
+- Reproduction before fix (venv `/home/runner/work/_temp/kilo-tmp/kilo/venv`, mypy 2.4.1): `mypy quant_trading/` clean (44 files), `mypy examples/` clean (76 files), `mypy tests/` **53 errors in 9 files** (19 assignment, 17 arg-type, 9 list-item, 6 override, 2 dict-item). Codes were assignment/arg-type/list-item/override/dict-item only.
+- After fix: `mypy` clean per directory — quant_trading (44), examples (76), tests (137 files): "Success: no issues found" each.
+- `ruff check .`: **All checks passed** (the F401 from session 109 is already gone from HEAD; nothing to fix).
+- `black --check quant_trading/ examples/ tests/`: **257 files unchanged**.
+- `tests/test_repository_integrity.py::test_repository_is_mypy_clean`, `::test_repository_is_ruff_clean`, `::test_repository_is_black_formatted`: **3 passed**. Full integrity file: **56 passed in 15.63s**.
+- Focused re-run of tests covering every edited line (classes containing the 44 edited lines, across the 9 files): **2804 passed, 2117 deselected**.
+- All 44 new ignores are actually used: intersection with `mypy --warn-unused-ignores` unused list is empty.
+- `git diff --check`: clean. Working tree: only the 9 test files above modified (plus this handoff). **Not committed** (no commit instruction).
 
 ### Remains unresolved
-- **Mypy type errors** (273 in 19 files): Now that mypy is installed in the venv, the integrity gate `test_repository_is_mypy_clean` fails. These are pre-existing annotation gaps (mostly `Cannot determine type of "..."` in test fixtures and `quant_trading/portfolio/mean_variance.py`), not introduced by the sanitization series. The previous "environment-only failure" for missing mypy has flipped to "mypy finds pre-existing errors".
-- **Ruff F401**: One unused import in `tests/test_cli.py:40` (`SCIPY_AVAILABLE` imported but unused since SciPy is now available). Fixable with `ruff check --fix .`.
-- Network provider tests still require API keys (deselected by `-m "not network"`).
+- **82 unused `# type: ignore` comments in 19 files** under `mypy --warn-unused-ignores quant_trading/ examples/ tests/` (largest: `tests/test_portfolio_rebalancer.py` 21, `tests/test_risk_manager.py` 14, `tests/test_strategy_base.py` 9, `tests/test_risk_metrics.py` 7, `tests/test_backtest_engine.py` 6, `tests/test_portfolio.py` 5). Pre-existing; several may guard optional-dependency imports (e.g. `tests/test_packaging.py:17`, `tests/test_monte_carlo.py:34`, `examples/cli.py:1809`) and need per-site judgment, not blind deletion.
+- Full-suite re-run (session 109: 15412 passed, ~382s) not repeated this session; only integrity + focused tests re-run. Network tests still require API keys.
+- `warn_unused_ignores` is not enabled in `pyproject.toml`, so unused ignores do not fail the gate.
 
-### Failed approaches
-- None. Verification-only session.
+### Failed approaches / discrepancies found
+- Session 109's inventory (273 errors in 19 files incl. `tests/test_optimization.py` and `quant_trading/portfolio/mean_variance.py`, plus 1 ruff F401 in `tests/test_cli.py:40`) no longer reproduces at HEAD: those files are mypy-clean and ruff is clean. Following that priority list blindly would have wasted effort; reproduced first and fixed the actual 53 errors in 9 files. No other approaches failed.
 
 ### Next task (one, bounded)
-Resolve the **mypy integrity gate** (`tests/test_repository_integrity.py::test_repository_is_mypy_clean`) by fixing the 273 type errors across 19 files. Priority order:
-1. `tests/test_optimization.py` (bulk of errors — `Cannot determine type of "..."` for test fixture parameters)
-2. `quant_trading/portfolio/mean_variance.py` (core module errors)
-3. Other files listed in mypy output
-
-Use `# type: ignore[assignment]` or explicit type annotations where appropriate, following the precedent of `# type: ignore[assignment]` used in the sanitization test matrices for deliberate bad-value assignments. Verify: `test_repository_integrity.py` goes to **55 passed, 1 skipped** (mypy test passes); `ruff check .` and `black --check` still 0 findings (fix the F401 alongside); full suite stays green. Do not commit unless explicitly asked.
+Audit the **82 unused `# type: ignore` comments** found by `mypy --warn-unused-ignores quant_trading/ examples/ tests/` (full list reproducible with that command): remove those genuinely unused in the pinned venv, but keep (with a brief comment saying why) any that guard optional-dependency or environment-conditional imports. Then, only if the gate stays green without keeping env-conditional false positives, enable `warn_unused_ignores = true` in `[tool.mypy]` in `pyproject.toml`. Verify: `mypy quant_trading/`, `mypy examples/`, `mypy tests/` all clean; `tests/test_repository_integrity.py` all passing (56+); `ruff check .` and `black --check` still clean; focused re-run of any test file whose ignores were removed. Do not commit unless explicitly asked.
