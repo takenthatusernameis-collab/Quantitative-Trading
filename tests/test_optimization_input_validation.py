@@ -24,7 +24,7 @@ per-call argument:
 
 from __future__ import annotations
 
-from typing import Any
+from typing import ClassVar, Any
 
 import pytest
 
@@ -33,10 +33,13 @@ from quant_trading.optimization.base import (
     ParameterGrid,
     ParameterSpace,
 )
+from quant_trading.optimization.grid_search import GridSearch
 from quant_trading.optimization.sensitivity import (
     generate_sensitivity_report_html,
     prepare_sensitivity_data,
 )
+from quant_trading.optimization.walk_forward import WalkForwardOptimizer
+from quant_trading.strategies.examples import MovingAverageCrossover
 
 
 class TestPrepareSensitivityDataMalformed:
@@ -272,3 +275,72 @@ class TestParameterGridSampleRandomValidation:
         rng = np.random.default_rng(42)
         combos = grid.sample_random(3, rng=rng)
         assert len(combos) == 3
+
+
+class TestOptimizerConstructionValidation:
+    """Optimizers reject invalid construction inputs with clear ValueErrors.
+
+    The README's Error Reporting section documents that a non-finite
+    ``initial_capital`` or an invalid ``periods_per_year`` is rejected at
+    construction time by ``BaseOptimizer`` and ``WalkForwardOptimizer`` so a
+    corrupted value cannot silently propagate into every backtest the optimizer
+    runs. ``GridSearch`` is the concrete ``BaseOptimizer`` subclass and runs the
+    same ``super().__init__`` validation, so it is used as the
+    ``BaseOptimizer`` representative here. These tests lock that
+    constructor-time contract (the per-call validation is covered elsewhere in
+    this module).
+    """
+
+    _BASE_KWARGS: ClassVar[dict[str, object]] = {
+        "strategy_cls": MovingAverageCrossover,
+        "param_grid": ParameterGrid(),
+    }
+
+    _WF_KWARGS: ClassVar[dict[str, object]] = {
+        "strategy_cls": MovingAverageCrossover,
+        "param_grid": ParameterGrid(),
+        "n_windows": 3,
+        "train_size": 0.7,
+        "step_size": 1.0,
+    }
+
+    @pytest.mark.parametrize(
+        "optimizer_cls,base_kwargs",
+        [
+            pytest.param(GridSearch, _BASE_KWARGS, id="GridSearch"),
+            pytest.param(WalkForwardOptimizer, _WF_KWARGS, id="WalkForwardOptimizer"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "kwarg,bad_value",
+        [
+            pytest.param("initial_capital", float("nan"), id="initial_capital-nan"),
+            pytest.param("initial_capital", float("inf"), id="initial_capital-inf"),
+            pytest.param("initial_capital", -100.0, id="initial_capital-negative"),
+            pytest.param("initial_capital", 0.0, id="initial_capital-zero"),
+            pytest.param("initial_capital", True, id="initial_capital-bool"),
+            pytest.param("periods_per_year", 0, id="periods_per_year-zero"),
+            pytest.param("periods_per_year", -1, id="periods_per_year-negative"),
+            pytest.param("periods_per_year", float("nan"), id="periods_per_year-nan"),
+            pytest.param("periods_per_year", 252.5, id="periods_per_year-fractional"),
+            pytest.param("commission", 1.5, id="commission-out-of-range"),
+            pytest.param("slippage", -0.1, id="slippage-out-of-range"),
+        ],
+    )
+    def test_rejects_invalid_construction_input(self, optimizer_cls, base_kwargs, kwarg, bad_value):
+        """An invalid construction parameter raises ValueError, not an opaque error."""
+        with pytest.raises(ValueError, match=f"invalid {kwarg}: the value must be"):
+            optimizer_cls(**{**base_kwargs, kwarg: bad_value})
+
+    @pytest.mark.parametrize(
+        "bad_value", [float("nan"), float("inf"), float("-inf")], ids=["nan", "inf", "neginf"]
+    )
+    def test_walk_forward_rejects_non_finite_risk_free_rate(self, bad_value):
+        """WalkForwardOptimizer rejects a non-finite risk_free_rate at construction."""
+        with pytest.raises(ValueError, match="invalid risk_free_rate: the value must be finite"):
+            WalkForwardOptimizer(**{**self._WF_KWARGS, "risk_free_rate": bad_value})
+
+    def test_valid_construction_succeeds(self):
+        """Fully valid inputs construct both optimizers without error."""
+        GridSearch(**self._BASE_KWARGS)
+        WalkForwardOptimizer(**self._WF_KWARGS)
