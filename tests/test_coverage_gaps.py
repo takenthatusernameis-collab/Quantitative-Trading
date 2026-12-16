@@ -11,7 +11,9 @@ the tiingo crypto/forex fetchers, and the unreachable fetch else-branch) are
 noted in the session handoff rather than forced with unrealistic mocks.
 """
 
+import os
 import pickle
+import time
 from pathlib import Path
 from typing import cast
 from unittest.mock import patch
@@ -377,3 +379,46 @@ def test_to_dict_regimes_non_list_defaults_empty():
     """Cover the non-list regimes branch of RegimeResult.to_dict (line 569)."""
     result = RegimeResult(segments=[], regimes="not-a-list")
     assert result.to_dict()["regimes"] == []
+
+
+# ---------------------------------------------------------------------------
+# tiingo_provider: cache TTL expiry
+# ---------------------------------------------------------------------------
+
+
+def test_load_cache_expired_returns_none(tmp_path: Path):
+    """Cover the _load_cache TTL-expiry branch (line 360)."""
+    path = tmp_path / "stale.pkl"
+    path.write_bytes(pickle.dumps(FetchResult()))
+    old = time.time() - 3600.0
+    os.utime(path, (old, old))
+    provider = TiingoProvider(cache_dir=str(tmp_path), cache_ttl_hours=0.0)
+    assert provider._load_cache(str(path)) is None
+
+
+# ---------------------------------------------------------------------------
+# regime/detector: _coerce_finite_float non-Real branch
+# ---------------------------------------------------------------------------
+
+
+def test_coerce_finite_float_non_real_returns_none():
+    """Cover the non-Real return branch of _coerce_finite_float (line 117)."""
+    assert _coerce_finite_float("3.14") is None
+    assert _coerce_finite_float(None) is None
+    assert _coerce_finite_float([1, 2]) is None
+
+
+# ---------------------------------------------------------------------------
+# regime/detector: RegimeResult.to_dict segment branch
+# ---------------------------------------------------------------------------
+
+
+def test_to_dict_segment_to_dict_returning_dict_is_appended():
+    """Cover appending a segment whose to_dict returns a dict (line 566)."""
+
+    class GoodSegment:
+        def to_dict(self):
+            return {"regime": "bull_low_vol", "volatility": 0.1}
+
+    result = RegimeResult(segments=[GoodSegment()], regimes=[])
+    assert result.to_dict()["segments"] == [{"regime": "bull_low_vol", "volatility": 0.1}]
