@@ -152,7 +152,7 @@ class TestPositionPlainTypeCoercion:
             "realized_pnl": 0.0,
         }
         kwargs[field] = oversized
-        position = Position(**kwargs)
+        position = Position(**kwargs)  # type: ignore[arg-type]
         self._assert_all_plain_float(position)
         assert getattr(position, field) == 0.0
 
@@ -171,7 +171,7 @@ class TestPositionPlainTypeCoercion:
             "realized_pnl": 0.0,
         }
         kwargs[field] = bad
-        position = Position(**kwargs)
+        position = Position(**kwargs)  # type: ignore[arg-type]
         self._assert_all_plain_float(position)
         assert getattr(position, field) == 0.0
 
@@ -193,7 +193,7 @@ class TestPositionPlainTypeCoercion:
             "realized_pnl": 0.0,
         }
         kwargs[field] = bad
-        position = Position(**kwargs)
+        position = Position(**kwargs)  # type: ignore[arg-type]
         self._assert_all_plain_float(position)
         assert getattr(position, field) == 0.0
 
@@ -513,7 +513,7 @@ class TestSignalPlainTypeCoercion:
             "price": 150.0,
         }
         kwargs[field] = oversized
-        signal = Signal(**kwargs)
+        signal = Signal(**kwargs)  # type: ignore[arg-type]
         self._assert_plain_floats(signal)
         assert getattr(signal, field) == 0.0
 
@@ -528,7 +528,7 @@ class TestSignalPlainTypeCoercion:
             "price": 150.0,
         }
         kwargs[field] = bad
-        signal = Signal(**kwargs)
+        signal = Signal(**kwargs)  # type: ignore[arg-type]
         self._assert_plain_floats(signal)
         assert getattr(signal, field) == 0.0
 
@@ -546,7 +546,7 @@ class TestSignalPlainTypeCoercion:
             "price": 150.0,
         }
         kwargs[field] = bad
-        signal = Signal(**kwargs)
+        signal = Signal(**kwargs)  # type: ignore[arg-type]
         self._assert_plain_floats(signal)
         assert getattr(signal, field) == 0.0
 
@@ -874,7 +874,7 @@ class TestSignalTimestampMetadataPostMutationCoercion:
         assert data["metadata"] is not mutated
         # Shallow: nested values are shared, top level is a copy.
         assert data["metadata"]["nested"] is signal.metadata["nested"]
-        data["metadata"]["mutated"] = True  # type: ignore[operator]
+        data["metadata"]["mutated"] = True
         assert "mutated" not in signal.metadata
         json.dumps(data)
         assert signal.metadata is mutated

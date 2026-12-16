@@ -123,7 +123,7 @@ class TestPrepareSensitivityData:
     def test_prepare_sensitivity_data_rejects_non_dict_result(self):
         """A non-dict entry is reported as a clear ``TypeError``."""
         with pytest.raises(TypeError, match="each result must be a dict, got int"):
-            prepare_sensitivity_data([42])  # type: ignore[list-item]
+            prepare_sensitivity_data([42])
 
     def test_prepare_sensitivity_data_rejects_non_dict_params(self):
         """A present-but-non-dict ``params`` is reported as a clear ``TypeError``."""

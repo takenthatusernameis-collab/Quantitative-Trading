@@ -2157,7 +2157,7 @@ class TestValidationHelpers:
             _validate_periods_per_year(float("-inf"))
         for bad in (252.5, 2.5, 1.5, 252.0001):
             with pytest.raises(ValueError, match="invalid periods_per_year"):
-                _validate_periods_per_year(bad)  # type: ignore[arg-type]
+                _validate_periods_per_year(bad)
 
     def test_validate_periods_per_year_coerces_integer_valued_float(self) -> None:
         from quant_trading.risk.manager import _validate_periods_per_year
@@ -2730,8 +2730,8 @@ class TestSanitizePositionPostMutationCoercion:
         """A fully corrupt position sanitizes to a flat, flat-priced copy."""
         rm = RiskManager()
         pos = self._make()
-        pos.quantity = "x"
-        pos.avg_price = None
+        pos.quantity = "x"  # type: ignore[assignment]
+        pos.avg_price = None  # type: ignore[assignment]
         pos.current_price = 10**400
         out = rm._sanitize_position(pos)
         assert (out.quantity, out.avg_price, out.current_price) == (0.0, 0.0, 0.0)
@@ -2879,7 +2879,7 @@ class TestCheckSignalPostMutationCoercion:
         """Price is validated before strength, as before (single violation)."""
         rm = RiskManager(initial_capital=100000.0)
         signal = self._make("buy")
-        signal.price = "150"
+        signal.price = "150"  # type: ignore[assignment]
         signal.strength = 10**400
         result = rm.check_signal(signal)
         assert result.passed is False

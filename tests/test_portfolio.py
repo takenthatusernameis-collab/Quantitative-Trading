@@ -2250,7 +2250,7 @@ class TestToDictPostMutationCoercion:
         portfolio = self._portfolio()
         portfolio.add_holding("MSFT", 10, 100.0)
         msft = portfolio.holdings["MSFT"]
-        msft.avg_cost = Decimal(100)
+        msft.avg_cost = Decimal(100)  # type: ignore[assignment]
         msft.current_price = np.float64(120.0)
         data = portfolio.to_dict()
         self._assert_portfolio_dict_plain(data)
