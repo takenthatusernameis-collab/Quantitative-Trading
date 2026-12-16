@@ -46,6 +46,8 @@ Covers reachable uncovered branches:
   error branch for non-int Real values (e.g. ``0.5``);
 * strategies/base.py:649, :657 -- the ``get_parameters`` matching-attribute
   sync and no-matching-attribute fall-through branches.
+* utils/formatting.py:50-51 -- the ``_finite`` OverflowError branch for an
+  oversized Real whose ``math.isfinite`` raises.
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
@@ -74,6 +76,7 @@ from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.regime.detector import RegimeResult
 from quant_trading.risk.manager import PortfolioRisk
 from quant_trading.strategies.base import Signal, Strategy
+from quant_trading.utils.formatting import _finite
 
 STOCK_PRICE_RESPONSE = [
     {
@@ -706,3 +709,10 @@ class TestStrategyGetParameters:
         strategy = _IntAttrFloatParamStrategy()
         delattr(strategy, "period")
         assert strategy.get_parameters() == {"period": 10.0}
+
+
+class TestFormattingFiniteOverflow:
+    def test_finite_overflow_error_returns_default(self) -> None:
+        """_finite returns default on OverflowError (formatting.py:50-51)."""
+        assert _finite(10**400) == 0.0
+        assert _finite(10**400, default=-1.0) == -1.0
