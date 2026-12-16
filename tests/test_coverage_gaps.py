@@ -42,6 +42,8 @@ Covers reachable uncovered branches:
 * monte_carlo/simulator.py:314-315 -- the ``_iso`` isoformat-raises branch;
 * monte_carlo/simulator.py:346-347, :349 -- the ``_serialized_metrics``
   to_dict-raises and non-dict-result branches;
+* monte_carlo/simulator.py:1208-1209 -- the ``periods_per_year < 1`` validation
+  error branch for non-int Real values (e.g. ``0.5``);
 * strategies/base.py:649, :657 -- the ``get_parameters`` matching-attribute
   sync and no-matching-attribute fall-through branches.
 
@@ -55,6 +57,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from quant_trading.backtest.engine import BacktestConfig, BacktestEngine, BacktestResult, Trade
 from quant_trading.backtest.trade_analysis import _plain_symbol_stats, _plain_symbol_value
@@ -666,6 +669,15 @@ class TestSimulatorIsoAndSerializedMetrics:
                 return [1, 2, 3]
 
         assert _serialized_metrics(_ListMetrics()) is None
+
+
+class TestSimulatorPeriodsPerYearValidation:
+    def test_periods_per_year_non_int_real_below_one_raises(self) -> None:
+        """periods_per_year=0.5 raises ValueError at simulator.py:1208-1209."""
+        from quant_trading.monte_carlo.simulator import MonteCarloSimulator
+
+        with pytest.raises(ValueError, match="invalid periods_per_year"):
+            MonteCarloSimulator(periods_per_year=0.5)
 
 
 class _IntAttrFloatParamStrategy(Strategy):
