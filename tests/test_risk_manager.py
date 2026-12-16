@@ -3233,9 +3233,7 @@ class TestRiskAttributionToDictPostMutationCoercion:
             123: 0.5,
             "MSFT": np.int64(1),
         }
-        attribution.component_var = pd.Series(
-            [-0.01, 0.02], index=[123, True]
-        )
+        attribution.component_var = pd.Series([-0.01, 0.02], index=[123, True])
         data = attribution.to_dict()
         assert data["weights"] == {"AAPL": 0.0, "123": 0.5, "MSFT": 1.0}
         assert data["component_var"] == {"123": -0.01, "True": 0.02}

@@ -1220,9 +1220,7 @@ class TestCalculateTreynorRatio:
     )
     def test_periods_per_year_rejects_invalid(self, bad: Any) -> None:
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            calculate_treynor_ratio(
-                RETURNS, MARKET_RETURNS, periods_per_year=bad
-            )
+            calculate_treynor_ratio(RETURNS, MARKET_RETURNS, periods_per_year=bad)
 
 
 class TestCalculateInformationRatio:
