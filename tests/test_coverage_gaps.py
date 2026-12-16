@@ -62,6 +62,9 @@ Covers reachable uncovered branches:
   (e.g. ``object()``); the ``float(value)`` conversion and the final
   ``result if math.isfinite(result) else default`` (and its
   ``TypeError``/``ValueError``/``OverflowError`` handler) all execute.
+* risk/limits.py:61 -- the bool reject branch (``_finite(True/False)`` /
+  ``np.bool_``), reached before the Real/isfinite checks in ``_finite``
+  because bool is a subclass of int and must not coerce to 1.0/0.0.
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
@@ -769,3 +772,17 @@ class TestLimitsFiniteNonFinitePath:
         assert _finite_limits(object()) == 0.0
         assert _finite_limits(float("inf"), default=-1.0) == -1.0
         assert _finite_limits("nan", default=-1.0) == -1.0
+
+
+class TestLimitsFiniteBoolBranch:
+    def test_limits_finite_bool_rejects_bool(self) -> None:
+        """_finite rejects bool/np.bool_ and returns default (risk/limits.py:60-61).
+
+        Bool is a subclass of int, so True/False must not be silently coerced
+        to 1.0/0.0; they take the early bool branch and return ``default``.
+        """
+        assert _finite_limits(True) == 0.0
+        assert _finite_limits(False) == 0.0
+        assert _finite_limits(np.bool_(True)) == 0.0
+        assert _finite_limits(True, default=-1.0) == -1.0
+        assert _finite_limits(False, default=-1.0) == -1.0
