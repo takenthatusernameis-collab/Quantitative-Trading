@@ -1939,7 +1939,7 @@ class TestNonFiniteInputs:
 
     def test_init_rejects_non_finite_risk_free_rate(self) -> None:
         with pytest.raises(ValueError, match="invalid risk_free_rate"):
-            RiskManager(risk_free_rate=float("nan"))  # type: ignore[arg-type]
+            RiskManager(risk_free_rate=float("nan"))
         with pytest.raises(ValueError, match="invalid risk_free_rate"):
             RiskManager(risk_free_rate=float("inf"))
 
@@ -2150,11 +2150,11 @@ class TestValidationHelpers:
         with pytest.raises(ValueError, match="invalid periods_per_year"):
             _validate_periods_per_year(-1)
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            _validate_periods_per_year(float("nan"))  # type: ignore[arg-type]
+            _validate_periods_per_year(float("nan"))
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            _validate_periods_per_year(float("inf"))  # type: ignore[arg-type]
+            _validate_periods_per_year(float("inf"))
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            _validate_periods_per_year(float("-inf"))  # type: ignore[arg-type]
+            _validate_periods_per_year(float("-inf"))
         for bad in (252.5, 2.5, 1.5, 252.0001):
             with pytest.raises(ValueError, match="invalid periods_per_year"):
                 _validate_periods_per_year(bad)  # type: ignore[arg-type]
@@ -2347,7 +2347,7 @@ class TestRiskManagerReturnsRecording:
     @pytest.mark.parametrize("bad", [None, 123, "abc", [1], (1, 2), True])
     def test_returns_deleted_or_non_dict_yields_empty(self, bad: Any) -> None:
         rm = RiskManager()
-        rm._returns = bad  # type: ignore[assignment]
+        rm._returns = bad
         assert rm.returns == {}
         assert rm._returns is bad
         assert rm.returns is not rm.returns
@@ -2365,7 +2365,7 @@ class TestRiskManagerReturnsRecording:
     def test_returns_non_list_values_yield_empty_list(self, bad_values: Any) -> None:
         rm = RiskManager()
         stored: Any = {"AAPL": bad_values, "MSFT": [0.02]}
-        rm._returns = stored  # type: ignore[assignment]
+        rm._returns = stored
         assert rm.returns == {"AAPL": [], "MSFT": [0.02]}
         assert rm._returns is stored
         assert rm._returns["AAPL"] is bad_values
@@ -2373,7 +2373,7 @@ class TestRiskManagerReturnsRecording:
     def test_returns_non_str_symbol_dropped(self) -> None:
         rm = RiskManager()
         stored: Any = {123: [0.01], True: [0.02], None: [0.03], "AAPL": [0.01]}
-        rm._returns = stored  # type: ignore[assignment]
+        rm._returns = stored
         assert rm.returns == {"AAPL": [0.01]}
         assert rm._returns is stored
 
@@ -2396,7 +2396,7 @@ class TestRiskManagerReturnsRecording:
         ]
         stored_list: list[Any] = [0.01, *bad_elements, -0.02]
         stored: Any = {"AAPL": stored_list}
-        rm._returns = stored  # type: ignore[assignment]
+        rm._returns = stored
         assert rm.returns == {"AAPL": [0.01, -0.02]}
         assert rm._returns is stored
         assert rm._returns["AAPL"] is stored_list
@@ -2408,7 +2408,7 @@ class TestRiskManagerReturnsRecording:
             "AAPL": [1, np.float64(0.02), Fraction(1, 100), -0.5, np.int64(2)],
             "MSFT": [],
         }
-        rm._returns = stored  # type: ignore[assignment]
+        rm._returns = stored
         result = rm.returns
         assert result == {"AAPL": [1.0, 0.02, 0.01, -0.5, 2.0], "MSFT": []}
         assert all(type(value) is float for value in result["AAPL"])
@@ -2730,9 +2730,9 @@ class TestSanitizePositionPostMutationCoercion:
         """A fully corrupt position sanitizes to a flat, flat-priced copy."""
         rm = RiskManager()
         pos = self._make()
-        pos.quantity = "x"  # type: ignore[assignment]
-        pos.avg_price = None  # type: ignore[assignment]
-        pos.current_price = 10**400  # type: ignore[assignment]
+        pos.quantity = "x"
+        pos.avg_price = None
+        pos.current_price = 10**400
         out = rm._sanitize_position(pos)
         assert (out.quantity, out.avg_price, out.current_price) == (0.0, 0.0, 0.0)
         assert out.market_value == 0.0
@@ -2879,8 +2879,8 @@ class TestCheckSignalPostMutationCoercion:
         """Price is validated before strength, as before (single violation)."""
         rm = RiskManager(initial_capital=100000.0)
         signal = self._make("buy")
-        signal.price = "150"  # type: ignore[assignment]
-        signal.strength = 10**400  # type: ignore[assignment]
+        signal.price = "150"
+        signal.strength = 10**400
         result = rm.check_signal(signal)
         assert result.passed is False
         assert len(result.violations) == 1
@@ -3233,7 +3233,7 @@ class TestRiskAttributionToDictPostMutationCoercion:
             123: 0.5,
             "MSFT": np.int64(1),
         }
-        attribution.component_var = pd.Series(  # type: ignore[assignment]
+        attribution.component_var = pd.Series(
             [-0.01, 0.02], index=[123, True]
         )
         data = attribution.to_dict()
@@ -3244,7 +3244,7 @@ class TestRiskAttributionToDictPostMutationCoercion:
     def test_series_label_collision_last_wins(self) -> None:
         """Labels colliding after ``str()`` conversion resolve last-wins."""
         attribution = RiskAttribution()
-        attribution.weights = pd.Series([0.5, 0.6], index=[123, "123"])  # type: ignore[assignment]
+        attribution.weights = pd.Series([0.5, 0.6], index=[123, "123"])
         assert attribution.to_dict()["weights"] == {"123": 0.6}
 
     def test_numeric_string_not_parsed_at_serialization(self) -> None:

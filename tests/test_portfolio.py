@@ -1268,7 +1268,7 @@ class TestHoldingUnrealizedPnlMutationCoercion:
     def test_mutated_field_yields_plain_float_result(self, field: str, value: object) -> None:
         """Mutating one field with a numpy/Fraction value keeps plain-float results."""
         holding = self._base()
-        setattr(holding, field, value)  # type: ignore[attr-defined]
+        setattr(holding, field, value)
         assert type(holding.unrealized_pnl) is float
         assert type(holding.unrealized_pnl_pct) is float
         assert holding.unrealized_pnl == 5000.0
@@ -1295,7 +1295,7 @@ class TestHoldingUnrealizedPnlMutationCoercion:
         """Mutating any field with an unusable value reports 0.0 for both properties."""
         for field in ("quantity", "avg_cost", "current_price"):
             holding = self._base()
-            setattr(holding, field, value)  # type: ignore[attr-defined]
+            setattr(holding, field, value)
             assert holding.unrealized_pnl == 0.0, field
             assert holding.unrealized_pnl_pct == 0.0, field
 
@@ -1952,7 +1952,7 @@ class TestPortfolioPostMutationCoercion:
     def test_add_noop_refresh_ignores_bad_market_value(self) -> None:
         """The no-op refresh recomputes total from cash plus usable values only."""
         portfolio = self._base()
-        portfolio.holdings["AAPL"].market_value = 10**400  # type: ignore[assignment]
+        portfolio.holdings["AAPL"].market_value = 10**400
         portfolio.add_holding("AAPL", 0, 100.0)
         self._assert_cash_total_plain(portfolio)
         assert portfolio.cash == 90000.0
@@ -2250,8 +2250,8 @@ class TestToDictPostMutationCoercion:
         portfolio = self._portfolio()
         portfolio.add_holding("MSFT", 10, 100.0)
         msft = portfolio.holdings["MSFT"]
-        msft.avg_cost = Decimal(100)  # type: ignore[assignment]
-        msft.current_price = np.float64(120.0)  # type: ignore[assignment]
+        msft.avg_cost = Decimal(100)
+        msft.current_price = np.float64(120.0)
         data = portfolio.to_dict()
         self._assert_portfolio_dict_plain(data)
         assert data["holdings"]["MSFT"]["avg_cost"] == 0.0
@@ -2273,7 +2273,7 @@ class TestToDictPostMutationCoercion:
         portfolio = self._portfolio()
         portfolio.last_rebalance = datetime(2024, 1, 15, 9, 30)
         bad = np.int64(5)
-        portfolio.cash = bad  # type: ignore[assignment]
+        portfolio.cash = bad
         data = portfolio.to_dict()
         assert portfolio.cash is bad
         assert data["cash"] == 5.0

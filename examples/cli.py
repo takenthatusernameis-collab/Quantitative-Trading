@@ -1806,7 +1806,7 @@ def list_strategies() -> int:
             try:
                 instance = cls(name=f"{key}_dummy")
             except (TypeError, ValueError):
-                instance = cls(name="dummy")  # type: ignore
+                instance = cls(name="dummy")
         params = instance.get_parameters()
         param_str = ", ".join(f"{k}={v}" for k, v in params.items())
         desc = getattr(instance, "description", None) or getattr(cls, "description", None)

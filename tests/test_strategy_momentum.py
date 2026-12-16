@@ -45,7 +45,7 @@ class TestMomentumStrategy:
                 MomentumStrategy(threshold=bad)  # type: ignore[arg-type]
         for bad in (float("nan"), float("inf"), float("-inf")):
             with pytest.raises(ValueError):
-                MomentumStrategy(threshold=bad)  # type: ignore[arg-type]
+                MomentumStrategy(threshold=bad)
 
     def test_validate_parameters_accepts_valid_values(self) -> None:
         """Test that valid parameter values are accepted."""

@@ -14,6 +14,9 @@ import quant_trading
 try:
     import tomllib
 except ModuleNotFoundError:  # pragma: no cover
+    # tomllib is stdlib on Python 3.11+; tomli is the optional backport for
+    # older interpreters. Keep the ignore so the fallback import stays silent
+    # when tomllib is absent (environment-conditional import).
     import tomli as tomllib  # type: ignore[import-not-found,no-redef]
 
 ROOT = Path(__file__).resolve().parent.parent

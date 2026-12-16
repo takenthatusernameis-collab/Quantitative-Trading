@@ -281,7 +281,7 @@ def create_ppo_pvo_zero_line_data(symbol: str, direction: str, pvo: bool = False
     if pvo:
         volume = ramp * 10000.0
         close = np.full(len(ramp), 100.0)
-        return ohlcv_with_volume(  # type: ignore[no-any-return]
+        return ohlcv_with_volume(
             symbol,
             close.tolist(),
             volume.tolist(),
@@ -290,7 +290,7 @@ def create_ppo_pvo_zero_line_data(symbol: str, direction: str, pvo: bool = False
             low_factor=0.999,
             open_factor=1.0,
         )
-    return ohlc_from_data(  # type: ignore[no-any-return]
+    return ohlc_from_data(
         symbol,
         ramp.tolist(),
         (ramp * 1.001).tolist(),

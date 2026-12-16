@@ -541,7 +541,7 @@ class TestFileDataProvider:
         def test_bad_values_return_empty_string(self, tmp_path: Path, bad_value):
             _create_test_csv(tmp_path)
             provider = FileDataProvider(tmp_path)
-            provider._name = bad_value  # type: ignore[assignment]
+            provider._name = bad_value
             assert provider._name is bad_value  # stored identity intact
             result = provider.name
             assert result == ""
@@ -571,7 +571,7 @@ class TestFileDataProvider:
             _create_test_csv(tmp_path)
             provider = FileDataProvider(tmp_path)
             value = np.str_("custom")
-            provider._name = value  # type: ignore[assignment]
+            provider._name = value
             result = provider.name
             assert result == "custom"
             assert type(result) is np.str_

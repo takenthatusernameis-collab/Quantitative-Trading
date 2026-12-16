@@ -179,7 +179,7 @@ class TestValidatePeriodsPerYear:
     )
     def test_rejects_invalid(self, periods_per_year: Any) -> None:
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            _validate_periods_per_year(periods_per_year)  # type: ignore[arg-type]
+            _validate_periods_per_year(periods_per_year)
 
     @pytest.mark.parametrize("periods_per_year", [1, 12, 52, 252, 365])
     def test_accepts_valid(self, periods_per_year: int) -> None:
@@ -399,7 +399,7 @@ class TestCalculateSharpeRatio:
     )
     def test_periods_per_year_rejects_invalid(self, bad: Any) -> None:
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            calculate_sharpe_ratio(RETURNS, periods_per_year=bad)  # type: ignore[arg-type]
+            calculate_sharpe_ratio(RETURNS, periods_per_year=bad)
 
 
 class TestCalculateSortinoRatio:
@@ -536,7 +536,7 @@ class TestCalculateSortinoRatio:
     )
     def test_periods_per_year_rejects_invalid(self, bad: Any) -> None:
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            calculate_sortino_ratio(RETURNS, periods_per_year=bad)  # type: ignore[arg-type]
+            calculate_sortino_ratio(RETURNS, periods_per_year=bad)
 
 
 class TestCalculateVar:
@@ -650,7 +650,7 @@ class TestCalculateAlpha:
     )
     def test_periods_per_year_rejects_invalid(self, bad: Any) -> None:
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            calculate_alpha(RETURNS, MARKET_RETURNS, periods_per_year=bad)  # type: ignore[arg-type]
+            calculate_alpha(RETURNS, MARKET_RETURNS, periods_per_year=bad)
 
     @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), True, "0.02"])
     def test_invalid_risk_free_rate_raises(self, bad: Any) -> None:
@@ -696,7 +696,7 @@ class TestCalculateCalmarRatio:
     def test_periods_per_year_rejects_invalid(self, bad: Any) -> None:
         equity = pd.Series([100.0, 110.0, 90.0, 95.0, 98.0])
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            calculate_calmar_ratio(RETURNS, equity, periods_per_year=bad)  # type: ignore[arg-type]
+            calculate_calmar_ratio(RETURNS, equity, periods_per_year=bad)
 
     def test_calmar_uses_aligned_sample(self) -> None:
         """Both the return and the drawdown must come from the shared index."""
@@ -1221,7 +1221,7 @@ class TestCalculateTreynorRatio:
     def test_periods_per_year_rejects_invalid(self, bad: Any) -> None:
         with pytest.raises(ValueError, match="invalid periods_per_year"):
             calculate_treynor_ratio(
-                RETURNS, MARKET_RETURNS, periods_per_year=bad  # type: ignore[arg-type]
+                RETURNS, MARKET_RETURNS, periods_per_year=bad
             )
 
 
@@ -1256,7 +1256,7 @@ class TestCalculateInformationRatio:
     )
     def test_periods_per_year_rejects_invalid(self, bad: Any) -> None:
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            calculate_information_ratio(RETURNS, MARKET_RETURNS, periods_per_year=bad)  # type: ignore[arg-type]
+            calculate_information_ratio(RETURNS, MARKET_RETURNS, periods_per_year=bad)
 
     def test_information_ratio_duplicate_labels_finite(self) -> None:
         returns = pd.Series([0.01, 0.02, 0.03, 0.04], index=["a", "b", "b", "c"])

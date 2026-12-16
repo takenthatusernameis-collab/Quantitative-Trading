@@ -49,9 +49,9 @@ class TestAnchoredVWAPStrategy:
     def test_validate_parameters_rejects_bad_anchor_date(self) -> None:
         """Test that an unparseable anchor date raises ValueError."""
         with pytest.raises(ValueError, match="invalid anchor_date"):
-            AnchoredVWAPStrategy(anchor_date="not-a-date")  # type: ignore[arg-type]
+            AnchoredVWAPStrategy(anchor_date="not-a-date")
         with pytest.raises(ValueError, match="invalid anchor_date"):
-            AnchoredVWAPStrategy(anchor_date="")  # type: ignore[arg-type]
+            AnchoredVWAPStrategy(anchor_date="")
 
     def test_validate_parameters_rejects_non_string_anchor_date(self) -> None:
         """Test that non-string anchor dates are rejected.

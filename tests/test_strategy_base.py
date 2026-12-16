@@ -151,8 +151,8 @@ class TestPositionPlainTypeCoercion:
             "unrealized_pnl": 0.0,
             "realized_pnl": 0.0,
         }
-        kwargs[field] = oversized  # type: ignore[arg-type]
-        position = Position(**kwargs)  # type: ignore[arg-type]
+        kwargs[field] = oversized
+        position = Position(**kwargs)
         self._assert_all_plain_float(position)
         assert getattr(position, field) == 0.0
 
@@ -170,8 +170,8 @@ class TestPositionPlainTypeCoercion:
             "unrealized_pnl": 0.0,
             "realized_pnl": 0.0,
         }
-        kwargs[field] = bad  # type: ignore[arg-type]
-        position = Position(**kwargs)  # type: ignore[arg-type]
+        kwargs[field] = bad
+        position = Position(**kwargs)
         self._assert_all_plain_float(position)
         assert getattr(position, field) == 0.0
 
@@ -192,8 +192,8 @@ class TestPositionPlainTypeCoercion:
             "unrealized_pnl": 0.0,
             "realized_pnl": 0.0,
         }
-        kwargs[field] = bad  # type: ignore[arg-type]
-        position = Position(**kwargs)  # type: ignore[arg-type]
+        kwargs[field] = bad
+        position = Position(**kwargs)
         self._assert_all_plain_float(position)
         assert getattr(position, field) == 0.0
 
@@ -512,8 +512,8 @@ class TestSignalPlainTypeCoercion:
             "strength": 0.5,
             "price": 150.0,
         }
-        kwargs[field] = oversized  # type: ignore[arg-type]
-        signal = Signal(**kwargs)  # type: ignore[arg-type]
+        kwargs[field] = oversized
+        signal = Signal(**kwargs)
         self._assert_plain_floats(signal)
         assert getattr(signal, field) == 0.0
 
@@ -527,8 +527,8 @@ class TestSignalPlainTypeCoercion:
             "strength": 0.5,
             "price": 150.0,
         }
-        kwargs[field] = bad  # type: ignore[arg-type]
-        signal = Signal(**kwargs)  # type: ignore[arg-type]
+        kwargs[field] = bad
+        signal = Signal(**kwargs)
         self._assert_plain_floats(signal)
         assert getattr(signal, field) == 0.0
 
@@ -545,8 +545,8 @@ class TestSignalPlainTypeCoercion:
             "strength": 0.5,
             "price": 150.0,
         }
-        kwargs[field] = bad  # type: ignore[arg-type]
-        signal = Signal(**kwargs)  # type: ignore[arg-type]
+        kwargs[field] = bad
+        signal = Signal(**kwargs)
         self._assert_plain_floats(signal)
         assert getattr(signal, field) == 0.0
 
@@ -873,9 +873,9 @@ class TestSignalTimestampMetadataPostMutationCoercion:
         assert type(data["metadata"]) is dict
         assert data["metadata"] is not mutated
         # Shallow: nested values are shared, top level is a copy.
-        assert data["metadata"]["nested"] is signal.metadata["nested"]  # type: ignore[index]
-        data["metadata"]["mutated"] = True
-        assert "mutated" not in signal.metadata  # type: ignore[operator]
+        assert data["metadata"]["nested"] is signal.metadata["nested"]
+        data["metadata"]["mutated"] = True  # type: ignore[operator]
+        assert "mutated" not in signal.metadata
         json.dumps(data)
         assert signal.metadata is mutated
 
@@ -883,7 +883,7 @@ class TestSignalTimestampMetadataPostMutationCoercion:
         """A Mapping whose iteration fails serializes as {}, no leak."""
 
         class BrokenMapping(UserDict):
-            def keys(self):  # type: ignore[override]
+            def keys(self):
                 raise RuntimeError("boom")
 
         signal = self._make()

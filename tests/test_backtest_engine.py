@@ -267,7 +267,7 @@ class TestTradeCostFeePnlCoercion:
             timestamp=datetime(2024, 1, 1),
         )
         for attr in ("quantity", "price", "commission", "slippage"):
-            setattr(trade, attr, bad)  # type: ignore[assignment]
+            setattr(trade, attr, bad)
             got = trade.cost
             assert got == 0.0
             assert type(got) is float
@@ -285,7 +285,7 @@ class TestTradeCostFeePnlCoercion:
             slippage=0.0005,
         )
         for attr in ("quantity", "price", "commission", "slippage"):
-            setattr(trade, attr, bad)  # type: ignore[assignment]
+            setattr(trade, attr, bad)
             got = trade.fee
             assert got == 0.0
             assert type(got) is float
@@ -825,8 +825,8 @@ class TestBacktestResultMetricPropertiesCoercion:
 
     def test_finite_out_of_range_float_metric_preserved(self) -> None:
         result = BacktestResult.from_dict({})
-        result.metrics.win_rate = 1.5  # type: ignore[assignment]
-        result.metrics.profit_factor = -1.0  # type: ignore[assignment]
+        result.metrics.win_rate = 1.5
+        result.metrics.profit_factor = -1.0
         assert result.win_rate == 1.5
         assert type(result.win_rate) is float
         assert result.profit_factor == -1.0
@@ -1654,8 +1654,8 @@ def test_process_signal_post_mutation_finite_numpy_trades_like_plain() -> None:
     )
     mutated_engine = BacktestEngine(config=config)
     mutated = Signal(symbol="AAPL", action="buy", strength=0.5, price=150.0)
-    mutated.strength = np.float32(0.5)  # type: ignore[assignment]
-    mutated.price = np.int64(150)  # type: ignore[assignment]
+    mutated.strength = np.float32(0.5)
+    mutated.price = np.int64(150)
     mutated_trades: list[Trade] = []
     mutated_engine._process_signal(mutated, mutated_trades, datetime.now())
     assert len(mutated_trades) == 1

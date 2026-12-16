@@ -228,12 +228,12 @@ class TestNumpyScalarParameters:
 
     def test_numpy_fractional_period_rejected(self) -> None:
         with pytest.raises(ValueError, match="invalid period: the value must be an integer"):
-            RSIStrategy(period=np.float32(14.5))  # type: ignore[arg-type]
+            RSIStrategy(period=np.float32(14.5))
 
     def test_numpy_integer_float_parameter_accepted(self) -> None:
-        strategy = RSIStrategy(oversold=np.int64(25))  # type: ignore[arg-type]
+        strategy = RSIStrategy(oversold=np.int64(25))
         assert strategy.oversold == 25
-        strategy = RSIStrategy(oversold=np.float32(25.0))  # type: ignore[arg-type]
+        strategy = RSIStrategy(oversold=np.float32(25.0))
         assert strategy.oversold == 25
 
     def test_numpy_bool_period_rejected(self) -> None:
