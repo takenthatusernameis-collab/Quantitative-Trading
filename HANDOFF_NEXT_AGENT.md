@@ -18,8 +18,11 @@ Rectified the handoff from session 110 (audit the 82 unused `# type: ignore` com
 - Enforcement probe: planted `tests/test_tmp_unused_probe.py` with an unused ignore → mypy reported `[unused-ignore]` under the new config; probe removed.
 - `git diff --check` clean.
 
+### Verified (this session, venv `/home/runner/work/_temp/kilo-tmp/kilo/venv`, mypy 2.4.1, Python 3.14.4)
+- Full default suite: **15414 passed, 16 skipped, 188 deselected** in 385.85s (0:06:25), zero failures — no regressions from sessions 110–113. Closest to session 109 baseline (15412 passed, ~382s).
+- `git status` clean; nothing committed (no commit instruction).
+
 ### Remains unresolved
-- Full-suite re-run still not done since session 109 (15412 passed, ~382s); sessions 110–113 changes were verified with integrity + focused subsets only. Default addopts deselect slow/network marks, which still need API keys.
 - Accidental-bump risk noted, not acted on: mypy is pinned to `python_version = "3.10"`; overriding to 3.11/3.12 for the whole tree currently yields 221/226 errors in 59 files (mostly pandas-stubs interplay, e.g. `quant_trading/data/yfinance_provider.py`). Out of scope here; do not bump casually.
 
 ### Failed approaches / discrepancies found
@@ -28,4 +31,4 @@ Rectified the handoff from session 110 (audit the 82 unused `# type: ignore` com
 - Intervening commits left `black` failing on 2 files (ignore removals shortened lines); fixed formatting-only this session.
 
 ### Next task (one, bounded)
-Run the **full default test suite** and fix any regression with the smallest root-cause change, closing the unresolved item carried since session 109. Reproduce the count first (`/home/runner/work/_temp/kilo-tmp/kilo/venv/bin/python -m pytest --collect-only -q` — expect ~15.4k tests), then run `/home/runner/work/_temp/kilo-tmp/kilo/venv/bin/python -m pytest -q` with a bash timeout of at least 900s (session 109 took ~382s for 15412 passed). If failures appear, re-run the failing subset to confirm, fix the root cause minimally (do not weaken `warn_unused_ignores`, skip tests, or loosen gates to pass), and re-run the subset plus `tests/test_repository_integrity.py`. Finish by updating this handoff with the exact pass/fail counts. Do not commit unless explicitly asked.
+None — full suite green, working tree clean. If starting new work, re-check `git status`/`git diff` first and prefer smallest bounded changes verified with `mypy quant_trading/ examples/ tests/`, `ruff check .`, `black --check`, and `tests/test_repository_integrity.py`. Do not commit unless explicitly asked.
