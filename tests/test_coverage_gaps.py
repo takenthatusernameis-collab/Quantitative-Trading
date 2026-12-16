@@ -1,26 +1,54 @@
-"""Focused tests closing coverage gaps in the priority data/regime modules.
+"""Focused tests closing the remaining reachable coverage gaps.
 
-Covers the reachable uncovered lines in:
-- quant_trading/data/file_provider.py
-- quant_trading/data/tiingo_provider.py
-- quant_trading/regime/detector.py
+Covers the reachable uncovered lines/branches in:
+- quant_trading/backtest/analysis.py — 277, 283, 286 (_safe cycle and
+  fallthrough), 694, 697-698, 699 (BacktestRegimeAnalysis.to_dict segments)
+- quant_trading/backtest/engine.py — 1115 (_safe sequence cycle), 1813
+  (_process_signal with no usable price and no holding)
+- quant_trading/backtest/trade_analysis.py — 304, 308, 341-342
+- quant_trading/monte_carlo/simulator.py — 276, 282, 285 (_safe cycle and
+  fallthrough), 314-315 (_iso exception), 346-347, 349
+  (_serialized_metrics), 1209 (periods_per_year validation)
+- quant_trading/risk/manager.py — 585 (_safe sequence cycle)
+- quant_trading/strategies/base.py — 649->645, 657 (parameter sync); 723 is
+  unreachable: ``set_parameter`` always writes the new value to both the
+  parameter dict and the attribute before the sync check, so the attribute can
+  never be an ``int`` while the parameter is a non-int ``Real``
 
-Unreachable defensive guards (e.g. the overflow branch of _coerce_finite_float
-with no real trigger in this Python, the redundant empty priceData returns in
-the tiingo crypto/forex fetchers, and the unreachable fetch else-branch) are
-noted in the session handoff rather than forced with unrealistic mocks.
+The data/file_provider.py, data/tiingo_provider.py and regime/detector.py
+modules from the previous handoff are already at 100% and remain covered by
+the tests below.
+
+The following defensive lines are unreachable through any normal call and are
+deliberately not forced with unrealistic mocks:
+- data/finnhub_provider.py:401 (empty frames return early at line 384)
+- data/polygon_provider.py:415 (empty results return early at line 394)
+- data/tiingo_provider.py:502, 561 (empty priceData returns at line 497/556)
+- data/tiingo_provider.py:625 (_resolve_symbol always yields stock/crypto/forex)
+- strategies/examples.py:9924, 9951 (num_std > 0 is enforced, so a zero-width
+  channel implies the price sits exactly on the channel boundary)
+- strategies/examples.py:11056 (an empty dropna result implies an all-NaN
+  window, handled earlier at line 11051)
 """
 
 import os
 import pickle
 import time
+from datetime import datetime
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from unittest.mock import patch
 
 import pandas as pd
 import pytest
 
+from quant_trading.backtest.analysis import analyze_regimes
+from quant_trading.backtest.engine import BacktestEngine, BacktestResult
+from quant_trading.backtest.metrics import BacktestMetrics
+from quant_trading.backtest.trade_analysis import (
+    _plain_symbol_stats,
+    _plain_symbol_value,
+)
 from quant_trading.data.file_provider import (
     FileDataProvider,
     FileFormatConfig,
@@ -29,10 +57,22 @@ from quant_trading.data.file_provider import (
 )
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
+from quant_trading.monte_carlo.simulator import (
+    MonteCarloSimulator,
+    _iso,
+    _serialized_metrics,
+)
 from quant_trading.regime.detector import (
     RegimeResult,
     _coerce_finite_float,
     _safe,
+)
+from quant_trading.risk.limits import CheckResult
+from quant_trading.risk.manager import PortfolioRisk
+from quant_trading.strategies.base import Signal
+from quant_trading.strategies.examples import (
+    LinearRegressionChannelStrategy,
+    MovingAverageCrossover,
 )
 
 # ---------------------------------------------------------------------------
@@ -358,13 +398,13 @@ def test_to_dict_segments_non_list_defaults_empty():
     assert result.to_dict()["segments"] == []
 
 
-def test_to_dict_segment_without_callable_to_dict_is_skipped():
+def test_regime_result_segment_without_callable_to_dict_is_skipped():
     """Cover skipping a segment without a callable to_dict (line 560)."""
     result = RegimeResult(segments=[object()])
     assert result.to_dict()["segments"] == []
 
 
-def test_to_dict_segment_to_dict_raising_is_skipped():
+def test_regime_result_segment_to_dict_raising_is_skipped():
     """Cover segment.to_dict raising an exception (lines 563-564)."""
 
     class BadSegment:
@@ -422,3 +462,259 @@ def test_to_dict_segment_to_dict_returning_dict_is_appended():
 
     result = RegimeResult(segments=[GoodSegment()], regimes=[])
     assert result.to_dict()["segments"] == [{"regime": "bull_low_vol", "volatility": 0.1}]
+
+
+# ---------------------------------------------------------------------------
+# backtest/analysis.py: _safe cycle/fallthrough branches and segment handling
+# ---------------------------------------------------------------------------
+
+
+def _make_backtest_result() -> BacktestResult:
+    equity = pd.Series(
+        [100000.0, 101000.0, 99000.0, 102000.0],
+        index=pd.date_range("2024-01-01", periods=4, freq="D"),
+    )
+    return BacktestResult(
+        equity_curve=equity,
+        trades=pd.DataFrame(),
+        positions={},
+        metrics=BacktestMetrics(),
+        start_date=equity.index[0],
+        end_date=equity.index[-1],
+        initial_capital=100000.0,
+        final_value=102000.0,
+        total_return=2000.0,
+        total_return_pct=2.0,
+    )
+
+
+class _SelfReferentialDictSegment:
+    def to_dict(self) -> dict[str, Any]:
+        value: dict[str, Any] = {"a": 1}
+        value["self"] = value
+        return value
+
+
+class _SelfReferentialListSegment:
+    def to_dict(self) -> dict[str, Any]:
+        nested: list[Any] = [1]
+        nested.append(nested)
+        return {"items": nested}
+
+
+class _UnsupportedLeafSegment:
+    def to_dict(self) -> dict[str, Any]:
+        return {"a": object()}
+
+
+class _NoToDictSegment:
+    pass
+
+
+class _RaisingSegment:
+    def to_dict(self) -> dict[str, Any]:
+        raise RuntimeError("boom")
+
+
+class _NonDictSegment:
+    def to_dict(self) -> list[int]:
+        return [1, 2]
+
+
+def _fresh_analysis() -> Any:
+    return analyze_regimes(_make_backtest_result())
+
+
+def test_to_dict_segment_mapping_cycle_is_sanitized_to_none():
+    analysis = _fresh_analysis()
+    analysis.result.segments = [_SelfReferentialDictSegment()]
+    assert analysis.to_dict()["segments"] == [{"a": 1, "self": None}]
+
+
+def test_to_dict_segment_sequence_cycle_is_sanitized_to_none():
+    analysis = _fresh_analysis()
+    analysis.result.segments = [_SelfReferentialListSegment()]
+    assert analysis.to_dict()["segments"] == [{"items": [1, None]}]
+
+
+def test_to_dict_segment_unsupported_leaf_is_sanitized_to_none():
+    analysis = _fresh_analysis()
+    analysis.result.segments = [_UnsupportedLeafSegment()]
+    assert analysis.to_dict()["segments"] == [{"a": None}]
+
+
+def test_to_dict_segment_without_callable_to_dict_is_skipped():
+    analysis = _fresh_analysis()
+    analysis.result.segments = [_NoToDictSegment()]
+    assert analysis.to_dict()["segments"] == []
+
+
+def test_to_dict_segment_to_dict_raising_is_skipped():
+    analysis = _fresh_analysis()
+    analysis.result.segments = [_RaisingSegment()]
+    assert analysis.to_dict()["segments"] == []
+
+
+def test_to_dict_segment_to_dict_returning_non_mapping_is_skipped():
+    analysis = _fresh_analysis()
+    analysis.result.segments = [_NonDictSegment()]
+    assert analysis.to_dict()["segments"] == []
+
+
+# ---------------------------------------------------------------------------
+# backtest/engine.py: _safe sequence cycle and missing signal price
+# ---------------------------------------------------------------------------
+
+
+def test_to_dict_trade_analysis_sequence_cycle():
+    result = _make_backtest_result()
+    nested: list[Any] = [1]
+    nested.append(nested)
+    result.trade_analysis = {"items": nested}
+    assert result.to_dict()["trade_analysis"] == {"items": [1, None]}
+
+
+class _PermissiveRiskManager:
+    """Risk manager that accepts every signal, used to reach the price-less
+    signal path in ``BacktestEngine._process_signal``."""
+
+    def check_signal(self, signal, portfolio_value=None):
+        return CheckResult(passed=True)
+
+
+def test_process_signal_without_price_and_without_holding_returns_early():
+    engine = BacktestEngine(risk_manager=_PermissiveRiskManager())
+    trades: list[Any] = []
+    signal = Signal(symbol="AAPL", action="buy", price=None, timestamp=datetime(2024, 1, 1))
+    engine._process_signal(signal, trades, datetime(2024, 1, 1))
+    assert trades == []
+
+
+# ---------------------------------------------------------------------------
+# backtest/trade_analysis.py: unknown-key scalar branches
+# ---------------------------------------------------------------------------
+
+
+def test_plain_symbol_value_unknown_integral():
+    assert _plain_symbol_value("unknown_key", 7) == 7
+
+
+def test_plain_symbol_value_unknown_unsupported_is_none():
+    assert _plain_symbol_value("unknown_key", object()) is None
+    assert _plain_symbol_value("unknown_key", {1, 2, 3}) is None
+
+
+def test_plain_symbol_stats_non_mapping_inner_value():
+    assert _plain_symbol_stats({"AAPL": "not a mapping"}) == {"AAPL": {}}
+
+
+# ---------------------------------------------------------------------------
+# monte_carlo/simulator.py: _safe branches, _iso, _serialized_metrics,
+# periods_per_year validation
+# ---------------------------------------------------------------------------
+
+
+class _SelfReferentialDictMetrics:
+    def to_dict(self) -> dict[str, Any]:
+        value: dict[str, Any] = {"a": 1}
+        value["self"] = value
+        return value
+
+
+class _SelfReferentialListMetrics:
+    def to_dict(self) -> dict[str, Any]:
+        nested: list[Any] = [1]
+        nested.append(nested)
+        return {"items": nested}
+
+
+class _UnsupportedLeafMetrics:
+    def to_dict(self) -> dict[str, Any]:
+        return {"a": object()}
+
+
+class _RaisingMetrics:
+    def to_dict(self) -> dict[str, Any]:
+        raise RuntimeError("boom")
+
+
+class _NonDictMetrics:
+    def to_dict(self) -> list[int]:
+        return [1, 2]
+
+
+class _BadDatetime(datetime):
+    def isoformat(self, *args, **kwargs):
+        raise RuntimeError("boom")
+
+
+def test_serialized_metrics_mapping_cycle_is_none():
+    assert _serialized_metrics(_SelfReferentialDictMetrics()) == {"a": 1, "self": None}
+
+
+def test_serialized_metrics_sequence_cycle_is_none():
+    assert _serialized_metrics(_SelfReferentialListMetrics()) == {"items": [1, None]}
+
+
+def test_serialized_metrics_unsupported_leaf_is_none():
+    assert _serialized_metrics(_UnsupportedLeafMetrics()) == {"a": None}
+
+
+def test_serialized_metrics_to_dict_raising_is_none():
+    assert _serialized_metrics(_RaisingMetrics()) is None
+
+
+def test_serialized_metrics_to_dict_returning_non_mapping_is_none():
+    assert _serialized_metrics(_NonDictMetrics()) is None
+
+
+def test_iso_exception_is_none():
+    assert _iso(_BadDatetime(2024, 1, 1)) is None
+
+
+def test_monte_carlo_simulator_fractional_periods_per_year_is_rejected():
+    with pytest.raises(ValueError, match="periods_per_year"):
+        MonteCarloSimulator(periods_per_year=0.5)
+
+
+# ---------------------------------------------------------------------------
+# risk/manager.py: _safe sequence cycle in risk attribution serialization
+# ---------------------------------------------------------------------------
+
+
+class _SelfReferentialListAttribution:
+    def to_dict(self) -> dict[str, Any]:
+        nested: list[Any] = [1]
+        nested.append(nested)
+        return {"items": nested}
+
+
+def test_portfolio_risk_to_dict_attribution_sequence_cycle():
+    risk = PortfolioRisk()
+    risk.risk_attribution = _SelfReferentialListAttribution()
+    assert risk.to_dict()["risk_attribution"] == {"items": [1, None]}
+
+
+# ---------------------------------------------------------------------------
+# strategies/base.py: parameter sync branches
+# ---------------------------------------------------------------------------
+
+
+def test_get_parameters_keeps_unknown_parameter():
+    strategy = MovingAverageCrossover(fast_period=5, slow_period=20)
+    strategy.parameters["bogus"] = 1.5
+    assert strategy.get_parameters()["bogus"] == 1.5
+
+
+def test_get_parameters_syncs_float_parameter_to_int_attribute():
+    strategy = MovingAverageCrossover(fast_period=5, slow_period=20)
+    strategy.parameters["slow_period"] = 20.5
+    assert strategy.get_parameters()["slow_period"] == 20
+
+
+def test_set_parameter_syncs_int_attribute_back_to_parameters():
+    strategy = LinearRegressionChannelStrategy(period=5, num_std=2.0)
+    strategy.parameters["period"] = 5.5
+    strategy.set_parameter("period", 5)
+    assert strategy.parameters["period"] == 5
+    assert strategy.period == 5
