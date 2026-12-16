@@ -48,6 +48,8 @@ Covers reachable uncovered branches:
   sync and no-matching-attribute fall-through branches.
 * utils/formatting.py:50-51 -- the ``_finite`` OverflowError branch for an
   oversized Real whose ``math.isfinite`` raises.
+* backtest/report.py:76-77 -- the same ``_finite`` OverflowError branch
+  (duplicate of formatting.py) in the report module's local helper.
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
@@ -62,6 +64,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.backtest.engine import BacktestConfig, BacktestEngine, BacktestResult, Trade
+from quant_trading.backtest.report import _finite as _finite_report
 from quant_trading.backtest.trade_analysis import _plain_symbol_stats, _plain_symbol_value
 from quant_trading.data.file_provider import (
     FileDataProvider,
@@ -716,3 +719,10 @@ class TestFormattingFiniteOverflow:
         """_finite returns default on OverflowError (formatting.py:50-51)."""
         assert _finite(10**400) == 0.0
         assert _finite(10**400, default=-1.0) == -1.0
+
+
+class TestReportFiniteOverflow:
+    def test_report_finite_overflow_error_returns_default(self) -> None:
+        """_finite returns default on OverflowError (backtest/report.py:76-77)."""
+        assert _finite_report(10**400) == 0.0
+        assert _finite_report(10**400, default=-1.0) == -1.0
