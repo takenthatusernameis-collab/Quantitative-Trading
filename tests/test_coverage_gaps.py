@@ -18,26 +18,52 @@ Covers reachable uncovered branches:
 * regime/detector.py:256, :262, :265 -- the cycle-detection and fall-through
   branches of ``_safe``;
 * regime/detector.py:556, :560, :563-564, :565->557, :569 -- the defensive
-  branches of ``RegimeResult.to_dict``.
+  branches of ``RegimeResult.to_dict``;
+* backtest/trade_analysis.py:304 -- the unknown-key ``numbers.Integral`` branch
+  of ``_plain_symbol_value``;
+* backtest/trade_analysis.py:341-342 -- the non-mapping inner value branch of
+  ``_plain_symbol_stats``;
+* risk/manager.py:585 -- the ``_safe`` sequence-cycle branch of
+  ``PortfolioRisk.to_dict``;
+* data/finnhub_provider.py:401 -- the empty-DataFrame branch of
+  ``_parse_candle_response``;
+* data/polygon_provider.py:415 -- the empty-DataFrame branch of
+  ``_parse_aggregates_response``;
+* backtest/analysis.py:277, :283, :286 -- the ``_safe`` mapping-cycle,
+  sequence-cycle, and fall-through branches;
+* backtest/analysis.py:694, :697-698, :699 -- the ``to_dict`` segment branches
+  (non-callable, raising, and non-dict results);
+* backtest/engine.py:1115 -- the ``_safe`` sequence-cycle branch of
+  ``BacktestResult.to_dict``;
+* backtest/engine.py:1813 -- the ``price``-is-``None`` path of
+  ``_process_signal``.
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
 
+from datetime import datetime
 from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock, patch
 
+import numpy as np
 import pandas as pd
 
+from quant_trading.backtest.engine import BacktestConfig, BacktestEngine, BacktestResult, Trade
+from quant_trading.backtest.trade_analysis import _plain_symbol_stats, _plain_symbol_value
 from quant_trading.data.file_provider import (
     FileDataProvider,
     FileFormatConfig,
     FileReader,
     ParquetReader,
 )
+from quant_trading.data.finnhub_provider import FinnhubProvider
+from quant_trading.data.polygon_provider import PolygonProvider
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.regime.detector import RegimeResult
+from quant_trading.risk.manager import PortfolioRisk
+from quant_trading.strategies.base import Signal
 
 STOCK_PRICE_RESPONSE = [
     {
@@ -402,3 +428,178 @@ class TestParquetReaderBranches:
         out = result["default"]
         assert "volume" in out.columns
         assert out["volume"].isna().all()
+
+
+class TestPlainSymbolValueIntegral:
+    def test_plain_symbol_value_unknown_key_integral(self) -> None:
+        """_plain_symbol_value gates an unknown-key Integral via _plain_int (line 304)."""
+
+        assert _plain_symbol_value("unknown_key", np.int64(7)) == 7
+        assert _plain_symbol_value("unknown_key", np.uint32(9)) == 9
+
+
+class TestPlainSymbolStatsNonMapping:
+    def test_plain_symbol_stats_non_mapping_inner_value(self) -> None:
+        """_plain_symbol_stats serializes a non-mapping inner value as {} (lines 341-342)."""
+
+        assert _plain_symbol_stats({"AAPL": "not a mapping"}) == {"AAPL": {}}
+        assert _plain_symbol_stats({"AAPL": 42, "MSFT": ["a", "b"]}) == {"AAPL": {}, "MSFT": {}}
+
+
+class TestRiskManagerSafeSequenceCycle:
+    def test_portfolio_risk_to_dict_safe_sequence_cycle(self) -> None:
+        """PortfolioRisk.to_dict _safe returns None on a sequence cycle (line 585)."""
+
+        class _CyclicAttribution:
+            def to_dict(self) -> dict[str, object]:
+                cycle: list[object] = []
+                cycle.append(cycle)
+                return {"cycle": cycle}
+
+        pr = PortfolioRisk(total_market_value=100000.0, cash=50000.0)
+        pr.risk_attribution = _CyclicAttribution()  # type: ignore[assignment]
+        data = pr.to_dict()
+        assert data["risk_attribution"] == {"cycle": [None]}
+
+
+class TestFinnhubEmptyDataFrame:
+    def test_parse_candle_response_empty_frame_returns_none(self, monkeypatch) -> None:
+        """_parse_candle_response returns None when the DataFrame is empty (line 401)."""
+        real_dataframe = pd.DataFrame
+        monkeypatch.setattr(pd, "DataFrame", lambda *args, **kwargs: real_dataframe())
+        provider = FinnhubProvider(api_key="test")
+        response = {
+            "s": "ok",
+            "t": [1705320000],
+            "o": [185.0],
+            "h": [187.5],
+            "l": [184.0],
+            "c": [186.0],
+            "v": [50000000],
+        }
+        assert provider._parse_candle_response(response, "AAPL") is None
+
+
+class TestPolygonEmptyDataFrame:
+    def test_parse_aggregates_response_empty_frame_returns_none(self, monkeypatch) -> None:
+        """_parse_aggregates_response returns None when the DataFrame is empty (line 415)."""
+        real_dataframe = pd.DataFrame
+        monkeypatch.setattr(pd, "DataFrame", lambda *args, **kwargs: real_dataframe())
+        provider = PolygonProvider(api_key="test")
+        response = {
+            "results": [
+                {
+                    "t": 1705320000000,
+                    "o": 185.0,
+                    "h": 187.5,
+                    "l": 184.0,
+                    "c": 186.0,
+                    "v": 50000000,
+                    "vw": 185.5,
+                    "n": 1000,
+                }
+            ],
+            "status": "OK",
+        }
+        assert provider._parse_aggregates_response(response, "AAPL") is None
+
+
+class TestBacktestAnalysisSafeCycles:
+    def test_safe_mapping_cycle(self) -> None:
+        """_safe short-cycles on a mapping cycle (line 277)."""
+        from quant_trading.backtest.analysis import _safe
+
+        cyclic: dict = {}
+        cyclic["self"] = cyclic
+        assert _safe(cyclic) == {"self": None}
+
+    def test_safe_sequence_cycle(self) -> None:
+        """_safe short-cycles on a sequence cycle (line 283)."""
+        from quant_trading.backtest.analysis import _safe
+
+        cyclic: list = []
+        cyclic.append(cyclic)
+        assert _safe(cyclic) == [None]
+
+    def test_safe_unsupported_type_returns_none(self) -> None:
+        """_safe returns None for types with no branch (line 286)."""
+        from quant_trading.backtest.analysis import _safe
+
+        assert _safe({1, 2, 3}) is None
+
+
+class TestBacktestRegimeAnalysisToDictSegments:
+    def test_to_dict_segment_without_callable_to_dict(self) -> None:
+        """to_dict skips a segment without a callable to_dict (line 694)."""
+
+        from quant_trading.backtest.analysis import BacktestRegimeAnalysis
+
+        analysis = BacktestRegimeAnalysis(
+            result=RegimeResult(),
+            equity_curve=pd.Series([100000.0, 105000.0]),
+        )
+        analysis.result.segments = [object()]  # type: ignore[list-item]
+        assert analysis.to_dict()["segments"] == []
+
+    def test_to_dict_segment_to_dict_raises(self) -> None:
+        """to_dict serializes None when a segment's to_dict raises (lines 697-698)."""
+        from quant_trading.backtest.analysis import BacktestRegimeAnalysis
+
+        analysis = BacktestRegimeAnalysis(
+            result=RegimeResult(),
+            equity_curve=pd.Series([100000.0, 105000.0]),
+        )
+        analysis.result.segments = [_RaisingSegment()]  # type: ignore[list-item]
+        assert analysis.to_dict()["segments"] == []
+
+    def test_to_dict_segment_to_dict_returns_non_dict(self) -> None:
+        """to_dict skips a segment whose to_dict returns a non-dict (line 699)."""
+        from quant_trading.backtest.analysis import BacktestRegimeAnalysis
+
+        analysis = BacktestRegimeAnalysis(
+            result=RegimeResult(),
+            equity_curve=pd.Series([100000.0, 105000.0]),
+        )
+        analysis.result.segments = [_ListReturningSegment()]  # type: ignore[list-item]
+        assert analysis.to_dict()["segments"] == []
+
+
+class TestBacktestEngineSafeSequenceCycle:
+    def test_backtest_result_to_dict_safe_sequence_cycle(self) -> None:
+        """BacktestResult.to_dict _safe returns None on a sequence cycle (line 1115)."""
+        cycle: list = []
+        cycle.append(cycle)
+
+        class _CyclicTradeAnalysis:
+            def to_dict(self) -> dict[str, list]:
+                return {"cycle": cycle}
+
+        dates = pd.date_range("2024-01-01", periods=10, freq="D")
+        equity = pd.Series([100000.0 + step * 10.0 for step in range(10)], index=dates)
+        result = BacktestResult(
+            equity_curve=equity,
+            trades=pd.DataFrame(),
+            positions={},
+            metrics=MagicMock(),
+            start_date=datetime(2024, 1, 1),
+            end_date=datetime(2024, 1, 10),
+            initial_capital=100000.0,
+            final_value=100090.0,
+            total_return=90.0,
+            total_return_pct=0.09,
+        )
+        result.trade_analysis = _CyclicTradeAnalysis()  # type: ignore[assignment]
+        data = result.to_dict()
+        assert data["trade_analysis"] == {"cycle": [None]}
+
+
+class TestProcessSignalPriceNone:
+    def test_process_signal_price_none_no_holding(self) -> None:
+        """_process_signal takes the price-is-None path with no holding (line 1813)."""
+        config = BacktestConfig(initial_capital=100000.0)
+        engine = BacktestEngine(config=config)
+        engine.risk_manager.disable()
+        signal = Signal(symbol="AAPL", action="buy", strength=1.0, price=None)
+        trades: list[Trade] = []
+        engine._process_signal(signal, trades, datetime.now())
+        assert trades == []
