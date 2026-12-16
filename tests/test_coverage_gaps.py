@@ -1,27 +1,111 @@
 """Focused tests for remaining coverage gaps in data providers.
 
-Covers reachable uncovered branches in TiingoProvider:
+Covers reachable uncovered branches:
 
-* the defensive else-branch for an unknown asset class in ``fetch``
-  (quant_trading/data/tiingo_provider.py:625) -- ``_resolve_symbol`` only ever
-  returns "stock", "crypto", or "forex", so this is exercised by monkeypatch;
-* the cache-read failure branch in ``_load_cache`` (tiingo_provider.py:364-365);
-* the cache-write failure branch in ``_save_cache`` (tiingo_provider.py:393-394).
+* file_provider.py:135 -- the abstract ``FileReader.read`` body, invoked
+  directly on the class (abstractness blocks instantiation, not direct calls);
+* file_provider.py:342 and :346 -- ``FileDataProvider._load_symbol`` returning
+  the symbol-keyed DataFrame, or ``None`` when the reader omits the symbol;
+* tiingo_provider.py:502 and :561 -- the empty-``priceData`` missing branches
+  in ``_fetch_crypto_prices``/``_fetch_forex_prices``;
+* tiingo_provider.py:621, :623, :634 -- the crypto/forex routing branches in
+  ``fetch`` and the cache write on a successful fetch;
+* regime/detector.py:120-121 -- the ``OverflowError`` path in
+  ``_coerce_finite_float``;
+* regime/detector.py:256, :262, :265 -- the cycle-detection and fall-through
+  branches of ``_safe``;
+* regime/detector.py:556, :560, :563-564, :565->557, :569 -- the defensive
+  branches of ``RegimeResult.to_dict``.
 
-The remaining uncovered statements (finnhub 401, polygon 415, tiingo 502/561,
-file_provider 135/192-220/342/346, detector 120-121/256/262/265/556/560/563-564/569,
-strategies/base.py 723, strategies/examples.py 9924/9951/11056) are provably
-unreachable through any callable path: each is guarded by an earlier condition
-that already returns, requires an optional dependency (pyarrow) that is not
-installed, is the abstract base ``FileReader.read`` body (``...``), or requires
-a value to be simultaneously an int and a non-int Real. They cannot be covered
-by tests without source changes and are documented in HANDOFF_NEXT_AGENT.md.
+Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
+Still environmentally unreachable without pyarrow/fastparquet:
+file_provider.py 192-220 (ParquetReader parse/symbol/standardize branches).
 """
 
-from unittest.mock import patch
+from typing import cast
+from unittest.mock import MagicMock, patch
 
+import pandas as pd
+
+from quant_trading.data.file_provider import (
+    FileDataProvider,
+    FileFormatConfig,
+    FileReader,
+)
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
+from quant_trading.regime.detector import RegimeResult
+
+STOCK_PRICE_RESPONSE = [
+    {
+        "date": "2024-01-01T00:00:00.000Z",
+        "adjOpen": 185.0,
+        "adjHigh": 187.5,
+        "adjLow": 184.0,
+        "adjClose": 186.0,
+        "adjVolume": 50000000,
+    }
+]
+
+CRYPTO_PRICE_RESPONSE = [
+    {
+        "ticker": "btcusd",
+        "priceData": [
+            {
+                "date": "2024-01-01T00:00:00.000Z",
+                "open": 42000.0,
+                "high": 43000.0,
+                "low": 41000.0,
+                "close": 42500.0,
+                "volume": 1000.0,
+            }
+        ],
+    }
+]
+
+FOREX_PRICE_RESPONSE = [
+    {
+        "ticker": "eurusd",
+        "priceData": [
+            {
+                "date": "2024-01-01T00:00:00.000Z",
+                "open": 1.09,
+                "high": 1.10,
+                "low": 1.08,
+                "close": 1.095,
+                "volume": 1000000.0,
+            }
+        ],
+    }
+]
+
+
+class _PriceDataGetTruthyButItemEmpty(dict):
+    """A mapping whose .get("priceData") is truthy but ["priceData"] is empty."""
+
+    def get(self, key, default=None):
+        if key == "priceData":
+            return [{}]
+        return super().get(key, default)
+
+    def __getitem__(self, key):
+        if key == "priceData":
+            return []
+        return super().__getitem__(key)
+
+
+def _write_ohlcv_csv(path) -> None:
+    df = pd.DataFrame(
+        {
+            "date": pd.date_range("2024-01-01", periods=3, freq="D"),
+            "open": [100.0, 101.0, 102.0],
+            "high": [101.0, 102.0, 103.0],
+            "low": [99.0, 100.0, 101.0],
+            "close": [100.5, 101.5, 102.5],
+            "volume": [1000, 1100, 1200],
+        }
+    )
+    df.to_csv(path, index=False)
 
 
 @patch("quant_trading.data.tiingo_provider.requests.get")
@@ -64,3 +148,189 @@ def test_tiingo_save_cache_unwritable_path(tmp_path) -> None:
     unwritable = tmp_path / "nonexistent_dir" / "cache.pkl"
     provider._save_cache(str(unwritable), FetchResult())
     assert not unwritable.exists()
+
+
+class TestFileReaderAbstractRead:
+    def test_abstract_read_body_executes_directly(self, tmp_path) -> None:
+        """Calling the abstract FileReader.read body runs its ellipsis (line 135)."""
+        result = FileReader.read(cast(FileReader, object()), tmp_path / "x.csv", FileFormatConfig())
+        assert result is None
+
+
+class TestFileDataProviderLoadSymbol:
+    def test_load_symbol_returns_symbol_keyed_frame(self, tmp_path, monkeypatch) -> None:
+        """_load_symbol returns the DataFrame keyed by the symbol (line 342)."""
+        _write_ohlcv_csv(tmp_path / "AAPL.csv")
+        provider = FileDataProvider(tmp_path)
+        frame = pd.DataFrame(
+            {
+                "open": [1.0],
+                "high": [2.0],
+                "low": [3.0],
+                "close": [4.0],
+                "volume": [5.0],
+            }
+        )
+        monkeypatch.setattr(provider._reader, "read", lambda path, config: {"AAPL": frame})
+        assert provider._load_symbol("AAPL") is frame
+
+    def test_load_symbol_returns_none_without_symbol_key(self, tmp_path, monkeypatch) -> None:
+        """_load_symbol returns None when the reader omits the symbol (line 346)."""
+        _write_ohlcv_csv(tmp_path / "AAPL.csv")
+        provider = FileDataProvider(tmp_path)
+        frame = pd.DataFrame(
+            {
+                "open": [1.0],
+                "high": [2.0],
+                "low": [3.0],
+                "close": [4.0],
+                "volume": [5.0],
+            }
+        )
+        monkeypatch.setattr(provider._reader, "read", lambda path, config: {"MSFT": frame})
+        assert provider._load_symbol("AAPL") is None
+
+
+class TestTiingoFetchBranches:
+    @patch("quant_trading.data.tiingo_provider.requests.get")
+    def test_fetch_routes_crypto_to_crypto_prices(self, mock_get) -> None:
+        """fetch routes a crypto symbol to _fetch_crypto_prices (line 621)."""
+        response = MagicMock()
+        response.json.return_value = CRYPTO_PRICE_RESPONSE
+        mock_get.return_value = response
+        provider = TiingoProvider(api_key="test_key", cache_dir="", rate_limit=0)
+        with patch.object(provider, "_resolve_symbol", return_value=("btcusd", "crypto")):
+            result = provider.fetch(["BTC/USD"])
+
+        assert result.is_success
+        assert "btcusd" in result.data
+
+    @patch("quant_trading.data.tiingo_provider.requests.get")
+    def test_fetch_routes_forex_to_forex_prices(self, mock_get) -> None:
+        """fetch routes a forex symbol to _fetch_forex_prices (line 623)."""
+        response = MagicMock()
+        response.json.return_value = FOREX_PRICE_RESPONSE
+        mock_get.return_value = response
+        provider = TiingoProvider(api_key="test_key", cache_dir="", rate_limit=0)
+        with patch.object(provider, "_resolve_symbol", return_value=("eurusd", "forex")):
+            result = provider.fetch(["EUR/USD"])
+
+        assert result.is_success
+        assert "eurusd" in result.data
+
+    @patch("quant_trading.data.tiingo_provider.requests.get")
+    def test_fetch_crypto_empty_price_data_returns_missing(self, mock_get) -> None:
+        """_fetch_crypto_prices reports missing when priceData is empty (line 502)."""
+        response = MagicMock()
+        response.json.return_value = [_PriceDataGetTruthyButItemEmpty()]
+        mock_get.return_value = response
+        provider = TiingoProvider(api_key="test_key", cache_dir="", rate_limit=0)
+        with patch.object(provider, "_resolve_symbol", return_value=("btcusd", "crypto")):
+            result = provider.fetch(["BTC/USD"])
+
+        assert "btcusd" in result.missing
+        assert not result.data
+        assert not result.is_success
+
+    @patch("quant_trading.data.tiingo_provider.requests.get")
+    def test_fetch_forex_empty_price_data_returns_missing(self, mock_get) -> None:
+        """_fetch_forex_prices reports missing when priceData is empty (line 561)."""
+        response = MagicMock()
+        response.json.return_value = [_PriceDataGetTruthyButItemEmpty()]
+        mock_get.return_value = response
+        provider = TiingoProvider(api_key="test_key", cache_dir="", rate_limit=0)
+        with patch.object(provider, "_resolve_symbol", return_value=("eurusd", "forex")):
+            result = provider.fetch(["EUR/USD"])
+
+        assert "eurusd" in result.missing
+        assert not result.data
+        assert not result.is_success
+
+    def test_fetch_writes_cache_on_success(self, tmp_path) -> None:
+        """fetch calls _save_cache when a stock fetch succeeds (line 634)."""
+        response = MagicMock()
+        response.json.return_value = STOCK_PRICE_RESPONSE
+        provider = TiingoProvider(api_key="test_key", cache_dir=str(tmp_path), rate_limit=0)
+        with (
+            patch("quant_trading.data.tiingo_provider.requests.get") as mock_get,
+            patch.object(provider, "_resolve_symbol", return_value=("aapl", "stock")),
+        ):
+            mock_get.return_value = response
+            result = provider.fetch(["AAPL"])
+
+        assert result.is_success
+        assert any(tmp_path.iterdir())
+
+
+class _RaisingSegment:
+    def to_dict(self):
+        raise RuntimeError("boom")
+
+
+class _ListReturningSegment:
+    def to_dict(self):
+        return []
+
+
+class TestCoerceFiniteFloat:
+    def test_coerce_finite_float_overflow_error(self) -> None:
+        """_coerce_finite_float returns None on OverflowError (lines 120-121)."""
+        from quant_trading.regime.detector import _coerce_finite_float
+
+        assert _coerce_finite_float(10**400) is None
+
+
+class TestSafeCyclesAndFallback:
+    def test_safe_self_referential_mapping(self) -> None:
+        """_safe short-cycles on a mapping cycle (line 256)."""
+        from quant_trading.regime.detector import _safe
+
+        cyclic: dict = {}
+        cyclic["self"] = cyclic
+        assert _safe(cyclic) == {"self": None}
+
+    def test_safe_self_referential_sequence(self) -> None:
+        """_safe short-cycles on a sequence cycle (line 262)."""
+        from quant_trading.regime.detector import _safe
+
+        cyclic: list = []
+        cyclic.append(cyclic)
+        assert _safe(cyclic) == [None]
+
+    def test_safe_unsupported_type_returns_none(self) -> None:
+        """_safe returns None for types with no branch (line 265)."""
+        from quant_trading.regime.detector import _safe
+
+        assert _safe({1, 2, 3}) is None
+
+
+class TestRegimeResultToDictDefensiveBranches:
+    def test_to_dict_segments_not_list_replaced(self) -> None:
+        """to_dict replaces a non-list/tuple segments attribute (line 556)."""
+        result = RegimeResult()
+        del result.segments
+        assert result.to_dict()["segments"] == []
+
+    def test_to_dict_segment_without_to_dict_skipped(self) -> None:
+        """to_dict skips segments without a callable to_dict (line 560)."""
+        result = RegimeResult()
+        result.segments = [object()]  # type: ignore[list-item]
+        assert result.to_dict()["segments"] == []
+
+    def test_to_dict_segment_to_dict_raises(self) -> None:
+        """to_dict serializes None when a segment's to_dict raises (lines 563-564)."""
+        result = RegimeResult()
+        result.segments = [_RaisingSegment()]  # type: ignore[list-item]
+        assert result.to_dict()["segments"] == []
+
+    def test_to_dict_segment_to_dict_returns_non_dict(self) -> None:
+        """to_dict skips a segment whose to_dict returns a non-dict (line 565->557)."""
+        result = RegimeResult()
+        result.segments = [_ListReturningSegment()]  # type: ignore[list-item]
+        assert result.to_dict()["segments"] == []
+
+    def test_to_dict_regimes_not_list_replaced(self) -> None:
+        """to_dict replaces a non-list/tuple regimes attribute (line 569)."""
+        result = RegimeResult()
+        del result.regimes
+        assert result.to_dict()["regimes"] == []
