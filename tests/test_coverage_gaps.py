@@ -95,8 +95,8 @@ Covers reachable uncovered branches:
   (line 214); reached by ``_coerce_datetime(None)`` and by a datetime passed
   through, by ``_coerce_datetime("2024-01-15T12:30:45")``, by
   ``_coerce_datetime("not-a-date")``, and by ``_coerce_datetime(object())``.
-
-Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
+* risk/limits.py:245 -- the ``return abs(position.market_value)`` in
+  ``gross_exposure``, reached by a long and a short ``Position``.
 """
 
 from datetime import datetime, timezone
@@ -127,10 +127,11 @@ from quant_trading.risk.limits import (
     _coerce_finite_float,
     _iso,
     _validate_init_param,
+    gross_exposure,
 )
 from quant_trading.risk.limits import _finite as _finite_limits
 from quant_trading.risk.manager import PortfolioRisk
-from quant_trading.strategies.base import Signal, Strategy
+from quant_trading.strategies.base import Position, Signal, Strategy
 from quant_trading.utils.formatting import _finite
 
 STOCK_PRICE_RESPONSE = [
@@ -929,3 +930,16 @@ class TestCoerceDatetime:
         """_coerce_datetime returns None for unexpected types (risk/limits.py:214)."""
         assert _coerce_datetime(object()) is None
         assert _coerce_datetime(42) is None
+
+
+class TestGrossExposure:
+    def test_gross_exposure_absolute_market_value(self) -> None:
+        """gross_exposure returns abs(position.market_value) (risk/limits.py:245).
+
+        A short position counts with the same magnitude as a long position of
+        equal size, since exposure is measured on the absolute market value.
+        """
+        long_pos = Position(symbol="AAPL", quantity=10, avg_price=150.0, current_price=150.0)
+        short_pos = Position(symbol="AAPL", quantity=-10, avg_price=150.0, current_price=150.0)
+        assert gross_exposure(long_pos) == 1500.0
+        assert gross_exposure(short_pos) == 1500.0
