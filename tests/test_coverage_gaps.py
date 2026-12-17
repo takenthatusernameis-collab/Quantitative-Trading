@@ -97,6 +97,10 @@ Covers reachable uncovered branches:
   ``_coerce_datetime("not-a-date")``, and by ``_coerce_datetime(object())``.
 * risk/limits.py:245 -- the ``return abs(position.market_value)`` in
   ``gross_exposure``, reached by a long and a short ``Position``.
+* risk/limits.py:341 -- the ``return {...}`` body of ``PositionLimit.to_dict``,
+  reached by calling ``to_dict()`` on a ``PositionLimit``;
+* risk/limits.py:374-376 -- the ``from_dict`` known-fields filter and
+  constructor call, reached by deserializing a partial dictionary.
 """
 
 from datetime import datetime, timezone
@@ -123,6 +127,7 @@ from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.regime.detector import RegimeResult
 from quant_trading.risk.limits import (
+    PositionLimit,
     _coerce_datetime,
     _coerce_finite_float,
     _iso,
@@ -943,3 +948,28 @@ class TestGrossExposure:
         short_pos = Position(symbol="AAPL", quantity=-10, avg_price=150.0, current_price=150.0)
         assert gross_exposure(long_pos) == 1500.0
         assert gross_exposure(short_pos) == 1500.0
+
+
+class TestPositionLimitSerialization:
+    def test_to_dict_returns_all_fields(self) -> None:
+        """PositionLimit.to_dict serializes all four fields (risk/limits.py:341-346)."""
+        pl = PositionLimit(
+            max_size=0.2,
+            max_value=100000.0,
+            stop_loss_pct=0.05,
+            take_profit_pct=0.15,
+        )
+        assert pl.to_dict() == {
+            "max_size": 0.2,
+            "max_value": 100000.0,
+            "stop_loss_pct": 0.05,
+            "take_profit_pct": 0.15,
+        }
+
+    def test_from_dict_uses_defaults_for_missing_keys(self) -> None:
+        """PositionLimit.from_dict falls back to defaults for missing keys (risk/limits.py:374-376)."""
+        restored = PositionLimit.from_dict({"max_size": 0.2, "max_value": 100000.0})
+        assert restored.max_size == 0.2
+        assert restored.max_value == 100000.0
+        assert restored.stop_loss_pct == 0.05
+        assert restored.take_profit_pct == 0.15
