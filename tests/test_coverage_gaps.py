@@ -130,10 +130,18 @@ Covers reachable uncovered branches:
     with a positive finite value, and by calling it with non-positive and
     non-finite values;
  * risk/limits.py:737-741 -- the ``leverage`` body (coerce portfolio value,
-    non-positive/non-finite guard returning 0.0, and the gross-exposure-to-value
-    division), reached by calling ``leverage`` on a dict of positions with a
-    positive finite value, and by calling it with non-positive and non-finite
-    values;
+     non-positive/non-finite guard returning 0.0, and the gross-exposure-to-value
+     division), reached by calling ``leverage`` on a dict of positions with a
+     positive finite value, and by calling it with non-positive and non-finite
+     values;
+ * risk/limits.py:776-824 -- the ``PortfolioLimit.check`` body (violation list
+     initialization, portfolio value/peak coercion, the max-positions count
+     check, the per-position size check with the non-coercible-value fallback,
+     the drawdown check, the portfolio-risk check, the leverage check, and the
+     final return), reached by calling ``check`` with empty positions, with too
+     many positions, with an oversized position, with a drawdown beyond the
+     limit, with portfolio risk above the limit, and with leverage above the
+     limit;
 """
 
 from datetime import datetime, timezone
@@ -1190,3 +1198,61 @@ class TestPortfolioLimitLeverage:
         assert pl.leverage(positions, portfolio_value=float("inf")) == 0.0
         assert pl.leverage(positions, portfolio_value=float("nan")) == 0.0
         assert pl.leverage(positions, portfolio_value=None) == 0.0
+
+
+class TestPortfolioLimitCheck:
+    def test_empty_positions_returns_no_violations(self) -> None:
+        """check returns an empty list for no positions (risk/limits.py:776-777, :824)."""
+        pl = PortfolioLimit()
+        assert pl.check({}, portfolio_value=100000.0, peak_value=100000.0) == []
+
+    def test_too_many_positions_yields_count_violation(self) -> None:
+        """check reports a max_positions violation (risk/limits.py:784-787)."""
+        pl = PortfolioLimit(max_positions=2)
+        positions = {
+            f"SYM{i}": Position(symbol=f"SYM{i}", quantity=1, avg_price=10.0, current_price=10.0)
+            for i in range(3)
+        }
+        violations = pl.check(positions, portfolio_value=100000.0, peak_value=100000.0)
+        assert any("exceeds max 2" in v for v in violations)
+
+    def test_position_size_violation_and_non_coercible_value_fallback(self) -> None:
+        """check reports a size violation; non-coercible value falls back to 0% (risk/limits.py:778-783, :792-799)."""
+        pl = PortfolioLimit(max_position_size=0.1)
+        pos = Position(symbol="AAPL", quantity=100, avg_price=100.0, current_price=200.0)
+        violations = pl.check({"AAPL": pos}, portfolio_value=100000.0, peak_value=100000.0)
+        assert any("Position AAPL size 20.00% exceeds max 10.00%" in v for v in violations)
+        # A non-coercible portfolio value makes the per-position percentage fall
+        # back to 0, so no size violation is raised.
+        violations = pl.check({"AAPL": pos}, portfolio_value="nan", peak_value=100000.0)
+        assert not any("size" in v for v in violations)
+
+    def test_drawdown_violation(self) -> None:
+        """check reports a drawdown violation (risk/limits.py:802-810)."""
+        pl = PortfolioLimit(max_drawdown=0.20)
+        pos = Position(symbol="AAPL", quantity=1, avg_price=10.0, current_price=10.0)
+        violations = pl.check({"AAPL": pos}, portfolio_value=79000.0, peak_value=100000.0)
+        assert any("Drawdown" in v for v in violations)
+
+    def test_portfolio_risk_violation(self) -> None:
+        """check reports a portfolio risk violation (risk/limits.py:812-816)."""
+        pl = PortfolioLimit(stop_loss_pct=0.05)
+        positions = {
+            "AAPL": Position(symbol="AAPL", quantity=200, avg_price=150.0, current_price=150.0),
+            "MSFT": Position(symbol="MSFT", quantity=200, avg_price=150.0, current_price=150.0),
+            "FLAT": Position(symbol="FLAT", quantity=0, avg_price=100.0, current_price=100.0),
+        }
+        # risk = 2 * (200 * 150 * 0.05) = 3000; risk_pct = 3000 / 100000 = 0.03 > 0.02
+        violations = pl.check(positions, portfolio_value=100000.0, peak_value=100000.0)
+        assert any("Portfolio risk" in v for v in violations)
+
+    def test_leverage_violation(self) -> None:
+        """check reports a leverage violation (risk/limits.py:818-822)."""
+        pl = PortfolioLimit(max_leverage=1.0)
+        positions = {
+            "AAPL": Position(symbol="AAPL", quantity=1000, avg_price=150.0, current_price=150.0),
+            "MSFT": Position(symbol="MSFT", quantity=500, avg_price=100.0, current_price=100.0),
+        }
+        # gross = 150000 + 50000 = 200000; leverage = 200000 / 100000 = 2.0 > 1.0
+        violations = pl.check(positions, portfolio_value=100000.0, peak_value=100000.0)
+        assert any("Portfolio leverage" in v for v in violations)
