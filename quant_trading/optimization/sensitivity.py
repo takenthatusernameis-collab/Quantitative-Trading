@@ -296,7 +296,7 @@ def prepare_sensitivity_data(
         np.float64(1.5)
     """
     if not all_results:
-        return pd.DataFrame()  # type: ignore[no-any-return]
+        return pd.DataFrame()
 
     rows: list[dict[str, Any]] = []
     for result in all_results:
@@ -317,7 +317,7 @@ def prepare_sensitivity_data(
                 row[k] = params.get(k, np.nan)
         rows.append(row)
 
-    return pd.DataFrame(rows)  # type: ignore[no-any-return]
+    return pd.DataFrame(rows)
 
 
 def create_2d_sensitivity_heatmap(
