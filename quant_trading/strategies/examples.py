@@ -11052,11 +11052,8 @@ class ConnorsRSIStrategy(Strategy):
                 percent_rank.iloc[i] = 50.0
             else:
                 valid_window = window.dropna()
-                if len(valid_window) == 0:
-                    percent_rank.iloc[i] = 50.0
-                else:
-                    rank = (valid_window <= current_return).sum()
-                    percent_rank.iloc[i] = (rank / len(valid_window)) * 100.0
+                rank = (valid_window <= current_return).sum()
+                percent_rank.iloc[i] = (rank / len(valid_window)) * 100.0
         return percent_rank
 
     def _calculate_crsi(self, df: pd.DataFrame) -> pd.Series:

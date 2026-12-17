@@ -259,3 +259,40 @@ Executed the prior close-out assignment (run the full suite and confirm the cove
 ### Next task (one, bounded)
 
 Optional cleanup only: delete the now-proven-unreachable `if len(valid_window) == 0:` branch in `_calculate_percent_rank` (`quant_trading/strategies/examples.py:11054-11056`) so `strategies/examples.py` reaches 100% statement/branch coverage, then re-run the full suite with coverage. This is safe only if you accept removing a defensive guard for an impossible input; the alternative is to leave it and accept 99% with one documented dead line. Do not commit unless asked; the harness checkpoint commits.
+
+## Session 2026-12-17 (continued 7) — COMPLETED (handoff to next agent)
+
+### Task executed (this session)
+
+Executed the prior agent's optional cleanup: removed the provably unreachable `if len(valid_window) == 0:` guard in `_calculate_percent_rank` (`quant_trading/strategies/examples.py`, former lines 11054-11056).
+
+Proof: `rank_period` is validated `> 0`, so `window` is non-empty; the preceding `window.isna().all()` check means at least one element is non-NA; `dropna` and `isna` share the same NA mask, so `len(window.dropna()) > 0` always. Confirmed equivalence across numeric, object-with-None, nullable `Int64` (`pd.NA`), datetime NaT, and object-with-list dtypes. Full-suite coverage had never executed line 11056, confirming it was dead.
+
+### What changed (this session)
+
+- `quant_trading/strategies/examples.py`: collapsed the redundant if/else (4 lines -> 2). No behavior change: the all-NA path still returns 50.0 via the outer guard, the normal path still computes `rank / len(valid_window)`.
+- No test changes required.
+
+### Verified (this session)
+
+- Full suite with coverage (`python -m coverage run -m pytest -q`): **15635 passed, 17 skipped, 189 deselected, 1 warning in 443.17s**; coverage **TOTAL 13751 stmts, 0 miss, 4860 branches, 0 BrPart, 100%**; 45 files skipped as fully covered.
+- `coverage report -m quant_trading/strategies/examples.py`: **100%** (3106 stmts, 0 miss, 992 branches, 0 BrPart).
+- All previously deselected subsets pass: `-m slow` -> **181 passed** (454.80s); `-m network` -> **8 passed** (8.17s). 15635 + 181 + 8 + 17 skipped = 15841 collected, every test accounted for.
+- `python -m mypy quant_trading examples tests`: Success, no issues (258 files).
+- `python -m black --check quant_trading tests examples`: clean (258 files); `python -m ruff check ...`: clean.
+- `git diff --check` clean; diff is only the 4-line collapse in `examples.py`.
+
+### Approaches that failed / do not repeat
+
+- Trying to force the old branch via pandas edge cases: impossible (`dropna`/`isna` share the mask; any window passing the `isna().all()` guard has a non-empty dropna result). Do not add tests for unreachable code and do not re-add the guard for coverage alone.
+- Sizing gaps from a partial/`.coverage` run: the prior 2773-line `examples.py` claim was an artifact. Always use a full-suite coverage report before declaring a gap.
+
+### Remains unresolved
+
+- None for the campaign: all 13751 statements/branches are 100%; full suite, slow subset, and network subset green; mypy/black/ruff clean.
+- The 17 skips are intentional defensive-branch assertions (strategies returning None/skips on NaN/missing columns/zero price), not failures.
+- No known lint, format, type, or test failures.
+
+### Next task (one, bounded)
+
+No bounded work remains from this campaign. Recommended next step: close out (the harness checkpoint commits the `examples.py` collapse). If a new task is assigned, reproduce/verify it before editing and do not re-run coverage-gap hunting — the tree is saturated at 100% coverage. Do not commit unless asked.
