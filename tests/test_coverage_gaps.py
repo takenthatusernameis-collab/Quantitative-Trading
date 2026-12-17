@@ -860,7 +860,7 @@ class TestSimulatorPeriodsPerYearValidation:
         from quant_trading.monte_carlo.simulator import MonteCarloSimulator
 
         with pytest.raises(ValueError, match="invalid periods_per_year"):
-            MonteCarloSimulator(periods_per_year=0.5)
+            MonteCarloSimulator(periods_per_year=0.5)  # type: ignore[arg-type]
 
 
 class _IntAttrFloatParamStrategy(Strategy):
@@ -1173,8 +1173,8 @@ class TestValidateInitParam:
 class TestLimitsIso:
     def test_iso_non_datetime_returns_none(self) -> None:
         """_iso returns None for non-datetime input (risk/limits.py:177)."""
-        assert _iso("2024-01-15") is None
-        assert _iso(42) is None
+        assert _iso("2024-01-15") is None  # type: ignore[arg-type]
+        assert _iso(42) is None  # type: ignore[arg-type]
 
     def test_iso_isoformat_raise_returns_none(self) -> None:
         """_iso returns None when isoformat() raises (risk/limits.py:179-182)."""
@@ -1295,14 +1295,14 @@ class TestPositionLimitCheck:
 class TestPortfolioLimitMaxPositions:
     def test_integral_float_max_positions_is_coerced_to_int(self) -> None:
         """An integral float max_positions is coerced to int (risk/limits.py:538, :542)."""
-        pl = PortfolioLimit(max_positions=3.0)
+        pl = PortfolioLimit(max_positions=3.0)  # type: ignore[arg-type]
         assert pl.max_positions == 3
         assert isinstance(pl.max_positions, int)
 
     def test_fractional_max_positions_raises_value_error(self) -> None:
         """A fractional max_positions raises ValueError (risk/limits.py:538-541)."""
         with pytest.raises(ValueError, match="invalid max_positions: the value must be an integer"):
-            PortfolioLimit(max_positions=2.5)
+            PortfolioLimit(max_positions=2.5)  # type: ignore[arg-type]
 
 
 class TestPortfolioLimitToDict:
@@ -1411,7 +1411,7 @@ class TestPortfolioLimitPortfolioRiskPct:
         assert pl.portfolio_risk_pct(positions, portfolio_value=-100.0) == 0.0
         assert pl.portfolio_risk_pct(positions, portfolio_value=float("inf")) == 0.0
         assert pl.portfolio_risk_pct(positions, portfolio_value=float("nan")) == 0.0
-        assert pl.portfolio_risk_pct(positions, portfolio_value=None) == 0.0
+        assert pl.portfolio_risk_pct(positions, portfolio_value=None) == 0.0  # type: ignore[arg-type]
 
 
 class TestPortfolioLimitLeverage:
@@ -1441,7 +1441,7 @@ class TestPortfolioLimitLeverage:
         assert pl.leverage(positions, portfolio_value=-100.0) == 0.0
         assert pl.leverage(positions, portfolio_value=float("inf")) == 0.0
         assert pl.leverage(positions, portfolio_value=float("nan")) == 0.0
-        assert pl.leverage(positions, portfolio_value=None) == 0.0
+        assert pl.leverage(positions, portfolio_value=None) == 0.0  # type: ignore[arg-type]
 
 
 class TestPortfolioLimitCheck:
@@ -1468,7 +1468,7 @@ class TestPortfolioLimitCheck:
         assert any("Position AAPL size 20.00% exceeds max 10.00%" in v for v in violations)
         # A non-coercible portfolio value makes the per-position percentage fall
         # back to 0, so no size violation is raised.
-        violations = pl.check({"AAPL": pos}, portfolio_value="nan", peak_value=100000.0)
+        violations = pl.check({"AAPL": pos}, portfolio_value="nan", peak_value=100000.0)  # type: ignore[arg-type]
         assert not any("size" in v for v in violations)
 
     def test_drawdown_violation(self) -> None:
@@ -1940,7 +1940,7 @@ class TestStrategiesConvenienceFunctions:
 class _FactoryTestStrategy(Strategy):
     """A minimal Strategy subclass used to exercise the registry branches."""
 
-    def generate_signals(self, data):  # type: ignore[override]
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         return []
 
 
@@ -2075,7 +2075,7 @@ class _BoolParamStrategy(Strategy):
     def __init__(self, name: str = "Test", parameters: dict[str, object] | None = None) -> None:
         super().__init__(name, parameters or {"enabled": True})
 
-    def generate_signals(self, data):  # type: ignore[override]
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         return []
 
 
@@ -2090,7 +2090,7 @@ class _RollingValidateStrategy(Strategy):
         if self.period <= 0:
             raise ValueError("period must be positive")
 
-    def generate_signals(self, data):  # type: ignore[override]
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         return []
 
 
@@ -2103,7 +2103,7 @@ class _AlwaysFailingStrategy(Strategy):
     def validate_parameters(self) -> None:
         raise ValueError("always fails")
 
-    def generate_signals(self, data):  # type: ignore[override]
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         return []
 
 
@@ -2163,7 +2163,7 @@ class TestSignalSerialization:
                 raise RuntimeError("boom")
 
         assert (
-            Signal(symbol="AAPL", action="buy", timestamp="not-a-date").to_dict()["timestamp"]
+            Signal(symbol="AAPL", action="buy", timestamp="not-a-date").to_dict()["timestamp"]  # type: ignore[arg-type]
             is None
         )
         assert (
@@ -2181,13 +2181,13 @@ class TestSignalSerialization:
 
     def test_to_dict_metadata_symbol_action(self) -> None:
         assert (
-            Signal(symbol="AAPL", action="buy", metadata="not-a-mapping").to_dict()["metadata"]
+            Signal(symbol="AAPL", action="buy", metadata="not-a-mapping").to_dict()["metadata"]  # type: ignore[arg-type]
             == {}
         )
         assert Signal(symbol="AAPL", action="buy", metadata={"k": "v"}).to_dict()["metadata"] == {
             "k": "v"
         }
-        data = Signal(symbol=123, action=None).to_dict()
+        data = Signal(symbol=123, action=None).to_dict()  # type: ignore[arg-type]
         assert data["symbol"] == ""
         assert data["action"] == "hold"
 
@@ -2205,7 +2205,7 @@ class TestSignalSerialization:
                 return 1
 
         assert (
-            Signal(symbol="AAPL", action="buy", metadata=_RaisingMapping()).to_dict()["metadata"]
+            Signal(symbol="AAPL", action="buy", metadata=_RaisingMapping()).to_dict()["metadata"]  # type: ignore[arg-type]
             == {}
         )
 
@@ -2275,14 +2275,14 @@ class TestStrategyBaseCoverage:
 
     def test_validate_parameters_default(self) -> None:
         class _Plain(Strategy):
-            def generate_signals(self, data):  # type: ignore[override]
+            def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
                 return []
 
         _Plain("T").validate_parameters()
 
     def test_update_positions(self) -> None:
         class _Plain(Strategy):
-            def generate_signals(self, data):  # type: ignore[override]
+            def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
                 return []
 
         strategy = _Plain("T")
@@ -2340,7 +2340,7 @@ class TestStrategyManagerCoverage:
         manager = StrategyManager()
 
         class _Plain(Strategy):
-            def generate_signals(self, data):  # type: ignore[override]
+            def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
                 return []
 
         one = _Plain("One")

@@ -6344,7 +6344,7 @@ class TestFiniteOrZero:
             (Decimal("1.5"), 1.5),
         ]
         for value, expected in cases:
-            result = _finite_or_zero(value)
+            result = _finite_or_zero(value)  # type: ignore[arg-type]
             assert type(result) is float
             assert result == expected
 
