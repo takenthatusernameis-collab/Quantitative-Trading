@@ -82,7 +82,12 @@ Covers reachable uncovered branches:
   whose ``math.isfinite`` raises);
 * risk/limits.py:147 -- the final ``raise ValueError`` in
   ``_validate_init_param`` for non-finite values and predicate failures
-  (reached by ``float("inf")`` and by a predicate that returns ``False``).
+  (reached by ``float("inf")`` and by a predicate that returns ``False``);
+* risk/limits.py:177-183 -- the ``_iso`` non-datetime rejection,
+  isoformat-raises, and non-str-return branches (reached by ``_iso("2024-01-15")``
+  / ``_iso(42)`` for the ``None`` return, by a ``datetime`` subclass whose
+  ``isoformat()`` raises for lines 179-182, and by a ``datetime`` subclass whose
+  ``isoformat()`` returns a non-``str`` for line 183);
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
@@ -110,7 +115,7 @@ from quant_trading.data.polygon_provider import PolygonProvider
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.regime.detector import RegimeResult
-from quant_trading.risk.limits import _coerce_finite_float, _validate_init_param
+from quant_trading.risk.limits import _coerce_finite_float, _iso, _validate_init_param
 from quant_trading.risk.limits import _finite as _finite_limits
 from quant_trading.risk.manager import PortfolioRisk
 from quant_trading.strategies.base import Signal, Strategy
@@ -859,3 +864,28 @@ class TestValidateInitParam:
             _validate_init_param(float("inf"), "x", lambda v: True, "must be finite")
         with pytest.raises(ValueError, match="must be positive"):
             _validate_init_param(-1.0, "x", lambda v: v > 0, "must be positive")
+
+
+class TestLimitsIso:
+    def test_iso_non_datetime_returns_none(self) -> None:
+        """_iso returns None for non-datetime input (risk/limits.py:177)."""
+        assert _iso("2024-01-15") is None
+        assert _iso(42) is None
+
+    def test_iso_isoformat_raise_returns_none(self) -> None:
+        """_iso returns None when isoformat() raises (risk/limits.py:179-182)."""
+
+        class _BrokenIsoDatetime(datetime):
+            def isoformat(self):
+                raise RuntimeError("boom")
+
+        assert _iso(_BrokenIsoDatetime(2024, 1, 15)) is None
+
+    def test_iso_non_str_return_returns_none(self) -> None:
+        """_iso returns None when isoformat() returns a non-str (risk/limits.py:183)."""
+
+        class _NonStrIsoDatetime(datetime):
+            def isoformat(self):
+                return 42
+
+        assert _iso(_NonStrIsoDatetime(2024, 1, 15)) is None
