@@ -117,6 +117,10 @@ Covers reachable uncovered branches:
  * risk/limits.py:621-623 -- the ``from_dict`` body of ``PortfolioLimit``
    (``known``, ``init_kwargs``, ``return cls(**init_kwargs)``), reached by
    deserializing a (partial) dictionary;
+ * risk/limits.py:651-659 -- the ``position_risk`` body (quantity read,
+   zero-quantity early return, basis selection, non-finite/non-positive basis
+   guard, and risk computation), reached by calling ``position_risk`` on a
+   normal, flat, and basis-invalid ``Position``;
 """
 
 from datetime import datetime, timezone
@@ -1066,3 +1070,38 @@ class TestPortfolioLimitFromDict:
         assert restored.max_portfolio_risk == 0.02
         assert restored.max_leverage == 1.0
         assert restored.stop_loss_pct == 0.05
+
+
+class TestPortfolioLimitPositionRisk:
+    def test_position_risk_normal_position(self) -> None:
+        """position_risk computes abs(quantity) * basis * stop_loss_pct (risk/limits.py:651, :655, :659).
+
+        avg_price is positive, so it is used as the basis.
+        """
+        pl = PortfolioLimit(stop_loss_pct=0.05)
+        pos = Position(symbol="AAPL", quantity=100, avg_price=150.0, current_price=150.0)
+        assert pl.position_risk(pos) == 750.0
+
+    def test_position_risk_flat_position_returns_zero(self) -> None:
+        """position_risk returns 0.0 for a zero-quantity position (risk/limits.py:652-653)."""
+        pl = PortfolioLimit(stop_loss_pct=0.05)
+        flat = Position(symbol="AAPL", quantity=0, avg_price=150.0, current_price=150.0)
+        assert pl.position_risk(flat) == 0.0
+
+    def test_position_risk_non_finite_basis_returns_zero(self) -> None:
+        """position_risk returns 0.0 when the basis is non-finite (risk/limits.py:656-657).
+
+        avg_price is not positive, so current_price is used as the basis; a
+        non-finite basis fails the isfinite guard.
+        """
+        pl = PortfolioLimit(stop_loss_pct=0.05)
+        pos = Position(
+            symbol="AAPL", quantity=100, avg_price=float("inf"), current_price=float("nan")
+        )
+        assert pl.position_risk(pos) == 0.0
+
+    def test_position_risk_non_positive_basis_returns_zero(self) -> None:
+        """position_risk returns 0.0 when the basis is non-positive (risk/limits.py:656-657)."""
+        pl = PortfolioLimit(stop_loss_pct=0.05)
+        pos = Position(symbol="AAPL", quantity=100, avg_price=-10.0, current_price=0.0)
+        assert pl.position_risk(pos) == 0.0
