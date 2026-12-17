@@ -193,8 +193,9 @@ from quant_trading.data.finnhub_provider import FinnhubProvider
 from quant_trading.data.polygon_provider import PolygonProvider
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
+from quant_trading.optimization.bayesian import _convert_to_native
 from quant_trading.optimization.sensitivity import generate_sensitivity_report_html
-from quant_trading.portfolio.mean_variance import MeanVarianceOptimizer
+from quant_trading.portfolio.mean_variance import MeanVarianceOptimizer, MeanVarianceResult
 from quant_trading.regime.detector import RegimeResult
 from quant_trading.risk.limits import (
     _EPOCH,
@@ -1613,6 +1614,90 @@ class TestMeanVarianceObjectiveTargetReturn:
         # Verify it's NOT the utility value
         utility = -float(mu @ weights) + 0.5 * opt.risk_aversion * portfolio_variance
         assert result != utility
+
+
+class TestMeanVarianceResultToDict:
+    """Tests for MeanVarianceResult.to_dict (mean_variance.py:78)."""
+
+    def test_to_dict_serializes_all_fields(self) -> None:
+        """to_dict returns a dict with all fields (line 78)."""
+        result = MeanVarianceResult(
+            weights={"AAPL": 0.6, "MSFT": 0.4},
+            expected_return=0.108,
+            expected_variance=0.02,
+            expected_volatility=0.1414,
+            success=True,
+            message="Optimization successful",
+        )
+        data = result.to_dict()
+        assert set(data) == {
+            "weights",
+            "expected_return",
+            "expected_variance",
+            "expected_volatility",
+            "success",
+            "message",
+        }
+        assert data["weights"] == {"AAPL": 0.6, "MSFT": 0.4}
+        assert data["expected_return"] == 0.108
+        assert data["expected_variance"] == 0.02
+        assert data["expected_volatility"] == 0.1414
+        assert data["success"] is True
+        assert data["message"] == "Optimization successful"
+        # Ensure it's a shallow copy (no shared mutable state)
+        assert data["weights"] is not result.weights
+
+
+class TestBayesianConvertToNative:
+    """Tests for _convert_to_native (bayesian.py:75, 79)."""
+
+    def test_convert_numpy_array_to_list(self) -> None:
+        """_convert_to_native converts np.ndarray to list (line 75)."""
+        import numpy as np
+
+        arr = np.array([1, 2, 3])
+        result = _convert_to_native(arr)
+        assert result == [1, 2, 3]
+        assert isinstance(result, list)
+
+    def test_convert_numpy_integer_to_int(self) -> None:
+        """_convert_to_native converts np.integer to int (line 71)."""
+        import numpy as np
+
+        result = _convert_to_native(np.int64(42))
+        assert result == 42
+        assert isinstance(result, int)
+
+    def test_convert_numpy_floating_to_float(self) -> None:
+        """_convert_to_native converts np.floating to float (line 73)."""
+        import numpy as np
+
+        result = _convert_to_native(np.float64(3.14))
+        assert result == 3.14
+        assert isinstance(result, float)
+
+    def test_convert_dict_recursively(self) -> None:
+        """_convert_to_native recursively converts dict values (line 77)."""
+        import numpy as np
+
+        data = {"a": np.int64(1), "b": {"c": np.float64(2.5)}}
+        result = _convert_to_native(data)
+        assert result == {"a": 1, "b": {"c": 2.5}}
+
+    def test_convert_list_recursively(self) -> None:
+        """_convert_to_native recursively converts list/tuple elements (line 79)."""
+        import numpy as np
+
+        data = [np.int64(1), (np.float64(2.5), np.int64(3))]
+        result = _convert_to_native(data)
+        assert result == [1, [2.5, 3]]
+
+    def test_convert_passthrough_for_other_types(self) -> None:
+        """_convert_to_native passes through unsupported types unchanged (line 80)."""
+        assert _convert_to_native("string") == "string"
+        assert _convert_to_native(None) is None
+        assert _convert_to_native(42) == 42
+        assert _convert_to_native(3.14) == 3.14
 
 
 class TestSensitivityReportHtmlChartEmbedded:
