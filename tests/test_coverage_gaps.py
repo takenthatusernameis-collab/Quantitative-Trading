@@ -48,6 +48,8 @@ Covers reachable uncovered branches:
   error branch for non-int Real values (e.g. ``0.5``);
 * strategies/base.py:649, :657 -- the ``get_parameters`` matching-attribute
   sync and no-matching-attribute fall-through branches.
+* strategies/base.py:723 -- the ``set_parameter`` int-sync branch that writes a
+  coerced integer attribute back into the parameters dict;
 * utils/formatting.py:50-51 -- the ``_finite`` OverflowError branch for an
   oversized Real whose ``math.isfinite`` raises.
 * utils/formatting.py:84-87 -- the ``format_currency`` body (sign computation,
@@ -852,6 +854,41 @@ class TestStrategyGetParameters:
         strategy = _IntAttrFloatParamStrategy()
         delattr(strategy, "period")
         assert strategy.get_parameters() == {"period": 10.0}
+
+
+class _IntSyncStrategy(Strategy):
+    """Strategy whose validate_parameters coerces the period attribute to int."""
+
+    def __init__(self) -> None:
+        super().__init__("Test", {"period": 10.0})
+        self.period = 10
+
+    def validate_parameters(self) -> None:
+        if self.period <= 0:
+            raise ValueError("period must be positive")
+        self.period = int(self.period)
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        return []
+
+
+class TestSetParameterIntSync:
+    def test_set_parameter_syncs_coerced_int_attribute(self) -> None:
+        """set_parameter writes the coerced int attribute back into parameters (base.py:723).
+
+        set_parameter tentatively sets ``period`` to ``10.0`` (a float), then
+        ``validate_parameters`` coerces the attribute to ``int``. On success the
+        ``else`` branch syncs the integer attribute back into the parameters
+        dict, replacing ``10.0`` with ``10``.
+        """
+        strategy = _IntSyncStrategy()
+        strategy.set_parameter("period", 10.0)
+        # Line 723 syncs the coerced int attribute back into the parameters dict,
+        # replacing the float 10.0 with the int 10 (10.0 == 10 is True, so the
+        # type check is what proves the sync ran).
+        assert strategy.parameters["period"] == 10
+        assert isinstance(strategy.parameters["period"], int)
+        assert strategy.period == 10
 
 
 class TestFormattingFiniteOverflow:
