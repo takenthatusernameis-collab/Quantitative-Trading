@@ -58,6 +58,8 @@ Covers reachable uncovered branches:
   sanitization plus ``bps / 10000 * 100`` computation);
 * utils/formatting.py:211-226 -- the ``format_shares`` body (_finite
   sanitization plus whole-vs-fractional formatting);
+* utils/formatting.py:258-289 -- the ``format_duration_days`` body (_finite
+  sanitization plus the day/week/month/year branching);
 * backtest/report.py:76-77 -- the same ``_finite`` OverflowError branch
   (duplicate of formatting.py) in the report module's local helper.
 * risk/limits.py:66-67 -- the same ``_finite`` OverflowError branch (duplicate
@@ -199,6 +201,7 @@ from quant_trading.utils.formatting import (
     _finite,
     format_basis_points,
     format_currency,
+    format_duration_days,
     format_number,
     format_percent,
     format_shares,
@@ -1452,3 +1455,45 @@ class TestCheckResultSerialization:
         res.add_violation("Position too large")
         assert res.passed is False
         assert res.violations == ["Position too large"]
+
+
+class TestFormatDurationDays:
+    def test_format_duration_days_negative(self) -> None:
+        """format_duration_days negates via abs recursion (formatting.py:259-260)."""
+        assert format_duration_days(-1) == "-1 day"
+
+    def test_format_duration_days_zero(self) -> None:
+        """format_duration_days returns '0 days' for zero (formatting.py:261-262)."""
+        assert format_duration_days(0) == "0 days"
+
+    def test_format_duration_days_whole_day(self) -> None:
+        """format_duration_days formats a single whole day (formatting.py:263-265)."""
+        assert format_duration_days(1) == "1 day"
+
+    def test_format_duration_days_whole_days(self) -> None:
+        """format_duration_days formats whole days under a week (formatting.py:266)."""
+        assert format_duration_days(3) == "3 days"
+
+    def test_format_duration_days_weeks(self) -> None:
+        """format_duration_days formats exact, whole, and fractional weeks (formatting.py:267-273)."""
+        assert format_duration_days(7) == "1 week"
+        assert format_duration_days(14) == "2 weeks"
+        assert format_duration_days(10) == "1.4 weeks"
+
+    def test_format_duration_days_months(self) -> None:
+        """format_duration_days formats exact and fractional months (formatting.py:274-281)."""
+        assert format_duration_days(30) == "1 month"
+        assert format_duration_days(60.88) == "2 months"
+        assert format_duration_days(60) == "2.0 months"
+
+    def test_format_duration_days_years(self) -> None:
+        """format_duration_days formats exact, whole, and fractional years (formatting.py:282-289)."""
+        assert format_duration_days(400) == "1 year"
+        assert format_duration_days(730.5) == "2 years"
+        assert format_duration_days(800) == "2.2 years"
+
+    def test_format_duration_days_non_finite_sanitized_to_zero(self) -> None:
+        """format_duration_days sanitizes NaN/inf via _finite (formatting.py:258)."""
+        assert format_duration_days(float("nan")) == "0 days"
+        assert format_duration_days(float("inf")) == "0 days"
+        assert format_duration_days(float("-inf")) == "0 days"
