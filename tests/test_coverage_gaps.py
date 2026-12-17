@@ -107,6 +107,11 @@ Covers reachable uncovered branches:
   branches, and the final return; reached by a flat position, by a position
   exceeding both limits, by a non-finite portfolio value (percentage falls
   back to 0), and by an in-limit position.
+* risk/limits.py:538-542 -- the ``max_positions`` integer validation in
+  ``PortfolioLimit.__post_init__``: the ``isinstance`` check, the
+  fractional-rejection ``raise``, and the ``int()`` coercion; reached by an
+  integral float ``max_positions`` (coerced to ``int``) and by a fractional
+  ``max_positions`` (raises ``ValueError``).
 """
 
 from datetime import datetime, timezone
@@ -133,6 +138,7 @@ from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.regime.detector import RegimeResult
 from quant_trading.risk.limits import (
+    PortfolioLimit,
     PositionLimit,
     _coerce_datetime,
     _coerce_finite_float,
@@ -1010,3 +1016,16 @@ class TestPositionLimitCheck:
         pl = PositionLimit(max_size=0.1, max_value=50000.0)
         pos = Position(symbol="AAPL", quantity=100, avg_price=100.0, current_price=100.0)
         assert pl.check(pos, portfolio_value=100000.0) == []
+
+
+class TestPortfolioLimitMaxPositions:
+    def test_integral_float_max_positions_is_coerced_to_int(self) -> None:
+        """An integral float max_positions is coerced to int (risk/limits.py:538, :542)."""
+        pl = PortfolioLimit(max_positions=3.0)
+        assert pl.max_positions == 3
+        assert isinstance(pl.max_positions, int)
+
+    def test_fractional_max_positions_raises_value_error(self) -> None:
+        """A fractional max_positions raises ValueError (risk/limits.py:538-541)."""
+        with pytest.raises(ValueError, match="invalid max_positions: the value must be an integer"):
+            PortfolioLimit(max_positions=2.5)
