@@ -56,6 +56,8 @@ Covers reachable uncovered branches:
   sanitization plus thousands-separator formatting);
 * utils/formatting.py:174-175 -- the ``format_basis_points`` body (_finite
   sanitization plus ``bps / 10000 * 100`` computation);
+* utils/formatting.py:211-226 -- the ``format_shares`` body (_finite
+  sanitization plus whole-vs-fractional formatting);
 * backtest/report.py:76-77 -- the same ``_finite`` OverflowError branch
   (duplicate of formatting.py) in the report module's local helper.
 * risk/limits.py:66-67 -- the same ``_finite`` OverflowError branch (duplicate
@@ -199,6 +201,7 @@ from quant_trading.utils.formatting import (
     format_currency,
     format_number,
     format_percent,
+    format_shares,
 )
 
 STOCK_PRICE_RESPONSE = [
@@ -948,6 +951,29 @@ class TestFormatBasisPoints:
         assert format_basis_points(float("nan")) == "0.0%"
         assert format_basis_points(float("inf")) == "0.0%"
         assert format_basis_points(float("-inf")) == "0.0%"
+
+
+class TestFormatShares:
+    def test_format_shares_whole_number(self) -> None:
+        """format_shares formats a whole quantity with thousands separators (formatting.py:211-215)."""
+        assert format_shares(100) == "100"
+        assert format_shares(1234567) == "1,234,567"
+
+    def test_format_shares_fractional(self) -> None:
+        """format_shares formats fractional shares trimming trailing zeros (formatting.py:223-224)."""
+        assert format_shares(10.5) == "10.5"
+        assert format_shares(10000000.5) == "10,000,000.5"
+
+    def test_format_shares_custom_decimals(self) -> None:
+        """format_shares honors a custom decimals count (formatting.py:216-217, :226)."""
+        assert format_shares(100, decimals=2) == "100.00"
+        assert format_shares(10.5, decimals=2) == "10.50"
+
+    def test_format_shares_non_finite_sanitized_to_zero(self) -> None:
+        """format_shares sanitizes NaN/inf via _finite (formatting.py:211)."""
+        assert format_shares(float("nan")) == "0"
+        assert format_shares(float("inf")) == "0"
+        assert format_shares(float("-inf")) == "0"
 
 
 class TestReportFiniteOverflow:
