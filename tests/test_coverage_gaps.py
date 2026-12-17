@@ -101,6 +101,12 @@ Covers reachable uncovered branches:
   reached by calling ``to_dict()`` on a ``PositionLimit``;
 * risk/limits.py:374-376 -- the ``from_dict`` known-fields filter and
   constructor call, reached by deserializing a partial dictionary.
+* risk/limits.py:400-419 -- the ``PositionLimit.check`` body: the empty-list
+  initialization, the zero-quantity early return, the coerced portfolio value
+  and position percentage computation, the max-size and max-value violation
+  branches, and the final return; reached by a flat position, by a position
+  exceeding both limits, by a non-finite portfolio value (percentage falls
+  back to 0), and by an in-limit position.
 """
 
 from datetime import datetime, timezone
@@ -973,3 +979,34 @@ class TestPositionLimitSerialization:
         assert restored.max_value == 100000.0
         assert restored.stop_loss_pct == 0.05
         assert restored.take_profit_pct == 0.15
+
+
+class TestPositionLimitCheck:
+    def test_zero_quantity_returns_empty_violations(self) -> None:
+        """PositionLimit.check returns no violations for a flat position (risk/limits.py:400-403, :419)."""
+        pl = PositionLimit(max_size=0.1, max_value=5000.0)
+        flat = Position(symbol="AAPL", quantity=0, avg_price=150.0, current_price=150.0)
+        assert pl.check(flat, portfolio_value=100000.0) == []
+
+    def test_both_size_and_value_violations(self) -> None:
+        """PositionLimit.check reports both max-size and max-value violations (risk/limits.py:400-419)."""
+        pl = PositionLimit(max_size=0.1, max_value=5000.0)
+        pos = Position(symbol="AAPL", quantity=100, avg_price=100.0, current_price=100.0)
+        assert pl.check(pos, portfolio_value=50000.0) == [
+            "Position size 20.00% exceeds max 10.00%",
+            "Position value $10,000.00 exceeds max $5,000.00",
+        ]
+
+    def test_non_finite_portfolio_value_falls_back_to_max_value_only(self) -> None:
+        """PositionLimit.check falls back to a zero percentage for non-finite portfolio value (risk/limits.py:405-409, :414-417)."""
+        pl = PositionLimit(max_size=0.1, max_value=5000.0)
+        pos = Position(symbol="AAPL", quantity=100, avg_price=100.0, current_price=100.0)
+        assert pl.check(pos, portfolio_value=float("inf")) == [
+            "Position value $10,000.00 exceeds max $5,000.00",
+        ]
+
+    def test_in_limits_returns_empty_violations(self) -> None:
+        """PositionLimit.check returns no violations when within both limits (risk/limits.py:400-409, :419)."""
+        pl = PositionLimit(max_size=0.1, max_value=50000.0)
+        pos = Position(symbol="AAPL", quantity=100, avg_price=100.0, current_price=100.0)
+        assert pl.check(pos, portfolio_value=100000.0) == []
