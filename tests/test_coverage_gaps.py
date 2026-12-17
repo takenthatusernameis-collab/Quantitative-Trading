@@ -193,6 +193,7 @@ from quant_trading.data.finnhub_provider import FinnhubProvider
 from quant_trading.data.polygon_provider import PolygonProvider
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
+from quant_trading.optimization.sensitivity import generate_sensitivity_report_html
 from quant_trading.portfolio.mean_variance import MeanVarianceOptimizer
 from quant_trading.regime.detector import RegimeResult
 from quant_trading.risk.limits import (
@@ -1612,3 +1613,34 @@ class TestMeanVarianceObjectiveTargetReturn:
         # Verify it's NOT the utility value
         utility = -float(mu @ weights) + 0.5 * opt.risk_aversion * portfolio_variance
         assert result != utility
+
+
+class TestSensitivityReportHtmlChartEmbedded:
+    """Tests for the chart-embedded branch of generate_sensitivity_report_html (sensitivity.py:813).
+
+    When matplotlib is unavailable the chart block is skipped and the else branch
+    (line 817) runs; that path is covered by tests/test_sensitivity.py. When a chart
+    *is* available, the ``if chart is not None:`` branch at line 812-815 embeds the
+    base64 PNG as ``data:image/png;base64,...``. Matplotlib is not installed in this
+    environment, so we simulate availability by flipping the import-time flag and
+    stubbing the chart helper to return a fake base64 string.
+    """
+
+    def test_generate_sensitivity_report_html_embeds_chart_when_available(
+        self, monkeypatch
+    ) -> None:
+        """An available chart is embedded as a base64 PNG (sensitivity.py:813)."""
+        from quant_trading.optimization import sensitivity
+
+        monkeypatch.setattr(sensitivity, "MATPLOTLIB_AVAILABLE", True)
+        monkeypatch.setattr(
+            sensitivity,
+            "create_1d_sensitivity_plot",
+            lambda *args, **kwargs: "fakebase64",
+        )
+
+        all_results = [{"params": {"fast_period": 5}, "score": 1.5}]
+        html = generate_sensitivity_report_html(all_results)
+
+        assert "data:image/png;base64,fakebase64" in html
+        assert "<h3>1D Sensitivity: fast_period</h3>" in html

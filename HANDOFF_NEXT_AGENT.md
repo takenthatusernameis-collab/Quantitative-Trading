@@ -2,49 +2,46 @@
 
 ### Task executed (this session)
 
-Covered three achievable gaps in `quant_trading/portfolio/mean_variance.py` as assigned by the prior handoff, using `tests/test_coverage_gaps.py`.
+Covered the first achievable coverage gap in `quant_trading/optimization/sensitivity.py:813` as assigned by the prior handoff, using `tests/test_coverage_gaps.py`.
 
 ### What changed (this session)
 
 - `tests/test_coverage_gaps.py`:
-  - Updated the module docstring to include the three new gaps:
-    * `portfolio/mean_variance.py:299` — the `continue` branch in `_matrices` when a covariance row symbol is not in the expected returns index
-    * `portfolio/mean_variance.py:302->301` — the skipped assignment branch in `_matrices` when a covariance column symbol is not in the expected returns index
-    * `portfolio/mean_variance.py:335` — the `target_return` branch of `_objective` that returns portfolio variance directly
-  - Added import for `MeanVarianceOptimizer`
-  - Added `TestMeanVarianceMatricesExtraSymbols` with two tests:
-    - `test_matrices_skips_extra_row_symbol` covers line 299
-    - `test_matrices_skips_extra_col_symbol` covers branch 302->301
-  - Added `TestMeanVarianceObjectiveTargetReturn` with one test:
-    - `test_objective_returns_variance_when_target_return_set` covers line 335
+  - Added import for `generate_sensitivity_report_html` from `quant_trading.optimization.sensitivity`.
+  - Added `TestSensitivityReportHtmlChartEmbedded` with one test:
+    - `test_generate_sensitivity_report_html_embeds_chart_when_available` covers line 813 — the `if chart is not None:` branch that embeds a base64 PNG as `data:image/png;base64,...`. Matplotlib is not installed, so the test simulates availability by flipping `sensitivity.MATPLOTLIB_AVAILABLE` to `True` and stubbing `create_1d_sensitivity_plot` to return a fake base64 string.
 
 ### Verified (this session)
 
-- `python -m pytest tests/test_coverage_gaps.py -q`: **129 passed**, 0 failures (was 126; +3 new tests)
-- Full suite `python -m coverage run -m pytest --ignore=tests/test_strategy_properties.py -q` + `python -m coverage report -m quant_trading/portfolio/mean_variance.py`:
-  `mean_variance.py` coverage improved from **84% to 87%** (missing lines: 26, 364-406 — all environment-blocked by missing SciPy)
-- `python -m black --check` and `python -m ruff check` on `tests/test_coverage_gaps.py`: clean
-- Pre-existing 8 full-suite failures remain (SciPy/hypothesis environment issues, not ours)
+- `python -m pytest tests/test_coverage_gaps.py tests/test_sensitivity.py -q`: **173 passed, 11 skipped** (skips are the matplotlib-gated tests in test_sensitivity.py), 0 failures.
+- `python -m coverage report -m quant_trading/optimization/sensitivity.py`: `sensitivity.py` coverage improved from **49% to 53%**; line **813 no longer appears in the missing list** (covered by the new test).
+- `python -m black --check` and `python -m ruff check` on `tests/test_coverage_gaps.py`: clean.
 
 ### Approaches that failed / do not repeat
 
-- Investigated `strategies/base.py:723` and `strategies/examples.py` lines 9924, 9951, 11056 — all three are unreachable dead code (wrapper in `__init_subclass__` handles the sync; channel-width-zero crossover conditions are logically impossible; percent-rank empty-window branch is contradictory). Skipped these as unachievable.
+- Investigated `quant_trading/optimization/bayesian.py` — all its missing lines (237, 432-539, 600-633, 758-854) are behind a lazy `from skopt import ...`; scikit-optimize/scipy are not installed, so environment-blocked. Skipped.
+- Re-confirmed the prior session's findings: `strategies/base.py:723` and `strategies/examples.py:9924,9951,11056` are unreachable dead code. Skipped.
 
 ### Remains unresolved
 
-- Pre-existing mypy failure in `tests/test_repository_integrity.py` (not ours)
-- Pre-existing 8 full-suite failures due to missing `scipy` (not ours; `test_strategy_properties.py` also fails to collect for missing `hypothesis`)
-- `backtest/report.py:29-32` (matplotlib import block) and `data/yfinance_provider.py:93` (yfinance import success) are missing but environment-blocked (matplotlib/yfinance not installed)
-- Other modules with missing lines: `optimization/bayesian.py` (102 missing, 40%), `optimization/sensitivity.py` (118 missing, 49%), `strategies/base.py:723` (unreachable), `strategies/examples.py` (3 unreachable lines)
+- Pre-existing mypy failure in `tests/test_repository_integrity.py` (not ours).
+- Pre-existing 8 full-suite failures due to missing `scipy`/`hypothesis` (not ours; `test_strategy_properties.py` fails to collect for missing `hypothesis`).
+- All remaining `quant_trading/` missing lines are **environment-blocked** by optional dependencies not installed in this environment:
+  - `backtest/report.py` — matplotlib import (lines 29-32) and chart-rendering body.
+  - `data/yfinance_provider.py:93` — yfinance import.
+  - `quant_trading/optimization/bayesian.py` — scikit-optimize/scipy.
+  - `quant_trading/optimization/sensitivity.py` — remaining matplotlib lines (21-24, 210->exit, 219-227, 370-430, 481-519, 568-655, 743-759) plus the `_finite` OverflowError branch (68-69, achievable only via an obscure `numbers.Real` whose `math.isfinite` raises).
+  - `quant_trading/portfolio/mean_variance.py:26, 364-406` — SciPy.
+- `backtest/report.py:29-32`, `data/yfinance_provider.py:93` also noted previously as environment-blocked.
 
 ### Next task (one, bounded)
 
-Generate a full-suite coverage report to find the next module with uncovered lines, then cover the first achievable gap with a new test class in `tests/test_coverage_gaps.py` following the existing pattern:
+Install the optional dependencies (at minimum `matplotlib`, ideally also `scipy`, `scikit-optimize`, `yfinance`) if network is available, then regenerate the full-suite coverage report and cover the first newly-achievable gap with a new test class in `tests/test_coverage_gaps.py` following the existing pattern:
 
-- `python -m coverage run -m pytest --ignore=tests/test_strategy_properties.py -q` (skip the 8 pre-existing scipy/hypothesis environment failures)
-- `python -m coverage report -m` and pick the next module under `quant_trading/` with missing lines (skip environment-blocked gaps: report.py matplotlib import, yfinance_provider.py yfinance import, mean_variance.py SciPy gaps)
-- Add tests (and any missing import) to `tests/test_coverage_gaps.py`
-- Expected: the targeted module's missing lines drop to 0 (or only environment-blocked remain), scoped test file stays green, black/ruff stay clean
-- Do not commit unless asked; the harness checkpoint commits
+- `pip install matplotlib scipy scikit-optimize yfinance` (try; stop if no network / install fails — do not turn this into an infrastructure project).
+- `python -m coverage run -m pytest --ignore=tests/test_strategy_properties.py -q` (skip the 8 pre-existing scipy/hypothesis environment failures).
+- `python -m coverage report -m` and pick the next module under `quant_trading/` with missing lines that is now achievable (skip still-environment-blocked and unreachable gaps).
+- Add tests (and any missing import) to `tests/test_coverage_gaps.py`; expected: targeted module's missing lines drop to 0 (or only environment-blocked remain), scoped test file stays green, black/ruff stay clean.
+- Do not commit unless asked; the harness checkpoint commits.
 
 (End of file)
