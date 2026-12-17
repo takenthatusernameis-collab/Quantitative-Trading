@@ -36,6 +36,40 @@ non-finite fallback).
 - No commit made; the harness checkpoint commits. Working tree contains only
   the `tests/test_coverage_gaps.py` modification.
 
+---
+
+### Task executed (this session — continued)
+
+Closed the next bounded gap: `quant_trading/utils/formatting.py:84-87` — the
+`format_currency` body (sign computation, thousands-separator formatting,
+currency prefix).
+
+### What changed (this session — continued)
+
+- `tests/test_coverage_gaps.py`:
+  - imported `format_currency` alongside `_finite`
+    (`from quant_trading.utils.formatting import _finite, format_currency`);
+  - added a module-docstring entry for `utils/formatting.py:84-87`;
+  - added `TestFormatCurrency` (3 tests) reaching formatting.py:84-87:
+    - `format_currency(1234.5) == "$1,234.50"`;
+    - `format_currency(-1000, decimals=0) == "-$1,000"`;
+    - `format_currency(float("nan")/float("inf")/float("-inf")) == "$0.00"`;
+  - black reformatted `tests/test_coverage_gaps.py`.
+- `quant_trading/` library code unchanged.
+
+### Verified (this session — continued)
+
+- `python -m pytest tests/test_coverage_gaps.py -q`: **103 passed**, 0 failures
+  (was 100; +3 new).
+- `python -m coverage run -m pytest tests/test_coverage_gaps.py -q` +
+  `python -m coverage report -m quant_trading/utils/formatting.py`:
+  lines **84-87 no longer missing**; remaining missing lines in
+  `formatting.py`: 114-115, 142-143, 174-175, 211-226, 258-289.
+- `python -m black --check tests/test_coverage_gaps.py` and
+  `python -m ruff check tests/test_coverage_gaps.py`: clean.
+- No commit made; the harness checkpoint commits. Working tree contains only
+  the `tests/test_coverage_gaps.py` modification.
+
 ### Approaches that failed / do not repeat
 
 - None.
@@ -43,7 +77,6 @@ non-finite fallback).
 ### Remains unresolved
 
 - `quant_trading/utils/formatting.py` remaining gaps outside `_finite`:
-  - 84-87 — `format_currency` sign/format body;
   - 114-115 — `format_percent` body;
   - 142-143 — `format_number` body;
   - 174-175 — `format_basis_points` body;
@@ -52,18 +85,18 @@ non-finite fallback).
 
 ### Next task (one, bounded)
 
-Cover `quant_trading/utils/formatting.py:84-87` — the `format_currency` body
-(sign computation, thousands-separator formatting, currency prefix) — using
+Cover `quant_trading/utils/formatting.py:114-115` — the `format_percent` body
+(ratio-to-percent computation `value * 100` with decimals formatting) — using
 `tests/test_coverage_gaps.py`:
 
-- `format_currency` is NOT yet imported in the file; add it to the import block
-  (`from quant_trading.utils.formatting import _finite` → also import
-  `format_currency`);
-- add a docstring entry and one test class `TestFormatCurrency` asserting, e.g.:
-  - `format_currency(1234.5)` == `"$1,234.50"` (reaches 85-87);
-  - `format_currency(-1000, decimals=0)` == `"-$1,000"` (reaches sign branch 85);
-  - `format_currency(float("nan"))` == `"$0.00"` and `format_currency(float("inf"))` == `"$0.00"` (reaches `_finite` sanitization);
-- Expected: lines 84-87 stop being missing in the scoped
+- `format_percent` is NOT yet imported in the file; add it to the import block
+  (`from quant_trading.utils.formatting import _finite, format_currency` → also import
+  `format_percent`);
+- add a docstring entry and one test class `TestFormatPercent` asserting, e.g.:
+  - `format_percent(0.05) == "5.00%"` (reaches 114-115);
+  - `format_percent(1.5, decimals=1) == "150.0%"` (reaches 114-115);
+  - `format_percent(float("nan")) == "0.00%"` and `format_percent(float("-inf")) == "0.00%"` (reaches `_finite` sanitization via line 114);
+- Expected: lines 114-115 stop being missing in the scoped
   `python -m coverage report -m quant_trading/utils/formatting.py`,
   `python -m pytest tests/test_coverage_gaps.py -q` gains passing tests,
   black/ruff stay clean.

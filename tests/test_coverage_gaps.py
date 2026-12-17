@@ -48,6 +48,8 @@ Covers reachable uncovered branches:
   sync and no-matching-attribute fall-through branches.
 * utils/formatting.py:50-51 -- the ``_finite`` OverflowError branch for an
   oversized Real whose ``math.isfinite`` raises.
+* utils/formatting.py:84-87 -- the ``format_currency`` body (sign computation,
+  thousands-separator formatting, currency prefix);
 * backtest/report.py:76-77 -- the same ``_finite`` OverflowError branch
   (duplicate of formatting.py) in the report module's local helper.
 * risk/limits.py:66-67 -- the same ``_finite`` OverflowError branch (duplicate
@@ -185,7 +187,7 @@ from quant_trading.risk.limits import (
 from quant_trading.risk.limits import _finite as _finite_limits
 from quant_trading.risk.manager import PortfolioRisk
 from quant_trading.strategies.base import Position, Signal, Strategy
-from quant_trading.utils.formatting import _finite
+from quant_trading.utils.formatting import _finite, format_currency
 
 STOCK_PRICE_RESPONSE = [
     {
@@ -867,6 +869,22 @@ class TestFormattingFiniteNonRealPath:
         assert _finite(float("nan")) == 0.0
         assert _finite(float("inf")) == 0.0
         assert _finite("3.14", default=-1.0) == 3.14
+
+
+class TestFormatCurrency:
+    def test_format_currency_default_decimals_and_thousands(self) -> None:
+        """format_currency formats with two decimals and thousands separators (formatting.py:84-87)."""
+        assert format_currency(1234.5) == "$1,234.50"
+
+    def test_format_currency_negative_sign_and_zero_decimals(self) -> None:
+        """format_currency emits a minus sign for negative values (formatting.py:85)."""
+        assert format_currency(-1000, decimals=0) == "-$1,000"
+
+    def test_format_currency_non_finite_sanitized_to_zero(self) -> None:
+        """format_currency sanitizes NaN/inf via _finite (formatting.py:84)."""
+        assert format_currency(float("nan")) == "$0.00"
+        assert format_currency(float("inf")) == "$0.00"
+        assert format_currency(float("-inf")) == "$0.00"
 
 
 class TestReportFiniteOverflow:
