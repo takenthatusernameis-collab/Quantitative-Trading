@@ -124,6 +124,11 @@ Covers reachable uncovered branches:
  * risk/limits.py:679 -- the ``portfolio_risk`` body (sum of per-position risks
    over all positions), reached by calling ``portfolio_risk`` on a dict of
    positions;
+ * risk/limits.py:705-708 -- the ``portfolio_risk_pct`` body (coerce portfolio
+   value, non-positive/non-finite guard returning 0.0, and the risk-to-value
+   division), reached by calling ``portfolio_risk_pct`` on a dict of positions
+   with a positive finite value, and by calling it with non-positive and
+   non-finite values;
 """
 
 from datetime import datetime, timezone
@@ -1126,3 +1131,27 @@ class TestPortfolioLimitPortfolioRisk:
         expected = sum(pl.position_risk(pos) for pos in positions.values())
         assert pl.portfolio_risk(positions) == expected
         assert pl.portfolio_risk(positions) == 750.0 + 750.0 + 0.0
+
+
+class TestPortfolioLimitPortfolioRiskPct:
+    def test_portfolio_risk_pct_returns_risk_over_value(self) -> None:
+        """portfolio_risk_pct returns portfolio_risk(positions) / portfolio_value (risk/limits.py:705-708)."""
+        pl = PortfolioLimit(stop_loss_pct=0.05)
+        positions = {
+            "AAPL": Position(symbol="AAPL", quantity=100, avg_price=150.0, current_price=150.0),
+            "MSFT": Position(symbol="MSFT", quantity=-50, avg_price=300.0, current_price=300.0),
+        }
+        expected = pl.portfolio_risk(positions) / 100000.0
+        assert pl.portfolio_risk_pct(positions, portfolio_value=100000.0) == expected
+
+    def test_portfolio_risk_pct_non_positive_and_non_finite_return_zero(self) -> None:
+        """portfolio_risk_pct returns 0.0 for non-positive or non-finite portfolio value (risk/limits.py:706-707)."""
+        pl = PortfolioLimit(stop_loss_pct=0.05)
+        positions = {
+            "AAPL": Position(symbol="AAPL", quantity=100, avg_price=150.0, current_price=150.0)
+        }
+        assert pl.portfolio_risk_pct(positions, portfolio_value=0.0) == 0.0
+        assert pl.portfolio_risk_pct(positions, portfolio_value=-100.0) == 0.0
+        assert pl.portfolio_risk_pct(positions, portfolio_value=float("inf")) == 0.0
+        assert pl.portfolio_risk_pct(positions, portfolio_value=float("nan")) == 0.0
+        assert pl.portfolio_risk_pct(positions, portfolio_value=None) == 0.0
