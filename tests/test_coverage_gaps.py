@@ -50,6 +50,8 @@ Covers reachable uncovered branches:
   oversized Real whose ``math.isfinite`` raises.
 * utils/formatting.py:84-87 -- the ``format_currency`` body (sign computation,
   thousands-separator formatting, currency prefix);
+* utils/formatting.py:114-115 -- the ``format_percent`` body (ratio-to-percent
+  computation ``value * 100`` with decimals formatting);
 * backtest/report.py:76-77 -- the same ``_finite`` OverflowError branch
   (duplicate of formatting.py) in the report module's local helper.
 * risk/limits.py:66-67 -- the same ``_finite`` OverflowError branch (duplicate
@@ -187,7 +189,7 @@ from quant_trading.risk.limits import (
 from quant_trading.risk.limits import _finite as _finite_limits
 from quant_trading.risk.manager import PortfolioRisk
 from quant_trading.strategies.base import Position, Signal, Strategy
-from quant_trading.utils.formatting import _finite, format_currency
+from quant_trading.utils.formatting import _finite, format_currency, format_percent
 
 STOCK_PRICE_RESPONSE = [
     {
@@ -885,6 +887,24 @@ class TestFormatCurrency:
         assert format_currency(float("nan")) == "$0.00"
         assert format_currency(float("inf")) == "$0.00"
         assert format_currency(float("-inf")) == "$0.00"
+
+
+class TestFormatPercent:
+    def test_format_percent_ratio_to_percent(self) -> None:
+        """format_percent multiplies the ratio by 100 (formatting.py:114-115)."""
+        assert format_percent(0.05) == "5.00%"
+        assert format_percent(1.5, decimals=1) == "150.0%"
+
+    def test_format_percent_decimals_and_thousands(self) -> None:
+        """format_percent honors a custom decimals count (formatting.py:115)."""
+        assert format_percent(0.12345, decimals=3) == "12.345%"
+        assert format_percent(123.4567, decimals=2) == "12345.67%"
+
+    def test_format_percent_non_finite_sanitized_to_zero(self) -> None:
+        """format_percent sanitizes NaN/inf via _finite (formatting.py:114)."""
+        assert format_percent(float("nan")) == "0.00%"
+        assert format_percent(float("inf")) == "0.00%"
+        assert format_percent(float("-inf")) == "0.00%"
 
 
 class TestReportFiniteOverflow:
