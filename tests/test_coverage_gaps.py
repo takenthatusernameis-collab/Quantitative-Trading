@@ -220,7 +220,14 @@ from quant_trading.strategies import (
     get_available_strategies,
     get_strategy_factory,
 )
-from quant_trading.strategies.base import Position, Signal, Strategy
+from quant_trading.strategies.base import (
+    Position,
+    Signal,
+    Strategy,
+    StrategyManager,
+)
+from quant_trading.strategies.base import _coerce_finite_float as _coerce_finite_float_base
+from quant_trading.strategies.base import _finite as _finite_base
 from quant_trading.strategies.factory import (
     StrategyRegistry,
     create_strategy,
@@ -2060,3 +2067,289 @@ class TestStrategyFactoryCoverage:
             assert "probe_alias" in keys
         finally:
             get_registry().unregister(key)
+
+
+class _BoolParamStrategy(Strategy):
+    """Strategy storing a bool parameter to hit continue branches."""
+
+    def __init__(self, name: str = "Test", parameters: dict[str, object] | None = None) -> None:
+        super().__init__(name, parameters or {"enabled": True})
+
+    def generate_signals(self, data):  # type: ignore[override]
+        return []
+
+
+class _RollingValidateStrategy(Strategy):
+    """Strategy whose validate_parameters raises to exercise set_parameter rollback."""
+
+    def __init__(self) -> None:
+        super().__init__("Test", {"period": 10.0})
+        self.period = 10
+
+    def validate_parameters(self) -> None:
+        if self.period <= 0:
+            raise ValueError("period must be positive")
+
+    def generate_signals(self, data):  # type: ignore[override]
+        return []
+
+
+class _AlwaysFailingStrategy(Strategy):
+    """Strategy whose validate_parameters always raises (exercises key-absent rollback)."""
+
+    def __init__(self) -> None:
+        super().__init__("Test", {})
+
+    def validate_parameters(self) -> None:
+        raise ValueError("always fails")
+
+    def generate_signals(self, data):  # type: ignore[override]
+        return []
+
+
+class TestBaseFiniteHelpers:
+    """Tests for the finite-coercion helpers in quant_trading/strategies/base.py.
+
+    Covers base._finite (lines 47-59) and base._coerce_finite_float (lines 96-102).
+    """
+
+    def test_finite_bool_and_overflow(self) -> None:
+        assert _finite_base(True) == 0.0
+        assert _finite_base(False) == 0.0
+        assert _finite_base(np.bool_(True)) == 0.0
+        assert _finite_base(10**400) == 0.0
+        assert _finite_base(10**400, default=-1.0) == -1.0
+
+    def test_finite_real_and_fallback(self) -> None:
+        assert _finite_base(1.5) == 1.5
+        assert _finite_base(3) == 3.0
+        assert _finite_base("3.14") == 3.14
+        assert _finite_base(float("nan")) == 0.0
+        assert _finite_base(float("inf")) == 0.0
+        assert _finite_base(None) == 0.0
+        assert _finite_base(object()) == 0.0
+
+    def test_coerce_finite_float_reject_and_overflow(self) -> None:
+        assert _coerce_finite_float_base(True) is None
+        assert _coerce_finite_float_base(False) is None
+        assert _coerce_finite_float_base(np.bool_(True)) is None
+        assert _coerce_finite_float_base("nan") is None
+        assert _coerce_finite_float_base(None) is None
+        assert _coerce_finite_float_base(10**400) is None
+
+    def test_coerce_finite_float_finite_and_non_finite(self) -> None:
+        assert _coerce_finite_float_base(1.5) == 1.5
+        assert _coerce_finite_float_base(3) == 3.0
+        assert _coerce_finite_float_base(np.int64(7)) == 7.0
+        assert _coerce_finite_float_base(float("nan")) is None
+        assert _coerce_finite_float_base(float("inf")) is None
+
+
+class TestSignalSerialization:
+    """Tests for Signal serialization branches in quant_trading/strategies/base.py.
+
+    Covers to_dict (lines 200-201, 247-266) and from_dict (lines 306-312).
+    """
+
+    def test_to_dict_price_none_and_value(self) -> None:
+        assert Signal(symbol="AAPL", action="buy", price=None).to_dict()["price"] is None
+        assert Signal(symbol="AAPL", action="buy", price=150.0).to_dict()["price"] == 150.0
+
+    def test_to_dict_timestamp_branches(self) -> None:
+        from datetime import datetime
+
+        class _BadIso(datetime):
+            def isoformat(self):
+                raise RuntimeError("boom")
+
+        assert (
+            Signal(symbol="AAPL", action="buy", timestamp="not-a-date").to_dict()["timestamp"]
+            is None
+        )
+        assert (
+            Signal(symbol="AAPL", action="buy", timestamp=_BadIso(2024, 1, 1)).to_dict()[
+                "timestamp"
+            ]
+            is None
+        )
+        assert (
+            Signal(symbol="AAPL", action="buy", timestamp=datetime(2024, 1, 1, 12)).to_dict()[
+                "timestamp"
+            ]
+            == "2024-01-01T12:00:00"
+        )
+
+    def test_to_dict_metadata_symbol_action(self) -> None:
+        assert (
+            Signal(symbol="AAPL", action="buy", metadata="not-a-mapping").to_dict()["metadata"]
+            == {}
+        )
+        assert Signal(symbol="AAPL", action="buy", metadata={"k": "v"}).to_dict()["metadata"] == {
+            "k": "v"
+        }
+        data = Signal(symbol=123, action=None).to_dict()
+        assert data["symbol"] == ""
+        assert data["action"] == "hold"
+
+    def test_to_dict_metadata_raise_returns_empty(self) -> None:
+        from collections.abc import Mapping
+
+        class _RaisingMapping(Mapping):
+            def __getitem__(self, key):
+                raise RuntimeError("boom")
+
+            def __iter__(self):
+                return iter(["a"])
+
+            def __len__(self):
+                return 1
+
+        assert (
+            Signal(symbol="AAPL", action="buy", metadata=_RaisingMapping()).to_dict()["metadata"]
+            == {}
+        )
+
+    def test_from_dict_reconstructs(self) -> None:
+        from datetime import datetime
+
+        signal = Signal.from_dict(
+            {
+                "symbol": "AAPL",
+                "action": "buy",
+                "strength": 0.5,
+                "price": 150.0,
+                "timestamp": "2024-01-01T12:00:00",
+                "metadata": {"k": "v"},
+            }
+        )
+        assert signal.symbol == "AAPL"
+        assert signal.action == "buy"
+        assert signal.strength == 0.5
+        assert signal.price == 150.0
+        assert signal.timestamp == datetime(2024, 1, 1, 12)
+        assert signal.metadata == {"k": "v"}
+
+
+class TestPositionCoverage:
+    """Tests for Position serialization and computed properties in base.py.
+
+    Covers market_value None branch (line 418), pnl (lines 437-439, 442),
+    to_dict (lines 475-480), and from_dict (line 515).
+    """
+
+    def test_market_value_none_quantity(self) -> None:
+        pos = Position(symbol="AAPL", quantity=10, current_price=100.0)
+        pos.quantity = None  # type: ignore[assignment]
+        assert pos.market_value == 0.0
+
+    def test_pnl(self) -> None:
+        pos = Position(symbol="AAPL", unrealized_pnl=100.0, realized_pnl=50.0)
+        assert pos.pnl == 150.0
+
+    def test_to_dict(self) -> None:
+        pos = Position(
+            symbol="AAPL",
+            quantity=10,
+            avg_price=10.0,
+            current_price=12.0,
+            unrealized_pnl=1.0,
+            realized_pnl=2.0,
+        )
+        data = pos.to_dict()
+        assert data["symbol"] == "AAPL"
+        assert data["quantity"] == 10.0
+        assert data["avg_price"] == 10.0
+
+    def test_from_dict(self) -> None:
+        pos = Position.from_dict({"symbol": "AAPL", "quantity": 5})
+        assert pos.symbol == "AAPL"
+        assert pos.quantity == 5.0
+
+
+class TestStrategyBaseCoverage:
+    """Tests for Strategy base-method branches in base.py.
+
+    Covers validate_parameters default (line 623), update_positions (line 635),
+    get_parameters continue (line 648), and __init_subclass sync continue (line 567).
+    """
+
+    def test_validate_parameters_default(self) -> None:
+        class _Plain(Strategy):
+            def generate_signals(self, data):  # type: ignore[override]
+                return []
+
+        _Plain("T").validate_parameters()
+
+    def test_update_positions(self) -> None:
+        class _Plain(Strategy):
+            def generate_signals(self, data):  # type: ignore[override]
+                return []
+
+        strategy = _Plain("T")
+        strategy.update_positions({"AAPL": Position(symbol="AAPL", quantity=1)})
+        assert strategy.positions["AAPL"].quantity == 1.0
+
+    def test_get_parameters_continues_for_bool(self) -> None:
+        assert _BoolParamStrategy().get_parameters() == {"enabled": True}
+
+    def test_init_subclass_continue_branch(self) -> None:
+        _BoolParamStrategy().validate_parameters()
+
+
+class TestSetParameterRollback:
+    """Tests for set_parameter rollback branches in base.py (lines 696-711)."""
+
+    def test_validation_failure_rolls_back(self) -> None:
+        strategy = _RollingValidateStrategy()
+        with pytest.raises(ValueError, match="period must be positive"):
+            strategy.set_parameter("period", -1.0)
+        assert strategy.parameters["period"] == 10.0
+        assert strategy.period == 10
+
+    def test_new_key_validation_failure_rolls_back(self) -> None:
+        strategy = _AlwaysFailingStrategy()
+        with pytest.raises(ValueError, match="always fails"):
+            strategy.set_parameter("new_key", 1.0)
+        assert "new_key" not in strategy.parameters
+
+
+class TestFromConfig:
+    """Tests for Strategy.from_config in base.py (lines 740-749)."""
+
+    def test_from_config_missing_type_raises(self) -> None:
+        with pytest.raises(ValueError, match="must contain 'type' key"):
+            Strategy.from_config({"name": "x"})
+
+    def test_from_config_creates_strategy(self) -> None:
+        from quant_trading.strategies.factory import get_registry, register_strategy
+
+        key = "tmp_base_from_config"
+        register_strategy(key, _BoolParamStrategy)
+        try:
+            instance = Strategy.from_config({"type": key, "name": "Probe"})
+            assert isinstance(instance, _BoolParamStrategy)
+            assert instance.name == "Probe"
+        finally:
+            get_registry().unregister(key)
+
+
+class TestStrategyManagerCoverage:
+    """Tests for StrategyManager in base.py (lines 782, 796, 810, 822, 834-837)."""
+
+    def test_add_remove_get_generate_all(self) -> None:
+        manager = StrategyManager()
+
+        class _Plain(Strategy):
+            def generate_signals(self, data):  # type: ignore[override]
+                return []
+
+        one = _Plain("One")
+        two = _Plain("Two")
+        manager.add_strategy(one)
+        manager.add_strategy(two)
+        assert manager.get_strategy("One") is one
+        assert manager.get_strategy("Missing") is None
+        manager.remove_strategy("Two")
+        assert manager.get_strategy("Two") is None
+        signals = manager.generate_all_signals({})
+        assert set(signals) == {"One"}

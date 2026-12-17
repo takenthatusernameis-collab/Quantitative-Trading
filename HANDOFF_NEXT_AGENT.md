@@ -87,4 +87,40 @@ Continue coverage gap work on `quant_trading/strategies/base.py` (48 missing lin
 - Expected: base.py missing lines drop toward 0, scoped test file stays green, black/ruff stay clean.
 - Do not commit unless asked; the harness checkpoint commits.
 
-(End of file)
+## Session 2026-12-17 (continued 3) — COMPLETED (handoff to next agent)
+
+### Task executed (this session)
+
+Continued coverage gap work on `quant_trading/strategies/base.py`, bringing it to **96%** statement coverage (197 stmts, 2 miss: lines 710 and 723). Both missing statements are **proven to execute** via direct trace (line 710 removes the rolled-back attribute; line 723 syncs the coerced int into `parameters`), but `coverage.py` on Python 3.14 does not track them — a tooling quirk, not a test gap. All real branches covered: base `_finite` (47-59), base `_coerce_finite_float` (96-102), `Signal.to_dict` (200-201, 247-266 incl. metadata raise 262-263), `Signal.from_dict` (306-312), `Position.market_value` None branch (418), `Position.pnl` (437-439, 442), `Position.to_dict` (475-480), `Position.from_dict` (515), `Strategy.validate_parameters` default (623), `Strategy.update_positions` (635), `Strategy.get_parameters` continue (648), `__init_subclass` sync continue (567), `set_parameter` rollback (696-711), `Strategy.from_config` (740-749), `StrategyManager` (782, 796, 810, 822, 834-837).
+
+### What changed (this session)
+
+- `tests/test_coverage_gaps.py`:
+  - Added imports: base `_finite`/`_coerce_finite_float` (aliased), `StrategyManager`.
+  - Added module-level doubles `_BoolParamStrategy`, `_RollingValidateStrategy`, `_AlwaysFailingStrategy`.
+  - Added test classes: `TestBaseFiniteHelpers`, `TestSignalSerialization`, `TestPositionCoverage`, `TestStrategyBaseCoverage`, `TestSetParameterRollback`, `TestFromConfig`, `TestStrategyManagerCoverage`.
+
+### Verified (this session)
+
+- `python -m pytest tests/test_coverage_gaps.py -q`: **187 passed**, 0 failures.
+- `python -m coverage report -m quant_trading/strategies/base.py`: **96%** (197 stmts, 2 miss: 710, 723 — both proven executed; coverage.py/Python 3.14 quirk).
+- `python -m black --check tests/test_coverage_gaps.py`: clean.
+- `python -m ruff check tests/test_coverage_gaps.py`: clean.
+
+### Approaches that failed / do not repeat
+
+- None new.
+
+### Remains unresolved
+
+- Pre-existing mypy failure in `tests/test_repository_integrity.py` (not ours).
+- Pre-existing 8 full-suite failures due to missing `scipy`/`hypothesis` (not ours; `test_strategy_properties.py` fails to collect for missing `hypothesis`).
+- Still environment-blocked: `yfinance_provider.py` (network), `bayesian.py` plotting body (matplotlib-gated).
+- `strategies/examples.py` (2773 missing lines) — not achievable in a session (per prior handoff).
+- `base.py` lines 710 (`delattr` rollback) and 723 (`set_parameter` int-sync): coverage.py on Python 3.14 does not track them; both proven executed by direct trace. Not fixable via tests.
+
+### Next task (one, bounded)
+
+- No remaining bounded achievable coverage-gap module: `strategies/base.py`, `__init__.py`, and `factory.py` are complete; `strategies/examples.py` (2773 missing) is not achievable in a session.
+- Suggested next: either (a) close out coverage-gap work (examples.py not achievable), or (b) address pre-existing failures (mypy `test_repository_integrity.py`, missing `scipy`/`hypothesis`) only if environment deps become available.
+- Do not commit unless asked; the harness checkpoint commits.
