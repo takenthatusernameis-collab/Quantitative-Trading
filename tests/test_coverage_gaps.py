@@ -134,6 +134,14 @@ Covers reachable uncovered branches:
     division), reached by calling ``leverage`` on a dict of positions with a
     positive finite value, and by calling it with non-positive and non-finite
     values;
+ * risk/limits.py:776-824 -- the ``PortfolioLimit.check`` body: the empty
+    violation list initialization, coercion of both portfolio values, the
+    max-positions count violation, the per-position size loop (including the
+    zero-quantity early skip and the non-coercible-value fallback to a 0%
+    percentage), the drawdown block (drawdown breach, exact-limit, unusable
+    peak, and disabled max_drawdown), the portfolio-risk and leverage
+    violations, and the final return; reached by empty and populated position
+    maps with positive/negative/non-finite/bool values and peaks.
 """
 
 from datetime import datetime, timezone
@@ -1190,3 +1198,126 @@ class TestPortfolioLimitLeverage:
         assert pl.leverage(positions, portfolio_value=float("inf")) == 0.0
         assert pl.leverage(positions, portfolio_value=float("nan")) == 0.0
         assert pl.leverage(positions, portfolio_value=None) == 0.0
+
+
+class TestPortfolioLimitCheck:
+    def test_check_empty_positions_returns_empty(self) -> None:
+        """check returns [] for an empty portfolio (risk/limits.py:776, 789-791, 824).
+
+        The initialization, both coercions, the count loop, the drawdown
+        block, the risk/leverage helpers, and the final return all execute
+        without producing a violation.
+        """
+        pl = PortfolioLimit()
+        assert pl.check({}, portfolio_value=100000.0, peak_value=100000.0) == []
+
+    def test_check_max_positions_violation(self) -> None:
+        """check reports a count violation when positions exceed max_positions (risk/limits.py:784-787).
+
+        A flat (zero-quantity) position still counts toward ``len(positions)``
+        but is skipped by the size loop, covering the early ``continue``.
+        """
+        pl = PortfolioLimit(
+            max_positions=2,
+            max_position_size=1.0,
+            max_portfolio_risk=1.0,
+            max_leverage=100.0,
+        )
+        positions = {
+            "AAPL": Position(symbol="AAPL", quantity=10, avg_price=150.0, current_price=150.0),
+            "MSFT": Position(symbol="MSFT", quantity=10, avg_price=150.0, current_price=150.0),
+            "GOOGL": Position(symbol="GOOGL", quantity=0, avg_price=150.0, current_price=150.0),
+        }
+        assert pl.check(positions, portfolio_value=100000.0, peak_value=100000.0) == [
+            "Number of positions 3 exceeds max 2"
+        ]
+
+    def test_check_position_size_violation_and_non_finite_fallback(self) -> None:
+        """check reports a size violation; non-coercible values fall back to 0% (risk/limits.py:778-783, 792-799).
+
+        The 15,000 USD position exceeds the 10% cap at a 100,000 USD value.
+        With ``inf``/``None``/``True`` values the coercion fails, the
+        per-position percentage becomes 0, and the drawdown block is skipped
+        by an unusable peak or a disabled ``max_drawdown``.
+        """
+        pl = PortfolioLimit(
+            max_position_size=0.1,
+            max_portfolio_risk=1.0,
+            max_leverage=100.0,
+            max_drawdown=0.0,
+        )
+        positions = {
+            "AAPL": Position(symbol="AAPL", quantity=100, avg_price=150.0, current_price=150.0)
+        }
+        assert pl.check(positions, portfolio_value=100000.0, peak_value=100000.0) == [
+            "Position AAPL size 15.00% exceeds max 10.00%"
+        ]
+        assert pl.check(positions, portfolio_value=float("inf"), peak_value=100000.0) == []
+        assert pl.check(positions, portfolio_value=cast(float, None), peak_value=100000.0) == []
+        assert pl.check(positions, portfolio_value=True, peak_value=100000.0) == []
+        assert pl.check(positions, portfolio_value=100000.0, peak_value=float("inf")) == [
+            "Position AAPL size 15.00% exceeds max 10.00%"
+        ]
+
+    def test_check_drawdown_violation(self) -> None:
+        """check reports a drawdown breach below the limit (risk/limits.py:802-810).
+
+        Exactly at the limit is not a breach, an unusable peak or a disabled
+        ``max_drawdown`` skips the computation, and a negative value still
+        yields a breach.
+        """
+        pl = PortfolioLimit(
+            max_drawdown=0.20,
+            max_position_size=1.0,
+            max_portfolio_risk=1.0,
+            max_leverage=100.0,
+        )
+        positions = {
+            "AAPL": Position(symbol="AAPL", quantity=10, avg_price=150.0, current_price=150.0)
+        }
+        assert pl.check(positions, portfolio_value=79000.0, peak_value=100000.0) == [
+            "Drawdown -21.00% exceeds max 20.00%"
+        ]
+        assert pl.check(positions, portfolio_value=80000.0, peak_value=100000.0) == []
+        assert pl.check(positions, portfolio_value=79000.0, peak_value=float("inf")) == []
+        assert pl.check(positions, portfolio_value=79000.0, peak_value=0.0) == []
+        assert pl.check(positions, portfolio_value=-100000.0, peak_value=100000.0) == [
+            "Drawdown -200.00% exceeds max 20.00%"
+        ]
+
+    def test_check_risk_violation(self) -> None:
+        """check reports a portfolio-risk violation (risk/limits.py:812-816).
+
+        400 shares at a 5% stop put 3,000 USD at risk against a 2% cap.
+        """
+        pl = PortfolioLimit(
+            max_portfolio_risk=0.02,
+            max_position_size=1.0,
+            max_drawdown=0.0,
+            max_leverage=100.0,
+        )
+        positions = {
+            "AAPL": Position(symbol="AAPL", quantity=400, avg_price=150.0, current_price=150.0)
+        }
+        assert pl.check(positions, portfolio_value=100000.0, peak_value=100000.0) == [
+            "Portfolio risk 3.00% exceeds max 2.00%"
+        ]
+
+    def test_check_leverage_violation(self) -> None:
+        """check reports a leverage violation for gross exposure above max_leverage (risk/limits.py:818-822).
+
+        120,000 USD of gross exposure against a 100,000 USD value is 1.20x.
+        """
+        pl = PortfolioLimit(
+            max_leverage=1.0,
+            max_position_size=1.0,
+            max_portfolio_risk=1.0,
+            max_drawdown=0.0,
+        )
+        positions = {
+            "AAPL": Position(symbol="AAPL", quantity=400, avg_price=150.0, current_price=150.0),
+            "MSFT": Position(symbol="MSFT", quantity=200, avg_price=300.0, current_price=300.0),
+        }
+        assert pl.check(positions, portfolio_value=100000.0, peak_value=100000.0) == [
+            "Portfolio leverage 1.20x exceeds max 1.00x"
+        ]
