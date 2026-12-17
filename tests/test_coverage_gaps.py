@@ -215,6 +215,11 @@ from quant_trading.risk.limits import (
 )
 from quant_trading.risk.limits import _finite as _finite_limits
 from quant_trading.risk.manager import PortfolioRisk
+from quant_trading.strategies import (
+    available_strategies,
+    get_available_strategies,
+    get_strategy_factory,
+)
 from quant_trading.strategies.base import Position, Signal, Strategy
 from quant_trading.utils.formatting import (
     _finite,
@@ -1886,3 +1891,33 @@ class TestLoggingUtils:
         clear_loggers(name)  # must not propagate the OSError
         assert logger.handlers == []
         clear_loggers(name)
+
+
+class TestStrategiesConvenienceFunctions:
+    """Tests for the convenience functions in quant_trading/strategies/__init__.py.
+
+    Covers the delegate bodies: get_available_strategies returns list_strategies()
+    (line 291), available_strategies returns list_strategies() (line 305), and
+    get_strategy_factory returns get_registry() (line 320).
+    """
+
+    def test_get_available_strategies_returns_registry_mapping(self) -> None:
+        """get_available_strategies returns the registry's strategy mapping (line 291)."""
+        strategies = get_available_strategies()
+        assert isinstance(strategies, dict)
+        assert "ema" in strategies
+        assert "rsi" in strategies
+
+    def test_available_strategies_returns_registry_mapping(self) -> None:
+        """available_strategies returns the registry's strategy mapping (line 305)."""
+        strategies = available_strategies()
+        assert isinstance(strategies, dict)
+        assert "ema" in strategies
+        assert "rsi" in strategies
+
+    def test_get_strategy_factory_returns_global_registry(self) -> None:
+        """get_strategy_factory returns the global StrategyRegistry (line 320)."""
+        from quant_trading.strategies.factory import StrategyRegistry
+
+        registry = get_strategy_factory()
+        assert isinstance(registry, StrategyRegistry)
