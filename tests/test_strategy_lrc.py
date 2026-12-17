@@ -333,6 +333,42 @@ class TestLinearRegressionChannelStrategy:
         )
         assert strategy.generate_signals({"AAPL": df}) == []
 
+    def test_generate_signals_zero_width_channel_buy_fallback(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Test a buy signal uses neutral strength when the channel width is zero."""
+        strategy = LinearRegressionChannelStrategy(period=4, num_std=2.0)
+        df = close_only("AAPL", [105.0, 105.0, 105.0, 105.0, 105.0, 103.9])
+        middle = pd.Series([100.0, 101.0, 102.0, 103.0, 104.0, 105.0], index=df.index)
+
+        def fake_channel(frame: pd.DataFrame) -> tuple[pd.Series, pd.Series, pd.Series]:
+            return middle, middle.copy(), middle.copy()
+
+        monkeypatch.setattr(strategy, "_calculate_channel", fake_channel)
+        signals = strategy.generate_signals({"AAPL": df})
+        assert len(signals) == 1
+        assert signals[0].action == "buy"
+        assert signals[0].strength == 0.5
+        assert signals[0].metadata["signal_type"] == "uptrend_pullback"
+
+    def test_generate_signals_zero_width_channel_sell_fallback(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Test a sell signal uses neutral strength when the channel width is zero."""
+        strategy = LinearRegressionChannelStrategy(period=4, num_std=2.0)
+        df = close_only("AAPL", [99.0, 99.0, 99.0, 99.0, 99.0, 106.0])
+        middle = pd.Series([110.0, 109.0, 108.0, 107.0, 106.0, 105.0], index=df.index)
+
+        def fake_channel(frame: pd.DataFrame) -> tuple[pd.Series, pd.Series, pd.Series]:
+            return middle, middle.copy(), middle.copy()
+
+        monkeypatch.setattr(strategy, "_calculate_channel", fake_channel)
+        signals = strategy.generate_signals({"AAPL": df})
+        assert len(signals) == 1
+        assert signals[0].action == "sell"
+        assert signals[0].strength == 0.5
+        assert signals[0].metadata["signal_type"] == "downtrend_rally"
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

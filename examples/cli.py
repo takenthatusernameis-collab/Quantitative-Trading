@@ -3031,19 +3031,18 @@ def run_mean_variance(
     # Check that symbols match
     er_symbols = set(expected_returns.keys())
     cov_symbols = set(covariance.keys())
-    if er_symbols != cov_symbols:
-        missing_in_cov = er_symbols - cov_symbols
-        missing_in_er = cov_symbols - er_symbols
-        if missing_in_cov:
-            print(
-                f"Error: symbols in expected returns missing from covariance: {sorted(missing_in_cov)}"
-            )
-            return 1
-        if missing_in_er:
-            print(
-                f"Error: symbols in covariance missing from expected returns: {sorted(missing_in_er)}"
-            )
-            return 1
+    missing_in_cov = er_symbols - cov_symbols
+    missing_in_er = cov_symbols - er_symbols
+    if missing_in_cov:
+        print(
+            f"Error: symbols in expected returns missing from covariance: {sorted(missing_in_cov)}"
+        )
+        return 1
+    if missing_in_er:
+        print(
+            f"Error: symbols in covariance missing from expected returns: {sorted(missing_in_er)}"
+        )
+        return 1
 
     print("Running mean-variance portfolio optimization")
     print(f"Symbols: {sorted(er_symbols)}")

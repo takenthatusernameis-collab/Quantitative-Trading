@@ -217,3 +217,45 @@ Also verified the last remaining small module reaches 100%: `quant_trading/data/
 Do not start a new coverage module — the only remaining gaps are not achievable in a session (examples.py too large; yfinance/bayesian blocked by environment).
 
 If continuing work, the precise next step is to close out: run the full suite once (`python -m pytest -q`, ~7min) to confirm green, then declare the coverage-gap campaign done. Only revisit coverage if the environment changes (e.g., examples.py refactored, network available).
+
+## Session 2026-12-17 (continued 6) — COMPLETED (handoff to next agent)
+
+### Task executed (this session)
+
+Executed the prior close-out assignment (run the full suite and confirm the coverage-gap campaign status). The full suite was green, and a full-suite coverage run corrected the prior handoff's stale claim: `strategies/examples.py` was not at 2773 missing lines — that number came from a partial `.coverage` run that did not include `tests/test_strategies_examples.py`. The real remaining gaps were only:
+
+* `quant_trading/strategies/examples.py:9924`, `:9951` — the `else: strength = 0.5` branches when the regression channel width is zero;
+* `quant_trading/strategies/examples.py:11056` — the `len(valid_window) == 0` fallback in `_calculate_percent_rank`;
+* `examples/cli.py:3042->3048` — one partial branch of the symbol-mismatch validation.
+
+### What changed (this session)
+
+* `tests/test_strategy_lrc.py`: added two tests (`test_generate_signals_zero_width_channel_buy_fallback` / `..._sell_fallback`) that monkeypatch `_calculate_channel` to return a zero-width channel (upper == lower) with a real price crossing, pinning the neutral `strength == 0.5` and metadata for both buy and sell. These cover 9924 and 9951.
+* `examples/cli.py`: removed the redundant outer `if er_symbols != cov_symbols:` around the two symbol-mismatch checks (computing `missing_in_cov`/`missing_in_er` first, then the two independent checks). Behavior-preserving: when sets differ, at least one difference is non-empty and the same check/order fires; when sets are equal both are empty. This removes the dead `3042->3048` branch.
+
+### Verified (this session)
+
+* Full suite with coverage (`python -m coverage run -m pytest -q && python -m coverage report -m --skip-covered`): **15635 passed, 17 skipped, 189 deselected, 1 warning in 468.85s**; coverage TOTAL **13753 stmts, 1 miss, 4862 branches, 1 BrPart, 99%**; only `quant_trading/strategies/examples.py` has a gap (line 11056 + its branch); **44 files at 100%**.
+* `examples/cli.py`: **100%** (1291 stmts, 0 miss, 512 branches) under `tests/test_cli.py` (414 passed, 3 deselected).
+* `tests/test_strategy_lrc.py` + `tests/test_coverage_gaps.py`: **208 passed**.
+* `python -m black --check quant_trading tests examples`: clean (258 files).
+* `python -m ruff check quant_trading tests examples`: clean.
+* `python -m mypy quant_trading examples tests`: Success, no issues (258 files).
+* `git diff`: only `examples/cli.py` (refactor), `tests/test_strategy_lrc.py` (2 tests), and this handoff file; no other files.
+
+### Approaches that failed / do not repeat
+
+* Concluding `examples.py` had ~2773 missing lines from a stale/partial `.coverage` run: that was an artifact. Always take a full-suite coverage report before declaring a module's gap size.
+* Trying to cover the two `else: strength = 0.5` branches with real price data: a perfectly linear regression window yields `middle[-1] == close[-1]`, so the price cannot cross a zero-width channel. The fallbacks are covered by a monkeypatched zero-width channel instead.
+* Forcing the `examples/cli.py` `3042->3048` branch with a test: unreachable — the inner `if missing_in_er:` is only evaluated when `er_symbols != cov_symbols`; if sets differ and `missing_in_cov` is empty, `missing_in_er` is necessarily non-empty. Removed the redundant outer condition instead.
+* Attempting to reach `examples.py:11056` via pandas edge cases: impossible. `dropna` and `isna` share the same NA semantics, so `window.isna().all() == False` implies `len(window.dropna()) > 0`. Verified with empty/all-NA/None/negative-period windows. Left the defensive branch in place (not removed, to avoid weakening validation for coverage alone).
+
+### Remains unresolved
+
+* `quant_trading/strategies/examples.py:11056` (and its branch) is a provably unreachable defensive fallback in `_calculate_percent_rank`; full coverage is 99% with this single line/branch.
+* `data/yfinance_provider.py` still requires network for full path coverage (network-marked tests are deselected by default).
+* No pre-existing test, lint, format, or type-check failures.
+
+### Next task (one, bounded)
+
+Optional cleanup only: delete the now-proven-unreachable `if len(valid_window) == 0:` branch in `_calculate_percent_rank` (`quant_trading/strategies/examples.py:11054-11056`) so `strategies/examples.py` reaches 100% statement/branch coverage, then re-run the full suite with coverage. This is safe only if you accept removing a defensive guard for an impossible input; the alternative is to leave it and accept 99% with one documented dead line. Do not commit unless asked; the harness checkpoint commits.
