@@ -1286,6 +1286,12 @@ class TestCheckResultSerialization:
         restored = CheckResult.from_dict({"passed": True, "timestamp": "not-a-date"})
         assert restored.timestamp == _EPOCH
 
+    def test_from_dict_parses_valid_timestamp(self) -> None:
+        """CheckResult.from_dict parses a valid ISO-8601 timestamp (risk/limits.py:900-901, 901->905)."""
+        restored = CheckResult.from_dict({"passed": True, "timestamp": "2024-01-15T12:30:45"})
+        assert restored.passed is True
+        assert restored.timestamp == datetime(2024, 1, 15, 12, 30, 45)
+
     def test_from_dict_non_bool_passed_raises_type_error(self) -> None:
         """CheckResult.from_dict raises TypeError for a non-bool passed (risk/limits.py:906-907)."""
         with pytest.raises(TypeError, match="passed must be a bool"):
