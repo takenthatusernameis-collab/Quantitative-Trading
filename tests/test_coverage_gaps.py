@@ -197,7 +197,10 @@ from quant_trading.optimization.bayesian import _convert_to_native
 from quant_trading.optimization.sensitivity import _finite as _finite_sensitivity
 from quant_trading.optimization.sensitivity import generate_sensitivity_report_html
 from quant_trading.portfolio.mean_variance import MeanVarianceOptimizer, MeanVarianceResult
-from quant_trading.regime.detector import RegimeResult
+from quant_trading.regime.detector import RegimeResult, _plain_int
+from quant_trading.regime.detector import _coerce_finite_float as _coerce_finite_float_detector
+from quant_trading.regime.detector import _finite as _finite_detector
+from quant_trading.regime.detector import _safe as _safe_detector
 from quant_trading.risk.limits import (
     _EPOCH,
     CheckResult,
@@ -1742,3 +1745,54 @@ class TestSensitivityFiniteOverflow:
         """
         assert _finite_sensitivity(10**400) == 0.0
         assert _finite_sensitivity(10**400, default=-1.0) == -1.0
+
+
+class TestRegimeDetectorFiniteHelpers:
+    """Tests for the finite-coercion helpers in regime/detector.py.
+
+    Covers the local ``_finite`` OverflowError/bool/non-finite branches
+    (detector.py:73, 78-84), the ``_coerce_finite_float`` reject branch
+    (detector.py:117), the ``_plain_int`` bool/Real branches
+    (detector.py:201, 204-207), and the ``_safe`` bool branch (detector.py:248).
+    """
+
+    def test_finite_bool_reject_branch(self) -> None:
+        """_finite rejects bool/np.bool_ and returns default (detector.py:73)."""
+        assert _finite_detector(True) == 0.0
+        assert _finite_detector(False) == 0.0
+        assert _finite_detector(np.bool_(True)) == 0.0
+        assert _finite_detector(True, default=-1.0) == -1.0
+        assert _finite_detector(False, default=-1.0) == -1.0
+
+    def test_finite_overflow_and_non_finite(self) -> None:
+        """_finite handles OverflowError and non-finite fallbacks (detector.py:78-84)."""
+        assert _finite_detector(10**400) == 0.0
+        assert _finite_detector(float("inf")) == 0.0
+        assert _finite_detector(float("nan")) == 0.0
+        assert _finite_detector("nan") == 0.0
+        assert _finite_detector(object()) == 0.0
+        assert _finite_detector(10**400, default=-1.0) == -1.0
+
+    def test_coerce_finite_float_rejects_bool_and_non_real(self) -> None:
+        """_coerce_finite_float returns None for bools and non-Reals (detector.py:117)."""
+        assert _coerce_finite_float_detector(True) is None
+        assert _coerce_finite_float_detector(False) is None
+        assert _coerce_finite_float_detector(np.bool_(True)) is None
+        assert _coerce_finite_float_detector("nan") is None
+        assert _coerce_finite_float_detector(None) is None
+
+    def test_plain_int_bool_and_real_branches(self) -> None:
+        """_plain_int rejects bools and coerces finite Reals (detector.py:201, 204-207)."""
+        assert _plain_int(True) == 0
+        assert _plain_int(False) == 0
+        assert _plain_int(np.bool_(True)) == 0
+        assert _plain_int(1.5) == 0
+        assert _plain_int(3.0) == 3
+        assert _plain_int(np.int64(7)) == 7
+
+    def test_safe_bool_branch(self) -> None:
+        """_safe returns bool(value) for bool input (detector.py:248)."""
+        assert _safe_detector(True) is True
+        assert _safe_detector(False) is False
+        assert _safe_detector(np.bool_(True)) is True
+        assert _safe_detector(np.bool_(False)) is False
