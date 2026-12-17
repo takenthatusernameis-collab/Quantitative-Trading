@@ -757,6 +757,30 @@ class TestBacktestRegimeAnalysisToDictSegments:
         assert analysis.to_dict()["segments"] == []
 
 
+class TestAnalysisFiniteOverflow:
+    """Tests for the local _finite helper in backtest/analysis.py."""
+
+    def test_finite_overflow_error_returns_default(self) -> None:
+        """_finite returns default on OverflowError (analysis.py:99-100)."""
+        from quant_trading.backtest.analysis import _finite
+
+        assert _finite(10**400) == 0.0
+        assert _finite(10**400, default=-1.0) == -1.0
+
+
+class TestAnalysisSafeBoolBranch:
+    """Tests for the bool branch of _safe in backtest/analysis.py."""
+
+    def test_safe_bool_branch_returns_bool(self) -> None:
+        """_safe returns bool(value) for bool input (analysis.py:269)."""
+        from quant_trading.backtest.analysis import _safe
+
+        assert _safe(True) is True
+        assert _safe(False) is False
+        assert _safe(np.bool_(True)) is True
+        assert _safe(np.bool_(False)) is False
+
+
 class TestBacktestEngineSafeSequenceCycle:
     def test_backtest_result_to_dict_safe_sequence_cycle(self) -> None:
         """BacktestResult.to_dict _safe returns None on a sequence cycle (line 1115)."""
