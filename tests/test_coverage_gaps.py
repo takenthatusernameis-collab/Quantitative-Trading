@@ -142,6 +142,10 @@ Covers reachable uncovered branches:
      many positions, with an oversized position, with a drawdown beyond the
      limit, with portfolio risk above the limit, and with leverage above the
      limit;
+ * risk/limits.py:867 -- the ``return {...}`` body of ``CheckResult.to_dict``;
+ * risk/limits.py:900-908 -- the ``CheckResult.from_dict`` body (coerced timestamp,
+   epoch fallback, ``passed`` bool TypeError, constructor call);
+ * risk/limits.py:950-951 -- the ``CheckResult.add_violation`` body;
 """
 
 from datetime import datetime, timezone
@@ -168,6 +172,8 @@ from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.regime.detector import RegimeResult
 from quant_trading.risk.limits import (
+    _EPOCH,
+    CheckResult,
     PortfolioLimit,
     PositionLimit,
     _coerce_datetime,
@@ -1256,3 +1262,38 @@ class TestPortfolioLimitCheck:
         # gross = 150000 + 50000 = 200000; leverage = 200000 / 100000 = 2.0 > 1.0
         violations = pl.check(positions, portfolio_value=100000.0, peak_value=100000.0)
         assert any("Portfolio leverage" in v for v in violations)
+
+
+class TestCheckResultSerialization:
+    def test_to_dict_returns_passed_violations_timestamp(self) -> None:
+        """CheckResult.to_dict serializes passed, violations, and timestamp (risk/limits.py:867-871)."""
+        res = CheckResult(passed=False, violations=["Position too large"])
+        data = res.to_dict()
+        assert set(data) == {"passed", "violations", "timestamp"}
+        assert data["passed"] is False
+        assert data["violations"] == ["Position too large"]
+        assert isinstance(data["timestamp"], str)
+
+    def test_from_dict_reconstructs_with_defaults_and_epoch(self) -> None:
+        """CheckResult.from_dict rebuilds with defaults and an epoch timestamp (risk/limits.py:900-904, :908-912)."""
+        restored = CheckResult.from_dict({"passed": True})
+        assert restored.passed is True
+        assert restored.violations == []
+        assert restored.timestamp == _EPOCH
+
+    def test_from_dict_invalid_timestamp_falls_back_to_epoch(self) -> None:
+        """CheckResult.from_dict falls back to _EPOCH for an uncoercible timestamp (risk/limits.py:900-904)."""
+        restored = CheckResult.from_dict({"passed": True, "timestamp": "not-a-date"})
+        assert restored.timestamp == _EPOCH
+
+    def test_from_dict_non_bool_passed_raises_type_error(self) -> None:
+        """CheckResult.from_dict raises TypeError for a non-bool passed (risk/limits.py:906-907)."""
+        with pytest.raises(TypeError, match="passed must be a bool"):
+            CheckResult.from_dict({"passed": "yes"})
+
+    def test_add_violation_appends_and_marks_failed(self) -> None:
+        """CheckResult.add_violation appends a message and sets passed = False (risk/limits.py:950-951)."""
+        res = CheckResult(passed=True)
+        res.add_violation("Position too large")
+        assert res.passed is False
+        assert res.violations == ["Position too large"]
