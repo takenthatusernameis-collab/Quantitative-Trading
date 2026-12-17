@@ -1,8 +1,9 @@
 """Tests for Anchored VWAP (Volume Weighted Average Price) strategy."""
 
+from typing import cast
+
 import pandas as pd
 import pytest
-from typing import cast
 
 from quant_trading.strategies.examples import AnchoredVWAPStrategy
 

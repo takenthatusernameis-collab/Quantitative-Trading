@@ -1,10 +1,10 @@
 """Tests for ParabolicSARStrategy (sar) strategy."""
 
 from collections.abc import Sequence
+from typing import cast
 
 import pandas as pd
 import pytest
-from typing import cast
 
 from quant_trading.strategies.examples import ParabolicSARStrategy
 
@@ -14,7 +14,9 @@ def create_sar_data(
 ) -> pd.DataFrame:
     """Create deterministic OHLC data for Parabolic SAR tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return cast(pd.DataFrame, pd.DataFrame({"high": highs, "low": lows, "close": closes}, index=dates))
+    return cast(
+        pd.DataFrame, pd.DataFrame({"high": highs, "low": lows, "close": closes}, index=dates)
+    )
 
 
 class TestParabolicSARStrategy:

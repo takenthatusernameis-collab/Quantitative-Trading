@@ -40,11 +40,11 @@ class FakeTicker:
         FakeTicker.last_history_kwargs = {"start": start, "end": end, "interval": interval}
         FakeTicker.history_call_count = getattr(FakeTicker, "history_call_count", 0) + 1
         if self.symbol == "EMPTY":
-        frame = pd.DataFrame(
-            columns=["Open", "High", "Low", "Close", "Volume"],
-            index=pd.DatetimeIndex([]),
-        )
-        return cast(pd.DataFrame, frame)
+            frame = pd.DataFrame(
+                columns=["Open", "High", "Low", "Close", "Volume"],
+                index=pd.DatetimeIndex([]),
+            )
+            return cast(pd.DataFrame, frame)
         if self.symbol == "BAD":
             raise ValueError("boom")
         return _hist_df()

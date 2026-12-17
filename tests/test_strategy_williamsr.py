@@ -5,7 +5,6 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 import pytest
-from typing import cast
 
 from quant_trading.strategies.examples import WilliamsRStrategy
 

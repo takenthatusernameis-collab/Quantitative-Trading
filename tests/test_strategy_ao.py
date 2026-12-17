@@ -1,10 +1,10 @@
 """Tests for AwesomeOscillatorStrategy."""
 
 from collections.abc import Sequence
+from typing import cast
 
 import pandas as pd
 import pytest
-from typing import cast
 
 from quant_trading.strategies.examples import AwesomeOscillatorStrategy
 
