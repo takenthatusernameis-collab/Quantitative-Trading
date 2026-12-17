@@ -21,6 +21,8 @@ Covers reachable uncovered branches:
   branches of ``RegimeResult.to_dict``;
 * backtest/trade_analysis.py:304 -- the unknown-key ``numbers.Integral`` branch
   of ``_plain_symbol_value``;
+* backtest/trade_analysis.py:308 -- the fall-through ``return None`` branch of
+  ``_plain_symbol_value`` for unsupported (non-Real) values;
 * backtest/trade_analysis.py:341-342 -- the non-mapping inner value branch of
   ``_plain_symbol_stats``;
 * risk/manager.py:585 -- the ``_safe`` sequence-cycle branch of
@@ -578,6 +580,18 @@ class TestPlainSymbolValueIntegral:
 
         assert _plain_symbol_value("unknown_key", np.int64(7)) == 7
         assert _plain_symbol_value("unknown_key", np.uint32(9)) == 9
+
+
+class TestPlainSymbolValueFallthrough:
+    def test_plain_symbol_value_unsupported_type_returns_none(self) -> None:
+        """_plain_symbol_value returns None for unsupported types (trade_analysis.py:308).
+
+        A value that is not bool, str/None, Integral, or Real falls through all
+        branches and reaches the final ``return None``.
+        """
+        assert _plain_symbol_value("unknown_key", [1, 2, 3]) is None
+        assert _plain_symbol_value("unknown_key", {"a": 1}) is None
+        assert _plain_symbol_value("unknown_key", object()) is None
 
 
 class TestPlainSymbolStatsNonMapping:
