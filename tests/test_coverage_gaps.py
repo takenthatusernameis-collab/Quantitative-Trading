@@ -827,6 +827,48 @@ class TestFormattingFiniteOverflow:
         assert _finite(10**400, default=-1.0) == -1.0
 
 
+class TestFormattingFiniteBoolBranch:
+    def test_finite_rejects_bool_returns_default(self) -> None:
+        """_finite rejects bool/np.bool_ and returns default (formatting.py:44-45).
+
+        Bool is a subclass of int, so True/False must not be silently coerced
+        to 1.0/0.0; they take the early bool branch and return ``default``.
+        """
+        assert _finite(True) == 0.0
+        assert _finite(False) == 0.0
+        assert _finite(np.bool_(True)) == 0.0
+        assert _finite(True, default=-1.0) == -1.0
+        assert _finite(False, default=-1.0) == -1.0
+
+
+class TestFormattingFiniteRealConversion:
+    def test_finite_returns_float_value_for_finite_real(self) -> None:
+        """_finite returns float(value) for a finite Real (formatting.py:46-49).
+
+        A finite Real passes the ``math.isfinite`` check and returns
+        ``float(value)``; integral values are coerced to float.
+        """
+        assert _finite(1.5) == 1.5
+        assert _finite(3) == 3.0
+        assert _finite(np.float64(2.5)) == 2.5
+
+
+class TestFormattingFiniteNonRealPath:
+    def test_finite_converts_non_real_and_falls_back_for_non_finite(self) -> None:
+        """_finite converts strings and falls back to default for non-finite (formatting.py:52-56).
+
+        Non-Real values skip the Real branch and reach the ``float(value)``
+        conversion; unconvertible values take the handler, and a non-finite
+        result fails the final finiteness check.
+        """
+        assert _finite("3.14") == 3.14
+        assert _finite("not a number") == 0.0
+        assert _finite(None) == 0.0
+        assert _finite(float("nan")) == 0.0
+        assert _finite(float("inf")) == 0.0
+        assert _finite("3.14", default=-1.0) == 3.14
+
+
 class TestReportFiniteOverflow:
     def test_report_finite_overflow_error_returns_default(self) -> None:
         """_finite returns default on OverflowError (backtest/report.py:76-77)."""
