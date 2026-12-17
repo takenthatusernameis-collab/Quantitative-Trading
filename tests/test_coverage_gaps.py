@@ -54,6 +54,8 @@ Covers reachable uncovered branches:
   computation ``value * 100`` with decimals formatting);
 * utils/formatting.py:142-143 -- the ``format_number`` body (_finite
   sanitization plus thousands-separator formatting);
+* utils/formatting.py:174-175 -- the ``format_basis_points`` body (_finite
+  sanitization plus ``bps / 10000 * 100`` computation);
 * backtest/report.py:76-77 -- the same ``_finite`` OverflowError branch
   (duplicate of formatting.py) in the report module's local helper.
 * risk/limits.py:66-67 -- the same ``_finite`` OverflowError branch (duplicate
@@ -191,7 +193,13 @@ from quant_trading.risk.limits import (
 from quant_trading.risk.limits import _finite as _finite_limits
 from quant_trading.risk.manager import PortfolioRisk
 from quant_trading.strategies.base import Position, Signal, Strategy
-from quant_trading.utils.formatting import _finite, format_currency, format_number, format_percent
+from quant_trading.utils.formatting import (
+    _finite,
+    format_basis_points,
+    format_currency,
+    format_number,
+    format_percent,
+)
 
 STOCK_PRICE_RESPONSE = [
     {
@@ -923,6 +931,23 @@ class TestFormatNumber:
         assert format_number(float("nan")) == "0"
         assert format_number(float("inf")) == "0"
         assert format_number(float("-inf")) == "0"
+
+
+class TestFormatBasisPoints:
+    def test_format_basis_points_to_percent(self) -> None:
+        """format_basis_points converts basis points to percent (formatting.py:174-175)."""
+        assert format_basis_points(100) == "1.0%"
+        assert format_basis_points(150) == "1.5%"
+
+    def test_format_basis_points_decimals(self) -> None:
+        """format_basis_points honors a custom decimals count (formatting.py:175)."""
+        assert format_basis_points(25, decimals=2) == "0.25%"
+
+    def test_format_basis_points_non_finite_sanitized_to_zero(self) -> None:
+        """format_basis_points sanitizes NaN/inf via _finite (formatting.py:174)."""
+        assert format_basis_points(float("nan")) == "0.0%"
+        assert format_basis_points(float("inf")) == "0.0%"
+        assert format_basis_points(float("-inf")) == "0.0%"
 
 
 class TestReportFiniteOverflow:
