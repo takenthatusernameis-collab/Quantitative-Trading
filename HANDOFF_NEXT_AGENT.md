@@ -41,4 +41,8 @@ Regenerate coverage for the remaining achievable modules and cover the first new
 - Add tests (and any missing import) to `tests/test_coverage_gaps.py`; expected: targeted module's missing lines drop to 0 (or only environment-blocked remain), scoped test file stays green, black/ruff stay clean.
 - Do not commit unless asked; the harness checkpoint commits.
 
+### Suggested starting gap
+
+`quant_trading/strategies/__init__.py` has only 3 missing lines (291, 305, 320) — the smallest bounded gap; then `quant_trading/strategies/factory.py` (25 missing lines).
+
 (End of file)

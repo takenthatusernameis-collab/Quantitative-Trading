@@ -171,6 +171,7 @@ Covers reachable uncovered branches:
   ``_objective`` that returns portfolio variance directly;
 """
 
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import cast
@@ -224,6 +225,7 @@ from quant_trading.utils.formatting import (
     format_percent,
     format_shares,
 )
+from quant_trading.utils.logging import clear_loggers, get_logger, setup_logger
 
 STOCK_PRICE_RESPONSE = [
     {
@@ -1796,3 +1798,91 @@ class TestRegimeDetectorFiniteHelpers:
         assert _safe_detector(False) is False
         assert _safe_detector(np.bool_(True)) is True
         assert _safe_detector(np.bool_(False)) is False
+
+
+class TestLoggingUtils:
+    """Tests for the logging utilities in quant_trading/utils/logging.py.
+
+    Covers the uncovered branches: the early-return when handlers already
+    exist (logging.py:40), the file-handler branch (logging.py:49-52), the
+    get_logger handlers-exist branch (logging.py:76->78), and clear_loggers
+    with no names / with names (logging.py:101-111).
+    """
+
+    def test_setup_logger_returns_existing_logger_without_duplicating_handlers(
+        self,
+    ) -> None:
+        """setup_logger returns the same logger and does not add handlers (logging.py:40)."""
+        name = "quant_trading.test.logging.existing"
+        clear_loggers(name)
+        logger = setup_logger(name)
+        handler_count = len(logger.handlers)
+        again = setup_logger(name)
+        assert again is logger
+        assert len(logger.handlers) == handler_count
+        clear_loggers(name)
+
+    def test_setup_logger_creates_file_handler(self, tmp_path) -> None:
+        """setup_logger with log_file creates the parent dir and a file handler (logging.py:49-52)."""
+        name = "quant_trading.test.logging.file"
+        log_file = tmp_path / "sub" / "test.log"
+        clear_loggers(name)
+        logger = setup_logger(name, log_file=str(log_file))
+        assert log_file.exists()
+        assert any(isinstance(h, logging.FileHandler) for h in logger.handlers)
+        clear_loggers(name)
+
+    def test_get_logger_skips_setup_when_handlers_exist(self) -> None:
+        """get_logger returns the existing logger without re-running setup (logging.py:76->78)."""
+        name = "quant_trading.test.logging.get"
+        clear_loggers(name)
+        logger = setup_logger(name)
+        assert get_logger(name) is logger
+        assert len(logger.handlers) == 1
+        clear_loggers(name)
+
+    def test_clear_loggers_with_no_names_clears_root(self) -> None:
+        """clear_loggers() with no names clears the root logger handlers (logging.py:101-102)."""
+        handler = logging.StreamHandler()
+        logging.getLogger("").addHandler(handler)
+        try:
+            clear_loggers()
+            assert logging.getLogger("").handlers == []
+        finally:
+            clear_loggers()
+
+    def test_clear_loggers_with_names_removes_and_closes_handlers(self) -> None:
+        """clear_loggers(name) removes and closes each logger's handlers (logging.py:103-111)."""
+        name = "quant_trading.test.logging.clear"
+        clear_loggers(name)
+        logger = setup_logger(name)
+
+        class _FlagHandler(logging.Handler):
+            def __init__(self) -> None:
+                super().__init__()
+                self.closed = False
+
+            def close(self) -> None:
+                self.closed = True
+                super().close()
+
+        flag = _FlagHandler()
+        logger.addHandler(flag)
+        clear_loggers(name)
+        assert logger.handlers == []
+        assert flag.closed
+
+    def test_clear_loggers_swallows_close_errors(self) -> None:
+        """clear_loggers ignores OSError/ValueError raised by handler.close (logging.py:109-110)."""
+        name = "quant_trading.test.logging.clear.error"
+
+        class _RaisingHandler(logging.Handler):
+            def close(self) -> None:
+                raise OSError("close failed")
+
+        clear_loggers(name)
+        logger = setup_logger(name)
+        logger.addHandler(_RaisingHandler())
+        clear_loggers(name)  # must not propagate the OSError
+        assert logger.handlers == []
+        clear_loggers(name)
