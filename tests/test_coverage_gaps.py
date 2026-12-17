@@ -118,9 +118,12 @@ Covers reachable uncovered branches:
    (``known``, ``init_kwargs``, ``return cls(**init_kwargs)``), reached by
    deserializing a (partial) dictionary;
  * risk/limits.py:651-659 -- the ``position_risk`` body (quantity read,
-   zero-quantity early return, basis selection, non-finite/non-positive basis
-   guard, and risk computation), reached by calling ``position_risk`` on a
-   normal, flat, and basis-invalid ``Position``;
+    zero-quantity early return, basis selection, non-finite/non-positive basis
+    guard, and risk computation), reached by calling ``position_risk`` on a
+    normal, flat, and basis-invalid ``Position``;
+ * risk/limits.py:679 -- the ``portfolio_risk`` body (sum of per-position risks
+   over all positions), reached by calling ``portfolio_risk`` on a dict of
+   positions;
 """
 
 from datetime import datetime, timezone
@@ -1105,3 +1108,21 @@ class TestPortfolioLimitPositionRisk:
         pl = PortfolioLimit(stop_loss_pct=0.05)
         pos = Position(symbol="AAPL", quantity=100, avg_price=-10.0, current_price=0.0)
         assert pl.position_risk(pos) == 0.0
+
+
+class TestPortfolioLimitPortfolioRisk:
+    def test_portfolio_risk_sums_per_position_risk(self) -> None:
+        """portfolio_risk returns the sum of per-position risks (risk/limits.py:679).
+
+        Calls ``PortfolioLimit.portfolio_risk`` on a dict of positions and
+        asserts it equals the sum of each position's ``position_risk``.
+        """
+        pl = PortfolioLimit(stop_loss_pct=0.05)
+        positions = {
+            "AAPL": Position(symbol="AAPL", quantity=100, avg_price=150.0, current_price=150.0),
+            "MSFT": Position(symbol="MSFT", quantity=-50, avg_price=300.0, current_price=300.0),
+            "GOOGL": Position(symbol="GOOGL", quantity=0, avg_price=100.0, current_price=100.0),
+        }
+        expected = sum(pl.position_risk(pos) for pos in positions.values())
+        assert pl.portfolio_risk(positions) == expected
+        assert pl.portfolio_risk(positions) == 750.0 + 750.0 + 0.0
