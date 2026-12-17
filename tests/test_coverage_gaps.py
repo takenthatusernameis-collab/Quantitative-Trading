@@ -88,11 +88,18 @@ Covers reachable uncovered branches:
   / ``_iso(42)`` for the ``None`` return, by a ``datetime`` subclass whose
   ``isoformat()`` raises for lines 179-182, and by a ``datetime`` subclass whose
   ``isoformat()`` returns a non-``str`` for line 183);
+* risk/limits.py:205-214 -- the ``_coerce_datetime`` paths: the ``None`` early
+  return (line 206), the ``datetime`` passthrough (lines 207-208), the ISO-8601
+  string parse (lines 209-211), the unparseable-string handler returning
+  ``None`` (lines 212-213), and the non-string/non-datetime fallback return
+  (line 214); reached by ``_coerce_datetime(None)`` and by a datetime passed
+  through, by ``_coerce_datetime("2024-01-15T12:30:45")``, by
+  ``_coerce_datetime("not-a-date")``, and by ``_coerce_datetime(object())``.
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock, patch
@@ -115,7 +122,12 @@ from quant_trading.data.polygon_provider import PolygonProvider
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.regime.detector import RegimeResult
-from quant_trading.risk.limits import _coerce_finite_float, _iso, _validate_init_param
+from quant_trading.risk.limits import (
+    _coerce_datetime,
+    _coerce_finite_float,
+    _iso,
+    _validate_init_param,
+)
 from quant_trading.risk.limits import _finite as _finite_limits
 from quant_trading.risk.manager import PortfolioRisk
 from quant_trading.strategies.base import Signal, Strategy
@@ -889,3 +901,31 @@ class TestLimitsIso:
                 return 42
 
         assert _iso(_NonStrIsoDatetime(2024, 1, 15)) is None
+
+
+class TestCoerceDatetime:
+    def test_coerce_datetime_none_returns_none(self) -> None:
+        """_coerce_datetime returns None for a None input (risk/limits.py:205-206)."""
+        assert _coerce_datetime(None) is None
+
+    def test_coerce_datetime_passthrough_returns_same_object(self) -> None:
+        """_coerce_datetime returns datetime inputs unchanged (risk/limits.py:207-208)."""
+        value = datetime(2024, 1, 15, 12, 30, 45)
+        assert _coerce_datetime(value) is value
+
+    def test_coerce_datetime_parses_iso_string(self) -> None:
+        """_coerce_datetime parses ISO-8601 strings (risk/limits.py:209-211)."""
+        assert _coerce_datetime("2024-01-15") == datetime(2024, 1, 15)
+        assert _coerce_datetime("2024-01-15T12:30:45") == datetime(2024, 1, 15, 12, 30, 45)
+        assert _coerce_datetime("2024-01-15T12:30:45.123456+00:00") == datetime(
+            2024, 1, 15, 12, 30, 45, 123456, tzinfo=timezone.utc
+        )
+
+    def test_coerce_datetime_unparseable_string_returns_none(self) -> None:
+        """_coerce_datetime returns None when fromisoformat() raises (risk/limits.py:211-213)."""
+        assert _coerce_datetime("not-a-date") is None
+
+    def test_coerce_datetime_fallback_returns_none(self) -> None:
+        """_coerce_datetime returns None for unexpected types (risk/limits.py:214)."""
+        assert _coerce_datetime(object()) is None
+        assert _coerce_datetime(42) is None
