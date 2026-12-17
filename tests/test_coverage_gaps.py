@@ -125,10 +125,15 @@ Covers reachable uncovered branches:
    over all positions), reached by calling ``portfolio_risk`` on a dict of
    positions;
  * risk/limits.py:705-708 -- the ``portfolio_risk_pct`` body (coerce portfolio
-   value, non-positive/non-finite guard returning 0.0, and the risk-to-value
-   division), reached by calling ``portfolio_risk_pct`` on a dict of positions
-   with a positive finite value, and by calling it with non-positive and
-   non-finite values;
+    value, non-positive/non-finite guard returning 0.0, and the risk-to-value
+    division), reached by calling ``portfolio_risk_pct`` on a dict of positions
+    with a positive finite value, and by calling it with non-positive and
+    non-finite values;
+ * risk/limits.py:737-741 -- the ``leverage`` body (coerce portfolio value,
+    non-positive/non-finite guard returning 0.0, and the gross-exposure-to-value
+    division), reached by calling ``leverage`` on a dict of positions with a
+    positive finite value, and by calling it with non-positive and non-finite
+    values;
 """
 
 from datetime import datetime, timezone
@@ -1155,3 +1160,33 @@ class TestPortfolioLimitPortfolioRiskPct:
         assert pl.portfolio_risk_pct(positions, portfolio_value=float("inf")) == 0.0
         assert pl.portfolio_risk_pct(positions, portfolio_value=float("nan")) == 0.0
         assert pl.portfolio_risk_pct(positions, portfolio_value=None) == 0.0
+
+
+class TestPortfolioLimitLeverage:
+    def test_leverage_returns_gross_over_value(self) -> None:
+        """leverage returns gross_exposure(positions) / portfolio_value (risk/limits.py:737-741).
+
+        gross_exposure sums abs(position.market_value) over all positions, so a
+        long and a short of equal magnitude both count.
+        """
+        pl = PortfolioLimit(stop_loss_pct=0.05)
+        positions = {
+            "AAPL": Position(symbol="AAPL", quantity=100, avg_price=150.0, current_price=150.0),
+            "MSFT": Position(symbol="MSFT", quantity=-50, avg_price=300.0, current_price=300.0),
+        }
+        gross = sum(gross_exposure(pos) for pos in positions.values())
+        expected = gross / 100000.0
+        assert pl.leverage(positions, portfolio_value=100000.0) == expected
+        assert pl.leverage(positions, portfolio_value=100000.0) == 0.3
+
+    def test_leverage_non_positive_and_non_finite_return_zero(self) -> None:
+        """leverage returns 0.0 for non-positive or non-finite portfolio value (risk/limits.py:738-739)."""
+        pl = PortfolioLimit(stop_loss_pct=0.05)
+        positions = {
+            "AAPL": Position(symbol="AAPL", quantity=100, avg_price=150.0, current_price=150.0)
+        }
+        assert pl.leverage(positions, portfolio_value=0.0) == 0.0
+        assert pl.leverage(positions, portfolio_value=-100.0) == 0.0
+        assert pl.leverage(positions, portfolio_value=float("inf")) == 0.0
+        assert pl.leverage(positions, portfolio_value=float("nan")) == 0.0
+        assert pl.leverage(positions, portfolio_value=None) == 0.0
