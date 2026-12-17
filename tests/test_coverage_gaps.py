@@ -65,6 +65,11 @@ Covers reachable uncovered branches:
 * risk/limits.py:61 -- the bool reject branch (``_finite(True/False)`` /
   ``np.bool_``), reached before the Real/isfinite checks in ``_finite``
   because bool is a subclass of int and must not coerce to 1.0/0.0.
+* risk/limits.py:103-109 -- the ``_coerce_finite_float`` non-Real/bool
+  rejection branch (``isinstance(value, (bool, np.bool_)) or not
+  isinstance(value, numbers.Real)`` returns ``None``), reached by bools
+  (``True``/``False``/``np.bool_``) and non-Real values such as ``"nan"``
+  and ``None``;
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
@@ -92,6 +97,7 @@ from quant_trading.data.polygon_provider import PolygonProvider
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.regime.detector import RegimeResult
+from quant_trading.risk.limits import _coerce_finite_float
 from quant_trading.risk.limits import _finite as _finite_limits
 from quant_trading.risk.manager import PortfolioRisk
 from quant_trading.strategies.base import Signal, Strategy
@@ -786,3 +792,18 @@ class TestLimitsFiniteBoolBranch:
         assert _finite_limits(np.bool_(True)) == 0.0
         assert _finite_limits(True, default=-1.0) == -1.0
         assert _finite_limits(False, default=-1.0) == -1.0
+
+
+class TestLimitsCoerceFiniteFloatRejectBranch:
+    def test_coerce_finite_float_rejects_bool_and_non_real(self) -> None:
+        """_coerce_finite_float returns None for bools and non-Reals (risk/limits.py:103-104).
+
+        Booleans (True/False/np.bool_) and non-Real values ("nan", None,
+        ...) take the early rejection branch and return None instead of being
+        coerced.
+        """
+        assert _coerce_finite_float(True) is None
+        assert _coerce_finite_float(False) is None
+        assert _coerce_finite_float(np.bool_(True)) is None
+        assert _coerce_finite_float("nan") is None
+        assert _coerce_finite_float(None) is None
