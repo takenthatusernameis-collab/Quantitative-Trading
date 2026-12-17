@@ -162,6 +162,13 @@ Covers reachable uncovered branches:
  * risk/limits.py:900-908 -- the ``CheckResult.from_dict`` body (coerced timestamp,
    epoch fallback, ``passed`` bool TypeError, constructor call);
  * risk/limits.py:950-951 -- the ``CheckResult.add_violation`` body;
+* portfolio/mean_variance.py:299 -- the ``continue`` branch in ``_matrices`` when
+  a covariance row symbol is not in the expected returns index;
+* portfolio/mean_variance.py:302->301 -- the skipped assignment branch in
+  ``_matrices`` when a covariance column symbol is not in the expected returns
+  index;
+* portfolio/mean_variance.py:335 -- the ``target_return`` branch of
+  ``_objective`` that returns portfolio variance directly;
 """
 
 from datetime import datetime, timezone
@@ -186,6 +193,7 @@ from quant_trading.data.finnhub_provider import FinnhubProvider
 from quant_trading.data.polygon_provider import PolygonProvider
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
+from quant_trading.portfolio.mean_variance import MeanVarianceOptimizer
 from quant_trading.regime.detector import RegimeResult
 from quant_trading.risk.limits import (
     _EPOCH,
@@ -1548,3 +1556,59 @@ class TestFormatDurationDays:
         assert format_duration_days(float("nan")) == "0 days"
         assert format_duration_days(float("inf")) == "0 days"
         assert format_duration_days(float("-inf")) == "0 days"
+
+
+class TestMeanVarianceMatricesExtraSymbols:
+    """Tests for _matrices handling of extra symbols in covariance (mean_variance.py)."""
+
+    def test_matrices_skips_extra_row_symbol(self) -> None:
+        """_matrices ignores covariance rows for symbols not in expected_returns (line 299)."""
+        expected_returns = {"AAPL": 0.10, "MSFT": 0.12}
+        covariance = {
+            "AAPL": {"AAPL": 0.04, "MSFT": 0.01},
+            "MSFT": {"AAPL": 0.01, "MSFT": 0.05},
+            "GOOGL": {"GOOGL": 0.03, "AAPL": 0.005},  # Extra row symbol
+        }
+        opt = MeanVarianceOptimizer(expected_returns, covariance)
+        symbols, mu, sigma = opt._matrices()
+        assert symbols == ["AAPL", "MSFT"]
+        assert mu.shape == (2,)
+        assert sigma.shape == (2, 2)
+        # GOOGL row should be ignored, not raise
+
+    def test_matrices_skips_extra_col_symbol(self) -> None:
+        """_matrices ignores covariance columns for symbols not in expected_returns (line 302->301)."""
+        expected_returns = {"AAPL": 0.10, "MSFT": 0.12}
+        covariance = {
+            "AAPL": {"AAPL": 0.04, "MSFT": 0.01, "GOOGL": 0.005},  # Extra col symbol
+            "MSFT": {"AAPL": 0.01, "MSFT": 0.05},
+        }
+        opt = MeanVarianceOptimizer(expected_returns, covariance)
+        symbols, mu, sigma = opt._matrices()
+        assert symbols == ["AAPL", "MSFT"]
+        assert mu.shape == (2,)
+        assert sigma.shape == (2, 2)
+        # GOOGL column in AAPL row should be ignored
+
+
+class TestMeanVarianceObjectiveTargetReturn:
+    """Tests for _objective target_return branch (mean_variance.py:335)."""
+
+    def test_objective_returns_variance_when_target_return_set(self) -> None:
+        """_objective returns portfolio_variance when target_return is set (line 335)."""
+        expected_returns = {"AAPL": 0.10, "MSFT": 0.12}
+        covariance = {
+            "AAPL": {"AAPL": 0.04, "MSFT": 0.01},
+            "MSFT": {"AAPL": 0.01, "MSFT": 0.05},
+        }
+        opt = MeanVarianceOptimizer(expected_returns, covariance, target_return=0.11)
+        _symbols, mu, sigma = opt._matrices()
+        weights = np.array([0.5, 0.5])
+        # When target_return is set, _objective returns portfolio_variance
+        # directly (skipping the risk-adjusted utility calculation)
+        result = opt._objective(weights, mu, sigma)
+        portfolio_variance = float(weights @ sigma @ weights)
+        assert result == portfolio_variance
+        # Verify it's NOT the utility value
+        utility = -float(mu @ weights) + 0.5 * opt.risk_aversion * portfolio_variance
+        assert result != utility
