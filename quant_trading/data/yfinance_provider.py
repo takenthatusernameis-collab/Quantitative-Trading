@@ -4501,7 +4501,72 @@ class AlphaVantageProvider(DataProvider):
         return self._fetch_batch(symbols, None, None, "1m")
 
 
+def create_yfinance_provider(
+    cache_dir: str = "./data/cache",
+    cache_ttl_hours: float = 24.0,
+) -> YFinanceProvider:
+    """Convenience function to create a :class:`YFinanceProvider`.
+
+    Args:
+        cache_dir: Directory for on-disk cache files. Created if missing.
+        cache_ttl_hours: Age (in hours) after which cached results expire.
+
+    Returns:
+        A configured :class:`YFinanceProvider` instance.
+
+    Examples:
+        >>> from quant_trading.data.yfinance_provider import create_yfinance_provider
+        >>> provider = create_yfinance_provider(cache_dir="")
+        >>> provider.name
+        'yfinance'
+
+    """
+    return YFinanceProvider(
+        cache_dir=cache_dir,
+        cache_ttl_hours=cache_ttl_hours,
+    )
+
+
+def create_alphavantage_provider(
+    api_key: str | None = None,
+    cache_dir: str = "./data/cache",
+    cache_ttl_hours: float = 24.0,
+    timeout: float = 30.0,
+    warn_on_demo: bool = True,
+) -> AlphaVantageProvider:
+    """Convenience function to create a :class:`AlphaVantageProvider`.
+
+    Args:
+        api_key: Alpha Vantage API key. Defaults to ``"demo"`` when not
+            provided (rate-limited, suitable for testing).
+        cache_dir: Directory for on-disk cache files. Created if missing.
+        cache_ttl_hours: Age (in hours) after which cached results expire.
+        timeout: HTTP request timeout in seconds.
+        warn_on_demo: When True and the demo key is used, emit a warning
+            about rate limits.
+
+    Returns:
+        A configured :class:`AlphaVantageProvider` instance.
+
+    Examples:
+        >>> from quant_trading.data.yfinance_provider import create_alphavantage_provider
+        >>> provider = create_alphavantage_provider(cache_dir="", warn_on_demo=False)
+        >>> provider.name
+        'alphavantage'
+
+    """
+    return AlphaVantageProvider(
+        api_key=api_key,
+        cache_dir=cache_dir,
+        cache_ttl_hours=cache_ttl_hours,
+        timeout=timeout,
+        warn_on_demo=warn_on_demo,
+    )
+
+
 __all__ = [
     "AlphaVantageProvider",
     "YFinanceProvider",
+    "create_alphavantage_provider",
+    "create_yfinance_provider",
 ]

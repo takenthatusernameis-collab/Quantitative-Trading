@@ -6,7 +6,12 @@ from .polygon_provider import PolygonProvider, create_polygon_provider
 from .providers import DataManager, DataProvider, MarketData
 from .synthetic import SyntheticDataProvider, create_synthetic_data, create_synthetic_provider
 from .tiingo_provider import TiingoProvider, create_tiingo_provider
-from .yfinance_provider import AlphaVantageProvider, YFinanceProvider
+from .yfinance_provider import (
+    AlphaVantageProvider,
+    YFinanceProvider,
+    create_alphavantage_provider,
+    create_yfinance_provider,
+)
 
 __all__ = [
     "AlphaVantageProvider",
@@ -20,10 +25,12 @@ __all__ = [
     "SyntheticDataProvider",
     "TiingoProvider",
     "YFinanceProvider",
+    "create_alphavantage_provider",
     "create_file_provider",
     "create_finnhub_provider",
     "create_polygon_provider",
     "create_synthetic_data",
     "create_synthetic_provider",
     "create_tiingo_provider",
+    "create_yfinance_provider",
 ]
