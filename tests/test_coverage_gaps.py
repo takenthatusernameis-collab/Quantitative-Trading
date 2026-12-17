@@ -112,6 +112,8 @@ Covers reachable uncovered branches:
   fractional-rejection ``raise``, and the ``int()`` coercion; reached by an
   integral float ``max_positions`` (coerced to ``int``) and by a fractional
   ``max_positions`` (raises ``ValueError``).
+* risk/limits.py:584 -- the ``return {...}`` body of ``PortfolioLimit.to_dict``,
+  reached by calling ``to_dict()`` on a ``PortfolioLimit``;
 """
 
 from datetime import datetime, timezone
@@ -1029,3 +1031,17 @@ class TestPortfolioLimitMaxPositions:
         """A fractional max_positions raises ValueError (risk/limits.py:538-541)."""
         with pytest.raises(ValueError, match="invalid max_positions: the value must be an integer"):
             PortfolioLimit(max_positions=2.5)
+
+
+class TestPortfolioLimitToDict:
+    def test_to_dict_returns_all_fields(self) -> None:
+        """PortfolioLimit.to_dict serializes all six fields (risk/limits.py:584)."""
+        pl = PortfolioLimit(max_positions=10, max_drawdown=0.15)
+        assert pl.to_dict() == {
+            "max_positions": 10,
+            "max_position_size": 0.1,
+            "max_portfolio_risk": 0.02,
+            "max_drawdown": 0.15,
+            "max_leverage": 1.0,
+            "stop_loss_pct": 0.05,
+        }
