@@ -709,18 +709,6 @@ class Strategy(ABC):
                 else:
                     delattr(self, key)
             raise
-        else:
-            # Sync coerced integer periods back into the parameters dict
-            # (preserving intentional None storage, e.g. Donchian exit_period).
-            if key in self.parameters and self.parameters[key] is not None and hasattr(self, key):
-                attr = getattr(self, key)
-                if (
-                    isinstance(attr, int)
-                    and not isinstance(attr, bool)
-                    and isinstance(self.parameters[key], numbers.Real)
-                    and not isinstance(self.parameters[key], int)
-                ):
-                    self.parameters[key] = attr
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> "Strategy":

@@ -938,15 +938,14 @@ class TestSetParameterIntSync:
         set_parameter tentatively sets ``period`` to ``10.0`` (a float), then
         ``validate_parameters`` coerces the attribute to ``int``. The
         ``__init_subclass__`` wrapper (base.py:560-577) syncs the integer
-        attribute back into the parameters dict before set_parameter's own
-        else block runs, so base.py:723 is currently redundant/unreachable.
+        attribute back into the parameters dict, so the redundant sync block
+        formerly in set_parameter's else branch is now unreachable.
         The assertion still pins the observable behavior: parameters["period"]
         is the int 10, not the float 10.0.
         """
         strategy = _IntSyncStrategy()
         strategy.set_parameter("period", 10.0)
-        # The int sync is performed by the __init_subclass__ wrapper; base.py:723
-        # is not executed on this path (verified by tracing).
+        # The int sync is performed by the __init_subclass__ wrapper (verified by tracing).
         assert strategy.parameters["period"] == 10
         assert isinstance(strategy.parameters["period"], int)
         assert strategy.period == 10
