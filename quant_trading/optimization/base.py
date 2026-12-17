@@ -27,7 +27,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -959,8 +959,8 @@ class OptimizationResult:
 
         """
         if not self.all_results:
-            return pd.DataFrame()
-        return pd.DataFrame(self.all_results)
+            return cast(pd.DataFrame, pd.DataFrame())
+        return cast(pd.DataFrame, pd.DataFrame(self.all_results))
 
     def get_top_n(self, n: int = 10) -> list[dict[str, Any]]:
         """Get top N results by score.

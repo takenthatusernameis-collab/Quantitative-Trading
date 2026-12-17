@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import ConnorsRSIStrategy
 
@@ -15,7 +16,7 @@ def create_crsi_data(closes: list[float], volumes: list[float] | None = None) ->
     dates = pd.date_range("2023-01-01", periods=len(close), freq="D")
     high = close + 1.0
     low = close - 1.0
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "high": high,
             "low": low,
@@ -24,6 +25,7 @@ def create_crsi_data(closes: list[float], volumes: list[float] | None = None) ->
         },
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 class TestConnorsRSIStrategy:

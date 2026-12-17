@@ -3385,7 +3385,7 @@ class TestEMACrossover:
     @staticmethod
     def _ohlcv(closes: list[float]) -> pd.DataFrame:
         close = pd.Series(closes, dtype=float)
-        return pd.DataFrame(
+        frame = pd.DataFrame(
             {
                 "open": close,
                 "high": close * 1.001,
@@ -3394,6 +3394,7 @@ class TestEMACrossover:
                 "volume": pd.Series([1_000_000] * len(closes), dtype=float),
             }
         )
+        return cast(pd.DataFrame, frame)
 
     def test_generate_signals_insufficient_data(self) -> None:
         strategy = EMACrossover(fast_period=2, slow_period=4)
@@ -8945,7 +8946,7 @@ class TestFisherTransformStrategy:
     def _oscillating_data(periods: int = 80) -> pd.DataFrame:
         median = np.array([100.0 + 10.0 * np.sin(2 * np.pi * i / 20) for i in range(periods)])
         dates = pd.date_range("2023-01-01", periods=periods, freq="D")
-        return pd.DataFrame(
+        frame = pd.DataFrame(
             {
                 "open": median,
                 "high": median + 1.0,
@@ -8955,6 +8956,7 @@ class TestFisherTransformStrategy:
             },
             index=dates,
         )
+        return cast(pd.DataFrame, frame)
 
     def test_initialization(self) -> None:
         strategy = FisherTransformStrategy(period=14, name="Test_Fisher")
@@ -9362,7 +9364,8 @@ class TestExamplesRemainingCoverage:
             "close": close,
             "volume": volume,
         }
-        return pd.DataFrame(data)
+        frame = pd.DataFrame(data)
+        return cast(pd.DataFrame, frame)
 
     def _ohlcv_prev_nan(self, closes: list[float]) -> list[float]:
         """Valid last close but a NaN previous close, so an indicator value is NaN."""
@@ -10227,7 +10230,7 @@ class TestTrueStrengthIndexStrategy:
     def _oscillating_data(periods: int = 60) -> pd.DataFrame:
         close = np.array([100.0 + 10.0 * np.sin(2.0 * np.pi * i / 20.0) for i in range(periods)])
         dates = pd.date_range("2023-01-01", periods=periods, freq="D")
-        return pd.DataFrame(
+        frame = pd.DataFrame(
             {
                 "open": close,
                 "high": close + 1.0,
@@ -10237,6 +10240,7 @@ class TestTrueStrengthIndexStrategy:
             },
             index=dates,
         )
+        return cast(pd.DataFrame, frame)
 
     def test_initialization(self) -> None:
         strategy = TrueStrengthIndexStrategy(
@@ -10402,7 +10406,7 @@ class TestRelativeVigorIndexStrategy:
         high = close + 1.0
         low = open_ - 1.0
         dates = pd.date_range("2023-01-01", periods=n, freq="D")
-        return pd.DataFrame(
+        frame = pd.DataFrame(
             {
                 "open": open_,
                 "high": high,
@@ -10412,6 +10416,7 @@ class TestRelativeVigorIndexStrategy:
             },
             index=dates,
         )
+        return cast(pd.DataFrame, frame)
 
     def test_initialization(self) -> None:
         strategy = RelativeVigorIndexStrategy(period=14, name="Test_RVI")
@@ -10848,7 +10853,7 @@ def create_connors_rsi_data(
     dates = pd.date_range("2023-01-01", periods=len(close_arr), freq="D")
     high = close_arr + 1.0
     low = close_arr - 1.0
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "high": high,
             "low": low,
@@ -10857,6 +10862,7 @@ def create_connors_rsi_data(
         },
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 def _crsi_buy_cross_closes() -> list[float]:

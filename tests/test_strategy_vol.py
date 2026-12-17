@@ -5,6 +5,7 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import VolumeOscillatorStrategy
 
@@ -16,7 +17,7 @@ def create_vol_data(symbol: str, volumes: Sequence[float], close: float = 100.0)
     volume series.
     """
     dates = pd.date_range("2023-01-01", periods=len(volumes), freq="D")
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "open": [close] * len(volumes),
             "high": [close] * len(volumes),
@@ -26,6 +27,7 @@ def create_vol_data(symbol: str, volumes: Sequence[float], close: float = 100.0)
         },
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 class TestVolumeOscillatorStrategy:

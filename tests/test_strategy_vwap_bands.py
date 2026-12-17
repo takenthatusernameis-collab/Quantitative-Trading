@@ -2,6 +2,7 @@
 
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import VWAPBandsStrategy
 
@@ -21,9 +22,10 @@ def create_vwap_bands_data(
         lows = [c - 1.0 for c in closes]
     if volumes is None:
         volumes = [1000000.0] * len(closes)
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {"close": closes, "high": highs, "low": lows, "volume": volumes}, index=dates
     )
+    return cast(pd.DataFrame, frame)
 
 
 def _buy_cross_closes() -> list[float]:

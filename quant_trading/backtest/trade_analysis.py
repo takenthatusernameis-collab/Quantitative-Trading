@@ -36,7 +36,7 @@ import numbers
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -876,7 +876,7 @@ def _equity_at_trade_times(equity_curve: pd.Series, timestamps: pd.Series) -> pd
             values.append(np.nan)
 
     resolved = pd.Series(values, index=timestamps.index, dtype=float)
-    return resolved
+    return cast(pd.Series, resolved)
 
 
 def _calculate_trade_returns(pnl_trades: pd.DataFrame, equity_curve: pd.Series) -> pd.Series:

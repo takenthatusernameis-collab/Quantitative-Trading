@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import AwesomeOscillatorStrategy
 
@@ -18,7 +19,7 @@ def create_ao_data(symbol: str, rows: Sequence[tuple[float, float, float]]) -> p
     high = [r[0] for r in rows]
     low = [r[1] for r in rows]
     close = [r[2] for r in rows]
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "open": close,
             "high": high,
@@ -28,6 +29,7 @@ def create_ao_data(symbol: str, rows: Sequence[tuple[float, float, float]]) -> p
         },
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 class TestAwesomeOscillatorStrategy:

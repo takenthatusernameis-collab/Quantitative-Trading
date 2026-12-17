@@ -2,6 +2,7 @@
 
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import AverageTrueRangeStrategy
 
@@ -17,7 +18,7 @@ def create_atr_data(
     deterministic.
     """
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "close": closes,
             "high": [c + 1.0 for c in closes],
@@ -25,6 +26,7 @@ def create_atr_data(
         },
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 class TestAverageTrueRangeStrategy:

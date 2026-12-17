@@ -2,6 +2,7 @@
 
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import OBVStrategy
 
@@ -13,13 +14,14 @@ def create_obv_data(
 ) -> pd.DataFrame:
     """Create deterministic close/volume data for OBV tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "close": closes,
             "volume": [volume] * len(closes),
         },
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 class TestOBVStrategy:

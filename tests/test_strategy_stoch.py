@@ -2,6 +2,7 @@
 
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import StochasticOscillatorStrategy
 
@@ -19,7 +20,7 @@ def create_stoch_data(
     if lows is None:
         lows = [c - 1.0 for c in closes]
     dates = pd.date_range("2023-01-01", periods=n, freq="D")
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "high": highs,
             "low": lows,
@@ -28,6 +29,7 @@ def create_stoch_data(
         },
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 class TestStochasticOscillatorStrategy:

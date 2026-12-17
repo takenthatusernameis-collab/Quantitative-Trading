@@ -5,6 +5,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import FisherTransformStrategy
 from tests.test_helpers import flat_data
@@ -39,7 +40,7 @@ def create_fisher_bullish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
     """
     median = np.array([100.0 + 10.0 * np.sin(2 * np.pi * i / 20) for i in range(periods)])
     dates = pd.date_range("2023-01-01", periods=periods, freq="D")
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "open": median,
             "high": median + 1.0,
@@ -49,6 +50,7 @@ def create_fisher_bullish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
         },
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 def create_fisher_bearish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
@@ -59,7 +61,7 @@ def create_fisher_bearish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
     """
     median = np.array([100.0 + 10.0 * np.sin(2 * np.pi * i / 20) for i in range(periods)])
     dates = pd.date_range("2023-01-01", periods=periods, freq="D")
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "open": median,
             "high": median + 1.0,
@@ -69,6 +71,7 @@ def create_fisher_bearish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
         },
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 class TestFisherTransformStrategy:

@@ -24,7 +24,7 @@ import math
 import numbers
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 
@@ -456,7 +456,7 @@ class WalkForwardResult:
             if w.best_params:
                 row.update({f"param_{k}": v for k, v in w.best_params.items()})
             rows.append(row)
-        return pd.DataFrame(rows)
+        return cast(pd.DataFrame, pd.DataFrame(rows))
 
     def summary(self) -> dict[str, Any]:
         """Get summary statistics.

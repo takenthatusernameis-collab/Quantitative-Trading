@@ -2,6 +2,7 @@
 
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import CCIStrategy
 
@@ -11,7 +12,7 @@ def create_cci_data(
 ) -> pd.DataFrame:
     """Create deterministic OHLC data for CCI tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "high": [c * high_mult for c in closes],
             "low": [c * low_mult for c in closes],
@@ -19,6 +20,7 @@ def create_cci_data(
         },
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 class TestCCIStrategy:

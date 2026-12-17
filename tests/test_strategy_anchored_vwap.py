@@ -2,6 +2,7 @@
 
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import AnchoredVWAPStrategy
 
@@ -18,10 +19,11 @@ def create_anchored_vwap_data(
     """
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
     typical = closes
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {"high": typical, "low": typical, "close": closes, "volume": volumes},
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 class TestAnchoredVWAPStrategy:

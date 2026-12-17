@@ -2,6 +2,7 @@
 
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import BollingerBandsStrategy
 
@@ -12,7 +13,7 @@ def create_bb_data(
 ) -> pd.DataFrame:
     """Create deterministic close data for Bollinger Bands tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes}, index=dates)
+    return cast(pd.DataFrame, pd.DataFrame({"close": closes}, index=dates))
 
 
 class TestBollingerBandsStrategy:

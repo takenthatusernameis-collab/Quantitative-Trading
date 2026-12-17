@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import MoneyFlowIndexStrategy
 
@@ -22,7 +23,7 @@ def create_mfi_data(
     high = [bar[1] for bar in bars]
     low = [bar[2] for bar in bars]
     dates = pd.date_range("2023-01-01", periods=len(bars), freq="D")
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "open": close,
             "high": high,
@@ -32,6 +33,7 @@ def create_mfi_data(
         },
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 def create_flat_mfi_data(

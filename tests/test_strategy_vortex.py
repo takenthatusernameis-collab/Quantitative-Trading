@@ -5,6 +5,7 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 import pytest
+from typing import cast
 
 from quant_trading.strategies.examples import VortexStrategy
 
@@ -19,7 +20,7 @@ def create_vortex_data(symbol: str, rows: Sequence[tuple[float, float, float]]) 
     high = [r[0] for r in rows]
     low = [r[1] for r in rows]
     close = [r[2] for r in rows]
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "open": close,
             "high": high,
@@ -29,6 +30,7 @@ def create_vortex_data(symbol: str, rows: Sequence[tuple[float, float, float]]) 
         },
         index=dates,
     )
+    return cast(pd.DataFrame, frame)
 
 
 class TestVortexStrategy:
