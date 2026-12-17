@@ -221,6 +221,13 @@ from quant_trading.strategies import (
     get_strategy_factory,
 )
 from quant_trading.strategies.base import Position, Signal, Strategy
+from quant_trading.strategies.factory import (
+    StrategyRegistry,
+    create_strategy,
+    get_strategy,
+    register_strategy,
+    strategy_keys,
+)
 from quant_trading.utils.formatting import (
     _finite,
     format_basis_points,
@@ -1921,3 +1928,135 @@ class TestStrategiesConvenienceFunctions:
 
         registry = get_strategy_factory()
         assert isinstance(registry, StrategyRegistry)
+
+
+class _FactoryTestStrategy(Strategy):
+    """A minimal Strategy subclass used to exercise the registry branches."""
+
+    def generate_signals(self, data):  # type: ignore[override]
+        return []
+
+
+class TestStrategyFactoryCoverage:
+    """Tests covering the remaining branches of quant_trading/strategies/factory.py.
+
+    Covers register validation (TypeError/ValueError branches), unregister,
+    get/get_all/keys/primary_keys/aliases_for, create (success and unknown-key
+    error), and the global convenience functions get_strategy/create_strategy/
+    strategy_keys.
+    """
+
+    def test_register_rejects_non_strategy_subclass(self) -> None:
+        """register raises TypeError for a non-Strategy class (factory.py:112)."""
+        registry = StrategyRegistry()
+        with pytest.raises(TypeError, match="must be a subclass of Strategy"):
+            registry.register("not_a_strategy", object)  # type: ignore[arg-type]
+
+    def test_register_key_collides_with_alias(self) -> None:
+        """register raises ValueError when the key is already an alias (factory.py:121)."""
+        registry = StrategyRegistry()
+        registry.register("base", _FactoryTestStrategy, aliases=["alias"])
+        with pytest.raises(ValueError, match="collides with alias"):
+            registry.register("alias", _FactoryTestStrategy)
+
+    def test_register_alias_duplicates_primary_key(self) -> None:
+        """register raises ValueError when an alias duplicates the primary key (factory.py:127)."""
+        registry = StrategyRegistry()
+        with pytest.raises(ValueError, match="duplicates primary key"):
+            registry.register("key", _FactoryTestStrategy, aliases=["key"])
+
+    def test_register_alias_collides_with_primary_key(self) -> None:
+        """register raises ValueError when an alias collides with an existing primary key (factory.py:129)."""
+        registry = StrategyRegistry()
+        registry.register("existing", _FactoryTestStrategy)
+        with pytest.raises(ValueError, match="collides with primary key"):
+            registry.register("other", _FactoryTestStrategy, aliases=["existing"])
+
+    def test_register_alias_claimed_by_another_primary(self) -> None:
+        """register raises ValueError when an alias is already claimed by another primary (factory.py:132)."""
+        registry = StrategyRegistry()
+        registry.register("first", _FactoryTestStrategy, aliases=["shared"])
+        with pytest.raises(ValueError, match="already registered for"):
+            registry.register("second", _FactoryTestStrategy, aliases=["shared"])
+
+    def test_unregister_removes_strategy_and_aliases(self) -> None:
+        """unregister removes the strategy and its aliases (factory.py:151-153)."""
+        registry = StrategyRegistry()
+        registry.register("base", _FactoryTestStrategy, aliases=["a1", "a2"])
+        registry.unregister("base")
+        assert registry.get("base") is None
+        assert registry.get("a1") is None
+        assert registry.get("a2") is None
+        assert "base" not in registry.primary_keys()
+        remaining_keys = registry.keys()
+        assert "a1" not in remaining_keys
+
+    def test_get_returns_class_by_key_and_alias(self) -> None:
+        """get resolves primary keys and aliases and returns None when missing (factory.py:166-167)."""
+        registry = StrategyRegistry()
+        registry.register("base", _FactoryTestStrategy, aliases=["alias"])
+        assert registry.get("base") is _FactoryTestStrategy
+        assert registry.get("alias") is _FactoryTestStrategy
+        assert registry.get("nope") is None
+
+    def test_keys_and_primary_keys(self) -> None:
+        """keys includes aliases while primary_keys does not (factory.py:186, 195)."""
+        registry = StrategyRegistry()
+        registry.register("base", _FactoryTestStrategy, aliases=["a1", "a2"])
+        assert registry.primary_keys() == ["base"]
+        assert set(registry.keys()) == {"base", "a1", "a2"}
+
+    def test_aliases_for_returns_sorted_aliases(self) -> None:
+        """aliases_for returns sorted aliases and an empty list for unknown keys (factory.py:210-213)."""
+        registry = StrategyRegistry()
+        registry.register("base", _FactoryTestStrategy, aliases=["zeta", "alpha"])
+        assert registry.aliases_for("base") == ["alpha", "zeta"]
+        assert registry.aliases_for("nope") == []
+
+    def test_create_instantiates_and_raises_for_unknown(self) -> None:
+        """create builds an instance and raises ValueError for an unknown key (factory.py:231-234)."""
+        registry = StrategyRegistry()
+        registry.register("base", _FactoryTestStrategy)
+        instance = registry.create("base", name="base")
+        assert isinstance(instance, _FactoryTestStrategy)
+        with pytest.raises(ValueError, match="Unknown strategy:"):
+            registry.create("nope")
+
+    def test_global_get_strategy_returns_class(self) -> None:
+        """get_strategy resolves a registered key via the global registry (factory.py:268)."""
+        from quant_trading.strategies.factory import get_registry
+
+        key = "tmp_factory_probe_get"
+        register_strategy(key, _FactoryTestStrategy)
+        try:
+            assert get_strategy(key) is _FactoryTestStrategy
+            assert get_strategy("does_not_exist_factory") is None
+        finally:
+            get_registry().unregister(key)
+
+    def test_global_create_strategy_instantiates_and_raises(self) -> None:
+        """create_strategy builds an instance and raises ValueError for unknown keys (factory.py:285)."""
+        from quant_trading.strategies.factory import get_registry
+
+        key = "tmp_factory_probe_create"
+        register_strategy(key, _FactoryTestStrategy)
+        try:
+            instance = create_strategy(key, name="probe")
+            assert isinstance(instance, _FactoryTestStrategy)
+            with pytest.raises(ValueError, match="Unknown strategy:"):
+                create_strategy("does_not_exist_factory")
+        finally:
+            get_registry().unregister(key)
+
+    def test_global_strategy_keys_includes_aliases(self) -> None:
+        """strategy_keys returns primary keys plus aliases from the global registry (factory.py:305)."""
+        from quant_trading.strategies.factory import get_registry
+
+        key = "tmp_factory_probe_keys"
+        register_strategy(key, _FactoryTestStrategy, aliases=["probe_alias"])
+        try:
+            keys = strategy_keys()
+            assert key in keys
+            assert "probe_alias" in keys
+        finally:
+            get_registry().unregister(key)

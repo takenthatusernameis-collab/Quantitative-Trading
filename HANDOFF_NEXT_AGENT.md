@@ -45,4 +45,46 @@ Continue coverage gap work on `quant_trading/strategies/factory.py` (25 missing 
 - Expected: factory.py missing lines drop toward 0 (skip any that require unregistered/edge setup), scoped test file stays green, black/ruff stay clean.
 - Do not commit unless asked; the harness checkpoint commits.
 
+
+## Session 2026-12-17 (continued) — COMPLETED (handoff to next agent)
+
+### Task executed (this session)
+
+Continued coverage gap work on `quant_trading/strategies/factory.py`, bringing it to **100%** coverage (60 stmts, 0 miss, 0 branches). Covered the previously missing register validation branches, unregister, get/get_all/keys/primary_keys/aliases_for, create (success and unknown-key error), and the global convenience functions get_strategy/create_strategy/strategy_keys.
+
+### What changed (this session)
+
+- `tests/test_coverage_gaps.py`:
+  - Added imports `StrategyRegistry`, `create_strategy`, `get_strategy`, `register_strategy`, `strategy_keys` from `quant_trading.strategies.factory`.
+  - Added module-level `_FactoryTestStrategy(Strategy)` test double.
+  - Added `TestStrategyFactoryCoverage` with 10 test methods covering factory.py lines 112, 121, 127, 129, 132, 151-153, 166-167, 186, 195, 210-213, 231-234, 268, 285, 305.
+  - Registered/unregistered temporary strategies on the global registry inside `try/finally` to avoid polluting shared state.
+
+### Verified (this session)
+
+- `python -m pytest tests/test_coverage_gaps.py -q`: **165 passed**, 0 failures.
+- `python -m coverage report -m quant_trading/strategies/factory.py`: **100%** (60 stmts, 0 miss, 0 branches).
+- `python -m black --check tests/test_coverage_gaps.py`: clean.
+- `python -m ruff check tests/test_coverage_gaps.py`: clean.
+
+### Approaches that failed / do not repeat
+
+- None new. (Ruff SIM118 suggested `key not in registry` for `key not in registry.keys()`; rejected as unsafe because `StrategyRegistry` does not support `in`. Restructured to assign `keys()` to a variable first.)
+
+### Remains unresolved
+
+- Pre-existing mypy failure in `tests/test_repository_integrity.py` (not ours).
+- Pre-existing 8 full-suite failures due to missing `scipy`/`hypothesis` (not ours; `test_strategy_properties.py` fails to collect for missing `hypothesis`).
+- Still environment-blocked: `yfinance_provider.py` (network), `bayesian.py` plotting body (matplotlib-gated).
+- `strategies/base.py` (48 missing lines), `strategies/examples.py` (2773 missing) still have gaps.
+
+### Next task (one, bounded)
+
+Continue coverage gap work on `quant_trading/strategies/base.py` (48 missing lines) — the smallest remaining achievable module:
+
+- `python -m coverage run -m pytest tests/test_coverage_gaps.py -q` (targeted, ~1s).
+- `python -m coverage report -m quant_trading/strategies/base.py` and add a new test class in `tests/test_coverage_gaps.py` following the existing pattern to cover base.py's uncovered lines.
+- Expected: base.py missing lines drop toward 0, scoped test file stays green, black/ruff stay clean.
+- Do not commit unless asked; the harness checkpoint commits.
+
 (End of file)
