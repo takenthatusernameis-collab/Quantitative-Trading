@@ -52,6 +52,8 @@ Covers reachable uncovered branches:
   thousands-separator formatting, currency prefix);
 * utils/formatting.py:114-115 -- the ``format_percent`` body (ratio-to-percent
   computation ``value * 100`` with decimals formatting);
+* utils/formatting.py:142-143 -- the ``format_number`` body (_finite
+  sanitization plus thousands-separator formatting);
 * backtest/report.py:76-77 -- the same ``_finite`` OverflowError branch
   (duplicate of formatting.py) in the report module's local helper.
 * risk/limits.py:66-67 -- the same ``_finite`` OverflowError branch (duplicate
@@ -189,7 +191,7 @@ from quant_trading.risk.limits import (
 from quant_trading.risk.limits import _finite as _finite_limits
 from quant_trading.risk.manager import PortfolioRisk
 from quant_trading.strategies.base import Position, Signal, Strategy
-from quant_trading.utils.formatting import _finite, format_currency, format_percent
+from quant_trading.utils.formatting import _finite, format_currency, format_number, format_percent
 
 STOCK_PRICE_RESPONSE = [
     {
@@ -905,6 +907,22 @@ class TestFormatPercent:
         assert format_percent(float("nan")) == "0.00%"
         assert format_percent(float("inf")) == "0.00%"
         assert format_percent(float("-inf")) == "0.00%"
+
+
+class TestFormatNumber:
+    def test_format_number_thousands_separator(self) -> None:
+        """format_number formats with thousands separators (formatting.py:142-143)."""
+        assert format_number(1234567) == "1,234,567"
+
+    def test_format_number_decimals(self) -> None:
+        """format_number honors a custom decimals count (formatting.py:143)."""
+        assert format_number(1234.5678, decimals=2) == "1,234.57"
+
+    def test_format_number_non_finite_sanitized_to_zero(self) -> None:
+        """format_number sanitizes NaN/inf via _finite (formatting.py:142)."""
+        assert format_number(float("nan")) == "0"
+        assert format_number(float("inf")) == "0"
+        assert format_number(float("-inf")) == "0"
 
 
 class TestReportFiniteOverflow:
