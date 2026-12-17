@@ -112,8 +112,11 @@ Covers reachable uncovered branches:
   fractional-rejection ``raise``, and the ``int()`` coercion; reached by an
   integral float ``max_positions`` (coerced to ``int``) and by a fractional
   ``max_positions`` (raises ``ValueError``).
-* risk/limits.py:584 -- the ``return {...}`` body of ``PortfolioLimit.to_dict``,
-  reached by calling ``to_dict()`` on a ``PortfolioLimit``;
+ * risk/limits.py:584 -- the ``return {...}`` body of ``PortfolioLimit.to_dict``,
+   reached by calling ``to_dict()`` on a ``PortfolioLimit``;
+ * risk/limits.py:621-623 -- the ``from_dict`` body of ``PortfolioLimit``
+   (``known``, ``init_kwargs``, ``return cls(**init_kwargs)``), reached by
+   deserializing a (partial) dictionary;
 """
 
 from datetime import datetime, timezone
@@ -1045,3 +1048,21 @@ class TestPortfolioLimitToDict:
             "max_leverage": 1.0,
             "stop_loss_pct": 0.05,
         }
+
+
+class TestPortfolioLimitFromDict:
+    def test_from_dict_uses_defaults_for_missing_keys(self) -> None:
+        """PortfolioLimit.from_dict falls back to defaults for missing keys (risk/limits.py:621-623).
+
+        Calling ``from_dict`` on a (partial) dictionary executes the
+        ``known`` / ``init_kwargs`` / ``return cls(**init_kwargs)`` body and
+        reconstructs a ``PortfolioLimit`` with the provided fields and the
+        class defaults for everything else.
+        """
+        restored = PortfolioLimit.from_dict({"max_positions": 10, "max_drawdown": 0.15})
+        assert restored.max_positions == 10
+        assert restored.max_drawdown == 0.15
+        assert restored.max_position_size == 0.1
+        assert restored.max_portfolio_risk == 0.02
+        assert restored.max_leverage == 1.0
+        assert restored.stop_loss_pct == 0.05
