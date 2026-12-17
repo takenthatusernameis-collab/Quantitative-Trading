@@ -194,6 +194,7 @@ from quant_trading.data.polygon_provider import PolygonProvider
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.optimization.bayesian import _convert_to_native
+from quant_trading.optimization.sensitivity import _finite as _finite_sensitivity
 from quant_trading.optimization.sensitivity import generate_sensitivity_report_html
 from quant_trading.portfolio.mean_variance import MeanVarianceOptimizer, MeanVarianceResult
 from quant_trading.regime.detector import RegimeResult
@@ -1729,3 +1730,15 @@ class TestSensitivityReportHtmlChartEmbedded:
 
         assert "data:image/png;base64,fakebase64" in html
         assert "<h3>1D Sensitivity: fast_period</h3>" in html
+
+
+class TestSensitivityFiniteOverflow:
+    def test_sensitivity_finite_overflow_error_returns_default(self) -> None:
+        """_finite returns default on OverflowError (sensitivity.py:68-69).
+
+        An oversized ``numbers.Real`` (``10**400``) makes ``math.isfinite``
+        raise ``OverflowError`` inside the ``try``, reaching the ``except``
+        branch that returns ``default``.
+        """
+        assert _finite_sensitivity(10**400) == 0.0
+        assert _finite_sensitivity(10**400, default=-1.0) == -1.0
