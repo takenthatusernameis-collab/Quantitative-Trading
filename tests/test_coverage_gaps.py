@@ -73,7 +73,16 @@ Covers reachable uncovered branches:
   (``True``/``False``/``np.bool_``) and non-Real values such as ``"nan"`` and
   ``None`` for the rejection branch, a finite Real (``1.5``) and a non-finite
   Real (``float("nan")``/``float("inf")``) for the conversion/finiteness
-  checks, and ``10**400`` for the ``OverflowError`` handler.
+  checks, and ``10**400`` for the ``OverflowError`` handler;
+* risk/limits.py:141 -- the bool/non-Real rejection branch of
+  ``_validate_init_param`` raises ``ValueError`` (reached by ``True``,
+  ``"1.0"``, ...);
+* risk/limits.py:144-145 -- the ``OverflowError`` handler in
+  ``_validate_init_param`` (reached by an oversized int such as ``10**400``
+  whose ``math.isfinite`` raises);
+* risk/limits.py:147 -- the final ``raise ValueError`` in
+  ``_validate_init_param`` for non-finite values and predicate failures
+  (reached by ``float("inf")`` and by a predicate that returns ``False``).
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
@@ -101,7 +110,7 @@ from quant_trading.data.polygon_provider import PolygonProvider
 from quant_trading.data.providers import FetchResult
 from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.regime.detector import RegimeResult
-from quant_trading.risk.limits import _coerce_finite_float
+from quant_trading.risk.limits import _coerce_finite_float, _validate_init_param
 from quant_trading.risk.limits import _finite as _finite_limits
 from quant_trading.risk.manager import PortfolioRisk
 from quant_trading.strategies.base import Signal, Strategy
@@ -829,3 +838,24 @@ class TestLimitsCoerceFiniteFloatConversionPath:
         assert _coerce_finite_float(float("inf")) is None
         assert _coerce_finite_float(-float("inf")) is None
         assert _coerce_finite_float(10**400) is None
+
+
+class TestValidateInitParam:
+    def test_validate_init_param_rejects_bool_and_non_real(self) -> None:
+        """_validate_init_param raises ValueError for bool and non-Real values (limits.py:141)."""
+        with pytest.raises(ValueError, match="invalid x"):
+            _validate_init_param(True, "x", lambda v: True, "must be finite")
+        with pytest.raises(ValueError, match="invalid x"):
+            _validate_init_param("1.0", "x", lambda v: True, "must be finite")
+
+    def test_validate_init_param_overflow_error(self) -> None:
+        """_validate_init_param raises ValueError on OverflowError (limits.py:144-145)."""
+        with pytest.raises(ValueError, match="invalid x"):
+            _validate_init_param(10**400, "x", lambda v: True, "must be finite")
+
+    def test_validate_init_param_non_finite_and_predicate_failure(self) -> None:
+        """_validate_init_param raises ValueError for non-finite values and predicate failures (limits.py:147)."""
+        with pytest.raises(ValueError, match="invalid x"):
+            _validate_init_param(float("inf"), "x", lambda v: True, "must be finite")
+        with pytest.raises(ValueError, match="must be positive"):
+            _validate_init_param(-1.0, "x", lambda v: v > 0, "must be positive")
