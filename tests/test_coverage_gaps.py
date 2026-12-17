@@ -65,11 +65,15 @@ Covers reachable uncovered branches:
 * risk/limits.py:61 -- the bool reject branch (``_finite(True/False)`` /
   ``np.bool_``), reached before the Real/isfinite checks in ``_finite``
   because bool is a subclass of int and must not coerce to 1.0/0.0.
-* risk/limits.py:103-109 -- the ``_coerce_finite_float`` non-Real/bool
-  rejection branch (``isinstance(value, (bool, np.bool_)) or not
-  isinstance(value, numbers.Real)`` returns ``None``), reached by bools
-  (``True``/``False``/``np.bool_``) and non-Real values such as ``"nan"``
-  and ``None``;
+* risk/limits.py:103-109 -- the ``_coerce_finite_float`` strict contract:
+  the bool/non-Real rejection branch (``isinstance(value, (bool, np.bool_)) or
+  not isinstance(value, numbers.Real)`` returns ``None``), the
+  ``float(value)`` conversion with its ``OverflowError`` handler, and the
+  final ``result if math.isfinite(result) else None`` check; reached by bools
+  (``True``/``False``/``np.bool_``) and non-Real values such as ``"nan"`` and
+  ``None`` for the rejection branch, a finite Real (``1.5``) and a non-finite
+  Real (``float("nan")``/``float("inf")``) for the conversion/finiteness
+  checks, and ``10**400`` for the ``OverflowError`` handler.
 
 Previously covered here: tiingo_provider.py 364-365, 393-394, 620-625.
 """
@@ -800,10 +804,28 @@ class TestLimitsCoerceFiniteFloatRejectBranch:
 
         Booleans (True/False/np.bool_) and non-Real values ("nan", None,
         ...) take the early rejection branch and return None instead of being
-        coerced.
+        coerced. The conversion/finiteness path is covered separately.
         """
         assert _coerce_finite_float(True) is None
         assert _coerce_finite_float(False) is None
         assert _coerce_finite_float(np.bool_(True)) is None
         assert _coerce_finite_float("nan") is None
         assert _coerce_finite_float(None) is None
+
+
+class TestLimitsCoerceFiniteFloatConversionPath:
+    def test_coerce_finite_float_conversion_and_overflow(self) -> None:
+        """_coerce_finite_float converts finite Reals and rejects non-finite/overflows (risk/limits.py:105-109).
+
+        A finite Real takes the ``float(value)`` conversion and the
+        ``math.isfinite`` pass (returns the float); non-finite Reals fail the
+        final finiteness check; an oversized int raises ``OverflowError`` in
+        ``float()``, taking the handler and returning ``None``.
+        """
+        assert _coerce_finite_float(1.5) == 1.5
+        assert _coerce_finite_float(3) == 3.0
+        assert _coerce_finite_float(np.float64(2.5)) == 2.5
+        assert _coerce_finite_float(float("nan")) is None
+        assert _coerce_finite_float(float("inf")) is None
+        assert _coerce_finite_float(-float("inf")) is None
+        assert _coerce_finite_float(10**400) is None
