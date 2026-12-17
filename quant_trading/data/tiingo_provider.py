@@ -655,3 +655,43 @@ class TiingoProvider(DataProvider):
         end = datetime.now()
         start = end - timedelta(days=5)
         return self.fetch(symbols, start=start, end=end, interval="1d")
+
+
+def create_tiingo_provider(
+    api_key: str | None = None,
+    cache_dir: str = "./data/cache",
+    cache_ttl_hours: float = 24.0,
+    timeout: float = 30.0,
+    rate_limit: float = 1.0,
+) -> TiingoProvider:
+    """Convenience function to create a :class:`TiingoProvider`.
+
+    Args:
+        api_key: Tiingo API key.
+        cache_dir: Directory for on-disk cache files.
+        cache_ttl_hours: Age (in hours) after which cached results expire.
+        timeout: HTTP request timeout in seconds.
+        rate_limit: Minimum time between requests in seconds.
+
+    Returns:
+        A configured :class:`TiingoProvider` instance.
+
+    Examples:
+        >>> from quant_trading.data.tiingo_provider import create_tiingo_provider
+        >>> provider = create_tiingo_provider(api_key="test")
+        >>> provider.name
+        'tiingo'
+    """
+    return TiingoProvider(
+        api_key=api_key,
+        cache_dir=cache_dir,
+        cache_ttl_hours=cache_ttl_hours,
+        timeout=timeout,
+        rate_limit=rate_limit,
+    )
+
+
+__all__ = [
+    "TiingoProvider",
+    "create_tiingo_provider",
+]

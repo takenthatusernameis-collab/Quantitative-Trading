@@ -1819,6 +1819,7 @@ from quant_trading.data import (
     create_file_provider,
     create_finnhub_provider,
     create_polygon_provider,
+    create_tiingo_provider,
     create_synthetic_data,
     create_synthetic_provider,
 )
