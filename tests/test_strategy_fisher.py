@@ -27,7 +27,7 @@ def create_trending_data(symbol: str, days: int = 100, trend: float = 0.001) -> 
         },
         index=dates,
     )
-    return df  # type: ignore[no-any-return]
+    return df
 
 
 def create_fisher_bullish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
@@ -39,7 +39,7 @@ def create_fisher_bullish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
     """
     median = np.array([100.0 + 10.0 * np.sin(2 * np.pi * i / 20) for i in range(periods)])
     dates = pd.date_range("2023-01-01", periods=periods, freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": median,
             "high": median + 1.0,
@@ -59,7 +59,7 @@ def create_fisher_bearish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
     """
     median = np.array([100.0 + 10.0 * np.sin(2 * np.pi * i / 20) for i in range(periods)])
     dates = pd.date_range("2023-01-01", periods=periods, freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": median,
             "high": median + 1.0,

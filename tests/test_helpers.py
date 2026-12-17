@@ -37,7 +37,7 @@ def close_only(
     """Build a close-only frame from a close-price series."""
     values = np.asarray(closes, dtype=float)
     dates = _make_dates(len(values), start=start, end=end, freq=freq)
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {"close": values},
         index=dates,
     )
@@ -63,7 +63,7 @@ def ohlcv_from_closes(
     values = np.asarray(closes, dtype=float)
     days = len(values)
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": values * open_factor,
             "high": values * high_factor,
@@ -100,7 +100,7 @@ def ohlcv_from_closes_absolute(
     values = np.asarray(closes, dtype=float)
     days = len(values)
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": values * open_factor,
             "high": values + high_offset,
@@ -128,7 +128,7 @@ def flat_data(
 ) -> pd.DataFrame:
     """Create flat price data (no variation)."""
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": np.full(days, price),
             "high": np.full(days, price),
@@ -167,7 +167,7 @@ def ohlcv_with_volume(
     assert len(close_vals) == len(vol_vals), "closes and volumes must have same length"
     days = len(close_vals)
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": close_vals * open_factor,
             "high": close_vals * high_factor,
@@ -202,7 +202,7 @@ def ohlcv_with_volume_absolute(
     assert len(close_vals) == len(vol_vals), "closes and volumes must have same length"
     days = len(close_vals)
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": close_vals * open_factor,
             "high": close_vals + high_offset,
@@ -248,7 +248,7 @@ def hlcv_from_data(
         data["volume"] = vol_vals
     else:
         data["volume"] = np.full(days, volume)
-    return pd.DataFrame(data, index=dates)  # type: ignore[no-any-return]
+    return pd.DataFrame(data, index=dates)
 
 
 def hlc_from_data(
@@ -268,7 +268,7 @@ def hlc_from_data(
     days = len(close_vals)
     assert len(high_vals) == days and len(low_vals) == days, "high/low/close must have same length"
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": close_vals,
             "high": high_vals,
@@ -294,7 +294,7 @@ def close_volume_from_data(
     days = len(close_vals)
     assert len(vol_vals) == days, "close and volume must have same length"
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": close_vals,
             "high": close_vals,
@@ -328,7 +328,7 @@ def ohlc_from_data(
         len(open_vals) == days and len(high_vals) == days and len(low_vals) == days
     ), "all series must have same length"
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": open_vals,
             "high": high_vals,

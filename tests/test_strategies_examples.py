@@ -1858,7 +1858,7 @@ def create_cvi_data(symbol: str, ranges: list[float], close: float = 100.0) -> p
         },
         index=dates,
     )
-    return frame  # type: ignore[no-any-return]
+    return frame
 
 
 def _cvi_buy_cross_ranges() -> list[float]:
@@ -3385,7 +3385,7 @@ class TestEMACrossover:
     @staticmethod
     def _ohlcv(closes: list[float]) -> pd.DataFrame:
         close = pd.Series(closes, dtype=float)
-        return pd.DataFrame(  # type: ignore[no-any-return]
+        return pd.DataFrame(
             {
                 "open": close,
                 "high": close * 1.001,
@@ -8945,7 +8945,7 @@ class TestFisherTransformStrategy:
     def _oscillating_data(periods: int = 80) -> pd.DataFrame:
         median = np.array([100.0 + 10.0 * np.sin(2 * np.pi * i / 20) for i in range(periods)])
         dates = pd.date_range("2023-01-01", periods=periods, freq="D")
-        return pd.DataFrame(  # type: ignore[no-any-return]
+        return pd.DataFrame(
             {
                 "open": median,
                 "high": median + 1.0,
@@ -9362,7 +9362,7 @@ class TestExamplesRemainingCoverage:
             "close": close,
             "volume": volume,
         }
-        return pd.DataFrame(data)  # type: ignore[no-any-return]
+        return pd.DataFrame(data)
 
     def _ohlcv_prev_nan(self, closes: list[float]) -> list[float]:
         """Valid last close but a NaN previous close, so an indicator value is NaN."""
@@ -9383,7 +9383,7 @@ class TestExamplesRemainingCoverage:
     def _ohlcv_no_volume(self, closes: list[float]) -> pd.DataFrame:
         df = self._ohlcv(closes)
         df = df.drop(columns=["volume"])
-        return df  # type: ignore[no-any-return]
+        return df
 
     # --- MovingAverageCrossover: incremental "window still growing" arm (lines 124/128) ---
     def test_ma_incremental_growing_window(self) -> None:
@@ -10227,7 +10227,7 @@ class TestTrueStrengthIndexStrategy:
     def _oscillating_data(periods: int = 60) -> pd.DataFrame:
         close = np.array([100.0 + 10.0 * np.sin(2.0 * np.pi * i / 20.0) for i in range(periods)])
         dates = pd.date_range("2023-01-01", periods=periods, freq="D")
-        return pd.DataFrame(  # type: ignore[no-any-return]
+        return pd.DataFrame(
             {
                 "open": close,
                 "high": close + 1.0,
@@ -10402,7 +10402,7 @@ class TestRelativeVigorIndexStrategy:
         high = close + 1.0
         low = open_ - 1.0
         dates = pd.date_range("2023-01-01", periods=n, freq="D")
-        return pd.DataFrame(  # type: ignore[no-any-return]
+        return pd.DataFrame(
             {
                 "open": open_,
                 "high": high,
@@ -10848,7 +10848,7 @@ def create_connors_rsi_data(
     dates = pd.date_range("2023-01-01", periods=len(close_arr), freq="D")
     high = close_arr + 1.0
     low = close_arr - 1.0
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "high": high,
             "low": low,

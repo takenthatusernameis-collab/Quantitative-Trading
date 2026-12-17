@@ -429,7 +429,7 @@ def test_regime_result_current_regime_invariant(last_regime: Regime) -> None:
 def test_detect_regimes_non_series_input_list() -> None:
     """detect() converts a non-Series (list) input to pd.Series (line 107)."""
     prices = [100.0, 101.0, 102.0, 103.0, 100.5, 101.0, 102.5, 103.0, 104.0, 105.0]
-    result = detect_regimes(prices, window=3)  # type: ignore[arg-type]
+    result = detect_regimes(prices, window=3)
     assert result.n_segments >= 1
 
 

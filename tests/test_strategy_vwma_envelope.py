@@ -9,7 +9,7 @@ from quant_trading.strategies.examples import VWMAEnvelopeStrategy
 def create_vwma_env_data(symbol: str, closes: list[float], volumes: list[float]) -> pd.DataFrame:
     """Create deterministic close/volume data for VWMA Envelope tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"close": closes, "volume": volumes}, index=dates)  # type: ignore[no-any-return]
+    return pd.DataFrame({"close": closes, "volume": volumes}, index=dates)
 
 
 class TestVWMAEnvelopeStrategy:

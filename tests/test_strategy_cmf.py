@@ -13,7 +13,7 @@ def create_cmf_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     highs = np.full(len(close), 105.0)
     lows = np.full(len(close), 95.0)
     dates = pd.date_range("2023-01-01", periods=len(close), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": close,
             "high": highs,

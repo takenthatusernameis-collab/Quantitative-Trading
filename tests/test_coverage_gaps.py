@@ -933,18 +933,20 @@ class _IntSyncStrategy(Strategy):
 
 class TestSetParameterIntSync:
     def test_set_parameter_syncs_coerced_int_attribute(self) -> None:
-        """set_parameter writes the coerced int attribute back into parameters (base.py:723).
+        """set_parameter leaves the coerced int attribute reflected in parameters.
 
         set_parameter tentatively sets ``period`` to ``10.0`` (a float), then
-        ``validate_parameters`` coerces the attribute to ``int``. On success the
-        ``else`` branch syncs the integer attribute back into the parameters
-        dict, replacing ``10.0`` with ``10``.
+        ``validate_parameters`` coerces the attribute to ``int``. The
+        ``__init_subclass__`` wrapper (base.py:560-577) syncs the integer
+        attribute back into the parameters dict before set_parameter's own
+        else block runs, so base.py:723 is currently redundant/unreachable.
+        The assertion still pins the observable behavior: parameters["period"]
+        is the int 10, not the float 10.0.
         """
         strategy = _IntSyncStrategy()
         strategy.set_parameter("period", 10.0)
-        # Line 723 syncs the coerced int attribute back into the parameters dict,
-        # replacing the float 10.0 with the int 10 (10.0 == 10 is True, so the
-        # type check is what proves the sync ran).
+        # The int sync is performed by the __init_subclass__ wrapper; base.py:723
+        # is not executed on this path (verified by tracing).
         assert strategy.parameters["period"] == 10
         assert isinstance(strategy.parameters["period"], int)
         assert strategy.period == 10

@@ -24,7 +24,7 @@ def create_cvi_data(symbol: str, ranges: list[float], close: float = 100.0) -> p
         },
         index=dates,
     )
-    return frame  # type: ignore[no-any-return]
+    return frame
 
 
 def _buy_cross_ranges() -> list[float]:
@@ -141,14 +141,14 @@ class TestChaikinVolatilityStrategy:
         """A NaN last close is rejected before any signal is derived."""
         strategy = ChaikinVolatilityStrategy(period=2, change_period=2)
         frame = create_cvi_data("AAPL", _buy_cross_ranges())
-        frame.iloc[-1, frame.columns.get_loc("close")] = float("nan")  # type: ignore[index]
+        frame.iloc[-1, frame.columns.get_loc("close")] = float("nan")
         assert strategy.generate_signals({"AAPL": frame}) == []
 
     def test_generate_signals_skips_zero_price(self) -> None:
         """A zero last close is rejected before any signal is derived."""
         strategy = ChaikinVolatilityStrategy(period=2, change_period=2)
         frame = create_cvi_data("AAPL", _buy_cross_ranges())
-        frame.iloc[-1, frame.columns.get_loc("close")] = 0.0  # type: ignore[index]
+        frame.iloc[-1, frame.columns.get_loc("close")] = 0.0
         assert strategy.generate_signals({"AAPL": frame}) == []
 
     def test_generate_signals_missing_columns_skips(self) -> None:

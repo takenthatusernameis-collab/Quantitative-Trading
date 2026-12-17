@@ -18,7 +18,7 @@ def create_anchored_vwap_data(
     """
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
     typical = closes
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {"high": typical, "low": typical, "close": closes, "volume": volumes},
         index=dates,
     )

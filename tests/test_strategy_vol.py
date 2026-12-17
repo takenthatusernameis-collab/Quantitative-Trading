@@ -16,7 +16,7 @@ def create_vol_data(symbol: str, volumes: Sequence[float], close: float = 100.0)
     volume series.
     """
     dates = pd.date_range("2023-01-01", periods=len(volumes), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": [close] * len(volumes),
             "high": [close] * len(volumes),

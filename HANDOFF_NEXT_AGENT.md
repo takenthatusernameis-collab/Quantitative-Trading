@@ -124,3 +124,54 @@ Continued coverage gap work on `quant_trading/strategies/base.py`, bringing it t
 - No remaining bounded achievable coverage-gap module: `strategies/base.py`, `__init__.py`, and `factory.py` are complete; `strategies/examples.py` (2773 missing) is not achievable in a session.
 - Suggested next: either (a) close out coverage-gap work (examples.py not achievable), or (b) address pre-existing failures (mypy `test_repository_integrity.py`, missing `scipy`/`hypothesis`) only if environment deps become available.
 - Do not commit unless asked; the harness checkpoint commits.
+
+## Session 2026-12-17 (continued 4) — COMPLETED (handoff to next agent)
+
+### Task executed (this session)
+
+Address the last full-suite failure: `tests/test_repository_integrity.py::test_repository_is_mypy_clean` failed with 76 `Unused "type: ignore" comment` errors across 41 test files under mypy 2.5.0 / pandas 3.1.2. Removed exactly the 76 reported stale ignores (all `[no-any-return]`, `[arg-type]`, `[index]`, or `[assignment]`) and applied black to the one long line whose comment removal exposed a 100-char line.
+
+Also corrected a misleading coverage claim in `tests/test_coverage_gaps.py`: tracing proved `base.py:723` is **not** executed on the tested path; the int sync is performed by the `__init_subclass__` wrapper (base.py:560-576) before `set_parameter`'s else block, so 723 is currently redundant/unreachable. The test still pins the observable behavior (`parameters["period"]` is int 10, not float 10.0).
+
+### What changed (this session)
+
+- 41 test files: removed 76 stale `# type: ignore[...]` comments reported by mypy (one per reported line).
+- `tests/test_strategy_vwap_bands.py`: black reformatted the now-unbroken `pd.DataFrame(...)` constructor.
+- `tests/test_coverage_gaps.py`: updated `TestSetParameterIntSync` docstring/comment to describe the actual wrapper sync and the unreachable 723 line (no behavior change).
+
+### Verified (this session)
+
+- Full suite: `python -m pytest -q` -> **15633 passed, 17 skipped, 189 deselected, 1 warning, 436s, exit 0**. This run preceded the final comment-only docstring edit to `TestSetParameterIntSync`; after that edit the focused file passes 189/189 and mypy/black/ruff are clean.
+- `python -m mypy quant_trading examples tests` -> Success, no issues (44 + 76 + 138 files).
+- `python -m pytest tests/test_repository_integrity.py::test_repository_is_mypy_clean -q` -> 1 passed.
+- `python -m pytest tests/test_coverage_gaps.py -q` -> **189 passed**.
+- `python -m black --check` / `python -m ruff check` on all 42 changed files -> clean.
+- `git diff --check` -> clean; diff is limited to comment removals, the vwap_bands reformat, and the test docstring/comment.
+
+### Environment note
+
+Installed into the user environment (not the repo): pytest 9.2.0, coverage 7.18.0, scipy 1.18.1, hypothesis 6.177.1, black 26.12.0, ruff 0.17.7, mypy 2.5.0, pandas 3.1.2, matplotlib 3.11.2, yfinance 1.8.0, scikit-optimize 0.10.2. Without these, the full suite cannot collect/run (the prior handoff noted missing scipy/hypothesis).
+
+### Approaches that failed / do not repeat
+
+- A naive bulk removal using `\s*` before/after the ignore comment consumed the newline and glued the next line to the code (`return pd.DataFrame(        {`). Reverted with `git checkout -- tests/` and redone with a line-preserving regex using `[ \t]*`. If bulk-editing comments, never let `\s*` cross newlines.
+- The prior handoff's claim that `base.py:710` and `723` were "both proven executed by direct trace" is wrong: a `sys.settrace` trace shows 715-721 execute but 723 does not; the wrapper's write at 576 performs the sync first. 710 is covered by broader tests (test_strategy_base.py etc.); only 723 remains untracked/dead.
+
+### Remains unresolved
+
+- `strategies/base.py` line 723 is provably unreachable dead code under normal subclasses (the `__init_subclass__` wrapper performs the identical sync). It is left in place as defensive redundancy; optional cleanup is the next task below.
+- `strategies/examples.py` still has ~2773 missing coverage lines — not achievable in a session.
+- `yfinance_provider.py` needs network; `bayesian.py` plotting body is matplotlib-gated (matplotlib is now installed, but no test exercises that body).
+- 189 slow/network tests are deselected by pyproject addopts; 17 skipped. The removed ignores are clean under pandas 3.1.2/mypy 2.5.0; if an environment pins older pandas stubs, re-run mypy and restore any ignore that becomes necessary.
+
+### Next task (one, bounded)
+
+Remove the provably unreachable `set_parameter` sync block in `quant_trading/strategies/base.py` (currently lines 712-723: the `else:` plus the comment and `if` that writes `self.parameters[key] = attr`), then:
+
+- Update the `TestSetParameterIntSync` docstring/comment to drop the `base.py:723` reference and state that the `__init_subclass__` wrapper performs the sync (no behavior change).
+- `python -m pytest tests/test_coverage_gaps.py::TestSetParameterIntSync tests/test_strategy_int_period_validation.py tests/test_strategy_base.py -q`
+- `python -m coverage run -m pytest tests/test_coverage_gaps.py tests/test_strategy_base.py tests/test_strategy_int_period_validation.py tests/test_from_dict_robustness.py tests/test_serialization_roundtrip.py tests/test_strategy_nan_inf_robustness.py -q` then `python -m coverage report -m quant_trading/strategies/base.py` (expect 100%, no missing lines/branches).
+- `python -m black --check` / `python -m ruff check` on changed files; `python -m mypy quant_trading examples tests`.
+- `python -m pytest tests/test_repository_integrity.py -q` and, if time permits, the full suite (`python -m pytest -q`, ~7min).
+- If you find an exotic subclass path where the wrapper does not run (e.g., custom metaclass bypassing `__init_subclass__`), keep the block and document why instead of removing it.
+- Do not commit unless asked; the harness checkpoint commits.

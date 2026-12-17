@@ -20,7 +20,7 @@ def create_eom_data(
     movement comes purely from the high/low/volume sequences.
     """
     dates = pd.date_range("2023-01-01", periods=len(highs), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": np.full(len(highs), close),
             "high": highs,
@@ -50,7 +50,7 @@ def create_flat_eom_data(
         },
         index=dates,
     )
-    return df  # type: ignore[no-any-return]
+    return df
 
 
 class TestEaseOfMovementStrategy:

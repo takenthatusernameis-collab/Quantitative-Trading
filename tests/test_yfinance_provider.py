@@ -23,7 +23,7 @@ def _hist_df() -> pd.DataFrame:
         "Close": [1.2, 2.2, 3.2],
         "Volume": [100, 200, 300],
     }
-    return pd.DataFrame(data=data, index=idx)  # type: ignore[no-any-return]
+    return pd.DataFrame(data=data, index=idx)
 
 
 class FakeTicker:
@@ -40,7 +40,7 @@ class FakeTicker:
         FakeTicker.last_history_kwargs = {"start": start, "end": end, "interval": interval}
         FakeTicker.history_call_count = getattr(FakeTicker, "history_call_count", 0) + 1
         if self.symbol == "EMPTY":
-            return pd.DataFrame(  # type: ignore[no-any-return]
+            return pd.DataFrame(
                 columns=["Open", "High", "Low", "Close", "Volume"],
                 index=pd.DatetimeIndex([]),
             )

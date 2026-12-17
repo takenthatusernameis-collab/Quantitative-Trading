@@ -237,7 +237,7 @@ def _make_ohlcv_frame(symbol: str, start: datetime | None, end: datetime | None)
         "close": [b + 0.5 for b in base],
         "volume": [1000] * n,
     }
-    return pd.DataFrame(data=data, index=idx)  # type: ignore[no-any-return]
+    return pd.DataFrame(data=data, index=idx)
 
 
 def _mock_fetch(

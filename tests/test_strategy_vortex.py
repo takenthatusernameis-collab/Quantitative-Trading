@@ -19,7 +19,7 @@ def create_vortex_data(symbol: str, rows: Sequence[tuple[float, float, float]]) 
     high = [r[0] for r in rows]
     low = [r[1] for r in rows]
     close = [r[2] for r in rows]
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": close,
             "high": high,

@@ -22,7 +22,7 @@ def create_mfi_data(
     high = [bar[1] for bar in bars]
     low = [bar[2] for bar in bars]
     dates = pd.date_range("2023-01-01", periods=len(bars), freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": close,
             "high": high,
@@ -52,7 +52,7 @@ def create_flat_mfi_data(
         },
         index=dates,
     )
-    return df  # type: ignore[no-any-return]
+    return df
 
 
 class TestMoneyFlowIndexStrategy:

@@ -21,7 +21,9 @@ def create_vwap_bands_data(
         lows = [c - 1.0 for c in closes]
     if volumes is None:
         volumes = [1000000.0] * len(closes)
-    return pd.DataFrame({"close": closes, "high": highs, "low": lows, "volume": volumes}, index=dates)  # type: ignore[no-any-return]
+    return pd.DataFrame(
+        {"close": closes, "high": highs, "low": lows, "volume": volumes}, index=dates
+    )
 
 
 def _buy_cross_closes() -> list[float]:

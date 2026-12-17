@@ -1978,7 +1978,7 @@ class TestRiskAttributionIntegration:
             "AAPL": rng.normal(0.001, 0.02, n),
             "MSFT": rng.normal(0.001, 0.015, n),
         }
-        return pd.DataFrame(data)  # type: ignore[no-any-return]
+        return pd.DataFrame(data)
 
     def test_calculate_risk_attribution_with_returns_frame(self) -> None:
         rm = self._rm_with_positions()
@@ -2000,7 +2000,7 @@ class TestRiskAttributionIntegration:
     def test_calculate_risk_attribution_uses_recorded_returns(self) -> None:
         rm = self._rm_with_positions()
         for row in self._returns().itertuples(index=False):
-            rm.record_returns({"AAPL": float(row.AAPL), "MSFT": float(row.MSFT)})  # type: ignore[arg-type]
+            rm.record_returns({"AAPL": float(row.AAPL), "MSFT": float(row.MSFT)})
         attr = rm.calculate_risk_attribution()
         assert list(attr.weights.index) == ["AAPL", "MSFT"]
         assert attr.portfolio_volatility > 0
@@ -2232,9 +2232,9 @@ class TestRiskAttributionMethods:
         # reindex introduces NaN for missing values
         import math
 
-        assert math.isnan(float(frame.loc["MSFT", "marginal_var"]))  # type: ignore[arg-type]
-        assert math.isnan(float(frame.loc["MSFT", "component_var"]))  # type: ignore[arg-type]
-        assert math.isnan(float(frame.loc["MSFT", "volatility_contribution"]))  # type: ignore[arg-type]
+        assert math.isnan(float(frame.loc["MSFT", "marginal_var"]))
+        assert math.isnan(float(frame.loc["MSFT", "component_var"]))
+        assert math.isnan(float(frame.loc["MSFT", "volatility_contribution"]))
 
 
 class TestRiskAttributionSerialization:
@@ -3228,7 +3228,7 @@ class TestRiskAttributionToDictPostMutationCoercion:
     def test_series_mapping_and_non_str_keys(self) -> None:
         """A mutated mapping/Series serializes with ``str(label)`` keys."""
         attribution = RiskAttribution()
-        attribution.weights = {  # type: ignore[assignment]
+        attribution.weights = {
             "AAPL": Decimal(5),
             123: 0.5,
             "MSFT": np.int64(1),
