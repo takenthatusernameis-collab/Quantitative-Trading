@@ -5541,10 +5541,16 @@ class TestBacktestDataNormalization:
         with pytest.raises(ValueError, match="high.*volume|volume.*high"):
             _prepare_market_data({"AAPL": frame})
 
+    @staticmethod
+    def _frame_with_non_numeric(column: str) -> pd.DataFrame:
+        frame = TestBacktestDataNormalization._frame()
+        frame[column] = frame[column].astype(object)
+        frame.loc[frame.index[0], column] = "not-a-number"
+        return frame
+
     @pytest.mark.parametrize("column", ["open", "high", "low", "close", "volume"])
     def test_helper_raises_on_non_numeric_ohlcv(self, column: str) -> None:
-        frame = self._frame()
-        frame.loc[frame.index[0], column] = "not-a-number"
+        frame = self._frame_with_non_numeric(column)
         with pytest.raises(
             ValueError,
             match=f"Symbol 'AAPL' column '{column}' contains a non-numeric value",
@@ -5589,8 +5595,7 @@ class TestBacktestDataNormalization:
         assert result.final_value == pytest.approx(baseline.final_value)
 
     def test_run_raises_clear_error_on_non_numeric_close(self) -> None:
-        frame = self._frame()
-        frame.loc[frame.index[0], "close"] = "not-a-number"
+        frame = self._frame_with_non_numeric("close")
         with pytest.raises(
             ValueError,
             match="Symbol 'AAPL' column 'close' contains a non-numeric value",

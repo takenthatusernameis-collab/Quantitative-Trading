@@ -1,37 +1,48 @@
 ## Session 2026-12-18 (this agent) — handoff to next agent
 
-Supersedes the prior handoff. Implemented the documented finite-close handling in `_prepare_market_data` and fixed two pre-existing quality-gate issues in `quant_trading/backtest/engine.py`.
+Supersedes the prior handoff. Fixed the 6 remaining pandas-3.1.2 test-setup failures and a pre-existing repo-integrity failure caused by commit `4b7cd7a`.
 
 ### What changed
 
-`quant_trading/backtest/engine.py`:
-1. `_prepare_market_data` (engine.py:1459-1463): after `_coerce_numeric_ohlcv`, rows with a non-finite `close` are now dropped (`normalized.loc[np.isfinite(close)]`). Frames that had rows but none with a finite close are omitted from `cleaned`, so the existing final check raises `ValueError("No market data with a finite close price was retrieved")`. This implements behavior the docstring already promised ("Rows without a finite close are dropped") but the code did not enforce. Reuses the previously-unused `close` computation (removes the ruff unused-variable error).
-2. Black formatting wrap on engine.py:1376 (pre-existing long-line reformat in `_coerce_numeric_ohlcv`).
+1. `tests/test_backtest_engine.py` (TestBacktestDataNormalization):
+   - Added `_frame_with_non_numeric(column)` which casts the target OHLCV column to `object` before assigning `"not-a-number"` (pandas 3.1.2 rejects the string assignment into a float64 column with `TypeError` before the library is reached).
+   - `test_helper_raises_on_non_numeric_ohlcv[open|high|low|close|volume]` and `test_run_raises_clear_error_on_non_numeric_close` now use that helper. Assertions and the expected `ValueError` messages are unchanged; the library path (`_coerce_numeric_ohlcv`) is still exercised.
+
+2. `quant_trading/backtest/engine.py` (`_coerce_numeric_ohlcv` docstring):
+   - Added a valid `Examples:` doctest. Commit `4b7cd7a` introduced the helper with an empty/missing Examples section and no allowlist entry, which made `tests/test_repository_integrity.py::test_documented_examples_are_valid` fail. The fix documents the helper instead of adding an allowlist entry. The doctest passes under `--doctest-modules`.
+
+3. `HANDOFF_NEXT_AGENT.md` (this file).
+
+Changes are **uncommitted** in the working tree. The prior agent's commit `38b5ba3` already contains the `_prepare_market_data` finite-close fix and its black wrap; this session's edits are on top of it.
 
 ### What was actually verified
 
-- `ruff check .`: All checks passed (previously reported 1 unused-variable error at engine.py:1460).
-- `black --check quant_trading/ examples/`: 121 files unchanged (previously engine.py would be reformatted).
-- `mypy quant_trading/ examples/`: Success, no issues (121 source files).
-- `tests/test_backtest_engine.py::TestBacktestDataNormalization`: 25 passed (was 13 passed / 9 failed on baseline).
-  - Now passing: `test_rows_without_finite_close_are_dropped`, `test_all_non_finite_close_raises`, `test_helper_raises_when_no_finite_close` (the three behavior tests that assert the documented finite-close contract).
-- Full `tests/test_backtest_engine.py`: 1135 passed, 6 failed (no regressions from this change).
+- `python -m pytest tests/test_backtest_engine.py -q`: **1141 passed** (was 1135 passed / 6 failed at session start).
+- `python -m pytest -q` (full suite, default addopts): **15710 passed, 17 skipped, 191 deselected, 0 failed** (was 15708 passed / 1 failed). The 17 skipped and 191 deselected are the configured `slow`/`network` marks, not failures.
+- `python -m pytest --doctest-modules quant_trading/backtest/engine.py -q`: 38 passed.
+- `python -m pytest tests/test_repository_integrity.py::test_documented_examples_are_valid -q`: 1 passed.
+- `ruff check` on both changed files: all checks passed.
+- `black --check` on both changed files: unchanged / already formatted.
+- `mypy quant_trading/ examples/`: success, no issues (121 source files).
 
 ### What remains unresolved
 
-6 tests still fail, all for the **same pre-existing cause unrelated to this change** (confirmed identical on the unmodified baseline via `git stash`):
-- `test_helper_raises_on_non_numeric_ohlcv[open|high|low|close|volume]`
-- `test_run_raises_clear_error_on_non_numeric_close`
-
-Each fails at **test setup**, not in library code: `frame.loc[frame.index[0], column] = "not-a-number"` raises `TypeError: Invalid value 'not-a-number' for dtype 'float64'` under pandas 3.1.2 before `_prepare_market_data` is ever called. The library validation itself (`_coerce_numeric_ohlcv`) correctly raises `ValueError("...contains a non-numeric value")`; it is simply never reached because the setup errors first. pandas 2.x allowed the string assignment; pandas 3.1.2 does not.
+No blocking failures. The full suite is green. Optional/known-by-design: 17 skipped and 191 deselected tests (`slow`, `network`) were not executed because the project config excludes them and network providers are unavailable offline.
 
 ### Approaches already failed / constraints
 
-- Removing the unused `close` line alone (my first edit) fixed ruff but did NOT implement the documented drop/raise behavior, so the 3 behavior tests kept failing. Reinstated `close` as a meaningful filter (`np.isfinite(close)`).
-- Do NOT weaken or remove the non-numeric `ValueError` validation in `_coerce_numeric_ohlcv` to silence tests — the validation is correct; only the pandas-3.1.2 test setup is incompatible.
+- Removing only the unused `close` line in `_prepare_market_data` (prior agent's first edit) fixed ruff but did not implement the documented drop/raise behavior; the 3 behavior tests kept failing. The current `np.isfinite(close)` filter is correct and must stay.
+- Do NOT weaken or remove the non-numeric `ValueError` validation in `_coerce_numeric_ohlcv`; the validation is correct. The original failures were pandas 3.1.2 test-setup incompatibilities, not library bugs.
+- Do NOT add entries to `_EXAMPLES_ALLOWLIST` to silence `test_documented_examples_are_valid`; the intended fix for new code is a real Examples section (the file's comment says never add entries for new code).
+- Commit `4b7cd7a` introduced the helper and the string-assignment tests; the integrity failure and the 6 failures both trace to that commit, not to this session.
 
 ### Precise next task
 
-Make the 6 remaining `TestBacktestDataNormalization` non-numeric tests pass by adapting their setup to pandas 3.1.2 (e.g. cast the target column to `object` dtype before assigning `"not-a-number"`, or construct the frame with the bad value in an object column), preserving the existing `ValueError` assertions unchanged. Expected result: `tests/test_backtest_engine.py` fully green (1141 passed), with `ruff`/`black`/`mypy` still passing. Evidence: the failures occur exclusively at `test_backtest_engine.py:5547` / `5593` setup lines under pandas 3.1.2; library code path is verified correct by the 3 newly-passing behavior tests.
+Add helper-level regression coverage for the finite-close fix in `tests/test_backtest_engine.py::TestBacktestDataNormalization`:
+
+- `test_helper_drops_rows_without_finite_close`: build `self._frame()`, set `close` at one index to `np.nan`, call `_prepare_market_data({"AAPL": frame})`, and assert the cleaned frame equals `frame.drop(index=that index)` (and keeps the other columns/dtypes).
+- `test_helper_drops_rows_with_non_finite_close_in_other_column` (optional): set `open` or `volume` to `np.inf`/`np.nan` on one row and assert only that row is dropped, pinning the documented "rows without a finite close" behavior while the other OHLCV columns remain numeric.
+
+Expected result: the two new tests pass and `python -m pytest tests/test_backtest_engine.py -q` stays at 1143 passed; `ruff`/`black`/`mypy` and the full suite remain green. Commit only if the workflow requires it; note that the current working-tree changes are uncommitted.
 
 (End of file)

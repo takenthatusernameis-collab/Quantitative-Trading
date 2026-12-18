@@ -1365,6 +1365,20 @@ def _coerce_numeric_ohlcv(symbol: str, frame: pd.DataFrame) -> pd.DataFrame:
     Raises:
         ValueError: If a non-null OHLCV value is not numeric.
 
+    Examples:
+        >>> import pandas as pd
+        >>> frame = pd.DataFrame(
+        ...     {
+        ...         "open": [1.0, 2.0],
+        ...         "high": [2.0, 3.0],
+        ...         "low": [0.5, 1.5],
+        ...         "close": [1.5, 2.5],
+        ...         "volume": [100.0, 200.0],
+        ...     }
+        ... )
+        >>> _coerce_numeric_ohlcv("AAPL", frame)["close"].tolist()
+        [1.5, 2.5]
+
     """
     result = frame.copy()
     for column in _OHLCV_NUMERIC_COLUMNS:
