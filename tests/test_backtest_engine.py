@@ -1716,6 +1716,7 @@ def test_costed_equity_below_zero_cost_run() -> None:
                 "high": [105.0, 115.0, 125.0, 135.0, 130.0, 125.0],
                 "low": [95.0, 105.0, 115.0, 125.0, 120.0, 115.0],
                 "close": [100.0, 110.0, 120.0, 130.0, 125.0, 120.0],
+                "volume": [1000.0] * 6,
             },
             index=idx,
         )
@@ -1747,6 +1748,7 @@ def test_signed_trade_cost_reconciles_with_final_value() -> None:
                 "high": [105.0, 115.0, 125.0, 135.0],
                 "low": [95.0, 105.0, 115.0, 125.0],
                 "close": [100.0, 110.0, 120.0, 130.0],
+                "volume": [1000.0] * 4,
             },
             index=idx,
         )
@@ -1779,6 +1781,7 @@ def _round_trip_data() -> dict[str, pd.DataFrame]:
                 "high": [105.0, 115.0, 125.0, 135.0],
                 "low": [95.0, 105.0, 115.0, 125.0],
                 "close": [100.0, 110.0, 120.0, 130.0],
+                "volume": [1000.0] * 4,
             },
             index=idx,
         )
@@ -2110,6 +2113,7 @@ def _price_frame(prices: list[float], start: str = "2024-01-01") -> pd.DataFrame
             "high": [price * 1.01 for price in prices],
             "low": [price * 0.99 for price in prices],
             "close": prices,
+            "volume": [1000.0] * len(prices),
         },
         index=index,
     )

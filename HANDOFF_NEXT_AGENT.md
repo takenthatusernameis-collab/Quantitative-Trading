@@ -1,42 +1,38 @@
 ## Session 2026-12-18 (this agent) — handoff to next agent
 
-Supersedes the prior handoff. The prior claim was verified: full suite green, ruff/mypy clean, ~99% coverage. Prior work (the `ker` strategy, `examples/run_ker.py`, registry/CLI/baseline wiring, 64 strategies) is complete.
+Supersedes the prior handoff.
 
-### Task executed (real bug fix)
+### Task executed (required-column validation + regression test fixes)
 
-Symptom: `BacktestEngine.run` crashed with `KeyError: Cannot get right slice bound for non-unique label: ...` when a symbol frame had duplicate timestamps; unsorted frames silently produced 0 trades/misaligned bars.
+The required-column validation in `BacktestEngine._prepare_market_data` (`quant_trading/backtest/engine.py:1398-1402`) — raise `ValueError` naming the symbol and missing `high`/`low`/`volume` columns — was already implemented and unit-tested (`TestBacktestDataNormalization`). What remained was that ~70 existing tests built partial OHLC frames lacking `volume`, so they crashed with `ValueError: Symbol '...' is missing required columns: volume`.
 
-Fix in `quant_trading/backtest/engine.py`:
-
-- Added `_prepare_market_data()`, called by `BacktestEngine.run` before signal generation/valuation.
-- It sorts each frame, drops duplicate timestamps keeping the last observation, drops rows with non-finite `close`, drops frames lacking a `close` column, omits symbols with no usable rows, returns `{}` for all-empty input (preserving the old zero-trade result), and raises `ValueError` when rows existed but none remains usable.
-
-Tests: `tests/test_backtest_engine.py::TestBacktestDataNormalization` (9 tests) plus the helper doctest.
+Fixes:
+- `tests/test_backtest_engine.py`: added `"volume"` to `_price_frame` (test_backtest_engine.py:2104) and to three inline frame builders used by the cost-accounting tests.
+- `tests/test_cost_accounting_invariants.py`: added `"volume"` to `_make_price_series` (test_cost_accounting_invariants.py:103).
+- `quant_trading/backtest/engine.py`: black-formatted the `raise ValueError` block (multi-line → single line; no semantic change).
 
 ### Verified (evidence)
-
-- Before fix: duplicate index -> `KeyError`. After fix: duplicate and reversed-order results exactly equal the cleaned/sorted baseline (2 trades, final 99985.54351561533 on the fixture).
-- Timezone-aware index and multi-symbol frames with per-symbol duplicates/reversed order verified manually (finite results; duplicates equal cleaned input).
-- Full suite: **15,687 passed, 17 skipped, 191 deselected, 0 failures** (8:16).
-- `tests/test_backtest_engine.py`: 1119 passed; engine doctests: 37 passed; ruff/mypy clean; `black --check` passes.
-- Working-tree changes are uncommitted (controller checkpoints them); files changed: `quant_trading/backtest/engine.py`, `tests/test_backtest_engine.py`.
+- Full suite: **15,693 passed, 17 skipped, 191 deselected, 0 failures** (6:37).
+- `tests/test_backtest_engine.py`: 1125 passed; engine doctests pass.
+- `tests/test_cost_accounting_invariants.py`: passes.
+- `tests/test_repository_integrity.py::test_repository_is_black_formatted`: passes.
+- ruff: clean; mypy: clean (121 files); black: clean.
+- The only mid-session full-suite failure was `test_optimization.py::test_grid_search_parallel_verbose` (SQLite "database is locked" under parallel jobs); it passes in isolation — transient, unrelated to this change.
+- Working-tree changes are **uncommitted**; files changed: `quant_trading/backtest/engine.py`, `tests/test_backtest_engine.py`, `tests/test_cost_accounting_invariants.py`.
 
 ### Unresolved / known limits
-
-- Direct `Strategy.generate_signals` calls outside the engine still raise on `None` in close or duplicate indexes for some strategies (fuzz: 8 strategies on `None` close; supertrend on duplicate index). The engine fix covers backtests, not direct API misuse.
-- Partial OHLCV input: 24/64 primary strategies raise `KeyError` when `high` or `volume` is missing (e.g., supertrend, donchian, eom, vwap, adx, atr, mfi, cmf, cho, smi). Complete OHLCV frames never fail.
-- Coverage remains ~99%; the new helper is covered by the 9 tests.
+- Direct `Strategy.generate_signals` calls outside the engine still raise on `None`/non-finite close or duplicate indexes for some strategies (fuzz: 8 strategies on `None` close; supertrend on duplicate index). The engine fix covers backtests, not direct API misuse. (`quant_trading/strategies/base.py:597` `generate_signals` is abstract; subclasses index into frames without validation.)
 
 ### Approaches that failed
-
-- No functional failures. One full-suite run failed only `test_repository_is_black_formatted` because the new helper was not black-formatted; fixed by running black on the changed file (not a retry of the same approach).
+- None this session.
 
 ### Next task (one, bounded)
 
-Add required-column validation to `_prepare_market_data` plus regression tests:
+Harden `Strategy.generate_signals` input validation in `quant_trading/strategies/base.py`:
 
-- Evidence: fuzzing all 64 primary strategies with frames missing `high` or `volume` produced 24 `KeyError`s; complete OHLCV never fails. Currently a frame missing a required column either reaches a strategy `KeyError` or (for missing `close`) is dropped/raises generically.
-- Change: after deduplication, if a non-empty frame lacks `high`, `low`, or `volume`, raise a clear `ValueError` naming the symbol and missing columns. Do not synthesize price/volume data. Keep dropping non-finite closes and the existing empty/all-invalid behavior. Verify no bundled provider/test relies on partial columns; if one does, report it rather than silently filling.
-- Tests: missing `volume`/`high`/`low` raises the new error with the symbol name; complete frames still run identically; mixed batches follow the chosen rule. Run the full suite, ruff/mypy/black. Do not commit unless asked.
+- Add a helper (e.g. `_require_close_frame(frame, symbol)`) that raises a clear `ValueError` naming the symbol when `close` is missing, drops non-finite `close` rows, and deduplicates by timestamp keeping the last observation — mirroring `_prepare_market_data`'s contract. Do not synthesize price/volume data.
+- Wire it into `generate_signals` (template-method or per-strategy calls) without changing the abstract signature, and add regression tests: missing `close` → `ValueError` naming symbol; `None`/non-finite close → `ValueError` or clean drop; duplicate index → deduplicated results equal the cleaned baseline.
+- Constraint: the 64 existing strategy tests and full suite must stay green.
+- Verify: full suite (`pytest -q`), `ruff check .`, `mypy quant_trading/ examples/`, `black --check quant_trading/ examples/`. Do not commit unless asked.
 
 (End of file)
