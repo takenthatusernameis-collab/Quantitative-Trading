@@ -11444,9 +11444,7 @@ class KaufmanEfficiencyRatioStrategy(Strategy):
             "the value must be greater than 0 and at most 1",
         )
         if self.exit_threshold >= self.entry_threshold:
-            raise ValueError(
-                "invalid exit_threshold: the value must be less than entry_threshold"
-            )
+            raise ValueError("invalid exit_threshold: the value must be less than entry_threshold")
 
     def _calculate_ker(self, df: pd.DataFrame) -> pd.Series:
         close = df["close"]

@@ -2720,6 +2720,7 @@ class TestRunCombined:
             ("Linear_Regression_Channel", 12.0),
             ("Connors_RSI", 12.5),
             ("Chande_Kroll_Stop", 12.0),
+            ("Kaufman_Efficiency_Ratio", 12.0),
         ]:
             m = MagicMock(
                 spec=[
@@ -2821,6 +2822,7 @@ class TestRunCombined:
         assert "Chande_Momentum_Oscillator" in captured.out
         assert "Hull_Moving_Average" in captured.out
         assert "Coppock_Curve" in captured.out
+        assert "Kaufman_Efficiency_Ratio" in captured.out
         assert "Best strategy (by Sharpe)" in captured.out
 
     @patch("examples.cli.run_backtest")

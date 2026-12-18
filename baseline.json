@@ -629,6 +629,16 @@
       "per_call_best": 0.005154138180005248,
       "per_call_mean": 0.0052650410600181205,
       "signal_count": 0
+    },
+    {
+      "key": "ker",
+      "name": "Kaufman_Efficiency_Ratio",
+      "number": 50,
+      "repeat": 5,
+      "total_best": 0.055902550999235245,
+      "per_call_best": 0.001118051019984705,
+      "per_call_mean": 0.001132574991999718,
+      "signal_count": 0
     }
   ]
 }

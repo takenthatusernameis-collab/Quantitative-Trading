@@ -1502,6 +1502,7 @@ _STRATEGIES_WITHOUT_DEDICATED_CLI_FLAGS: frozenset[str] = frozenset(
         "fisher",
         "force_index",
         "hma",
+        "ker",
         "klinger",
         "kst",
         "lrc",
