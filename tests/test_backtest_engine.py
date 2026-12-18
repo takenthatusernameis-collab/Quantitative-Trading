@@ -5522,6 +5522,21 @@ class TestBacktestDataNormalization:
         assert np.isinf(cleaned.loc[bad_index, "open"])
         assert cleaned["close"].equals(frame["close"])
 
+    @pytest.mark.parametrize("value", ["inf", "-inf"])
+    def test_helper_drops_rows_with_string_encoded_non_finite_close(self, value: str) -> None:
+        frame = self._frame()
+        frame["close"] = frame["close"].astype(object)
+        frame["close"] = frame["close"].apply(lambda close: f"{float(close):.6f}")
+        bad_index = frame.index[40]
+        frame.loc[bad_index, "close"] = value
+        cleaned = _prepare_market_data({"AAPL": frame})["AAPL"]
+        assert bad_index not in cleaned.index
+        assert len(cleaned) == 79
+        expected = frame.drop(index=bad_index)
+        pd.testing.assert_series_equal(
+            cleaned["close"].astype(float), expected["close"].astype(float)
+        )
+
     def test_helper_drops_frame_missing_close_before_required_columns(self) -> None:
         frame = self._frame().drop(columns=["close", "volume"])
         cleaned = _prepare_market_data({"GOOD": self._frame(), "BAD": frame})
