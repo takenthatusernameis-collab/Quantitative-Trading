@@ -1487,6 +1487,77 @@ def _prepare_market_data(
     return cleaned
 
 
+def _restrict_frames_to_range(
+    data: dict[str, pd.DataFrame],
+    start: datetime,
+    end: datetime,
+) -> dict[str, pd.DataFrame]:
+    """Keep only the bars whose timestamps fall within an inclusive window.
+
+    Providers are expected to honor the requested window, but a provider may
+    return cached or extra bars. Slicing here guarantees that the backtest
+    loop and the reported equity curve cover exactly the requested range.
+    Frames with a non-datetime index are returned unchanged because the
+    engine already assumes a datetime-indexed frame. Naive bounds are
+    localized to a timezone-aware index and timezone-aware bounds are
+    converted to the index timezone; a timezone-naive index with timezone-aware
+    bounds is interpreted as UTC wall time.
+
+    Args:
+        data: Symbol-keyed OHLCV frames as returned by a data provider.
+        start: Inclusive start of the requested window.
+        end: Inclusive end of the requested window.
+
+    Returns:
+        A new dictionary containing only the in-range bars of each frame.
+        Frames with no bars in the window are omitted.
+
+    Examples:
+        >>> import pandas as pd
+        >>> index = pd.date_range("2024-01-01", periods=5, freq="D")
+        >>> frame = pd.DataFrame({"close": range(5.0)}, index=index)
+        >>> trimmed = _restrict_frames_to_range({"AAPL": frame}, index[1], index[3])["AAPL"]
+        >>> len(trimmed)
+        3
+        >>> trimmed.index[0].date()
+        datetime.date(2024, 1, 2)
+        >>> _restrict_frames_to_range({"AAPL": frame}, index[4], index[4])["AAPL"].shape
+        (1, 1)
+        >>> _restrict_frames_to_range({"AAPL": frame}, index[6], index[7])
+        {}
+
+    """
+    result: dict[str, pd.DataFrame] = {}
+    for symbol, frame in data.items():
+        if not isinstance(frame, pd.DataFrame) or frame.empty:
+            continue
+        index = frame.index
+        if not isinstance(index, pd.DatetimeIndex):
+            result[symbol] = frame
+            continue
+        frame_start = pd.Timestamp(start)
+        frame_end = pd.Timestamp(end)
+        if index.tz is not None:
+            if frame_start.tzinfo is None:
+                frame_start = frame_start.tz_localize(index.tz)
+            else:
+                frame_start = frame_start.tz_convert(index.tz)
+            if frame_end.tzinfo is None:
+                frame_end = frame_end.tz_localize(index.tz)
+            else:
+                frame_end = frame_end.tz_convert(index.tz)
+        else:
+            if frame_start.tzinfo is not None:
+                frame_start = frame_start.tz_convert(None)
+            if frame_end.tzinfo is not None:
+                frame_end = frame_end.tz_convert(None)
+        mask = (index >= frame_start) & (index <= frame_end)
+        trimmed = frame.loc[mask]
+        if not trimmed.empty:
+            result[symbol] = trimmed
+    return result
+
+
 class BacktestEngine:
     """Engine for running backtests on trading strategies.
 
@@ -1640,6 +1711,11 @@ class BacktestEngine:
     ) -> BacktestResult:
         """Run backtest for given symbols and date range.
 
+                Only bars whose timestamps fall within the inclusive
+                ``[start, end]`` window are processed; bars a provider returns
+                outside that window are ignored, so the equity curve and trades
+                always cover the requested range.
+
                 The bar loop generates the signals of the registered strategies,
                 executes them, marks the portfolio to the bar's close and then
                 refreshes the risk manager. When ``enable_stop_exits`` is set, a
@@ -1669,7 +1745,8 @@ class BacktestEngine:
 
                 Raises:
                     ValueError: If no data_manager is configured, no data
-                        retrieved, or no bar has a finite close price.
+                        retrieved, no bar has a finite close price, or no bar
+                        falls within the requested date range.
                     RuntimeError: If data fetch errors occur.
 
                 Examples:
@@ -1713,9 +1790,19 @@ class BacktestEngine:
         if not fetch_result.data:
             raise ValueError("No market data retrieved for any symbol")
 
+        data = _restrict_frames_to_range(
+            {symbol: md.data for symbol, md in fetch_result.data.items()},
+            start,
+            end,
+        )
+        if not data:
+            raise ValueError(
+                f"No market data within the requested date range: {start} to {end}"
+            )
+
         # Prepare data dict for strategies, normalizing timestamps and dropping
         # bars without a usable close so strategies and lookups see clean frames.
-        data = _prepare_market_data({symbol: md.data for symbol, md in fetch_result.data.items()})
+        data = _prepare_market_data(data)
 
         # Reset portfolio and risk manager
         self.portfolio.reset(self.config.initial_capital)
