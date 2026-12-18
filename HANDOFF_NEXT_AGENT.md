@@ -1,46 +1,51 @@
-## Session 2026-12-18 (fourth) — handoff to next agent
+## Session 2026-12-18 (fifth) — handoff to next agent
 
 ### What changed
 
-Two small, source-only hardening changes (no defaults, validations, or allowlists touched):
+One deterministic-doctest cleanup (no library behavior change):
 
-- `quant_trading/backtest/engine.py`: every `create_synthetic_provider(symbols, days=100, seed=42)` doctest call (7 occurrences) now passes `end_date=end` explicitly, where `end = datetime(2023, 12, 31)` is already defined in each doctest. This removes the doctests' hidden coupling to `quant_trading/data/synthetic.py:51 DEFAULT_END_DATE` so an eventual default change cannot silently break them (root cause evidenced in prior sessions: mutating `DEFAULT_END_DATE` broke engine.py doctests).
-- `quant_trading/data/synthetic.py:142`: corrected docstring "indexed by business day" -> "indexed by calendar day"; `create_synthetic_data` uses `pd.date_range(end=..., periods=days, freq="D")` (calendar days), verified by reproduction.
-
-`quant_trading/data/synthetic.py:51 DEFAULT_END_DATE = datetime(2024, 1, 1)` is intentionally UNCHANGED per constraints.
+- `quant_trading/optimization/bayesian.py` (first `BayesianOptimizer.run` doctest): replaced
+  `end_date=datetime.now()`, `start=datetime.now() - timedelta(days=50)`, and
+  `end=datetime.now()` with a fixed `end = datetime(2026, 1, 15)`,
+  `start = end - timedelta(days=50)`, and windows built from those. This removes the last
+  wall-clock-dependent synthetic window in a doctest, consistent with the `engine.py`
+  doctest fix in session 4 and the project's reproducibility rule. The second Bayesian
+  doctest already used the fixed 2026-01-15 window.
+- `DEFAULT_END_DATE` remains `datetime(2024, 1, 1)` intentionally: it is a fixed
+  deterministic default, not a bug. Examples pin `end_date`; tests pin determinism and
+  the fixed default. No defaults, validations, allowlists, or finite-close filters changed.
 
 ### What was actually verified (this session)
 
-- `git status --short`: only `quant_trading/backtest/engine.py` and `quant_trading/data/synthetic.py` modified; no secrets/config/runtime data touched.
-- `python -m black --check quant_trading/`: clean (261 files unchanged).
-- `python -m ruff check .`: all checks passed.
-- `python -m mypy quant_trading examples tests`: clean, 259 source files.
-- `python -m pytest --doctest-modules -q quant_trading/backtest/engine.py quant_trading/data/synthetic.py`: **49 passed, 0 failed**.
-- `python -m pytest -q -m "not slow and not network"`: **15730 passed, 17 skipped, 0 failed** (413s). Zero regressions from the source change.
+- `python -m pytest --doctest-modules -q quant_trading/optimization/bayesian.py`: **9 passed, 0 failed**.
+- `python -m pytest -q tests/test_optimization.py -k "bayesian or Bayesian"`: **130 passed, 0 failed** (365 deselected).
+- `python -m black --check quant_trading/optimization/bayesian.py`, `ruff check`, and `mypy` on that file: clean.
+- Full non-slow/non-network suite on the current tree: **15730 passed, 17 skipped, 191 deselected, 0 failed** (410.6s).
+- Slow suite (`-m "slow and not network"`) on the current tree: **183 passed, 0 failed** (382.15s).
+- `python -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2`: **no regressions, exit 0**.
+- `git diff --check`: clean. `git status --short`: only `quant_trading/optimization/bayesian.py` modified (doctest-only; 5 insertions, 3 deletions).
+- Changes are uncommitted because this assignment did not request a commit.
 
 ### What remains unresolved
 
-- `quant_trading/data/synthetic.py:51 DEFAULT_END_DATE = datetime(2024, 1, 1)` remains a stale fixed reference (2024-01-01). It is not causing any test failure now, so there is no demonstrated problem; modernizing it is optional and non-blocking.
+- 8 live-network-marked tests (`tests/test_yfinance_network.py`) are excluded by the default `not network` addopts and were not run; they require live Yahoo Finance access.
+- `DEFAULT_END_DATE = datetime(2024, 1, 1)` is a deliberate fixed reference for reproducible synthetic data, not a bug. Callers and examples must pass `end_date` for specific/current windows. Do not change it to `datetime.now()`.
+- No known failing test, lint issue, type issue, or performance regression.
 
 ### Approaches already failed / constraints (do not repeat)
 
-- **Do NOT** set `DEFAULT_END_DATE = datetime.now()`: prior agent tried it — fixed some now-relative failures but **broke** engine.py doctests (`engine`, `BacktestEngine`, `BacktestEngine.run`, `BacktestResult`, `run_backtest`) and still left 27 failures. Reverted; `synthetic.py` unchanged on disk. Root cause: a single fixed default cannot cover both now-relative windows (ending ~now) and explicit-historical windows (e.g. 2023-11-01..2023-12-31).
+- **Do NOT** set `DEFAULT_END_DATE = datetime.now()`: prior attempt broke `engine.py` doctests and still left 27 failures; reverted. A single fixed default cannot serve both now-relative and historical windows; callers must pass explicit `end_date`.
 - Do NOT widen the finite-close filter to drop all non-finite OHLCV values unless separately intended/documented/re-verified.
 - Do NOT add entries to any allowlist; do NOT weaken validations.
-- Keep changes minimal, reversible, source-only unless a task explicitly authorizes a source fix.
+- Keep changes minimal, reversible, source-only unless explicitly authorized; do not commit unless asked.
 
 ### Precise next task
 
-No source change is required: lint/typecheck/format are clean and the full non-slow/non-network suite is green (0 failures).
-
-If the next agent wishes to revisit the latent `DEFAULT_END_DATE` staleness (proactive, non-blocking), the viable direction is NOT mutating the shared constant but making end-date resolution dynamic at the call site (e.g. `quant_trading/data/providers.py:_ensure_initialized`, where `end_gen = max(base_end, end)` already handles explicit windows) so now-relative callers pass an explicit `end` while doctests/tests keep the fixed constant — now safer because the engine doctests no longer depend on the default. Any such change must be verified with:
-- `python -m pytest -q -m "not slow and not network"` → 0 failures, no new failures
-- `black --check`, `ruff check`, `mypy` on `quant_trading/` → clean
-
-Otherwise, no further work is needed. Only act on a demonstrated, reproduced problem.
+1. If live Yahoo Finance access is available, run `python -m pytest -q -m network` (8 tests) and record the results here. If they fail, determine whether the cause is network/rate-limiting (environmental) versus a code regression before changing anything; do not weaken network markers or skip them permanently.
+2. Otherwise, no code change is required: the suite is green, lint/typecheck/format are clean, and the only determinism item (wall-clock doctest) is fixed. Only act on a demonstrated, reproduced problem. Optional cosmetic cleanup (not recommended without a reason): share the fixed 2026-01-15 / 50-day window between the two Bayesian doctests instead of repeating the literal.
 
 ### Evidence/constraints
 
-- Working tree: `quant_trading/backtest/engine.py` (+7 `end_date=end` additions), `quant_trading/data/synthetic.py` (1 docword fix) modified; handoff updated.
-- Baseline: 0 failures (15730 passed). Do not attribute failures to a non-existent change.
+- Current diff: `quant_trading/optimization/bayesian.py` only, doctest-only; uncommitted.
+- Baseline: 0 failures (15730 passed non-slow/non-network; 183 slow passed; 8 network excluded). Benchmark: no regressions.
 - (End of file)
