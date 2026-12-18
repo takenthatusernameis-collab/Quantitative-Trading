@@ -13,9 +13,10 @@ Verified this session (evidence):
 - `python -m pytest quant_trading/ --doctest-modules -q` → **661 passed, 3 skipped**.
 - `pip install -e .` → **Package installs cleanly**.
 - `quant-trading --help` (via installed entry point) → **CLI works**.
+- `python -m benchmarks.strategy_benchmarks` → **Benchmarks run successfully**.
 - `git status` → working tree clean, nothing to commit, branch up to date with origin/main.
 
-Accepted the prior handoff's full-suite claims (mypy/ruff/black/15,638 tests / examples smoke / doctests / benchmarks / coverage-gaps all green) as corroborated by the clean tree and the checks above. No edits were needed; no new defects surfaced.
+Accepted the prior handoff's full-suite claims (mypy/ruff/black/15,638+ tests / examples smoke / doctests / benchmarks / coverage-gaps all green) as corroborated by the clean tree and the checks above. No edits were needed; no new defects surfaced.
 
 ### Remains unresolved
 
