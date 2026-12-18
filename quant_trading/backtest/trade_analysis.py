@@ -742,7 +742,7 @@ def _calculate_monthly_returns(equity_curve: pd.Series) -> dict[str, float]:
         return {}
 
     monthly_returns = monthly.pct_change().dropna() * 100
-    return {str(k.date()): float(v) for k, v in monthly_returns.items()}
+    return {str(cast(pd.Timestamp, k).date()): float(v) for k, v in monthly_returns.items()}
 
 
 def _calculate_weekly_returns(equity_curve: pd.Series) -> dict[str, float]:
@@ -776,7 +776,7 @@ def _calculate_weekly_returns(equity_curve: pd.Series) -> dict[str, float]:
         return {}
 
     weekly_returns = weekly.pct_change().dropna() * 100
-    return {str(k.date()): float(v) for k, v in weekly_returns.items()}
+    return {str(cast(pd.Timestamp, k).date()): float(v) for k, v in weekly_returns.items()}
 
 
 def _calculate_symbol_stats(

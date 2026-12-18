@@ -406,7 +406,9 @@ def create_2d_sensitivity_heatmap(
             val = pivot.iloc[i, j]
             if not np.isnan(val):
                 text_color = (
-                    "white" if abs(val) > (np.nanmax(np.abs(pivot.values)) * 0.5) else "black"
+                    "white"
+                    if abs(cast(float, val)) > (np.nanmax(np.abs(pivot.values)) * 0.5)
+                    else "black"
                 )
                 ax.text(
                     j,
@@ -497,8 +499,8 @@ def create_1d_sensitivity_plot(
     ax.set_facecolor("white")
 
     x = grouped[param].values
-    y_mean = grouped["mean"].values
-    y_std = grouped["std"].values
+    y_mean = cast(np.ndarray, grouped["mean"].values)
+    y_std = cast(np.ndarray, grouped["std"].values)
 
     ax.plot(x, y_mean, "o-", color="#1565c0", linewidth=2, markersize=6, label="Mean Score")
     ax.fill_between(

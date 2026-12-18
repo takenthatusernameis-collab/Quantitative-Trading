@@ -802,7 +802,7 @@ def calculate_calmar_ratio(
             if isinstance(pos, (slice, np.ndarray)):
                 pos = int(np.asarray(pos).ravel()[0]) if np.asarray(pos).size else 0
             if pos > 0:
-                seed = equity_curve.iloc[[pos - 1]]
+                seed = equity_curve.iloc[pos - 1 : pos]
                 drawdown_equity = pd.concat([seed, aligned_equity], sort=False)
         except (KeyError, TypeError, ValueError):
             drawdown_equity = equity_curve

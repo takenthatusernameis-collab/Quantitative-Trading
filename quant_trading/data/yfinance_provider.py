@@ -484,7 +484,7 @@ class YFinanceProvider(DataProvider):
                 if symbol not in ticker_set:
                     result.missing.append(symbol)
                     continue
-                hist = df[symbol]
+                hist = cast(pd.DataFrame, df[symbol])
                 hist = hist.copy()
                 hist.columns = [str(col).lower().replace(" ", "_") for col in hist.columns]
                 hist = hist.dropna(how="all")

@@ -33,7 +33,7 @@ Examples:
 
 """
 
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import numpy as np
 import pandas as pd
@@ -157,7 +157,7 @@ def split_trade_log(trades: pd.DataFrame) -> TradeLog:
         action = row["action"]
         if action == "short":
             short_queues.setdefault(symbol, []).append(
-                [float(row["quantity"]), float(pnl.iloc[index])]
+                [float(row["quantity"]), float(pnl.iloc[cast(int, index)])]
             )
         elif action == "cover":
             quantity = float(row["quantity"])
@@ -178,9 +178,9 @@ def split_trade_log(trades: pd.DataFrame) -> TradeLog:
                     entry[1] *= 1 - portion
                     quantity = 0
             if folded:
-                pnl.iloc[index] = pnl.iloc[index] + folded
+                pnl.iloc[cast(int, index)] = pnl.iloc[cast(int, index)] + folded
             if closed_any:
-                round_trip_rows.add(index)
+                round_trip_rows.add(cast(int, index))
         elif action == "sell":
             quantity = float(row["quantity"])
             closed_any = False
@@ -195,7 +195,7 @@ def split_trade_log(trades: pd.DataFrame) -> TradeLog:
                     entry[0] -= quantity
                     quantity = 0
             if closed_any:
-                round_trip_rows.add(index)
+                round_trip_rows.add(cast(int, index))
         elif action == "buy":
             long_queues.setdefault(symbol, []).append([float(row["quantity"])])
 

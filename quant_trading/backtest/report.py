@@ -542,10 +542,11 @@ def _create_monthly_returns_heatmap(
 
     # Create pivot table for heatmap
     monthly_returns.index = pd.to_datetime(monthly_returns.index)
-    pivot = monthly_returns.groupby(
-        [monthly_returns.index.year, monthly_returns.index.month]
-    ).first()
-    pivot = pivot.unstack(level=1)
+    pivot = (
+        monthly_returns.groupby([monthly_returns.index.year, monthly_returns.index.month])
+        .first()
+        .unstack(level=1)
+    )
 
     # Ensure all 12 months are present as columns (fill missing with NaN)
     all_months = range(1, 13)
@@ -591,7 +592,9 @@ def _create_monthly_returns_heatmap(
         for j in range(12):
             val = pivot.iloc[i, j]
             if not np.isnan(val):
-                text_color = "white" if abs(val) > (pivot.max().max() * 0.5) else colors["fg"]
+                text_color = (
+                    "white" if abs(cast(float, val)) > (pivot.max().max() * 0.5) else colors["fg"]
+                )
                 ax.text(
                     j,
                     i,
@@ -971,7 +974,7 @@ def _build_trades_table(result: BacktestResult, colors: dict[str, str], max_rows
     html.append("</tr></thead><tbody>")
 
     for i, row in display_df.iterrows():
-        bg = colors["table_row_even"] if i % 2 == 0 else colors["table_row_odd"]
+        bg = colors["table_row_even"] if cast(int, i) % 2 == 0 else colors["table_row_odd"]
         html.append(f'<tr style="background:{bg}">')
         for h in headers:
             html.append(f"<td>{_escape(row[h])}</td>")
@@ -1509,10 +1512,11 @@ def _create_comparison_monthly_returns_heatmap(
             continue
 
         monthly_returns.index = pd.to_datetime(monthly_returns.index)
-        pivot = monthly_returns.groupby(
-            [monthly_returns.index.year, monthly_returns.index.month]
-        ).first()
-        pivot = pivot.unstack(level=1)
+        pivot = (
+            monthly_returns.groupby([monthly_returns.index.year, monthly_returns.index.month])
+            .first()
+            .unstack(level=1)
+        )
 
         all_months = range(1, 13)
         pivot = pivot.reindex(columns=all_months)
@@ -1552,7 +1556,11 @@ def _create_comparison_monthly_returns_heatmap(
             for col_idx in range(12):
                 val = pivot.iloc[row_idx, col_idx]
                 if not np.isnan(val):
-                    text_color = "white" if abs(val) > (pivot.max().max() * 0.5) else colors["fg"]
+                    text_color = (
+                        "white"
+                        if abs(cast(float, val)) > (pivot.max().max() * 0.5)
+                        else colors["fg"]
+                    )
                     ax.text(
                         col_idx,
                         row_idx,
