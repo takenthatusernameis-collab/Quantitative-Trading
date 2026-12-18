@@ -1097,6 +1097,9 @@ class BacktestResult:
             if isinstance(value, (bool, np.bool_)):
                 return bool(value)
             if isinstance(value, numbers.Integral):
+                coerced = _coerce_finite_float(value)
+                if coerced is None:
+                    return 0.0
                 return int(value)
             if isinstance(value, numbers.Real):
                 return _plain(value)

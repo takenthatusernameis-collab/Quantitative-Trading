@@ -2527,6 +2527,8 @@ class TestEngineFiniteHelpers:
                     "real": 2.5,
                     "non_finite": float("inf"),
                     "oversized": Fraction(10**400, 3),
+                    "oversized_int": 10**400,
+                    "neg_oversized_int": -(10**400),
                     "decimal": Decimal("1.5"),
                     "date": date(2024, 1, 1),
                     "set": {1, 2},
@@ -2564,6 +2566,8 @@ class TestEngineFiniteHelpers:
         assert serialized["real"] == 2.5
         assert serialized["non_finite"] == 0.0
         assert serialized["oversized"] == 0.0
+        assert serialized["oversized_int"] == 0.0
+        assert serialized["neg_oversized_int"] == 0.0
         assert serialized["decimal"] is None
         assert serialized["date"] is None
         assert serialized["set"] is None

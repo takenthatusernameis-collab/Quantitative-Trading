@@ -2,67 +2,59 @@
 
 ### What changed
 
-Completed the prior handoff task: added `TestEngineFiniteHelpers` (8 tests) to
-`tests/test_coverage_gaps.py`, pinning every engine helper named in the previous
-handoff:
+Completed the prior handoff task: fixed the `_safe` oversized-Integral divergence
+in `quant_trading/backtest/engine.py` and pinned it with test assertions.
 
-- module-level `_coerce_finite_float` (engine.py:93-117): bool/np.bool_/non-Real
-  rejection, finite Real conversion (incl. Fraction/np.int64/np.float64),
-  non-finite rejection, `10**400` OverflowError -> None;
-- `_iso` (engine.py:132-160): datetime/pd.Timestamp serialization, non-datetime
-  rejection (str/date/int/Decimal/object), raising `isoformat()`, non-str
-  `isoformat()` result;
-- `_plain_signal_strength` (engine.py:169-219): finite strengths incl. Fraction,
-  and direct-mutation fallbacks for bool/np.bool_/str/None/nan/inf/oversized;
-- nested `_safe` (engine.py:1094-1117) via `BacktestResult.to_dict` + a fake
-  analysis mapping: bool/Integral/non-Real/non-str-key/mapping-cycle/sequence
-  branches (sequence cycle already pinned separately);
-- nested `_plain_int` (engine.py:1120-1135) via `total_trades`: bool, Integral,
-  integral float, non-integral Fraction, numeric string, None/object, oversized
-  int, nan/inf, negative preservation;
-- nested `_finite` in `BacktestResult.from_dict` (engine.py:1238-1252): bool,
-  np.bool_, oversized int, +/-inf/nan, `"nan"` string, None/object, plus
-  Decimal/Fraction conversion success for `total_costs`.
+Source change (one small change):
+- `quant_trading/backtest/engine.py` `BacktestResult.to_dict` nested `_safe`
+  (engine.py:1099-1104): `numbers.Integral` is now routed through the finite
+  gate via `_coerce_finite_float`. Oversized ints (e.g. `10**400`, whose
+  `float()` conversion raises `OverflowError`) return `0.0`; finite integrals
+  still return a plain `int` (small/negative ints preserved). This matches the
+  docstring ("non-finite or oversized reals become 0.0") and `_plain_int` /
+  `from_dict` behavior.
 
-Also added module-docstring bullets for these gaps. No source code changed.
+Test change:
+- `tests/test_coverage_gaps.py`
+  `TestEngineFiniteHelpers.test_to_dict_safe_bool_integral_and_unsupported`:
+  added `"oversized_int": 10**400` and `"neg_oversized_int": -(10**400)` to the
+  fake analysis mapping, both asserting `== 0.0`; kept the existing
+  `Fraction(10**400, 3) -> 0.0` assertion.
+
+No validations or allowlists weakened; no entries added to any allowlist.
 
 ### What was actually verified
 
 - `python -m pytest tests/test_coverage_gaps.py -q`: **201 passed, 0 failed**
-  (193 before + 8 new); the new class alone is 8 passed.
-- `python -m ruff check tests/test_coverage_gaps.py`, `black --check`,
-  `mypy tests/test_coverage_gaps.py`: all clean (black reformatted the test
-  file once; final state passes).
-- Full suite: **15006 passed, 32 failed, 13 skipped, 191 deselected**.
-  The 32 failures are pre-existing and NOT caused by this change: reproduced
-  with the test change stashed (e.g. `test_mock_backtest_run`,
-  `test_evaluate_params_worker_grid` fail identically). Root cause:
-  `quant_trading/data/synthetic.py:51 DEFAULT_END_DATE = datetime(2024, 1, 1)`
-  while failing tests use default synthetic data with now-relative ranges ending
-  2026-12-18 (or fixed 2025-11-26..2026-01-15), so engine.py:1799 raises
-  "No market data within the requested date range". The remaining failure,
-  `test_repository_is_black_formatted`, is pre-existing black 26.12.0 drift on
-  `quant_trading/backtest/engine.py` (HEAD also fails; I did not reformat source).
+  (the new assertions live in the existing method; count unchanged from prior
+  session's 201).
+- `python -m ruff check quant_trading/backtest/engine.py tests/test_coverage_gaps.py`: clean.
+- `python -m mypy quant_trading/backtest/engine.py tests/test_coverage_gaps.py`: clean.
+- `python -m black --check quant_trading/backtest/engine.py tests/test_coverage_gaps.py`:
+  the new `_safe` lines are black-clean. The only black complaint is pre-existing
+  26.12 drift at engine.py:1797 (`raise ValueError(...)` line wrapping), present
+  on HEAD before this change; deliberately left untouched per constraints.
+- `python -m pytest tests/test_backtest_engine.py -q`: **1130 passed, 18 failed** —
+  identical to HEAD with this change stashed (18 failed, 1130 passed), so all 18
+  are pre-existing and unrelated to this change. Confirmed via stash comparison.
 
 ### What remains unresolved
 
-- Full suite is not green due to the 32 pre-existing failures above
-  (default synthetic end date vs now-relative test ranges), plus black 26.12
-  drift in engine.py. These need a separate, scoped fix; do not attribute them
-  to this change.
-- Finding, not fixed (test-only scope was enforced): `BacktestResult.to_dict`'s
-  nested `_safe` (engine.py:1111-1113) checks `numbers.Integral` before the
-  finite gate, so an oversized int such as `10**400` is returned unchanged,
-  contradicting its docstring ("non-finite or oversized reals become 0.0") and
-  `_plain_int`/from_dict behavior. The new test pins the intended path with
-  `Fraction(10**400, 3) -> 0.0` to avoid encoding the int bug. Confirm before
-  changing source.
+- Full suite is not green due to 32 pre-existing failures:
+  - ~31 date-range failures root cause:
+    `quant_trading/data/synthetic.py:51 DEFAULT_END_DATE = datetime(2024, 1, 1)`
+    while failing tests use default synthetic data with now-relative ranges ending
+    2026-12-18 (or fixed 2025-11-26..2026-01-15), so engine.py:1799 raises
+    "No market data within the requested date range".
+  - 1 black formatting failure: `test_repository_is_black_formatted` on
+    `quant_trading/backtest/engine.py` pre-existing black 26.12.0 drift (HEAD
+    also fails).
+- These need a separate, scoped fix; do not attribute them to this change.
 
 ### Approaches already failed / constraints
 
 - Coverage via `pytest --cov=quant_trading` is INCOMPATIBLE with numpy:
-  `ImportError: cannot load module more than once per process`. Abandoned;
-  find gaps via source inspection instead.
+  `ImportError: cannot load module more than once per process`. Abandoned.
 - Do NOT widen the finite-close filter to drop all non-finite OHLCV values
   (including `"nan"` strings) unless separately intended/documented/re-verified.
 - Do NOT add entries to `_EXAMPLES_ALLOWLIST`; do NOT weaken the non-numeric
@@ -75,21 +67,23 @@ Also added module-docstring bullets for these gaps. No source code changed.
 
 ### Precise next task
 
-Fix the `_safe` oversized-Integral divergence (one small source change + one
-assertion), then verify:
+Fix the pre-existing full-suite failures so the suite goes green (modulo nothing),
+starting with the bounded, formatting-only black drift fix:
 
-1. In `quant_trading/backtest/engine.py` `_safe` (engine.py:1111-1113), route
-   `numbers.Integral` through the finite gate, e.g. coerce via
-   `_coerce_finite_float` and return `0.0` when it is `None`, while still
-   returning a plain `int` for finite integrals (preserve small/negative ints).
-2. Add `10**400` (and `-(10**400)`) expecting `0.0` to
-   `TestEngineFiniteHelpers.test_to_dict_safe_bool_integral_and_unsupported`
-   (the mapping is returned through the fake analysis), keeping the
-   `Fraction(10**400, 3)` assertion.
-3. Verify with `ruff check`, `black --check`, `mypy` on the touched files,
-   `pytest tests/test_coverage_gaps.py -q`, and the focused
-   `tests/test_backtest_engine.py` subset. The full suite will still show the
-   32 pre-existing date/black failures above; do not chase them in this task
-   and do not weaken validations or allowlists.
+1. Reformat ONLY `quant_trading/backtest/engine.py` with `python -m black
+   quant_trading/backtest/engine.py` (formatting-only change; no logic change).
+   Confirm `python -m black --check quant_trading/backtest/engine.py` passes and
+   `git diff --stat` shows only whitespace/formatting.
+2. Run `python -m pytest -q -m "not slow and not network"` (full suite) and
+   confirm the black-related failure (`test_repository_is_black_formatted`) is
+   gone and no new failures appear.
+3. Then (separate, optional) address the ~31 date-range failures rooted at
+   `quant_trading/data/synthetic.py:51 DEFAULT_END_DATE` vs now-relative test
+   ranges ending 2026-12-18; verify the previously-failing tests pass after the
+   fix.
+
+Evidence/constraints: the 32 failures reproduce on HEAD with no working-tree
+changes (verified via `git stash` above). Do not weaken validations or
+allowlists. Do not touch `_safe` logic again in this next task.
 
 (End of file)
