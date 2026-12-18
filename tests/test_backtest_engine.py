@@ -5537,6 +5537,22 @@ class TestBacktestDataNormalization:
             cleaned["close"].astype(float), expected["close"].astype(float)
         )
 
+    def test_helper_raises_on_string_encoded_nan_close(self) -> None:
+        """A string-encoded ``"nan"`` close is non-numeric and raises.
+
+        Unlike ``"inf"``/``"-inf"`` (which coerce to a non-finite float and are
+        dropped by the finite-close filter), ``pd.to_numeric("nan")`` yields NaN,
+        so ``_coerce_numeric_ohlcv`` rejects it as a non-numeric value before the
+        close filter runs at engine.py:1479-1480.
+        """
+        frame = self._frame()
+        frame["close"] = frame["close"].astype(object)
+        frame["close"] = frame["close"].apply(lambda close: f"{float(close):.6f}")
+        bad_index = frame.index[40]
+        frame.loc[bad_index, "close"] = "nan"
+        with pytest.raises(ValueError, match="non-numeric value"):
+            _prepare_market_data({"AAPL": frame})
+
     def test_helper_drops_frame_missing_close_before_required_columns(self) -> None:
         frame = self._frame().drop(columns=["close", "volume"])
         cleaned = _prepare_market_data({"GOOD": self._frame(), "BAD": frame})
