@@ -5553,3 +5553,38 @@ class TestBacktestDataNormalization:
         result = _run_normalized_frame(frame)
         assert result.metrics.num_trades == baseline.metrics.num_trades
         assert result.final_value == pytest.approx(baseline.final_value)
+
+    def _run_engine(self, frames: dict[str, pd.DataFrame]) -> BacktestResult:
+        engine = BacktestEngine(
+            config=BacktestConfig(initial_capital=100000.0),
+            data_manager=DataManager([_FrameDataProvider(frames)]),
+        )
+        engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
+        symbols = list(frames)
+        return engine.run(symbols, frames[symbols[0]].index[0], frames[symbols[0]].index[-1], "1d")
+
+    def test_run_raises_when_symbol_missing_volume(self) -> None:
+        frame = self._frame().drop(columns=["volume"])
+        with pytest.raises(ValueError, match="Symbol 'AAPL' is missing required columns: volume"):
+            self._run_engine({"AAPL": frame})
+
+    def test_run_raises_when_symbol_missing_high_and_low(self) -> None:
+        frame = self._frame().drop(columns=["high", "low"])
+        with pytest.raises(
+            ValueError, match="Symbol 'AAPL' is missing required columns: high, low"
+        ):
+            self._run_engine({"AAPL": frame})
+
+    def test_run_raises_naming_bad_symbol_in_mixed_batch(self) -> None:
+        frame = self._frame()
+        without_volume = frame.drop(columns=["volume"])
+        with pytest.raises(ValueError, match="Symbol 'BAD' is missing required columns: volume"):
+            self._run_engine({"GOOD": frame, "BAD": without_volume})
+
+    def test_run_complete_frame_matches_cleaned_baseline(self) -> None:
+        frame = self._frame()
+        duplicated = pd.concat([frame, frame.iloc[[10, 11]]])
+        baseline = self._run_engine({"AAPL": frame})
+        result = self._run_engine({"AAPL": duplicated})
+        assert result.metrics.num_trades == baseline.metrics.num_trades
+        assert result.final_value == pytest.approx(baseline.final_value)
