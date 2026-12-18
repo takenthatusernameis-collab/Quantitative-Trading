@@ -1,8 +1,8 @@
-## Session 2026-12-18 (eighth) — handoff to next agent
+## Session 2026-12-18 (ninth) — handoff to next agent
 
 ### What changed
 
-No source changes this session. Baseline verified intact. Working tree matches HEAD.
+No source changes this session. Baseline preserved; working tree matches HEAD.
 
 ### What was actually verified (this session)
 
@@ -11,7 +11,7 @@ No source changes this session. Baseline verified intact. Working tree matches H
 - `python -m black --check quant_trading examples tests`: clean (259 files unchanged).
 - `python -m ruff check quant_trading examples tests`: All checks passed.
 - `python -m mypy quant_trading`: Success: no issues found in 44 source files.
-- `python -m pytest tests/test_core_only_imports.py tests/test_packaging.py -q`: 12 passed, 1 deselected.
+- `python -m pytest tests/test_core_only_imports.py tests/test_packaging.py tests/test_strategy_factory.py tests/test_strategy_registry_coverage.py tests/test_synthetic.py -q`: 82 passed, 1 deselected.
 - Prior full suite (reported in previous handoff): **15730 passed, 17 skipped, 191 deselected, 0 failed** (407.4s); `black --check`, `ruff check`, `mypy` clean.
 
 ### What remains unresolved
