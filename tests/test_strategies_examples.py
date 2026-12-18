@@ -9158,6 +9158,95 @@ class TestKSTStrategy:
         assert strategy.generate_signals({"AAPL": df}) == []
 
 
+class TestKaufmanEfficiencyRatioStrategy:
+    """Tests for KaufmanEfficiencyRatioStrategy."""
+
+    def test_initialization(self) -> None:
+        strategy = KaufmanEfficiencyRatioStrategy(period=20, name="Test_KER")
+        assert strategy.name == "Test_KER"
+        assert strategy.period == 20
+        assert strategy.entry_threshold == 0.30
+        assert strategy.exit_threshold == 0.15
+        assert strategy.parameters == {
+            "period": 20,
+            "entry_threshold": 0.30,
+            "exit_threshold": 0.15,
+        }
+
+    def test_validate_parameters(self) -> None:
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            KaufmanEfficiencyRatioStrategy(period=0)
+        with pytest.raises(ValueError, match="invalid period: the value must be positive"):
+            KaufmanEfficiencyRatioStrategy(period=-5)
+
+    def test_generate_signals_insufficient_data(self) -> None:
+        strategy = KaufmanEfficiencyRatioStrategy(period=3)
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 101.0, 102.0, 103.0])}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_returns_list(self) -> None:
+        strategy = KaufmanEfficiencyRatioStrategy(period=3)
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 100.0, 100.0, 100.0, 110.0])}
+        signals = strategy.generate_signals(data)
+        assert isinstance(signals, list)
+
+    def test_generate_buy_signal_on_cross_above_entry(self) -> None:
+        strategy = KaufmanEfficiencyRatioStrategy(period=3)
+        closes = [100.0, 100.0, 100.0, 100.0, 110.0]
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
+        signals = strategy.generate_signals(data)
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.action == "buy"
+        assert signal.metadata["signal_type"] == "ker_cross_above_entry"
+        assert signal.metadata["ker"] == 1.0
+        assert signal.metadata["period"] == 3
+        assert signal.metadata["entry_threshold"] == 0.30
+        assert signal.metadata["exit_threshold"] == 0.15
+        assert signal.strength == 1.0
+
+    def test_generate_sell_signal_on_cross_below_exit(self) -> None:
+        strategy = KaufmanEfficiencyRatioStrategy(period=3)
+        closes = [100.0, 100.0, 100.0, 110.0, 100.0]
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
+        signals = strategy.generate_signals(data)
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.action == "sell"
+        assert signal.metadata["signal_type"] == "ker_cross_below_exit"
+        assert signal.metadata["ker"] == 0.0
+        assert signal.metadata["period"] == 3
+        assert signal.strength == 1.0
+
+    def test_generate_no_signal_without_cross(self) -> None:
+        strategy = KaufmanEfficiencyRatioStrategy(period=3)
+        data = {"AAPL": ohlcv_from_closes("AAPL", [100.0, 100.0, 100.0, 100.0, 100.0])}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_multi_symbol(self) -> None:
+        strategy = KaufmanEfficiencyRatioStrategy(period=3)
+        data = {
+            "AAPL": ohlcv_from_closes("AAPL", [100.0, 100.0, 100.0, 100.0, 110.0]),
+            "MSFT": ohlcv_from_closes("MSFT", [100.0, 100.0, 100.0, 110.0, 100.0]),
+        }
+        signals = strategy.generate_signals(data)
+        assert {signal.symbol for signal in signals} == {"AAPL", "MSFT"}
+        actions = {signal.symbol: signal.action for signal in signals}
+        assert actions == {"AAPL": "buy", "MSFT": "sell"}
+
+    def test_generate_signals_skips_missing_columns(self) -> None:
+        strategy = KaufmanEfficiencyRatioStrategy(period=3)
+        df = ohlcv_from_closes("AAPL", [100.0, 100.0, 100.0, 100.0, 110.0])
+        data = {"AAPL": df.drop(columns=["close"])}
+        assert strategy.generate_signals(data) == []
+
+    def test_generate_signals_skips_nan_last_close(self) -> None:
+        strategy = KaufmanEfficiencyRatioStrategy(period=3)
+        df = ohlcv_from_closes("AAPL", [100.0, 100.0, 100.0, 100.0, 110.0]).copy()
+        df.iloc[-1, cast(int, df.columns.get_loc("close"))] = np.nan
+        assert strategy.generate_signals({"AAPL": df}) == []
+
+
 class TestLinearRegressionChannelStrategy:
     """Tests for LinearRegressionChannelStrategy."""
 

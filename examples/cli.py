@@ -150,6 +150,7 @@ BUILTIN_STRATEGY_KEYS = [
     "tsi",
     "rvi",
     "chande_kroll",
+    "ker",
 ]
 
 PROVIDERS = {
@@ -321,6 +322,7 @@ CLI_ARG_DEFAULTS = {
     "kama_period": 10,
     "kama_fast_period": 2,
     "kama_slow_period": 30,
+    "ker_period": 20,
     "vwap_bands_period": 20,
     "vwap_bands_std_dev": 2.0,
     "vwma_env_period": 20,
@@ -1156,6 +1158,12 @@ def _create_parser() -> argparse.ArgumentParser:
         type=int,
         default=CLI_ARG_DEFAULTS["kama_slow_period"],
         help="KAMA slowest smoothing constant (EMA span)",
+    )
+    parser.add_argument(
+        "--ker-period",
+        type=int,
+        default=CLI_ARG_DEFAULTS["ker_period"],
+        help="Kaufman Efficiency Ratio lookback period",
     )
     parser.add_argument(
         "--vwap-bands-period",
