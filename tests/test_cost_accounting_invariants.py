@@ -106,6 +106,7 @@ def _make_price_series(prices: list[float], start: str = "2024-01-01") -> pd.Dat
             "high": [price * 1.01 for price in prices],
             "low": [price * 0.99 for price in prices],
             "close": prices,
+            "volume": 1000.0,
         },
         index=index,
     )

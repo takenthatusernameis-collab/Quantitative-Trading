@@ -1395,13 +1395,11 @@ def _prepare_market_data(
             continue
         normalized = frame.sort_index()
         normalized = normalized[~normalized.index.duplicated(keep="last")]
-        missing = [col for col in ("high", "low", "volume") if col not in normalized.columns]
-        if missing:
-            raise ValueError(
-                f"Symbol '{symbol}' is missing required columns: {', '.join(missing)}"
-            )
         if "close" not in normalized.columns:
             continue
+        missing = [col for col in ("high", "low", "volume") if col not in normalized.columns]
+        if missing:
+            raise ValueError(f"Symbol '{symbol}' is missing required columns: {', '.join(missing)}")
         close = pd.to_numeric(normalized["close"], errors="coerce")
         normalized = normalized[np.isfinite(close.to_numpy(dtype="float64", na_value=np.nan))]
         if not normalized.empty:

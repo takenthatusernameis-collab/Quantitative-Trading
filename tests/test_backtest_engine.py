@@ -1716,6 +1716,7 @@ def test_costed_equity_below_zero_cost_run() -> None:
                 "high": [105.0, 115.0, 125.0, 135.0, 130.0, 125.0],
                 "low": [95.0, 105.0, 115.0, 125.0, 120.0, 115.0],
                 "close": [100.0, 110.0, 120.0, 130.0, 125.0, 120.0],
+                "volume": 1000.0,
             },
             index=idx,
         )
@@ -1747,6 +1748,7 @@ def test_signed_trade_cost_reconciles_with_final_value() -> None:
                 "high": [105.0, 115.0, 125.0, 135.0],
                 "low": [95.0, 105.0, 115.0, 125.0],
                 "close": [100.0, 110.0, 120.0, 130.0],
+                "volume": 1000.0,
             },
             index=idx,
         )
@@ -1779,6 +1781,7 @@ def _round_trip_data() -> dict[str, pd.DataFrame]:
                 "high": [105.0, 115.0, 125.0, 135.0],
                 "low": [95.0, 105.0, 115.0, 125.0],
                 "close": [100.0, 110.0, 120.0, 130.0],
+                "volume": 1000.0,
             },
             index=idx,
         )
@@ -2110,6 +2113,7 @@ def _price_frame(prices: list[float], start: str = "2024-01-01") -> pd.DataFrame
             "high": [price * 1.01 for price in prices],
             "low": [price * 0.99 for price in prices],
             "close": prices,
+            "volume": 1000.0,
         },
         index=index,
     )
@@ -5497,6 +5501,17 @@ class TestBacktestDataNormalization:
         cleaned = _prepare_market_data({"GOOD": frame, "BAD": without_close})
         assert list(cleaned) == ["GOOD"]
         assert cleaned["GOOD"].equals(frame)
+
+    def test_helper_drops_frame_missing_close_before_required_columns(self) -> None:
+        frame = self._frame().drop(columns=["close", "volume"])
+        cleaned = _prepare_market_data({"GOOD": self._frame(), "BAD": frame})
+        assert list(cleaned) == ["GOOD"]
+        assert cleaned["GOOD"].equals(self._frame())
+
+    def test_helper_missing_close_and_volume_raises_finite_close(self) -> None:
+        frame = self._frame().drop(columns=["close", "volume"])
+        with pytest.raises(ValueError, match="finite close"):
+            _prepare_market_data({"AAPL": frame})
 
     def test_helper_raises_when_only_frame_lacks_close(self) -> None:
         frame = self._frame().drop(columns=["close"])
