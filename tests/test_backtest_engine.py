@@ -5505,3 +5505,36 @@ class TestBacktestDataNormalization:
 
     def test_helper_passes_through_empty_frames(self) -> None:
         assert _prepare_market_data({"AAPL": pd.DataFrame()}) == {}
+
+    def test_helper_raises_on_missing_volume(self) -> None:
+        frame = self._frame().drop(columns=["volume"])
+        with pytest.raises(ValueError, match="AAPL"):
+            _prepare_market_data({"AAPL": frame})
+
+    def test_helper_raises_on_missing_high(self) -> None:
+        frame = self._frame().drop(columns=["high"])
+        with pytest.raises(ValueError, match="AAPL"):
+            _prepare_market_data({"AAPL": frame})
+
+    def test_helper_raises_on_missing_low(self) -> None:
+        frame = self._frame().drop(columns=["low"])
+        with pytest.raises(ValueError, match="AAPL"):
+            _prepare_market_data({"AAPL": frame})
+
+    def test_helper_raises_names_missing_columns(self) -> None:
+        frame = self._frame().drop(columns=["high", "volume"])
+        with pytest.raises(ValueError, match="high.*volume|volume.*high"):
+            _prepare_market_data({"AAPL": frame})
+
+    def test_helper_raises_on_missing_column_in_mixed_batch(self) -> None:
+        frame = self._frame()
+        without_volume = frame.drop(columns=["volume"])
+        with pytest.raises(ValueError, match="BAD"):
+            _prepare_market_data({"GOOD": frame, "BAD": without_volume})
+
+    def test_complete_frames_run_identically(self) -> None:
+        frame = self._frame()
+        baseline = _run_normalized_frame(frame)
+        result = _run_normalized_frame(frame)
+        assert result.metrics.num_trades == baseline.metrics.num_trades
+        assert result.final_value == pytest.approx(baseline.final_value)

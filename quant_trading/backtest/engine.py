@@ -1350,7 +1350,10 @@ def _prepare_market_data(
     Sorts each frame by timestamp and removes duplicate timestamps, keeping the
     last observation, so slice-based lookups and the per-bar loop are well
     defined. Rows without a finite close are dropped because such a bar cannot
-    be priced or traded. Symbols with no usable rows are omitted; if the input
+    be priced or traded. A non-empty frame lacking any of ``high``, ``low``, or
+    ``volume`` raises :class:`ValueError` naming the symbol and the missing
+    columns, since strategies cannot derive those values and no price/volume
+    data is synthesized. Symbols with no usable rows are omitted; if the input
     had rows but none remains usable, a :class:`ValueError` is raised.
 
     Args:
@@ -1363,12 +1366,19 @@ def _prepare_market_data(
 
     Raises:
         ValueError: If the input contains rows but none retains a finite close.
+        ValueError: If a non-empty frame lacks ``high``, ``low``, or ``volume``.
 
     Examples:
         >>> import pandas as pd
         >>> idx = pd.date_range("2024-01-01", periods=3, freq="D")
         >>> df = pd.DataFrame(
-        ...     {"close": [100.0, 100.0, 101.0, 102.0]},
+        ...     {
+        ...         "open": [100.0, 100.0, 101.0, 102.0],
+        ...         "high": [101.0, 101.0, 102.0, 103.0],
+        ...         "low": [99.0, 99.0, 100.0, 101.0],
+        ...         "close": [100.0, 100.0, 101.0, 102.0],
+        ...         "volume": [1000.0, 1000.0, 1000.0, 1000.0],
+        ...     },
         ...     index=idx.append(idx[:1]),
         ... )
         >>> cleaned = _prepare_market_data({"AAPL": df})
@@ -1385,6 +1395,11 @@ def _prepare_market_data(
             continue
         normalized = frame.sort_index()
         normalized = normalized[~normalized.index.duplicated(keep="last")]
+        missing = [col for col in ("high", "low", "volume") if col not in normalized.columns]
+        if missing:
+            raise ValueError(
+                f"Symbol '{symbol}' is missing required columns: {', '.join(missing)}"
+            )
         if "close" not in normalized.columns:
             continue
         close = pd.to_numeric(normalized["close"], errors="coerce")
