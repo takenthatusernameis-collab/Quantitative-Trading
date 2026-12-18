@@ -32,6 +32,7 @@ from .examples import (
     ForceIndexStrategy,
     HullMovingAverageStrategy,
     IchimokuCloudStrategy,
+    KaufmanEfficiencyRatioStrategy,
     KeltnerChannelStrategy,
     KlingerOscillatorStrategy,
     KSTStrategy,
@@ -187,6 +188,11 @@ register_strategy(
     "rvi",
     RelativeVigorIndexStrategy,
     aliases=["relative_vigor_index", "rvi_indicator"],
+)
+register_strategy(
+    "ker",
+    KaufmanEfficiencyRatioStrategy,
+    aliases=["kaufman_efficiency_ratio"],
 )
 
 

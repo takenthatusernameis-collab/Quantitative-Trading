@@ -35,6 +35,7 @@ from quant_trading.strategies.examples import (
     ForceIndexStrategy,
     HullMovingAverageStrategy,
     IchimokuCloudStrategy,
+    KaufmanEfficiencyRatioStrategy,
     KeltnerChannelStrategy,
     KlingerOscillatorStrategy,
     KSTStrategy,

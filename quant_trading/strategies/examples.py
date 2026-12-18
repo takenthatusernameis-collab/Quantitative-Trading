@@ -40,6 +40,7 @@ __all__ = [
     "ForceIndexStrategy",
     "HullMovingAverageStrategy",
     "IchimokuCloudStrategy",
+    "KaufmanEfficiencyRatioStrategy",
     "KSTStrategy",
     "KeltnerChannelStrategy",
     "KlingerOscillatorStrategy",
@@ -11373,4 +11374,147 @@ class ChandeKrollStopStrategy(Strategy):
                     )
                 )
 
+        return signals
+
+
+class KaufmanEfficiencyRatioStrategy(Strategy):
+    """Kaufman Efficiency Ratio (KER) strategy.
+
+    KER measures how much of a price move over a lookback window is net
+    progress rather than sideways churn::
+
+        ker = abs(close - close.shift(period)) /
+              close.diff().abs().rolling(period).sum()
+
+    The ratio is bounded in ``[0, 1]``. A value near ``1`` means the price
+    moved almost monotonically over the window; a value near ``0`` means the
+    path length was dominated by reversals. A flat window (zero path length)
+    is treated as ``0``.
+
+    Signals use a hysteresis band so a new trade requires KER to leave the
+    band in the opposite direction:
+
+    - Buy when KER crosses above ``entry_threshold``.
+    - Sell when KER crosses below ``exit_threshold``.
+
+    Examples:
+        >>> from quant_trading.strategies.examples import KaufmanEfficiencyRatioStrategy
+        >>> s = KaufmanEfficiencyRatioStrategy(period=20)
+        >>> s.period
+        20
+    """
+
+    def __init__(
+        self,
+        period: int = 20,
+        entry_threshold: float = 0.30,
+        exit_threshold: float = 0.15,
+        name: str = "Kaufman_Efficiency_Ratio",
+    ) -> None:
+        super().__init__(
+            name,
+            {
+                "period": period,
+                "entry_threshold": entry_threshold,
+                "exit_threshold": exit_threshold,
+            },
+        )
+        self.period = period
+        self.entry_threshold = entry_threshold
+        self.exit_threshold = exit_threshold
+        self.validate_parameters()
+
+    def validate_parameters(self) -> None:
+        self.period = _validate_int_init_param(
+            self.period,
+            "period",
+            lambda value: value > 0,
+            "the value must be positive",
+        )
+        _validate_init_param(
+            self.entry_threshold,
+            "entry_threshold",
+            lambda value: 0.0 < value <= 1.0,
+            "the value must be greater than 0 and at most 1",
+        )
+        _validate_init_param(
+            self.exit_threshold,
+            "exit_threshold",
+            lambda value: 0.0 < value <= 1.0,
+            "the value must be greater than 0 and at most 1",
+        )
+        if self.exit_threshold >= self.entry_threshold:
+            raise ValueError(
+                "invalid exit_threshold: the value must be less than entry_threshold"
+            )
+
+    def _calculate_ker(self, df: pd.DataFrame) -> pd.Series:
+        close = df["close"]
+        net = (close - close.shift(self.period)).abs()
+        path = close.diff().abs().rolling(window=self.period).sum()
+        ker = net / path
+        return cast(pd.Series, ker.mask(path == 0, 0.0).replace([np.inf, -np.inf], np.nan))
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        signals: list[Signal] = []
+        self.validate_parameters()
+        for symbol, df in data.items():
+            if len(df) < self.period + 2:
+                continue
+            if "close" not in df.columns:
+                continue
+            close = df["close"]
+            if pd.isna(close.iloc[-1]):
+                continue
+
+            ker = self._calculate_ker(df)
+            current_ker = ker.iloc[-1]
+            previous_ker = ker.iloc[-2]
+            if pd.isna(current_ker) or pd.isna(previous_ker):
+                continue
+
+            current_price = float(close.iloc[-1])
+            timestamp = df.index[-1]
+            if previous_ker <= self.entry_threshold and current_ker > self.entry_threshold:
+                strength = min(
+                    1.0,
+                    (float(current_ker) - self.entry_threshold) / self.entry_threshold + 0.5,
+                )
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "ker": float(current_ker),
+                            "period": self.period,
+                            "entry_threshold": self.entry_threshold,
+                            "exit_threshold": self.exit_threshold,
+                            "signal_type": "ker_cross_above_entry",
+                        },
+                    )
+                )
+            elif previous_ker >= self.exit_threshold and current_ker < self.exit_threshold:
+                strength = min(
+                    1.0,
+                    (self.exit_threshold - float(current_ker)) / self.exit_threshold + 0.5,
+                )
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=strength,
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "ker": float(current_ker),
+                            "period": self.period,
+                            "entry_threshold": self.entry_threshold,
+                            "exit_threshold": self.exit_threshold,
+                            "signal_type": "ker_cross_below_exit",
+                        },
+                    )
+                )
         return signals
