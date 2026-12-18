@@ -18,6 +18,7 @@ from quant_trading.backtest.engine import (
     BacktestResult,
     Trade,
     _iso,
+    _prepare_market_data,
     run_backtest,
 )
 from quant_trading.backtest.metrics import calculate_backtest_metrics
@@ -5384,3 +5385,123 @@ class TestBacktestResultOptionalAnalysisCoercion:
         second = restored.to_dict()
         assert BacktestResult.from_dict(second).to_dict() == second
         json.dumps(second)
+
+
+class _FrameDataProvider(DataProvider):
+    """Serve a fixed frame per symbol from a test backtest."""
+
+    def __init__(self, frames: dict[str, pd.DataFrame]) -> None:
+        self._frames = frames
+
+    @property
+    def name(self) -> str:
+        return "frame"
+
+    def fetch(
+        self,
+        symbols: list[str],
+        start: datetime | None = None,
+        end: datetime | None = None,
+        interval: str = "1d",
+    ) -> FetchResult:
+        return FetchResult(
+            data={
+                symbol: MarketData(
+                    symbol=symbol,
+                    data=self._frames[symbol],
+                    source="frame",
+                    fetched_at=datetime.now(),
+                )
+                for symbol in symbols
+            }
+        )
+
+    def fetch_latest(self, symbols: list[str]) -> FetchResult:
+        return self.fetch(symbols)
+
+
+def _run_normalized_frame(frame: pd.DataFrame) -> BacktestResult:
+    engine = BacktestEngine(
+        config=BacktestConfig(initial_capital=100000.0),
+        data_manager=DataManager([_FrameDataProvider({"AAPL": frame})]),
+    )
+    engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
+    return engine.run(["AAPL"], frame.index[0], frame.index[-1], "1d")
+
+
+class TestBacktestDataNormalization:
+    """The engine normalizes provider frames before generating signals."""
+
+    @staticmethod
+    def _frame() -> pd.DataFrame:
+        index = pd.date_range("2020-01-01", periods=80, freq="D")
+        closes = 100 + np.cumsum(np.random.default_rng(1).normal(0, 1, 80))
+        return pd.DataFrame(
+            {
+                "open": closes,
+                "high": closes * 1.005,
+                "low": closes * 0.995,
+                "close": closes,
+                "volume": 1000.0,
+            },
+            index=index,
+        )
+
+    def test_duplicate_timestamps_match_deduplicated_frame(self) -> None:
+        frame = self._frame()
+        duplicated = pd.concat([frame, frame.iloc[[10, 11]]])
+        baseline = _run_normalized_frame(frame)
+        result = _run_normalized_frame(duplicated)
+        assert result.metrics.num_trades == baseline.metrics.num_trades
+        assert result.final_value == pytest.approx(baseline.final_value)
+
+    def test_unsorted_index_matches_sorted_frame(self) -> None:
+        frame = self._frame()
+        baseline = _run_normalized_frame(frame)
+        result = _run_normalized_frame(frame.iloc[::-1])
+        assert result.metrics.num_trades == baseline.metrics.num_trades
+        assert result.final_value == pytest.approx(baseline.final_value)
+
+    def test_rows_without_finite_close_are_dropped(self) -> None:
+        frame = self._frame()
+        with_nan = frame.copy()
+        with_nan.loc[with_nan.index[40], "close"] = np.nan
+        expected = frame.drop(index=frame.index[40])
+        baseline = _run_normalized_frame(expected)
+        result = _run_normalized_frame(with_nan)
+        assert result.metrics.num_trades == baseline.metrics.num_trades
+        assert result.final_value == pytest.approx(baseline.final_value)
+
+    def test_all_non_finite_close_raises(self) -> None:
+        frame = self._frame()
+        frame.loc[:, "close"] = np.nan
+        with pytest.raises(ValueError, match="finite close"):
+            _run_normalized_frame(frame)
+
+    def test_helper_deduplicates_and_sorts(self) -> None:
+        frame = self._frame()
+        duplicated = pd.concat([frame, frame.iloc[[10, 11]]])
+        cleaned = _prepare_market_data({"AAPL": duplicated})["AAPL"]
+        assert cleaned.index.is_unique
+        assert cleaned.equals(frame)
+
+    def test_helper_raises_when_no_finite_close(self) -> None:
+        frame = self._frame()
+        frame.loc[:, "close"] = np.nan
+        with pytest.raises(ValueError, match="finite close"):
+            _prepare_market_data({"AAPL": frame})
+
+    def test_helper_drops_frame_without_close(self) -> None:
+        frame = self._frame()
+        without_close = frame.drop(columns=["close"])
+        cleaned = _prepare_market_data({"GOOD": frame, "BAD": without_close})
+        assert list(cleaned) == ["GOOD"]
+        assert cleaned["GOOD"].equals(frame)
+
+    def test_helper_raises_when_only_frame_lacks_close(self) -> None:
+        frame = self._frame().drop(columns=["close"])
+        with pytest.raises(ValueError, match="finite close"):
+            _prepare_market_data({"AAPL": frame})
+
+    def test_helper_passes_through_empty_frames(self) -> None:
+        assert _prepare_market_data({"AAPL": pd.DataFrame()}) == {}

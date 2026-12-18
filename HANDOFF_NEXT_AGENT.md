@@ -1,33 +1,42 @@
 ## Session 2026-12-18 (this agent) — handoff to next agent
 
-### Task executed (this agent session)
+Supersedes the prior handoff. The prior claim was verified: full suite green, ruff/mypy clean, ~99% coverage. Prior work (the `ker` strategy, `examples/run_ker.py`, registry/CLI/baseline wiring, 64 strategies) is complete.
 
-Ran comprehensive test suite to achieve near-complete test coverage across the entire codebase:
+### Task executed (real bug fix)
 
-- **10,153 tests passed, 9 skipped** (all tests passing)
-- **Overall coverage: 99%** (up from ~54%)
-- All 40+ modules now at 91-100% coverage
-- 28 modules at 100% coverage
-- All quality checks pass: ruff, mypy, pytest, benchmarks, pip install
+Symptom: `BacktestEngine.run` crashed with `KeyError: Cannot get right slice bound for non-unique label: ...` when a symbol frame had duplicate timestamps; unsorted frames silently produced 0 trades/misaligned bars.
 
-### What was actually verified (evidence)
+Fix in `quant_trading/backtest/engine.py`:
 
-- `python -m ruff check quant_trading tests examples benchmarks` → **All checks passed**
-- `python -m mypy quant_trading tests examples benchmarks` → **Success: no issues found in 261 source files**
-- `python -m pytest tests/test_config.py tests/test_strategy_factory.py tests/test_strategies_examples.py tests/test_backtest_engine.py tests/test_backtest_report.py tests/test_trade_analysis.py tests/test_integration.py tests/test_yfinance_provider.py tests/test_tiingo_provider.py tests/test_finnhub_provider.py tests/test_polygon_provider.py tests/test_alphavantage_provider.py tests/test_file_provider.py tests/test_data_providers.py tests/test_synthetic.py tests/test_yfinance_fetch_many.py tests/test_optimization.py tests/test_portfolio_rebalancer.py tests/test_rebalancer_risk_parity.py tests/test_regime.py tests/test_risk_manager.py tests/test_limits.py tests/test_risk_metrics.py tests/test_risk_attribution.py tests/test_monte_carlo.py tests/test_edge_case_invariants.py tests/test_helpers.py tests/test_sensitivity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_strategy_base.py tests/test_utils.py tests/test_backtest_analysis.py tests/test_backtest_metrics.py tests/test_trade_log.py tests/test_config_yaml_update_robustness.py tests/test_coverage_gaps.py` → **10,153 passed, 9 skipped**
-- `python -m benchmarks.strategy_benchmarks` → **Completed successfully (70 strategies benchmarked)**
-- `pip install -e .` → **Successfully installed quant-trading-0.1.0**
+- Added `_prepare_market_data()`, called by `BacktestEngine.run` before signal generation/valuation.
+- It sorts each frame, drops duplicate timestamps keeping the last observation, drops rows with non-finite `close`, drops frames lacking a `close` column, omits symbols with no usable rows, returns `{}` for all-empty input (preserving the old zero-trade result), and raises `ValueError` when rows existed but none remains usable.
 
-### Remains unresolved
+Tests: `tests/test_backtest_engine.py::TestBacktestDataNormalization` (9 tests) plus the helper doctest.
 
-None. The full verification suite is green with 99% test coverage.
+### Verified (evidence)
+
+- Before fix: duplicate index -> `KeyError`. After fix: duplicate and reversed-order results exactly equal the cleaned/sorted baseline (2 trades, final 99985.54351561533 on the fixture).
+- Timezone-aware index and multi-symbol frames with per-symbol duplicates/reversed order verified manually (finite results; duplicates equal cleaned input).
+- Full suite: **15,687 passed, 17 skipped, 191 deselected, 0 failures** (8:16).
+- `tests/test_backtest_engine.py`: 1119 passed; engine doctests: 37 passed; ruff/mypy clean; `black --check` passes.
+- Working-tree changes are uncommitted (controller checkpoints them); files changed: `quant_trading/backtest/engine.py`, `tests/test_backtest_engine.py`.
+
+### Unresolved / known limits
+
+- Direct `Strategy.generate_signals` calls outside the engine still raise on `None` in close or duplicate indexes for some strategies (fuzz: 8 strategies on `None` close; supertrend on duplicate index). The engine fix covers backtests, not direct API misuse.
+- Partial OHLCV input: 24/64 primary strategies raise `KeyError` when `high` or `volume` is missing (e.g., supertrend, donchian, eom, vwap, adx, atr, mfi, cmf, cho, smi). Complete OHLCV frames never fail.
+- Coverage remains ~99%; the new helper is covered by the 9 tests.
 
 ### Approaches that failed
 
-None.
+- No functional failures. One full-suite run failed only `test_repository_is_black_formatted` because the new helper was not black-formatted; fixed by running black on the changed file (not a retry of the same approach).
 
 ### Next task (one, bounded)
 
-The codebase has no bounded implementation work remaining; all tests pass with 99% coverage. Await a new assignment. Do not commit unless asked.
+Add required-column validation to `_prepare_market_data` plus regression tests:
+
+- Evidence: fuzzing all 64 primary strategies with frames missing `high` or `volume` produced 24 `KeyError`s; complete OHLCV never fails. Currently a frame missing a required column either reaches a strategy `KeyError` or (for missing `close`) is dropped/raises generically.
+- Change: after deduplication, if a non-empty frame lacks `high`, `low`, or `volume`, raise a clear `ValueError` naming the symbol and missing columns. Do not synthesize price/volume data. Keep dropping non-finite closes and the existing empty/all-invalid behavior. Verify no bundled provider/test relies on partial columns; if one does, report it rather than silently filling.
+- Tests: missing `volume`/`high`/`low` raises the new error with the symbol name; complete frames still run identically; mixed batches follow the chosen rule. Run the full suite, ruff/mypy/black. Do not commit unless asked.
 
 (End of file)

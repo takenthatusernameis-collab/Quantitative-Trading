@@ -1342,6 +1342,62 @@ class BacktestResult:
         return result
 
 
+def _prepare_market_data(
+    data: dict[str, pd.DataFrame],
+) -> dict[str, pd.DataFrame]:
+    """Normalize per-symbol OHLCV frames before a backtest runs.
+
+    Sorts each frame by timestamp and removes duplicate timestamps, keeping the
+    last observation, so slice-based lookups and the per-bar loop are well
+    defined. Rows without a finite close are dropped because such a bar cannot
+    be priced or traded. Symbols with no usable rows are omitted; if the input
+    had rows but none remains usable, a :class:`ValueError` is raised.
+
+    Args:
+        data: Symbol-keyed OHLCV frames as returned by a data provider.
+
+    Returns:
+        A new dictionary of cleaned frames keyed by symbol. If the input
+        contains no rows at all, an empty dictionary is returned so the engine
+        can produce the usual zero-trade result.
+
+    Raises:
+        ValueError: If the input contains rows but none retains a finite close.
+
+    Examples:
+        >>> import pandas as pd
+        >>> idx = pd.date_range("2024-01-01", periods=3, freq="D")
+        >>> df = pd.DataFrame(
+        ...     {"close": [100.0, 100.0, 101.0, 102.0]},
+        ...     index=idx.append(idx[:1]),
+        ... )
+        >>> cleaned = _prepare_market_data({"AAPL": df})
+        >>> len(cleaned["AAPL"])
+        3
+        >>> cleaned["AAPL"].index.is_unique
+        True
+
+    """
+    had_rows = any(isinstance(frame, pd.DataFrame) and not frame.empty for frame in data.values())
+    cleaned: dict[str, pd.DataFrame] = {}
+    for symbol, frame in data.items():
+        if not isinstance(frame, pd.DataFrame) or frame.empty:
+            continue
+        normalized = frame.sort_index()
+        normalized = normalized[~normalized.index.duplicated(keep="last")]
+        if "close" not in normalized.columns:
+            continue
+        close = pd.to_numeric(normalized["close"], errors="coerce")
+        normalized = normalized[np.isfinite(close.to_numpy(dtype="float64", na_value=np.nan))]
+        if not normalized.empty:
+            cleaned[symbol] = normalized
+    if not cleaned:
+        if had_rows:
+            raise ValueError("No market data with a finite close price was retrieved")
+        return {}
+    return cleaned
+
+
 class BacktestEngine:
     """Engine for running backtests on trading strategies.
 
@@ -1523,7 +1579,8 @@ class BacktestEngine:
                     BacktestResult containing equity curve, trades, metrics, and metadata.
 
                 Raises:
-                    ValueError: If no data_manager is configured or no data retrieved.
+                    ValueError: If no data_manager is configured, no data
+                        retrieved, or no bar has a finite close price.
                     RuntimeError: If data fetch errors occur.
 
                 Examples:
@@ -1567,8 +1624,9 @@ class BacktestEngine:
         if not fetch_result.data:
             raise ValueError("No market data retrieved for any symbol")
 
-        # Prepare data dict for strategies
-        data = {symbol: md.data for symbol, md in fetch_result.data.items()}
+        # Prepare data dict for strategies, normalizing timestamps and dropping
+        # bars without a usable close so strategies and lookups see clean frames.
+        data = _prepare_market_data({symbol: md.data for symbol, md in fetch_result.data.items()})
 
         # Reset portfolio and risk manager
         self.portfolio.reset(self.config.initial_capital)
