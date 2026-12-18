@@ -1999,8 +1999,9 @@ class TestRiskAttributionIntegration:
 
     def test_calculate_risk_attribution_uses_recorded_returns(self) -> None:
         rm = self._rm_with_positions()
-        for row in self._returns().itertuples(index=False):
-            rm.record_returns({"AAPL": float(row.AAPL), "MSFT": float(row.MSFT)})
+        returns = self._returns()
+        for row in returns.to_numpy(dtype=float):
+            rm.record_returns(dict(zip(returns.columns, map(float, row))))
         attr = rm.calculate_risk_attribution()
         assert list(attr.weights.index) == ["AAPL", "MSFT"]
         assert attr.portfolio_volatility > 0
@@ -2232,9 +2233,9 @@ class TestRiskAttributionMethods:
         # reindex introduces NaN for missing values
         import math
 
-        assert math.isnan(float(frame.loc["MSFT", "marginal_var"]))
-        assert math.isnan(float(frame.loc["MSFT", "component_var"]))
-        assert math.isnan(float(frame.loc["MSFT", "volatility_contribution"]))
+        assert math.isnan(cast(float, frame.loc["MSFT", "marginal_var"]))
+        assert math.isnan(cast(float, frame.loc["MSFT", "component_var"]))
+        assert math.isnan(cast(float, frame.loc["MSFT", "volatility_contribution"]))
 
 
 class TestRiskAttributionSerialization:
@@ -3228,11 +3229,14 @@ class TestRiskAttributionToDictPostMutationCoercion:
     def test_series_mapping_and_non_str_keys(self) -> None:
         """A mutated mapping/Series serializes with ``str(label)`` keys."""
         attribution = RiskAttribution()
-        attribution.weights = {
-            "AAPL": Decimal(5),
-            123: 0.5,
-            "MSFT": np.int64(1),
-        }
+        attribution.weights = cast(
+            Any,
+            {
+                "AAPL": Decimal(5),
+                123: 0.5,
+                "MSFT": np.int64(1),
+            },
+        )
         attribution.component_var = pd.Series([-0.01, 0.02], index=[123, True])
         data = attribution.to_dict()
         assert data["weights"] == {"AAPL": 0.0, "123": 0.5, "MSFT": 1.0}

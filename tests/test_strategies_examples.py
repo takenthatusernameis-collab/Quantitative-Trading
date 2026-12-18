@@ -185,7 +185,9 @@ def create_keltner_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     true_range = np.maximum(tr1, np.maximum(tr2, tr3))
 
     # Simple moving average of True Range for ATR
-    atr = pd.Series(true_range).rolling(window=atr_period, min_periods=1).mean().values
+    atr = (
+        pd.Series(true_range).rolling(window=atr_period, min_periods=1).mean().to_numpy(dtype=float)
+    )
 
     # Generate OHLC data based on EMA and ATR
     multiplier = 2.0  # Same as default in strategy

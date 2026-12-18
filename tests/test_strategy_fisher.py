@@ -175,7 +175,7 @@ class TestFisherTransformStrategy:
         """Test generate_signals skips when last close is NaN."""
         strategy = FisherTransformStrategy(period=9)
         df = create_fisher_bullish_data("AAPL", periods=80).iloc[:19].copy()
-        df.iloc[-1, df.columns.get_loc("close")] = np.nan
+        df.loc[df.index[-1], "close"] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_when_fisher_is_nan(self) -> None:
@@ -190,8 +190,8 @@ class TestFisherTransformStrategy:
         strategy = FisherTransformStrategy(period=9)
         df = create_fisher_bullish_data("AAPL", periods=80).iloc[:20].copy()
         # Corrupt the second-to-last bar's high/low to produce NaN Fisher
-        df.iloc[-2, df.columns.get_loc("high")] = np.nan
-        df.iloc[-2, df.columns.get_loc("low")] = np.nan
+        df.loc[df.index[-2], "high"] = np.nan
+        df.loc[df.index[-2], "low"] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_calculate_fisher_transform(self) -> None:

@@ -160,14 +160,14 @@ class TestAccumulationDistributionStrategy:
         """Test generate_signals skips when last close is NaN."""
         strategy = AccumulationDistributionStrategy(signal_period=21)
         df = create_adl_bullish_data("AAPL", periods=80).copy()
-        df.iloc[-1, df.columns.get_loc("close")] = np.nan
+        df.loc[df.index[-1], "close"] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_nan_last_volume(self) -> None:
         """Test generate_signals skips when last volume is NaN."""
         strategy = AccumulationDistributionStrategy(signal_period=21)
         df = create_adl_bullish_data("AAPL", periods=80).copy()
-        df.iloc[-1, df.columns.get_loc("volume")] = np.nan
+        df.loc[df.index[-1], "volume"] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_calculate_adl(self) -> None:

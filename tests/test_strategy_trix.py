@@ -110,7 +110,7 @@ class TestTrixStrategy:
         """Test generate_signals skips when the last close is NaN."""
         strategy = TrixStrategy(period=14)
         df = create_steady_rise_data("AAPL", days=50).copy()
-        df.iloc[-1, df.columns.get_loc("close")] = np.nan
+        df.loc[df.index[-1], "close"] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_zero_price(self) -> None:

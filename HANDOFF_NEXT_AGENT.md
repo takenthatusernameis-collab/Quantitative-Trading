@@ -2,22 +2,37 @@
 
 ### Task executed (this session)
 
-Verified project health after prior session's mypy fixes. No changes made to production code.
+Fixed two real regressions found by running the full test suite (the prior handoff only sampled tests and missed them):
+
+1. `requirements.txt` pinned `pandas-stubs>=3.0.0` while `pyproject.toml` declares `>=2.3,<3`, failing
+   `tests/test_packaging.py::TestRequirementsFile::test_requirements_mirror_pyproject_core_and_dev`.
+   Changed `requirements.txt` to `pandas-stubs>=2.3,<3` (pyproject.toml is the source of truth).
+2. `tests/test_repository_is_mypy_clean()` runs mypy over `quant_trading`, `tests`, `examples`,
+   `benchmarks` and was failing on 27 pre-existing mypy errors in 11 test files. Fixed them without
+   weakening the gate:
+   - 7 strategy test files: replaced `.iloc[row, df.columns.get_loc("col")]` with
+     `.loc[df.index[row], "col"]` (13 sites).
+   - `tests/test_strategies_examples.py`: `.mean().values` -> `.mean().to_numpy(dtype=float)`.
+   - `quant_trading/regime/detector.py`: widened `detect`/`detect_regimes` `prices` param to
+     `pd.Series | Sequence[float]` (list input is already converted at runtime).
+   - `tests/test_risk_manager.py`: `itertuples` loop -> ndarray iteration; `cast(float, ...)` for
+     object scalars; `cast(Any, {...})` for the deliberate dict assignment to a Series-typed attr.
+   - `tests/test_serialization_roundtrip.py`: `positions=pd.DataFrame()` -> `positions={}` to match
+     the declared `dict[str, Any]` type.
 
 ### Verified (this session)
 
-- **Mypy**: `mypy quant_trading` → **Success: no issues found in 44 source files** (strict mode enabled via `disallow_untyped_defs = true` for `quant_trading.*`).
-- **Ruff**: `ruff check quant_trading tests examples` → **All checks passed**.
-- **Black**: `black --check quant_trading tests examples` → **Clean (258 files unchanged)**.
-- **Tests (sampled)**: `test_monte_carlo.py` (415), `test_risk_attribution.py` (63), `test_backtest_engine.py` + `test_backtest_metrics.py` + `test_backtest_analysis.py` (2,124), `test_strategy_base.py` + `test_strategy_registry_coverage.py` (470), `test_optimization.py` + `test_walk_forward.py` (572), `test_portfolio.py` + `test_portfolio_rebalancer.py` (1,442) → **All passed**.
-- **Examples**: `run_monte_carlo.py`, `run_walk_forward.py`, `run_sensitivity.py`, `cli.py --offline` → **All execute without errors**.
+- **Mypy**: `mypy quant_trading tests examples benchmarks` → **Success: no issues found in 260 source files**.
+- **Ruff**: `ruff check quant_trading tests examples benchmarks` → **All checks passed**.
+- **Black**: `black --check quant_trading tests examples benchmarks` → **Clean (260 files unchanged)**.
+- **Tests (full)**: `pytest` → **15,638 passed, 17 skipped, 0 failed** (189 deselected as slow/network).
 
-### Remains unresolved (unchanged from prior handoff)
+### Remains unresolved
 
-- **Pre-existing mypy errors in test files only**: 27 errors across 11 test files (e.g., `test_strategy_williamsr.py`, `test_strategy_cvi.py`, `test_strategies_examples.py`, `test_risk_manager.py`, `test_serialization_roundtrip.py`). These are in test helpers where pandas-stubs return `Any`. The `quant_trading` package itself is clean. Per prior handoff guidance: **do not** fix these test-file mypy issues.
+None known. Production package (`quant_trading`) was already mypy-clean; test files are now clean too.
 
 ### Next task (one, bounded)
 
-**No bounded work remains in the production codebase.** The project is at 100% test coverage (per prior sessions), all quality gates green for production code (`mypy quant_trading`, `ruff`, `black`), and no obvious inconsistencies left. Recommended next step: await a new assignment or reported issue; if one arrives, reproduce/verify it before editing and keep changes minimal. Do not start coverage-gap hunting, do not add tests for provably unreachable code, and do not remove defensive guards for coverage alone. Do not commit unless asked; the harness checkpoint commits.
+**No bounded work remains in the codebase.** The project is fully green across mypy/ruff/black and the complete test suite. Recommended next step: await a new assignment or reported issue; if one arrives, reproduce/verify it before editing and keep changes minimal. Do not start coverage-gap hunting, do not add tests for provably unreachable code, and do not remove defensive guards for coverage alone. Do not commit unless asked; the harness checkpoint commits.
 
 (End of file)

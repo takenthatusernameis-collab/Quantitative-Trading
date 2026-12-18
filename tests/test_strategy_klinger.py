@@ -186,7 +186,7 @@ class TestKlingerOscillatorStrategy:
         strategy = KlingerOscillatorStrategy(fast_period=5, slow_period=13)
         df = create_bullish_crossover_data("AAPL", fast_period=5, slow_period=13).copy()
         # Corrupt the second-to-last bar's close to produce NaN KO
-        df.iloc[-2, df.columns.get_loc("close")] = np.nan
+        df.loc[df.index[-2], "close"] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_calculate_klinger(self) -> None:

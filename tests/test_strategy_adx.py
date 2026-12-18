@@ -61,7 +61,7 @@ class TestADXStrategy:
         """Test generate_signals skips when last close is NaN."""
         strategy = ADXStrategy(period=14, threshold=1.0)
         df = create_trending_data("AAPL", days=40).copy()
-        df.iloc[-1, df.columns.get_loc("close")] = np.nan
+        df.loc[df.index[-1], "close"] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_trending_buy(self) -> None:

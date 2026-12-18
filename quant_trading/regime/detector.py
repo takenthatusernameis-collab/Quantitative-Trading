@@ -26,7 +26,7 @@ Examples:
 
 import math
 import numbers
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, cast
@@ -803,7 +803,7 @@ class RegimeDetector:
         self.return_threshold = return_threshold
         self.periods_per_year = periods_per_year
 
-    def detect(self, prices: pd.Series) -> RegimeResult:
+    def detect(self, prices: pd.Series | Sequence[float]) -> RegimeResult:
         """Classify regimes over a price or equity series.
 
         The input may be any iterable convertible to a :class:`pandas.Series`.
@@ -1054,7 +1054,7 @@ class RegimeDetector:
 
 
 def detect_regimes(
-    prices: pd.Series,
+    prices: pd.Series | Sequence[float],
     window: int = 20,
     vol_threshold: float = 0.0,
     return_threshold: float = 0.0,

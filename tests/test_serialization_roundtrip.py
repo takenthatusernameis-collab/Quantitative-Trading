@@ -78,7 +78,7 @@ def _instances() -> list[tuple[type, Any]]:
     backtest_result = BacktestResult(
         equity_curve=pd.Series(dtype=float),
         trades=pd.DataFrame(),
-        positions=pd.DataFrame(),
+        positions={},
         metrics=metrics,
         start_date=datetime(2024, 1, 1),
         end_date=datetime(2024, 1, 2),
@@ -263,7 +263,7 @@ def test_walk_forward_window_from_dict_restores_backtest_result_instance() -> No
     result = BacktestResult(
         equity_curve=pd.Series(dtype=float),
         trades=pd.DataFrame(),
-        positions=pd.DataFrame(),
+        positions={},
         metrics=BacktestMetrics(),
         start_date=datetime(2024, 1, 1),
         end_date=datetime(2024, 1, 2),
@@ -298,7 +298,7 @@ def test_walk_forward_window_from_dict_restores_backtest_result_from_dict() -> N
     result = BacktestResult(
         equity_curve=pd.Series(dtype=float),
         trades=pd.DataFrame(),
-        positions=pd.DataFrame(),
+        positions={},
         metrics=BacktestMetrics(),
         start_date=datetime(2024, 1, 1),
         end_date=datetime(2024, 1, 2),
@@ -335,7 +335,7 @@ def test_walk_forward_result_from_dict_restores_combined_test_result_from_dict()
     result = BacktestResult(
         equity_curve=pd.Series(dtype=float),
         trades=pd.DataFrame(),
-        positions=pd.DataFrame(),
+        positions={},
         metrics=BacktestMetrics(),
         start_date=datetime(2024, 1, 1),
         end_date=datetime(2024, 1, 2),

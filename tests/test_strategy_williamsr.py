@@ -196,7 +196,7 @@ class TestWilliamsRStrategy:
         """Test generate_signals skips when last close is NaN."""
         strategy = WilliamsRStrategy(period=14, overbought=-20.0, oversold=-80.0)
         df = create_oversold_data("AAPL", period=14).copy()
-        df.iloc[-1, df.columns.get_loc("close")] = np.nan
+        df.loc[df.index[-1], "close"] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_generate_signals_skips_nan_in_history(self) -> None:
@@ -204,8 +204,8 @@ class TestWilliamsRStrategy:
         strategy = WilliamsRStrategy(period=14, overbought=-20.0, oversold=-80.0)
         df = create_oversold_data("AAPL", period=14).copy()
         # Corrupt the second-to-last bar's high/low to produce NaN Williams %R
-        df.iloc[-2, df.columns.get_loc("high")] = np.nan
-        df.iloc[-2, df.columns.get_loc("low")] = np.nan
+        df.loc[df.index[-2], "high"] = np.nan
+        df.loc[df.index[-2], "low"] = np.nan
         assert strategy.generate_signals({"AAPL": df}) == []
 
     def test_calculate_williams_r(self) -> None:
