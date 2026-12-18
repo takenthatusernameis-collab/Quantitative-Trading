@@ -215,6 +215,7 @@ from quant_trading.risk.limits import (
 )
 from quant_trading.risk.limits import _finite as _finite_limits
 from quant_trading.risk.manager import PortfolioRisk
+from quant_trading.risk.metrics import RiskMetrics
 from quant_trading.strategies import (
     available_strategies,
     get_available_strategies,
@@ -2378,3 +2379,35 @@ class TestStrategyManagerCoverage:
         assert manager.get_strategy("Two") is None
         signals = manager.generate_all_signals({})
         assert set(signals) == {"One"}
+
+
+class TestRiskMetricsFiniteOverflow:
+    """Tests for the local ``_finite`` helper nested in ``RiskMetrics.from_dict`` (risk/metrics.py:306-319).
+
+    Every other ``_finite`` copy (formatting, report, limits, detector, base,
+    sensitivity) is pinned for its ``10**400`` OverflowError branch in this
+    file; the risk/metrics.py local copy was not. ``_finite`` is a nested
+    function, so it is exercised indirectly through ``RiskMetrics.from_dict``.
+    """
+
+    def test_from_dict_overflow_error_returns_zero(self) -> None:
+        """An oversized Real hits the OverflowError branch and returns 0.0 (risk/metrics.py:313-314)."""
+        assert RiskMetrics.from_dict({"sharpe_ratio": 10**400}).sharpe_ratio == 0.0
+        assert RiskMetrics.from_dict({"max_drawdown": 10**400}).max_drawdown == 0.0
+
+    def test_from_dict_bool_returns_zero(self) -> None:
+        """Bool is rejected before the Real check and returns 0.0 (risk/metrics.py:307-308)."""
+        assert RiskMetrics.from_dict({"sharpe_ratio": True}).sharpe_ratio == 0.0
+        assert RiskMetrics.from_dict({"sharpe_ratio": False}).sharpe_ratio == 0.0
+
+    def test_from_dict_non_finite_returns_zero(self) -> None:
+        """Non-finite Reals fail the final finiteness check and return 0.0 (risk/metrics.py:318-319)."""
+        assert RiskMetrics.from_dict({"sharpe_ratio": float("inf")}).sharpe_ratio == 0.0
+        assert RiskMetrics.from_dict({"sharpe_ratio": float("-inf")}).sharpe_ratio == 0.0
+        assert RiskMetrics.from_dict({"sharpe_ratio": float("nan")}).sharpe_ratio == 0.0
+
+    def test_from_dict_non_real_returns_zero(self) -> None:
+        """Non-Real values fall through the float() conversion fallback to 0.0 (risk/metrics.py:315-319)."""
+        for value in ("nan", None, object()):
+            data = cast("dict[str, float]", {"sharpe_ratio": value})
+            assert RiskMetrics.from_dict(data).sharpe_ratio == 0.0
