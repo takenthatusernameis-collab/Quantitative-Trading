@@ -19,7 +19,7 @@ Examples:
     >>> symbols = ["AAPL"]
     >>> end = datetime(2023, 12, 31)
     >>> start = end - timedelta(days=100)
-    >>> provider = create_synthetic_provider(symbols, days=100, seed=42)
+    >>> provider = create_synthetic_provider(symbols, days=100, seed=42, end_date=end)
     >>> data_manager = DataManager([provider])
     >>> engine = BacktestEngine(
     ...     config=BacktestConfig(initial_capital=100000.0),
@@ -591,7 +591,7 @@ class BacktestResult:
         >>> symbols = ["AAPL"]
         >>> end = datetime(2023, 12, 31)
         >>> start = end - timedelta(days=100)
-        >>> provider = create_synthetic_provider(symbols, days=100, seed=42)
+        >>> provider = create_synthetic_provider(symbols, days=100, seed=42, end_date=end)
         >>> data_manager = DataManager([provider])
         >>> result = run_backtest(
         ...     strategy=MovingAverageCrossover(fast_period=5, slow_period=20),
@@ -1586,7 +1586,7 @@ class BacktestEngine:
         >>> symbols = ["AAPL"]
         >>> end = datetime(2023, 12, 31)
         >>> start = end - timedelta(days=100)
-        >>> provider = create_synthetic_provider(symbols, days=100, seed=42)
+        >>> provider = create_synthetic_provider(symbols, days=100, seed=42, end_date=end)
         >>> data_manager = DataManager([provider])
         >>> engine = BacktestEngine(
         ...     config=BacktestConfig(initial_capital=100000.0),
@@ -1667,7 +1667,7 @@ class BacktestEngine:
             >>> symbols = ["AAPL"]
             >>> end = datetime(2023, 12, 31)
             >>> start = end - timedelta(days=100)
-            >>> provider = create_synthetic_provider(symbols, days=100, seed=42)
+            >>> provider = create_synthetic_provider(symbols, days=100, seed=42, end_date=end)
             >>> data_manager = DataManager([provider])
             >>> engine = BacktestEngine(config=BacktestConfig(initial_capital=100000.0), data_manager=data_manager)
             >>> engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
@@ -1693,7 +1693,7 @@ class BacktestEngine:
             >>> symbols = ["AAPL"]
             >>> end = datetime(2023, 12, 31)
             >>> start = end - timedelta(days=100)
-            >>> provider = create_synthetic_provider(symbols, days=100, seed=42)
+            >>> provider = create_synthetic_provider(symbols, days=100, seed=42, end_date=end)
             >>> data_manager = DataManager([provider])
             >>> engine = BacktestEngine(config=BacktestConfig(initial_capital=100000.0), data_manager=data_manager)
             >>> engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
@@ -1762,7 +1762,7 @@ class BacktestEngine:
                     >>> symbols = ["AAPL"]
                     >>> end = datetime(2023, 12, 31)
                     >>> start = end - timedelta(days=100)
-                    >>> provider = create_synthetic_provider(symbols, days=100, seed=42)
+                    >>> provider = create_synthetic_provider(symbols, days=100, seed=42, end_date=end)
                     >>> data_manager = DataManager([provider])
                     >>> engine = BacktestEngine(config=BacktestConfig(initial_capital=100000.0), data_manager=data_manager)
                     >>> engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
@@ -2587,7 +2587,7 @@ def run_backtest(
         >>> symbols = ["AAPL", "MSFT"]
         >>> end = datetime(2023, 12, 31)
         >>> start = end - timedelta(days=100)
-        >>> provider = create_synthetic_provider(symbols, days=100, seed=42)
+        >>> provider = create_synthetic_provider(symbols, days=100, seed=42, end_date=end)
         >>> data_manager = DataManager([provider])
         >>> result = run_backtest(strategy=MovingAverageCrossover(fast_period=5, slow_period=20), symbols=symbols, start=start, end=end, initial_capital=100000.0, commission=0.001, slippage=0.0005, data_manager=data_manager)
         >>> result is not None

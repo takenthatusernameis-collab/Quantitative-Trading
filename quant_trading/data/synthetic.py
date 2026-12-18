@@ -139,7 +139,7 @@ def create_synthetic_data(
 
     Returns:
         Dictionary mapping each symbol to a :class:`pandas.DataFrame` indexed
-        by business day with ``open``, ``high``, ``low``, ``close``, and
+        by calendar day with ``open``, ``high``, ``low``, ``close``, and
         ``volume`` columns.
 
     Examples:
