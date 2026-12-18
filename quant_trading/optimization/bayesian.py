@@ -653,7 +653,9 @@ class BayesianOptimizer(BaseOptimizer):
             ... )
             >>> from quant_trading.optimization.bayesian import BayesianOptimizer
             >>> from quant_trading.strategies.examples import MovingAverageCrossover
-            >>> provider = create_synthetic_provider(["AAPL"], days=60, seed=42, end_date=datetime(2026, 1, 15))
+            >>> end = datetime(2026, 1, 15)
+            >>> start = end - timedelta(days=50)
+            >>> provider = create_synthetic_provider(["AAPL"], days=60, seed=42, end_date=end)
             >>> data_manager = DataManager([provider])
             >>> param_grid = ParameterGrid()
             >>> _ = param_grid.add(ParameterSpace("fast_period", values=[5, 10], param_type=int))
@@ -663,8 +665,8 @@ class BayesianOptimizer(BaseOptimizer):
             ...     param_grid=param_grid,
             ...     objective=maximize_sharpe,
             ...     symbols=["AAPL"],
-            ...     start=datetime(2026, 1, 15) - timedelta(days=50),
-            ...     end=datetime(2026, 1, 15),
+            ...     start=start,
+            ...     end=end,
             ...     data_manager=data_manager,
             ...     n_initial_points=1,
             ...     n_calls=2,
@@ -704,8 +706,8 @@ class BayesianOptimizer(BaseOptimizer):
             ...     param_grid=param_grid,
             ...     objective=non_finite_objective,
             ...     symbols=["AAPL"],
-            ...     start=datetime(2026, 1, 15) - timedelta(days=50),
-            ...     end=datetime(2026, 1, 15),
+            ...     start=start,
+            ...     end=end,
             ...     data_manager=data_manager,
             ...     n_initial_points=1,
             ...     n_calls=2,
@@ -734,8 +736,8 @@ class BayesianOptimizer(BaseOptimizer):
             ...     param_grid=param_grid,
             ...     objective=maximize_sharpe,
             ...     symbols=["AAPL"],
-            ...     start=datetime(2026, 1, 15) - timedelta(days=50),
-            ...     end=datetime(2026, 1, 15),
+            ...     start=start,
+            ...     end=end,
             ...     data_manager=data_manager,
             ...     n_initial_points=1,
             ...     n_calls=2,
