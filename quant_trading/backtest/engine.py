@@ -1373,7 +1373,9 @@ def _coerce_numeric_ohlcv(symbol: str, frame: pd.DataFrame) -> pd.DataFrame:
         series = result[column]
         if pd.api.types.is_numeric_dtype(series.dtype):
             continue
-        if not (pd.api.types.is_object_dtype(series.dtype) or pd.api.types.is_string_dtype(series.dtype)):
+        if not (
+            pd.api.types.is_object_dtype(series.dtype) or pd.api.types.is_string_dtype(series.dtype)
+        ):
             raise ValueError(
                 f"Symbol '{symbol}' column '{column}' must be numeric, got {series.dtype}"
             )
@@ -1457,7 +1459,11 @@ def _prepare_market_data(
         if missing:
             raise ValueError(f"Symbol '{symbol}' is missing required columns: {', '.join(missing)}")
         normalized = _coerce_numeric_ohlcv(symbol, normalized)
+        # Rows without a finite close cannot be priced or traded, so drop them.
+        # A frame that had rows but none with a finite close is omitted from
+        # ``cleaned``; the final check then raises the "finite close" error.
         close = pd.to_numeric(normalized["close"], errors="coerce")
+        normalized = normalized.loc[np.isfinite(close)]
         if not normalized.empty:
             cleaned[symbol] = normalized
     if not cleaned:
