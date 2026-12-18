@@ -37,6 +37,23 @@ Covers reachable uncovered branches:
   (non-callable, raising, and non-dict results);
 * backtest/engine.py:1115 -- the ``_safe`` sequence-cycle branch of
   ``BacktestResult.to_dict``;
+* backtest/engine.py:93-117 -- ``_coerce_finite_float``: the bool/non-Real
+  rejection branch, the finite Real conversion, the OverflowError handler,
+  and the final non-finite rejection;
+* backtest/engine.py:132-160 -- ``_iso``: the non-datetime rejection, the
+  isoformat-raises branch, the non-str isoformat-result branch, and the
+  datetime passthrough;
+* backtest/engine.py:169-201 -- ``_plain_signal_strength``: finite strengths
+  (including integral Floats/Fractions) and the unusable-strength fallback
+  (bool, np.bool_, non-Real, non-finite, oversized);
+* backtest/engine.py:1094-1117 -- ``_safe``: the bool/Integral/non-Real/
+  non-str-key/mapping-cycle branches reachable through an analysis
+  ``to_dict`` mapping;
+* backtest/engine.py:1120-1135 -- ``_plain_int``: the bool/Integral
+  finite/non-integral/non-coercible branches behind ``total_trades``;
+* backtest/engine.py:1238-1252 -- the ``_finite`` copy inside
+  ``BacktestResult.from_dict``: the bool rejection, OverflowError, non-finite,
+  and non-Real conversion branches;
 * backtest/engine.py:1813 -- the ``price``-is-``None`` path of
   ``_process_signal``;
 * monte_carlo/simulator.py:276, :282, :285 -- the ``_safe`` mapping-cycle,
@@ -172,9 +189,11 @@ Covers reachable uncovered branches:
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -182,6 +201,9 @@ import pandas as pd
 import pytest
 
 from quant_trading.backtest.engine import BacktestConfig, BacktestEngine, BacktestResult, Trade
+from quant_trading.backtest.engine import _coerce_finite_float as _coerce_finite_float_engine
+from quant_trading.backtest.engine import _iso as _iso_engine
+from quant_trading.backtest.engine import _plain_signal_strength as _plain_signal_strength_engine
 from quant_trading.backtest.report import _finite as _finite_report
 from quant_trading.backtest.trade_analysis import _plain_symbol_stats, _plain_symbol_value
 from quant_trading.data.file_provider import (
@@ -2411,3 +2433,206 @@ class TestRiskMetricsFiniteOverflow:
         for value in ("nan", None, object()):
             data = cast("dict[str, float]", {"sharpe_ratio": value})
             assert RiskMetrics.from_dict(data).sharpe_ratio == 0.0
+
+
+class TestEngineFiniteHelpers:
+    """Tests for the defensive helpers in backtest/engine.py.
+
+    ``_coerce_finite_float`` (engine.py:93), ``_iso`` (engine.py:132), and
+    ``_plain_signal_strength`` (engine.py:169) are module level and are
+    imported directly. The nested ``_safe`` (engine.py:1094),
+    ``_plain_int`` (engine.py:1120), and the ``_finite`` copy inside
+    ``BacktestResult.from_dict`` (engine.py:1238) are exercised through
+    ``BacktestResult.to_dict``/``from_dict``.
+    """
+
+    def test_coerce_finite_float_rejects_bool_and_non_real(self) -> None:
+        """Returns None for bools/np.bool_ and non-Reals (engine.py:98-103)."""
+        for value in (True, False, np.bool_(True), np.bool_(False), "nan", "3.14", None, object()):
+            assert _coerce_finite_float_engine(value) is None
+
+    def test_coerce_finite_float_converts_and_rejects_overflow(self) -> None:
+        """Converts finite Reals and rejects non-finite/oversized values (engine.py:105-117)."""
+        assert _coerce_finite_float_engine(1.5) == 1.5
+        assert _coerce_finite_float_engine(3) == 3.0
+        assert _coerce_finite_float_engine(np.float64(2.5)) == 2.5
+        assert _coerce_finite_float_engine(Fraction(3, 2)) == 1.5
+        assert _coerce_finite_float_engine(np.int64(7)) == 7.0
+        assert _coerce_finite_float_engine(float("nan")) is None
+        assert _coerce_finite_float_engine(float("inf")) is None
+        assert _coerce_finite_float_engine(-float("inf")) is None
+        assert _coerce_finite_float_engine(10**400) is None
+
+    def test_iso_serializes_datetimes_and_rejects_others(self) -> None:
+        """Returns isoformat strings for datetimes, None otherwise (engine.py:139-159)."""
+        cases = [
+            (datetime(2024, 1, 15, 12, 30, 45), "2024-01-15T12:30:45"),
+            (pd.Timestamp("2024-01-15T12:30:45"), "2024-01-15T12:30:45"),
+            (None, None),
+            ("2024-01-15T12:30:45", None),
+            (date(2024, 1, 15), None),
+            (42, None),
+            (Decimal("1.5"), None),
+            (object(), None),
+        ]
+        for value, expected in cases:
+            assert _iso_engine(cast("Any", value)) == expected
+
+    def test_iso_broken_isoformat_returns_none(self) -> None:
+        """A raising or non-str isoformat() returns None (engine.py:141-159)."""
+
+        class _RaisingDatetime(datetime):
+            def isoformat(self, *args: Any, **kwargs: Any) -> str:
+                raise RuntimeError("boom")
+
+        class _NonStrDatetime(datetime):
+            def isoformat(self, *args: Any, **kwargs: Any) -> Any:
+                return 42
+
+        assert _iso_engine(_RaisingDatetime(2024, 1, 1)) is None
+        assert _iso_engine(_NonStrDatetime(2024, 1, 1)) is None
+
+    def test_plain_signal_strength_sanitizes_direct_mutation(self) -> None:
+        """Returns a plain finite strength, or 0.0 when unusable (engine.py:211-219)."""
+        signal: Any = Signal("AAPL", "buy", 0.5)
+        assert _plain_signal_strength_engine(signal) == 0.5
+
+        signal.strength = float("nan")
+        assert _plain_signal_strength_engine(signal) == 0.0
+        signal.strength = float("inf")
+        assert _plain_signal_strength_engine(signal) == 0.0
+        signal.strength = True
+        assert _plain_signal_strength_engine(signal) == 0.0
+        signal.strength = np.bool_(False)
+        assert _plain_signal_strength_engine(signal) == 0.0
+        signal.strength = "strong"
+        assert _plain_signal_strength_engine(signal) == 0.0
+        signal.strength = None
+        assert _plain_signal_strength_engine(signal) == 0.0
+        signal.strength = 10**400
+        assert _plain_signal_strength_engine(signal) == 0.0
+        signal.strength = Fraction(3, 2)
+        assert _plain_signal_strength_engine(signal) == 1.5
+
+    def test_to_dict_safe_bool_integral_and_unsupported(self) -> None:
+        """_safe gates bools/Integrals/non-Reals/non-str keys and cycles (engine.py:1094-1117)."""
+
+        class _FakeAnalysis:
+            def __init__(self) -> None:
+                self.data: dict[Any, Any] = {
+                    "bool": True,
+                    "np_bool": np.bool_(False),
+                    "int": 7,
+                    "np_int": np.int64(8),
+                    "real": 2.5,
+                    "non_finite": float("inf"),
+                    "oversized": Fraction(10**400, 3),
+                    "decimal": Decimal("1.5"),
+                    "date": date(2024, 1, 1),
+                    "set": {1, 2},
+                    "bytes": b"x",
+                    "none": None,
+                    "text": "keep",
+                    "tuple": (1, 2),
+                    "list": [1, "two", None, True],
+                    7: "int-key",
+                }
+                self.data["cyclic"] = self.data
+
+            def to_dict(self) -> dict[Any, Any]:
+                return self.data
+
+        result = BacktestResult(
+            equity_curve=pd.Series(dtype=float),
+            trades=pd.DataFrame(),
+            positions={},
+            metrics=MagicMock(),
+            start_date=datetime(2024, 1, 1),
+            end_date=datetime(2024, 1, 2),
+            initial_capital=100000.0,
+            final_value=100000.0,
+            total_return=0.0,
+            total_return_pct=0.0,
+        )
+        result.trade_analysis = _FakeAnalysis()  # type: ignore[assignment]
+        serialized = result.to_dict()["trade_analysis"]
+        assert isinstance(serialized, dict)
+        assert serialized["bool"] is True
+        assert serialized["np_bool"] is False
+        assert serialized["int"] == 7 and isinstance(serialized["int"], int)
+        assert serialized["np_int"] == 8 and isinstance(serialized["np_int"], int)
+        assert serialized["real"] == 2.5
+        assert serialized["non_finite"] == 0.0
+        assert serialized["oversized"] == 0.0
+        assert serialized["decimal"] is None
+        assert serialized["date"] is None
+        assert serialized["set"] is None
+        assert serialized["bytes"] is None
+        assert serialized["none"] is None
+        assert serialized["text"] == "keep"
+        assert serialized["tuple"] == [1, 2]
+        assert serialized["list"] == [1, "two", None, True]
+        assert serialized["7"] == "int-key"
+        assert serialized["cyclic"] is None
+
+    def test_to_dict_plain_int_branches(self) -> None:
+        """_plain_int gates total_trades for bool/Integral/non-integral/non-coercible (engine.py:1120-1135)."""
+        result = BacktestResult(
+            equity_curve=pd.Series(dtype=float),
+            trades=pd.DataFrame(),
+            positions={},
+            metrics=MagicMock(),
+            start_date=datetime(2024, 1, 1),
+            end_date=datetime(2024, 1, 2),
+            initial_capital=100000.0,
+            final_value=100000.0,
+            total_return=0.0,
+            total_return_pct=0.0,
+        )
+        cases = [
+            (True, 0),
+            (False, 0),
+            (np.bool_(True), 0),
+            (5, 5),
+            (np.int64(7), 7),
+            (5.0, 5),
+            (Fraction(7, 2), 0),
+            ("5", 0),
+            (None, 0),
+            (object(), 0),
+            (10**400, 0),
+            (float("nan"), 0),
+            (float("inf"), 0),
+            (-3, -3),
+        ]
+        for value, expected in cases:
+            result.metrics.num_trades = cast("Any", value)
+            assert result.to_dict()["total_trades"] == expected
+
+    def test_from_dict_finite_helper_branches(self) -> None:
+        """_finite in BacktestResult.from_dict sanitizes bool/overflow/non-finite/non-Real (engine.py:1238-1252)."""
+        base = {
+            "initial_capital": 100000.0,
+            "final_value": 100000.0,
+            "total_return": 0.0,
+        }
+        cases = [
+            ("total_return", True, "total_return", 0.0),
+            ("total_return", np.bool_(False), "total_return", 0.0),
+            ("total_return", 10**400, "total_return", 0.0),
+            ("total_return", float("inf"), "total_return", 0.0),
+            ("total_return", float("-inf"), "total_return", 0.0),
+            ("total_return", float("nan"), "total_return", 0.0),
+            ("total_return", "nan", "total_return", 0.0),
+            ("total_return", None, "total_return", 0.0),
+            ("total_return", object(), "total_return", 0.0),
+            ("initial_capital", 10**400, "initial_capital", 0.0),
+            ("final_value", float("inf"), "final_value", 0.0),
+            ("total_costs", Decimal("1.5"), "total_costs", 1.5),
+            ("total_costs", Fraction(3, 2), "total_costs", 1.5),
+        ]
+        for key, value, attribute, expected in cases:
+            data: dict[str, Any] = dict(base)
+            data[key] = value
+            result = BacktestResult.from_dict(data)
+            assert getattr(result, attribute) == expected
