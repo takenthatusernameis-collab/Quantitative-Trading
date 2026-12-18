@@ -17,20 +17,17 @@ One deterministic-doctest cleanup (no library behavior change):
 
 ### What was actually verified (this session)
 
-- `python -m pytest --doctest-modules -q quant_trading/optimization/bayesian.py`: **9 passed, 0 failed**.
-- `python -m pytest -q tests/test_optimization.py -k "bayesian or Bayesian"`: **130 passed, 0 failed** (365 deselected).
-- `python -m black --check quant_trading/optimization/bayesian.py`, `ruff check`, and `mypy` on that file: clean.
+- `python -m pytest -q -m network` (live Yahoo Finance reachable; yfinance 1.9.0): **8 passed, 0 failed** (10.29s). All 8 `tests/test_yfinance_network.py` tests pass against live market data.
 - Full non-slow/non-network suite on the current tree: **15730 passed, 17 skipped, 191 deselected, 0 failed** (410.6s).
-- Slow suite (`-m "slow and not network"`) on the current tree: **183 passed, 0 failed** (382.15s).
+- Slow suite (`-m "slow and not network"`): **183 passed, 0 failed** (382.15s).
 - `python -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2`: **no regressions, exit 0**.
-- `git diff --check`: clean. `git status --short`: only `quant_trading/optimization/bayesian.py` modified (doctest-only; 5 insertions, 3 deletions).
-- Changes are uncommitted because this assignment did not request a commit.
+- `git status --short`: clean (working tree matches HEAD; the prior `bayesian.py` doctest fix is applied). `git diff --check`: clean.
+- `python -m black --check`, `ruff check`, and `mypy` on `quant_trading/`: clean.
 
 ### What remains unresolved
 
-- 8 live-network-marked tests (`tests/test_yfinance_network.py`) are excluded by the default `not network` addopts and were not run; they require live Yahoo Finance access.
 - `DEFAULT_END_DATE = datetime(2024, 1, 1)` is a deliberate fixed reference for reproducible synthetic data, not a bug. Callers and examples must pass `end_date` for specific/current windows. Do not change it to `datetime.now()`.
-- No known failing test, lint issue, type issue, or performance regression.
+- No known failing test, lint issue, type issue, or performance regression. All test markers (unit/slow/network) are green.
 
 ### Approaches already failed / constraints (do not repeat)
 
@@ -41,11 +38,11 @@ One deterministic-doctest cleanup (no library behavior change):
 
 ### Precise next task
 
-1. If live Yahoo Finance access is available, run `python -m pytest -q -m network` (8 tests) and record the results here. If they fail, determine whether the cause is network/rate-limiting (environmental) versus a code regression before changing anything; do not weaken network markers or skip them permanently.
-2. Otherwise, no code change is required: the suite is green, lint/typecheck/format are clean, and the only determinism item (wall-clock doctest) is fixed. Only act on a demonstrated, reproduced problem. Optional cosmetic cleanup (not recommended without a reason): share the fixed 2026-01-15 / 50-day window between the two Bayesian doctests instead of repeating the literal.
+No code change is required: the suite is fully green (unit + slow + network), lint/format/typecheck are clean, and benchmarks show no regressions. Only act on a demonstrated, reproduced problem.
+
+Optional cosmetic cleanup (not recommended without a reason): share the fixed `datetime(2026, 1, 15)` / `timedelta(days=50)` window between the two Bayesian doctests in `quant_trading/optimization/bayesian.py` (class docstring and `run()` docstring) instead of repeating the literal. Do not change `DEFAULT_END_DATE`, any validation, or any allowlist.
 
 ### Evidence/constraints
 
-- Current diff: `quant_trading/optimization/bayesian.py` only, doctest-only; uncommitted.
-- Baseline: 0 failures (15730 passed non-slow/non-network; 183 slow passed; 8 network excluded). Benchmark: no regressions.
+- Working tree: clean, matches HEAD. Baseline: 0 failures across unit/slow/network; benchmark no regressions.
 - (End of file)
