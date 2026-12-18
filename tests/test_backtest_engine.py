@@ -956,7 +956,7 @@ def test_backtest_result_to_json_writes_file(tmp_path: Path) -> None:
 def test_mock_backtest_run() -> None:
     """Test a full backtest run with mock data."""
     symbols = ["AAPL", "MSFT"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=datetime.now())
 
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
@@ -999,7 +999,7 @@ def test_backtest_result_headline_numbers_are_builtin_floats() -> None:
 def test_engine_applies_config_periods_per_year() -> None:
     """The engine must annualize metrics with the configured periods per year."""
     symbols = ["AAPL"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=datetime.now())
 
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
@@ -1028,7 +1028,7 @@ def test_engine_applies_config_periods_per_year() -> None:
 def test_run_backtest_periods_per_year_argument() -> None:
     """The run_backtest convenience function must expose periods_per_year."""
     symbols = ["AAPL"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=datetime.now())
 
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
@@ -1054,7 +1054,7 @@ def test_run_backtest_periods_per_year_argument() -> None:
 
 def test_run_backtest_convenience_function() -> None:
     symbols = ["AAPL"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=datetime.now())
 
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
@@ -1097,7 +1097,7 @@ def test_trade_realized_pnl_property() -> None:
 def test_backtest_traces_realized_pnl() -> None:
     """Test that realized PnL is recorded per trade and feeds the metrics."""
     symbols = ["AAPL", "MSFT"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=datetime.now())
 
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
@@ -1136,7 +1136,7 @@ def test_portfolio_violations_collected_without_halt() -> None:
     its default so the signal gate does not reject the entry.
     """
     symbols = ["AAPL"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=datetime.now())
 
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
@@ -1149,15 +1149,15 @@ def test_portfolio_violations_collected_without_halt() -> None:
     )
     engine.add_strategy(FirstDayBuyStrategy())
 
-    start_date = datetime.now() - timedelta(days=50)
+    start_date = datetime.now() - timedelta(days=59)
     end_date = datetime.now()
 
     result = engine.run(symbols, start_date, end_date, "1d")
 
     assert isinstance(result, BacktestResult)
     assert len(result.portfolio_violations) > 0
-    # Full run: one entry per simulated date plus the initial value.
-    assert len(result.equity_curve) == len(mock_data["AAPL"]) + 1
+    # Full run: one entry per simulated date.
+    assert len(result.equity_curve) == len(mock_data["AAPL"])
     assert isinstance(result.equity_curve, pd.Series)
     assert result.equity_curve.index[0] == start_date
 
@@ -1171,7 +1171,7 @@ def test_risk_attribution_fallback_returns_none_on_error() -> None:
     risk_attribution as None instead of failing the run.
     """
     symbols = ["AAPL"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=datetime.now())
 
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
@@ -1205,7 +1205,7 @@ def test_halt_on_portfolio_violation_stops_backtest() -> None:
     its default so the signal gate does not reject the entry.
     """
     symbols = ["AAPL"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=datetime.now())
 
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
@@ -1246,7 +1246,7 @@ def test_config_driven_max_drawdown_halts_backtest() -> None:
     its default so the signal gate does not reject the entry.
     """
     symbols = ["AAPL", "MSFT"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=datetime.now())
 
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
@@ -1279,7 +1279,7 @@ def test_portfolio_at_its_position_limit_does_not_open_a_new_position() -> None:
     one trade instead of two.
     """
     symbols = ["AAPL", "MSFT"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=datetime.now())
 
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
@@ -1304,7 +1304,7 @@ def test_portfolio_at_its_position_limit_does_not_open_a_new_position() -> None:
 def test_same_bar_buys_are_measured_against_the_exposure_they_add() -> None:
     """A second buy in the same bar is rejected when it breaks the leverage limit."""
     symbols = ["AAPL", "MSFT"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=datetime.now())
 
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
@@ -1336,7 +1336,7 @@ def test_same_bar_buys_are_measured_against_the_exposure_they_add() -> None:
 def test_position_opened_in_the_same_bar_can_be_sold_again() -> None:
     """A sell in the same bar as its buy is executed instead of being rejected."""
     symbols = ["AAPL"]
-    mock_data = create_synthetic_data(symbols, days=60)
+    mock_data = create_synthetic_data(symbols, days=60, end_date=datetime.now())
 
     provider = MockDataProvider(mock_data)
     data_manager = DataManager([provider])
@@ -1389,7 +1389,7 @@ def test_run_skips_dates_with_no_comparable_data() -> None:
     """A NaT entry in the index yields an empty current_data slice, hitting the
     defensive ``continue`` in the run loop."""
     symbols = ["AAPL"]
-    mock_data = create_synthetic_data(symbols, days=10)
+    mock_data = create_synthetic_data(symbols, days=10, end_date=datetime.now())
     df = mock_data["AAPL"].copy()
     idx = list(df.index)
     idx[2] = pd.NaT
@@ -1670,7 +1670,9 @@ def test_run_backtest_uses_default_data_manager() -> None:
     from quant_trading.backtest import engine as engine_module
 
     engine_module.reset_default_data_manager()
-    fake_provider = MockDataProvider(create_synthetic_data(["AAPL"], days=60))
+    fake_provider = MockDataProvider(
+        create_synthetic_data(["AAPL"], days=60, end_date=datetime.now())
+    )
     fake_dm = DataManager([fake_provider])
     with patch(
         "quant_trading.backtest.engine.get_default_data_manager",
@@ -5430,7 +5432,7 @@ def _run_normalized_frame(frame: pd.DataFrame) -> BacktestResult:
         data_manager=DataManager([_FrameDataProvider({"AAPL": frame})]),
     )
     engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
-    return engine.run(["AAPL"], frame.index[0], frame.index[-1], "1d")
+    return engine.run(["AAPL"], frame.index.min(), frame.index.max(), "1d")
 
 
 class TestBacktestDataNormalization:
@@ -5673,7 +5675,8 @@ class TestBacktestDataNormalization:
         )
         engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
         symbols = list(frames)
-        return engine.run(symbols, frames[symbols[0]].index[0], frames[symbols[0]].index[-1], "1d")
+        frame = frames[symbols[0]]
+        return engine.run(symbols, frame.index.min(), frame.index.max(), "1d")
 
     def test_run_raises_when_symbol_missing_volume(self) -> None:
         frame = self._frame().drop(columns=["volume"])

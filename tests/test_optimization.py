@@ -3507,7 +3507,7 @@ def test_evaluate_params_worker_grid_none_config(mock_get_default: MagicMock) ->
     from quant_trading.optimization.grid_search import _evaluate_params_worker
 
     mock_get_default.return_value = DataManager(
-        [create_synthetic_provider(["AAPL"], days=60, seed=42)]
+        [create_synthetic_provider(["AAPL"], days=60, seed=42, end_date=datetime(2026, 1, 15))]
     )
 
     _params, _score, result = _evaluate_params_worker(
@@ -3646,7 +3646,7 @@ def test_evaluate_params_worker_random_none_config(mock_get_default: MagicMock) 
     from quant_trading.optimization.random_search import _evaluate_params_worker
 
     mock_get_default.return_value = DataManager(
-        [create_synthetic_provider(["AAPL"], days=60, seed=42)]
+        [create_synthetic_provider(["AAPL"], days=60, seed=42, end_date=datetime(2026, 1, 15))]
     )
 
     _params, _score, result = _evaluate_params_worker(

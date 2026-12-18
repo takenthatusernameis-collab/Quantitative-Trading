@@ -934,14 +934,29 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
                 self._config = config
                 self._initialized = False
                 self._symbols: list[str] | None = None
+                # End date the current synthetic data was generated through;
+                # used to decide whether a requested window needs regeneration.
+                self._end_gen: datetime | None = None
+                self._days_gen: int | None = None
                 super().__init__({}, name="synthetic")
 
-            def _ensure_initialized(self, symbols: list[str]) -> None:
+            def _ensure_initialized(
+                self,
+                symbols: list[str],
+                start: datetime | None = None,
+                end: datetime | None = None,
+            ) -> None:
                 """Generate synthetic data if not initialized or symbols changed.
+
+                Data is also regenerated when the requested window extends
+                beyond what was already generated, so offline synthetic runs
+                cover the full window the backtest asks for.
 
                 Args:
                     symbols: Tickers that will be fetched. If different from
                         the previously generated set, new data is generated.
+                    start: Optional start of the requested window.
+                    end: Optional end of the requested window.
 
                 Returns:
                     None.
@@ -956,19 +971,33 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
                     True
 
                 """
-                if not self._initialized or set(symbols) != set(self._symbols or []):
-                    from quant_trading.data.synthetic import create_synthetic_data
+                from quant_trading.data.synthetic import DEFAULT_END_DATE, create_synthetic_data
 
-                    end_date = self._config.synthetic_end_date or datetime(2024, 1, 1)
+                configured_end = self._config.synthetic_end_date
+                base_end = configured_end or DEFAULT_END_DATE
+                end_gen = max(base_end, end) if end is not None else base_end
+                days_gen = self._config.synthetic_days
+                if start is not None and end is not None:
+                    days_gen = max(days_gen, (end - start).days + 1)
+
+                regenerate = (
+                    not self._initialized
+                    or set(symbols) != set(self._symbols or [])
+                    or self._end_gen != end_gen
+                    or self._days_gen != days_gen
+                )
+                if regenerate:
                     data = create_synthetic_data(
                         symbols=symbols,
-                        days=self._config.synthetic_days,
+                        days=days_gen,
                         seed=self._config.synthetic_seed,
-                        end_date=end_date,
+                        end_date=end_gen,
                     )
                     self._data = data
                     self._symbols = symbols
                     self._initialized = True
+                    self._end_gen = end_gen
+                    self._days_gen = days_gen
 
             def fetch(
                 self,
@@ -998,7 +1027,7 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
                     True
 
                 """
-                self._ensure_initialized(symbols)
+                self._ensure_initialized(symbols, start=start, end=end)
                 return super().fetch(symbols, start, end, interval)
 
             def fetch_latest(self, symbols: list[str]) -> FetchResult:

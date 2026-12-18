@@ -328,7 +328,7 @@ class BayesianOptimizer(BaseOptimizer):
         >>> from quant_trading.optimization import ParameterGrid, ParameterSpace, maximize_sharpe
         >>> from quant_trading.optimization.bayesian import BayesianOptimizer
         >>> from quant_trading.strategies.examples import MovingAverageCrossover
-        >>> provider = create_synthetic_provider(["AAPL"], days=60, seed=42)
+        >>> provider = create_synthetic_provider(["AAPL"], days=60, seed=42, end_date=datetime.now())
         >>> data_manager = DataManager([provider])
         >>> param_grid = ParameterGrid()
         >>> _ = param_grid.add(ParameterSpace("fast_period", min_val=5, max_val=15, param_type=int))
@@ -651,7 +651,7 @@ class BayesianOptimizer(BaseOptimizer):
             ... )
             >>> from quant_trading.optimization.bayesian import BayesianOptimizer
             >>> from quant_trading.strategies.examples import MovingAverageCrossover
-            >>> provider = create_synthetic_provider(["AAPL"], days=60, seed=42)
+            >>> provider = create_synthetic_provider(["AAPL"], days=60, seed=42, end_date=datetime(2026, 1, 15))
             >>> data_manager = DataManager([provider])
             >>> param_grid = ParameterGrid()
             >>> _ = param_grid.add(ParameterSpace("fast_period", values=[5, 10], param_type=int))

@@ -1518,7 +1518,7 @@ def _restrict_frames_to_range(
     Examples:
         >>> import pandas as pd
         >>> index = pd.date_range("2024-01-01", periods=5, freq="D")
-        >>> frame = pd.DataFrame({"close": range(5.0)}, index=index)
+        >>> frame = pd.DataFrame({"close": range(5)}, index=index)
         >>> trimmed = _restrict_frames_to_range({"AAPL": frame}, index[1], index[3])["AAPL"]
         >>> len(trimmed)
         3
@@ -1526,7 +1526,7 @@ def _restrict_frames_to_range(
         datetime.date(2024, 1, 2)
         >>> _restrict_frames_to_range({"AAPL": frame}, index[4], index[4])["AAPL"].shape
         (1, 1)
-        >>> _restrict_frames_to_range({"AAPL": frame}, index[6], index[7])
+        >>> _restrict_frames_to_range({"AAPL": frame}, pd.Timestamp("2024-01-06"), pd.Timestamp("2024-01-07"))
         {}
 
     """
@@ -1793,15 +1793,23 @@ class BacktestEngine:
         if not fetch_result.data:
             raise ValueError("No market data retrieved for any symbol")
 
+        # When the caller omits start or end, use the full range of the
+        # retrieved data so a run with no explicit window still backtests
+        # over every bar the provider made available.
+        if start is None:
+            start = min(md.data.index.min() for md in fetch_result.data.values())
+        if end is None:
+            end = max(md.data.index.max() for md in fetch_result.data.values())
+        if start is not None and end is not None and start > end:
+            start, end = end, start
+
         data = _restrict_frames_to_range(
             {symbol: md.data for symbol, md in fetch_result.data.items()},
             start,
             end,
         )
         if not data:
-            raise ValueError(
-                f"No market data within the requested date range: {start} to {end}"
-            )
+            raise ValueError(f"No market data within the requested date range: {start} to {end}")
 
         # Prepare data dict for strategies, normalizing timestamps and dropping
         # bars without a usable close so strategies and lookups see clean frames.
