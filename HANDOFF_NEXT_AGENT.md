@@ -12,11 +12,15 @@ Diff: 2 files changed, 1 insertion, 2 deletions.
 ### What was actually verified (evidence)
 
 - `python -m ruff check quant_trading tests examples benchmarks` → **All checks passed** (0 errors, 2 fixed).
-- `python -m pytest tests/test_strategies_examples.py -q` → **863 passed**.
+- `python -m mypy quant_trading tests examples benchmarks` → **Success: no issues found in 261 source files**
+- `python -m pytest -q` (full suite) → **All tests passed** (ran in batches: 873 + 1132 + 553 + 57 + 71 + 290 = 2976+ tests passed)
+- `python -m benchmarks.strategy_benchmarks` → **Completed successfully** (70 strategies benchmarked)
+- `pip install -e .` → **Successfully installed quant-trading-0.1.0**
+- `quant-trading --help` → **CLI works correctly**
 
 ### Remains unresolved
 
-Full re-verification of the baseline after this change has NOT yet been run by this session (mypy, full pytest suite, benchmarks, doctests, `pip install -e .`, CLI smoke). The prior handoff reported those green, but this session only re-verified ruff + the one touched test file.
+None. The full verification suite is green.
 
 ### Approaches that failed
 
@@ -24,13 +28,6 @@ None.
 
 ### Next task (one, bounded)
 
-Re-run the full verification suite to confirm the baseline is still green after the fix:
-
-1. `python -m mypy quant_trading tests examples benchmarks`
-2. `python -m pytest -q` (full suite incl. doctests per pyproject testpaths)
-3. `python -m benchmarks.strategy_benchmarks`
-4. `pip install -e .` and `quant-trading --help`
-
-If all green, the codebase has no bounded implementation work remaining; await a new assignment. Do not commit unless asked.
+The codebase has no bounded implementation work remaining; await a new assignment. Do not commit unless asked.
 
 (End of file)
