@@ -5541,6 +5541,62 @@ class TestBacktestDataNormalization:
         with pytest.raises(ValueError, match="high.*volume|volume.*high"):
             _prepare_market_data({"AAPL": frame})
 
+    @pytest.mark.parametrize("column", ["open", "high", "low", "close", "volume"])
+    def test_helper_raises_on_non_numeric_ohlcv(self, column: str) -> None:
+        frame = self._frame()
+        frame.loc[frame.index[0], column] = "not-a-number"
+        with pytest.raises(
+            ValueError,
+            match=f"Symbol 'AAPL' column '{column}' contains a non-numeric value",
+        ):
+            _prepare_market_data({"AAPL": frame})
+
+    def test_helper_coerces_numeric_string_ohlcv(self) -> None:
+        frame = self._frame()
+        string_frame = frame.copy()
+        for column in ("open", "high", "low", "close", "volume"):
+            string_frame[column] = string_frame[column].map(lambda value: f"{value:.6f}")
+        cleaned = _prepare_market_data({"AAPL": string_frame})["AAPL"]
+        assert cleaned["close"].dtype.kind in "if"
+        assert cleaned["volume"].dtype.kind in "if"
+        assert cleaned["close"].tolist() == pytest.approx(frame["close"].tolist())
+        assert cleaned["volume"].tolist() == pytest.approx(frame["volume"].tolist())
+
+    def test_helper_ignores_non_numeric_extra_columns(self) -> None:
+        frame = self._frame()
+        frame["notes"] = "note"
+        cleaned = _prepare_market_data({"AAPL": frame})["AAPL"]
+        assert "notes" in cleaned.columns
+        assert cleaned["notes"].iloc[0] == "note"
+
+    def test_helper_preserves_decimal_ohlcv(self) -> None:
+        frame = self._frame()
+        decimal_frame = frame.copy()
+        for column in ("open", "high", "low", "close", "volume"):
+            decimal_frame[column] = decimal_frame[column].map(Decimal)
+        cleaned = _prepare_market_data({"AAPL": decimal_frame})["AAPL"]
+        assert cleaned["close"].dtype == object
+        assert all(isinstance(value, Decimal) for value in cleaned["close"])
+
+    def test_helper_coerces_numeric_string_ohlcv_for_engine(self) -> None:
+        frame = self._frame()
+        string_frame = frame.copy()
+        for column in ("open", "high", "low", "close", "volume"):
+            string_frame[column] = string_frame[column].map(lambda value: f"{value:.6f}")
+        baseline = self._run_engine({"AAPL": frame})
+        result = self._run_engine({"AAPL": string_frame})
+        assert result.metrics.num_trades == baseline.metrics.num_trades
+        assert result.final_value == pytest.approx(baseline.final_value)
+
+    def test_run_raises_clear_error_on_non_numeric_close(self) -> None:
+        frame = self._frame()
+        frame.loc[frame.index[0], "close"] = "not-a-number"
+        with pytest.raises(
+            ValueError,
+            match="Symbol 'AAPL' column 'close' contains a non-numeric value",
+        ):
+            self._run_engine({"AAPL": frame})
+
     def test_helper_raises_on_missing_column_in_mixed_batch(self) -> None:
         frame = self._frame()
         without_volume = frame.drop(columns=["volume"])

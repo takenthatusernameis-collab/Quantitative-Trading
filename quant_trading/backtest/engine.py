@@ -1342,6 +1342,58 @@ class BacktestResult:
         return result
 
 
+_OHLCV_NUMERIC_COLUMNS: tuple[str, ...] = ("open", "high", "low", "close", "volume")
+
+
+def _coerce_numeric_ohlcv(symbol: str, frame: pd.DataFrame) -> pd.DataFrame:
+    """Return a copy of ``frame`` with convertible OHLCV columns as numeric.
+
+    Columns that already have a numeric dtype are left untouched. Object/string
+    columns whose non-null values are all numbers (``Decimal``, ``Fraction``,
+    numpy scalars, ...) are also left untouched so their existing arithmetic
+    behavior is preserved. Other columns are converted with
+    :func:`pandas.to_numeric`; a non-null value that cannot be interpreted as
+    a number raises :class:`ValueError` naming the symbol and the column.
+
+    Args:
+        symbol: Symbol key used in error messages.
+        frame: Normalized frame for ``symbol``.
+
+    Returns:
+        A copy of ``frame`` with convertible OHLCV columns coerced to numeric.
+
+    Raises:
+        ValueError: If a non-null OHLCV value is not numeric.
+
+    """
+    result = frame.copy()
+    for column in _OHLCV_NUMERIC_COLUMNS:
+        if column not in result.columns:
+            continue
+        series = result[column]
+        if pd.api.types.is_numeric_dtype(series.dtype):
+            continue
+        if not (pd.api.types.is_object_dtype(series.dtype) or pd.api.types.is_string_dtype(series.dtype)):
+            raise ValueError(
+                f"Symbol '{symbol}' column '{column}' must be numeric, got {series.dtype}"
+            )
+        non_null = series.dropna()
+        if non_null.empty:
+            result[column] = pd.to_numeric(series, errors="coerce")
+            continue
+        if all(isinstance(value, numbers.Number) for value in non_null):
+            continue
+        converted = pd.to_numeric(series, errors="coerce")
+        failed_index = non_null.index[converted.reindex(non_null.index).isna()]
+        if len(failed_index) > 0:
+            sample = series.loc[failed_index[0]]
+            raise ValueError(
+                f"Symbol '{symbol}' column '{column}' contains a non-numeric value: {sample!r}"
+            )
+        result[column] = converted
+    return result
+
+
 def _prepare_market_data(
     data: dict[str, pd.DataFrame],
 ) -> dict[str, pd.DataFrame]:
@@ -1350,11 +1402,14 @@ def _prepare_market_data(
     Sorts each frame by timestamp and removes duplicate timestamps, keeping the
     last observation, so slice-based lookups and the per-bar loop are well
     defined. Rows without a finite close are dropped because such a bar cannot
-    be priced or traded. A non-empty frame lacking any of ``high``, ``low``, or
-    ``volume`` raises :class:`ValueError` naming the symbol and the missing
-    columns, since strategies cannot derive those values and no price/volume
-    data is synthesized. Symbols with no usable rows are omitted; if the input
-    had rows but none remains usable, a :class:`ValueError` is raised.
+    be priced or traded. OHLCV values that are stored as objects or strings but
+    are numeric are coerced to numeric dtypes; a genuinely non-numeric value
+    raises :class:`ValueError` instead of failing deep inside a strategy. A
+    non-empty frame lacking any of ``high``, ``low``, or ``volume`` raises
+    :class:`ValueError` naming the symbol and the missing columns, since
+    strategies cannot derive those values and no price/volume data is
+    synthesized. Symbols with no usable rows are omitted; if the input had rows
+    but none remains usable, a :class:`ValueError` is raised.
 
     Args:
         data: Symbol-keyed OHLCV frames as returned by a data provider.
@@ -1367,6 +1422,7 @@ def _prepare_market_data(
     Raises:
         ValueError: If the input contains rows but none retains a finite close.
         ValueError: If a non-empty frame lacks ``high``, ``low``, or ``volume``.
+        ValueError: If an OHLCV column contains a non-numeric value.
 
     Examples:
         >>> import pandas as pd
@@ -1400,8 +1456,8 @@ def _prepare_market_data(
         missing = [col for col in ("high", "low", "volume") if col not in normalized.columns]
         if missing:
             raise ValueError(f"Symbol '{symbol}' is missing required columns: {', '.join(missing)}")
+        normalized = _coerce_numeric_ohlcv(symbol, normalized)
         close = pd.to_numeric(normalized["close"], errors="coerce")
-        normalized = normalized[np.isfinite(close.to_numpy(dtype="float64", na_value=np.nan))]
         if not normalized.empty:
             cleaned[symbol] = normalized
     if not cleaned:
