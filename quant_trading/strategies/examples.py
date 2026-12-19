@@ -6705,13 +6705,13 @@ class HullMovingAverageStrategy(Strategy):
             Series of WMA values aligned with ``series``.
 
         """
-        weights = np.arange(1, period + 1, dtype=float)
-
-        def weighted(values: np.ndarray) -> float:
-            w = weights[-len(values) :]
-            return float(np.dot(values, w) / w.sum())
-
-        return series.rolling(window=period, min_periods=1).apply(weighted, raw=True)
+        values = series.to_numpy(dtype=float, na_value=np.nan)
+        n = len(values)
+        kernel = np.arange(period, 0, -1, dtype=float)
+        numer = np.convolve(kernel, values, mode="full")[:n]
+        length = np.minimum(np.arange(1, n + 1), period)
+        denom = length * period - length * (length - 1) / 2.0
+        return pd.Series(numer / denom, index=series.index)
 
     def _hull_moving_average(self, close: pd.Series) -> pd.Series:
         """Calculate the Hull Moving Average of ``close``.
@@ -10244,13 +10244,13 @@ class CoppockCurveStrategy(Strategy):
         )
 
     def _wma(self, series: pd.Series, period: int) -> pd.Series:
-        weights = np.arange(1, period + 1, dtype=float)
-
-        def weighted(values: np.ndarray) -> float:
-            w = weights[-len(values) :]
-            return float(np.dot(values, w) / w.sum())
-
-        return series.rolling(window=period, min_periods=1).apply(weighted, raw=True)
+        values = series.to_numpy(dtype=float, na_value=np.nan)
+        n = len(values)
+        kernel = np.arange(period, 0, -1, dtype=float)
+        numer = np.convolve(kernel, values, mode="full")[:n]
+        length = np.minimum(np.arange(1, n + 1), period)
+        denom = length * period - length * (length - 1) / 2.0
+        return pd.Series(numer / denom, index=series.index)
 
     def _rate_of_change(self, close: pd.Series, period: int) -> pd.Series:
         prev = close.shift(period)
