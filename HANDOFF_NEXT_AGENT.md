@@ -1,4 +1,4 @@
-## Session 2026-12-18 (tenth) — handoff to next agent
+## Session 2026-12-19 (eleventh) — handoff to next agent
 
 ### What changed
 
@@ -7,16 +7,11 @@ No source or behavior changes this session. Only `HANDOFF_NEXT_AGENT.md` was upd
 ### What was actually verified (this session)
 
 - `git status --short` / `git diff --check`: clean before the handoff edit; no stray files.
-- Full default suite `python -m pytest -q`: **15730 passed, 17 skipped, 191 deselected** (397.31s, 0 failed).
-- Marked suite `python -m pytest -q -m "slow or network"`: **191 passed**, 15747 deselected (393.32s, 0 failed).
-- Combined: **15921 passed, 17 skipped** (17 skips are optional-dependency/platform conditions, not failures).
+- Full default suite `python -m pytest -q`: **15730 passed, 17 skipped, 191 deselected** (385.09s, 0 failed). Matches the previous session's baseline exactly.
 - `python -m black --check quant_trading examples tests`: clean (259 files unchanged).
 - `python -m ruff check quant_trading examples tests`: All checks passed.
 - `python -m mypy quant_trading`: Success: no issues found in 44 source files.
-- Invariant suites (`test_cost_accounting_invariants`, `test_holding_pnl_invariants`, `test_portfolio_invariants`, `test_edge_case_invariants`): 221 passed.
-- Benchmarks `python -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2`: **No regressions detected (threshold: 20%)**; all 64 primary keys timed. `baseline.json` covers exactly the 64 primary keys (the registry has 153 keys including aliases).
-- Clean non-editable install (`python -m venv --system-site-packages /tmp/qtenv && pip install --no-deps .`): package imports from site-packages, a synthetic backtest runs (4 trades), and `quant-trading --help` lists the full CLI. Dependencies were taken from the existing environment (`--no-deps`).
-- `python -c "import quant_trading"`: OK (version 0.1.0).
+- Doctests `python -m pytest -q quant_trading/config/settings.py quant_trading/data/synthetic.py --doctest-modules`: **39 passed**.
 
 ### Observations / caveats (not failures)
 
