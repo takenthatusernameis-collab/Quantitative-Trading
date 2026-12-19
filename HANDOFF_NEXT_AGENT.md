@@ -1,4 +1,43 @@
-## Session 2026-12-19 (forty-sixth) — state re-verified green at HEAD 1b7a7da == origin/main; no new assignment; no code change
+## Session 2026-12-19 (forty-seventh) — full default suite green in this environment at HEAD 46e6adf == origin/main; no new assignment; no code change
+
+### What changed
+
+Nothing. No source, test, or config files were modified. Only this handoff file was edited to record current state; the edit is **uncommitted** (commit not explicitly authorized). Working tree: `HANDOFF_NEXT_AGENT.md` modified only, otherwise clean. HEAD `46e6adf` == `origin/main`; branch `main` up to date. The two newest commits (`1b7a7da`, `46e6adf`) are handoff-file-only (control-marker — not counted as project progress).
+
+### What was actually verified (this session)
+
+- `git status --short`: only `M HANDOFF_NEXT_AGENT.md`; HEAD `46e6adf` == `origin/main`; branch `main` up to date.
+- `python -m pytest -q tests/test_readme.py tests/test_synthetic.py tests/test_data_providers.py --doctest-modules quant_trading/data/providers.py`: **141 passed**.
+- `python -m pytest -q tests/test_repository_integrity.py`: **53 passed, 3 skipped**.
+- `python -m pytest -q tests/` (full default suite): **15052 passed, 16 skipped, 191 deselected, 0 failed** in ~13 min, `EXIT:0`. Single warning is an unrelated protobuf `datetime.utcfromtimestamp` DeprecationWarning from a third-party package, not project code.
+- Smoke import `import quant_trading`: OK.
+- `grep` for TODO/FIXME/XXX/HACK in `quant_trading/`: **no matches** — no tracked source gaps.
+- Repository inspected end to end: every registered strategy has an example script, a `Test<ClassName>` in `tests/test_strategies_examples.py`, and a description; degenerate-dataset numerical edge-case coverage exists; README strategy-count claim is pinned by `test_strategy_registry_coverage.py`. No demonstrated gap, bug, or incomplete feature exists.
+
+### What remains unresolved
+
+- No pre-authorized substantive work remains. The codebase is verified green in this environment. Awaiting a new user assignment.
+- `ruff check`, `black --check`, `mypy quant_trading` could not be run (dev tooling not installed; installing requires separate approval).
+
+### Approaches already failed / constraints (do not repeat)
+
+- Do NOT set `DEFAULT_END_DATE = datetime.now()`: prior attempt broke `engine.py` doctests and still left 27 failures; reverted.
+- Do NOT widen the finite-close filter to drop all non-finite OHLCV values unless separately intended/documented/re-verified.
+- Do NOT add entries to any allowlist; do NOT weaken validations.
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+- Do NOT commit unless explicitly authorized.
+
+### Precise next task
+
+1. Confirm `git status` is clean (or only `M HANDOFF_NEXT_AGENT.md`) at HEAD `46e6adf` == `origin/main`.
+2. No further code change is required unless the user assigns a new task; the codebase is verified green. Await a new user assignment.
+3. Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+4. If a fresh environment is used, install `numpy pandas pytest hypothesis scipy scikit-optimize yfinance matplotlib` before running tests (ruff/black/mypy require separate approval).
+
+### Evidence/constraints
+
+- Verified this session: HEAD `46e6adf` == `origin/main`; focused checks 141 passed; integrity 53 passed/3 skipped; full suite 15052 passed/16 skipped/191 deselected/0 failed, EXIT 0; no TODOs/FIXMEs in source; smoke import OK.
+- Prior verified baseline (with optional deps installed): full default ~15744 passed / 17 skipped / 191 deselected / 0 failed; ruff/black/mypy clean; all 75 examples exit 0.
 
 ### What changed
 
