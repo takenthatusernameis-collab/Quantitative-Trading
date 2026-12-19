@@ -2,11 +2,11 @@
 
 ### What changed
 
-No code changes in this session. The lazy synthetic provider fix and its two regression tests (`test_lazy_synthetic_provider_covers_requested_start`, `test_lazy_synthetic_provider_covers_start_only_window`) remain committed on `main` at `d00fea9` (`quant_trading/data/providers.py` +9/-2, `tests/test_data_providers.py` +60). HEAD is `fbdc829` (includes `d00fea9`; this session's commit `fbdc829` only trimmed this handoff file); working tree is clean; branch is up to date with `origin/main`.
+No code changes in this session. The lazy synthetic provider fix and its two regression tests (`test_lazy_synthetic_provider_covers_requested_start`, `test_lazy_synthetic_provider_covers_start_only_window`) remain committed on `main` at `d00fea9` (`quant_trading/data/providers.py` +9/-2, `tests/test_data_providers.py` +60). HEAD is `5e25d0c` (includes `d00fea9`; `5e25d0c` only trimmed this handoff file relative to `fbdc829`); working tree is clean; branch is up to date with `origin/main`.
 
 ### What was actually verified (this session)
 
-- `git status`: clean; HEAD `fbdc829` includes `d00fea9`; branch up to date with `origin/main`.
+- `git status`: clean; HEAD `5e25d0c` includes `d00fea9`; branch up to date with `origin/main`.
 - Focused regression tests `python -m pytest -q tests/test_data_providers.py -k "covers_requested_start or covers_start_only"`: **3 passed**.
 
 ### Prior verified baseline (unchanged since last session, tree is clean)
@@ -32,7 +32,7 @@ No code changes in this session. The lazy synthetic provider fix and its two reg
 
 ### Precise next task
 
-1. Confirm `git status` is clean and HEAD includes `d00fea9` (fix committed). (Done this session: HEAD `fbdc829`.)
+1. Confirm `git status` is clean and HEAD includes `d00fea9` (fix committed). (Done this session: HEAD `5e25d0c`.)
 2. No new failure is reported. Close this session: focused verification passed (3 tests). Do not regenerate `baseline.json` or add CI/workflows without explicit approval.
 3. Optional `fetch_latest` follow-up (item in "What remains unresolved") is the only remaining work, but it requires a separate decision/authorization and a reported failure to reproduce. Do not start it without explicit approval.
 4. Optionally commit this updated handoff file if explicitly authorized.
