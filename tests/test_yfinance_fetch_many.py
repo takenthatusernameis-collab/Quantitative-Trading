@@ -638,6 +638,29 @@ def test_fetch_latest_delegates_to_fetch(monkeypatch: pytest.MonkeyPatch) -> Non
     assert captured["start"] == captured["end"] - timedelta(days=2)
 
 
+def test_fetch_latest_returns_newest_bar_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """fetch_latest returns only the newest bar per symbol (not the full window)."""
+    provider = YFinanceProvider(cache_dir="")
+    df = pd.DataFrame(
+        {"close": [100.0, 101.0]},
+        index=pd.DatetimeIndex(["2024-01-01 09:30:00", "2024-01-01 09:31:00"]),
+    )
+    fetched = FetchResult()
+    fetched.data["AAPL"] = MarketData(
+        symbol="AAPL", data=df, source="yfinance", fetched_at=datetime(2024, 1, 1, 9, 31)
+    )
+
+    def fake_fetch(*a: Any, **k: Any) -> FetchResult:
+        return fetched
+
+    monkeypatch.setattr(provider, "fetch", fake_fetch)
+    result = provider.fetch_latest(["AAPL"])
+    assert "AAPL" in result.data
+    assert len(result.data["AAPL"].data) == 1
+    assert float(result.data["AAPL"].data["close"].iloc[0]) == 101.0
+
+
+
 # ---------------------------------------------------------------------------
 # Tests for AlphaVantageProvider offline helpers (cache, _request_key)
 # ---------------------------------------------------------------------------

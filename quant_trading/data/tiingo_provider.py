@@ -16,7 +16,7 @@ import requests
 
 from quant_trading.utils.logging import get_logger
 
-from .providers import DataProvider, FetchResult, MarketData
+from .providers import DataProvider, FetchResult, MarketData, _latest_only
 
 logger = get_logger(__name__)
 
@@ -643,7 +643,8 @@ class TiingoProvider(DataProvider):
 
         Returns:
             A :class:`FetchResult` containing successful data, hard errors,
-            and symbols that returned no data.
+            and symbols that returned no data. Only the newest bar per symbol
+            is returned (not the full window).
 
         Examples:
             >>> from quant_trading.data.tiingo_provider import TiingoProvider
@@ -654,7 +655,12 @@ class TiingoProvider(DataProvider):
         """
         end = datetime.now()
         start = end - timedelta(days=5)
-        return self.fetch(symbols, start=start, end=end, interval="1d")
+        result = self.fetch(symbols, start=start, end=end, interval="1d")
+
+        # Return only the newest bar per symbol, consistent with the
+        # DataProvider.fetch_latest contract (latest bar without pulling a
+        # full history window).
+        return _latest_only(result)
 
 
 def create_tiingo_provider(

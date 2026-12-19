@@ -2,11 +2,13 @@
 
 import os
 import pickle
+import pandas as pd
+import pytest
 import time
 from datetime import datetime
 from unittest.mock import patch
 
-from quant_trading.data.providers import FetchResult
+from quant_trading.data.providers import FetchResult, MarketData
 from quant_trading.data.tiingo_provider import TiingoProvider
 
 
@@ -411,3 +413,25 @@ def test_tiingo_provider_fetch_latest() -> None:
     # Just verify it runs without error (will return missing without API)
     result = provider.fetch_latest(["AAPL"])
     assert result.has_missing or result.has_errors or result.is_success
+
+
+def test_tiingo_fetch_latest_returns_newest_bar_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """fetch_latest returns only the newest bar per symbol (not the full window)."""
+    provider = TiingoProvider(api_key="test")
+    df = pd.DataFrame(
+        {"close": [186.0, 187.0]},
+        index=pd.DatetimeIndex(["2024-01-01", "2024-01-02"]),
+    )
+    fetched = FetchResult()
+    fetched.data["AAPL"] = MarketData(
+        symbol="AAPL", data=df, source="tiingo", fetched_at=datetime(2024, 1, 2)
+    )
+    fetched.errors["BAD"] = ValueError("boom")
+    fetched.missing = ["UNKNOWN"]
+    monkeypatch.setattr(provider, "fetch", lambda *a, **k: fetched)
+    result = provider.fetch_latest(["AAPL", "BAD", "UNKNOWN"])
+    assert "AAPL" in result.data
+    assert len(result.data["AAPL"].data) == 1
+    assert float(result.data["AAPL"].data["close"].iloc[0]) == 187.0
+    assert "BAD" in result.errors
+    assert result.missing == ["UNKNOWN"]

@@ -425,6 +425,31 @@ class FetchResult:
         return cls(data=restored_data, errors=restored_errors, missing=missing)
 
 
+def _latest_only(result: FetchResult) -> FetchResult:
+    """Return a copy of ``result`` with only the newest bar per symbol.
+
+    Symbols whose frame is empty or missing are recorded as ``missing``;
+    existing errors and missing entries are preserved unchanged.
+    """
+    latest = FetchResult()
+    latest.errors = dict(result.errors)
+    latest.missing = list(result.missing)
+    for symbol, market_data in result.data.items():
+        frame = market_data.data
+        if frame is None or frame.empty:
+            if symbol not in latest.missing:
+                latest.missing.append(symbol)
+            continue
+        latest.data[symbol] = MarketData(
+            symbol=symbol,
+            data=frame.iloc[[-1]],
+            source=market_data.source,
+            fetched_at=market_data.fetched_at,
+            metadata=dict(market_data.metadata),
+        )
+    return latest
+
+
 class DataProvider(ABC):
     """Abstract base class for data providers.
 

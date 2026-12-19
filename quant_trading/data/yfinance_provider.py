@@ -10,7 +10,7 @@ import requests
 
 from quant_trading.utils.logging import get_logger
 
-from .providers import DataProvider, FetchResult, MarketData
+from .providers import DataProvider, FetchResult, MarketData, _latest_only
 
 logger = get_logger(__name__)
 
@@ -592,13 +592,13 @@ class YFinanceProvider(DataProvider):
         """Fetch the most recent market data for the given symbols.
 
         Issues a 1-minute interval fetch covering the last two days and
-        returns the resulting :class:`FetchResult`.
+        returns only the newest bar per symbol.
 
         Args:
             symbols: Tickers to fetch.
 
         Returns:
-            A :class:`FetchResult` containing the latest data.
+            A :class:`FetchResult` containing the latest bar per symbol.
 
         Examples:
             >>> isinstance(YFinanceProvider(cache_dir="/tmp/yt_latest_doc", cache_ttl_hours=1).fetch_latest(["AAPL"]), FetchResult)  # doctest: +SKIP
@@ -607,7 +607,12 @@ class YFinanceProvider(DataProvider):
         """
         end = datetime.now()
         start = end - timedelta(days=2)
-        return self.fetch(symbols, start=start, end=end, interval="1m")
+        result = self.fetch(symbols, start=start, end=end, interval="1m")
+
+        # Return only the newest bar per symbol, consistent with the
+        # DataProvider.fetch_latest contract (latest bar without pulling a
+        # full history window).
+        return _latest_only(result)
 
 
 class AlphaVantageProvider(DataProvider):
