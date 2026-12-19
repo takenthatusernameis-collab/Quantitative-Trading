@@ -1,3 +1,56 @@
+## Session 2026-12-19 (thirty-third) — added DataManager.fetch_latest
+
+> NEWEST SESSION — read this first.
+
+### What changed
+
+Added a `fetch_latest` method to `DataManager` in `quant_trading/data/providers.py:761`. Previously `DataManager` exposed `fetch` and `fetch_many` but not `fetch_latest`, even though `fetch_latest` is part of the `DataProvider` abstract contract and every provider implements it; callers had to reach into `manager.providers[0].fetch_latest(...)`. The new method mirrors `fetch`: selects a named or first provider, raises `ValueError` when no provider is available, delegates to `provider.fetch_latest(symbols)`, and caches results in memory (keyed `provider.name:latest:<request_key>`) when `use_cache=True`. Includes a doctest.
+
+Added regression tests in `tests/test_data_providers.py` and a module-level `LatestTrackingProvider` helper (which asserts `fetch` is never reached by the `fetch_latest` path):
+- `test_data_manager_fetch_latest` — delegation + cache identity
+- `test_data_manager_fetch_latest_use_cache_false_refetches`
+- `test_data_manager_fetch_latest_no_provider_raises`
+- `test_data_manager_fetch_latest_respects_provider_name`
+
+Also updated the now-stale docstring of `test_lazy_synthetic_provider_fetch_latest` (it claimed `DataManager` does not expose `fetch_latest`).
+
+### What was actually verified (this session)
+
+- `python -m pytest -q tests/test_data_providers.py -k "fetch_latest or data_manager"`: **31 passed**.
+- `python -m pytest -q --doctest-modules quant_trading/data/providers.py`: **28 passed** (includes the new `fetch_latest` doctest).
+- `python -m pytest -q tests/test_data_providers.py tests/test_synthetic.py`: **88 passed, 0 failed**.
+- `python -m ruff check quant_trading/data/providers.py tests/test_data_providers.py`: all checks passed.
+- `python -m mypy quant_trading/data/providers.py`: Success, no issues.
+- `python -m black --check quant_trading/data/providers.py tests/test_data_providers.py`: 2 files left unchanged.
+- Working tree modified (2 source/test files + this handoff file), uncommitted (commit not explicitly authorized).
+
+### What remains unresolved
+
+- No further code change required unless the user assigns a new task.
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+
+### Approaches already failed / constraints (do not repeat)
+
+- Do NOT set `DEFAULT_END_DATE = datetime.now()`: prior attempt broke `engine.py` doctests and still left 27 failures; reverted.
+- Do NOT widen the finite-close filter to drop all non-finite OHLCV values unless separately intended/documented/re-verified.
+- Do NOT add entries to any allowlist; do NOT weaken validations.
+- Keep changes minimal, reversible, source-only unless explicitly authorized; do not commit unless asked.
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+
+### Precise next task
+
+1. Confirm `git status` shows only the intended changes (`quant_trading/data/providers.py`, `tests/test_data_providers.py`, `HANDOFF_NEXT_AGENT.md`) and the tree is otherwise clean.
+2. If explicitly authorized, commit the source + test changes (and optionally this handoff file) with a concise message matching repo style; otherwise leave the tree uncommitted.
+3. No further code change is required unless the user assigns a new task; the codebase is verified green.
+
+### Evidence/constraints
+
+- `git status` before this session: clean; HEAD `dc0d3d5` == `origin/main`. After changes: working tree modified (3 files), uncommitted.
+- Prior verified baseline (with optional deps installed): default ~15730 passed / ~20 skipped / 0 failed; ruff/black/mypy clean.
+- Suggested fresh-environment command: `pip install hypothesis scipy scikit-optimize yfinance matplotlib` then rerun suites. Do not regenerate `baseline.json` or add CI/workflows without explicit approval.
+
+---
+
 ## Session 2026-12-19 (thirty-second) — baseline re-confirmed green, no new task
 
 > NEWEST SESSION — read this first.

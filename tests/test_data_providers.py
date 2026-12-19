@@ -61,6 +61,44 @@ class CountingProvider(DataProvider):
         return self.fetch(symbols)
 
 
+class LatestTrackingProvider(DataProvider):
+    """Provider that records fetch_latest calls and never touches fetch."""
+
+    def __init__(self, data: dict, name: str = "latest") -> None:
+        self._data = data
+        self._name = name
+        self.latest_calls = 0
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def fetch(
+        self,
+        symbols: list[str],
+        start: datetime | None = None,
+        end: datetime | None = None,
+        interval: str = "1d",
+    ) -> FetchResult:
+        raise AssertionError("DataProvider.fetch must not be reached by fetch_latest")
+
+    def fetch_latest(self, symbols: list[str]) -> FetchResult:
+        self.latest_calls += 1
+        result = FetchResult()
+        for symbol in symbols:
+            if symbol in self._data:
+                frame = self._data[symbol]
+                result.data[symbol] = MarketData(
+                    symbol=symbol,
+                    data=frame.iloc[[-1]],
+                    source=self.name,
+                    fetched_at=datetime.now(),
+                )
+            else:
+                result.missing.append(symbol)
+        return result
+
+
 def test_fetch_many_default_delegates_to_fetch() -> None:
     """DataProvider.fetch_many falls back to per-request fetch calls."""
     data = create_synthetic_data(["AAPL", "MSFT"], days=20)
@@ -526,10 +564,10 @@ def test_data_manager_get_provider_found() -> None:
 
 
 def test_lazy_synthetic_provider_fetch_latest() -> None:
-    """LazySyntheticProvider.fetch_latest delegates to super (lines 275-276).
+    """LazySyntheticProvider.fetch_latest returns the newest bar only.
 
-    DataManager does not expose fetch_latest directly, so we invoke it on the
-    lazily-constructed provider created via the config factory.
+    DataManager now exposes fetch_latest directly; this test still invokes it
+    on the lazily-constructed provider created via the config factory.
     """
     from quant_trading.config.settings import DataConfig
     from quant_trading.data.providers import create_data_manager_from_config
@@ -540,6 +578,56 @@ def test_lazy_synthetic_provider_fetch_latest() -> None:
     result = provider.fetch_latest(["AAPL"])
     assert "AAPL" in result.data
     assert not result.missing
+
+
+def test_data_manager_fetch_latest() -> None:
+    """DataManager.fetch_latest delegates to provider.fetch_latest and caches."""
+    data = create_synthetic_data(["AAPL", "MSFT"], days=10)
+    provider = LatestTrackingProvider(data, name="counting")
+    manager = DataManager([provider])
+
+    result = manager.fetch_latest(["AAPL", "MSFT"])
+    assert result.is_success
+    assert not result.missing
+    assert "AAPL" in result.data
+    assert "MSFT" in result.data
+    assert provider.latest_calls == 1
+
+    # Repeated call is served from cache without re-invoking the provider.
+    again = manager.fetch_latest(["AAPL", "MSFT"])
+    assert again.is_success
+    assert provider.latest_calls == 1
+
+
+def test_data_manager_fetch_latest_use_cache_false_refetches() -> None:
+    """DataManager.fetch_latest(use_cache=False) bypasses the cache."""
+    data = create_synthetic_data(["AAPL"], days=10)
+    provider = LatestTrackingProvider(data, name="counting")
+    manager = DataManager([provider])
+
+    manager.fetch_latest(["AAPL"])
+    manager.fetch_latest(["AAPL"], use_cache=False)
+    assert provider.latest_calls == 2
+
+
+def test_data_manager_fetch_latest_no_provider_raises() -> None:
+    """DataManager.fetch_latest raises ValueError when no provider available."""
+    manager = DataManager([])
+    with pytest.raises(ValueError, match="No data provider available"):
+        manager.fetch_latest(["AAPL"])
+
+
+def test_data_manager_fetch_latest_respects_provider_name() -> None:
+    """DataManager.fetch_latest can target a named provider."""
+    first = LatestTrackingProvider(create_synthetic_data(["AAPL"], days=10), name="first")
+    second = LatestTrackingProvider(create_synthetic_data(["MSFT"], days=10), name="second")
+    manager = DataManager([first, second])
+
+    result = manager.fetch_latest(["MSFT"], provider_name="second")
+    assert result.is_success
+    assert "MSFT" in result.data
+    assert second.latest_calls == 1
+    assert first.latest_calls == 0
 
 
 @pytest.mark.parametrize(

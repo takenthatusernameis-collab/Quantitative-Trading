@@ -758,6 +758,67 @@ class DataManager:
 
         return result
 
+    def fetch_latest(
+        self,
+        symbols: list[str],
+        provider_name: str | None = None,
+        use_cache: bool = True,
+    ) -> FetchResult:
+        """Fetch the latest market data using a specified or first provider.
+
+        Delegates to :meth:`DataProvider.fetch_latest` on the selected (or
+        first) provider so the latest bar is obtained without pulling a full
+        history window. Results are cached in memory (keyed by provider name
+        and symbols) when ``use_cache`` is True, so repeated calls return the
+        same :class:`FetchResult` without re-fetching.
+
+        Args:
+            symbols: Tickers to fetch the latest data for.
+            provider_name: Optional name of the provider to use.
+            use_cache: When True, return a cached result when available and
+                store new results for later reuse.
+
+        Returns:
+            A :class:`FetchResult` for the selected provider.
+
+        Raises:
+            ValueError: If no provider matches ``provider_name`` and no
+                providers are registered.
+
+        Examples:
+            >>> from quant_trading.data.providers import DataManager
+            >>> from quant_trading.data.synthetic import create_synthetic_provider
+            >>> manager = DataManager()
+            >>> manager.add_provider(create_synthetic_provider({"AAPL": 100.0}))
+            >>> result = manager.fetch_latest(["AAPL"])
+            >>> result.is_success
+            True
+            >>> "AAPL" in result.data
+            True
+
+        """
+        provider = None
+        if provider_name:
+            provider = self.get_provider(provider_name)
+        elif self.providers:
+            provider = self.providers[0]
+
+        if not provider:
+            raise ValueError("No data provider available")
+
+        req_key = provider._request_key(symbols, None, None, "1d")
+        cache_key = f"{provider.name}:latest:{req_key}"
+
+        if use_cache and cache_key in self._cache:
+            return self._cache[cache_key]
+
+        result = provider.fetch_latest(symbols)
+
+        if use_cache:
+            self._cache[cache_key] = result
+
+        return result
+
     def clear_cache(self) -> None:
         """Clear the in-memory data cache.
 
