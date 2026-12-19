@@ -1,14 +1,15 @@
-## Session 2026-12-19 (sixty-second) — tree clean at HEAD 63a5312 == origin/main; focused suites re-verified green; no new assignment
+## Session 2026-12-19 (sixty-third) — tree clean at HEAD 5bbe283 == origin/main; focused suites re-verified green; no new assignment
 
 ### What changed
 
-No source or test changes this session. The working tree is clean at HEAD `63a5312` == `origin/main`; `63a5312` is a control-marker-only commit on top of `82069a8` (the prior session's uncommitted edits are in `e0b8e0d`, a control-marker-only commit — not counted as project progress).
+No source or test changes this session. The working tree is clean at HEAD `5bbe283` == `origin/main`; `5bbe283` is a control-marker-only commit on top of `63a5312` (which itself is a control-marker-only commit on top of `82069a8` — not counted as project progress).
 
 ### What was actually verified (this session)
 
-- `git status --short`: clean; `git status -sb`: `## main...origin/main` with no ahead/behind; `git rev-parse HEAD` == `git rev-parse origin/main` == `63a531299fd30e8ebd9992732ceaf6dc36aed9d2`.
+- `git status --short`: clean; `git status -sb`: `## main...origin/main` with no ahead/behind; `git rev-parse HEAD` == `git rev-parse origin/main` == `5bbe283d3129d97cc43eb00331adcc6f802b51a0`.
 - `import quant_trading`: OK (0.1.0); Python 3.14.4.
-- `python -m pytest -q tests/test_data_providers.py tests/test_strategy_ker.py`: **95 passed** in 0.88s, EXIT 0 (74 data-provider + 21 KER equivalence tests).
+- `python -m pytest -q tests/test_data_providers.py tests/test_strategy_ker.py tests/test_file_provider.py tests/test_repository_integrity.py`: **202 passed, 12 skipped** in 25.34s, EXIT 0 (74 data-provider + 21 KER equivalence + file-provider parquet paths skipped without pyarrow + repository-integrity checks).
+- `python -m compileall -q quant_trading examples tests`: OK.
 - `pip list`: `numpy 2.5.5`, `pandas 3.1.2`, `pytest 9.2.0`, `hypothesis`, `scipy`, `scikit-optimize`, `yfinance`, `matplotlib` present; `pyarrow`, `fastparquet`, `black`, `ruff`, `mypy` absent.
 
 ### What remains unresolved
@@ -35,7 +36,7 @@ No source or test changes this session. The working tree is clean at HEAD `63a53
 ### Evidence/constraints
 
 - Full default suite at HEAD `8ffd5c2` (code = `b86e749`): 15767 passed / 20 skipped / 191 deselected / 0 failed, 777.84s, EXIT 0. The +21 over the pre-KER 15746 is `tests/test_strategy_ker.py`.
-- Focused this session: test_data_providers.py 74 + test_strategy_ker.py 21 = 95 passed, EXIT 0.
+- Focused this session: test_data_providers.py 74 + test_strategy_ker.py 21 + test_file_provider.py + test_repository_integrity.py = 202 passed / 12 skipped, EXIT 0, 25.34s.
 - Skip breakdown: 9 parquet (pyarrow/fastparquet absent) + 3 linters (black/ruff/mypy absent) + 4 `+SKIP` doctests + 4 example-context = 20.
 - `compileall` OK; HEAD == origin/main; tree clean.
 - `ker` benchmark ~57% faster than baseline; unrelated-strategy gate regressions are transient scheduler noise.
