@@ -1,3 +1,74 @@
+## Session 2026-12-19 (forty-eighth) — full default suite green; benchmark gate has one reproducible ker outlier; no code change; handoff prepared
+
+### What changed
+
+Only this handoff file was prepended with this section. No source, test, or config files were modified. Working tree: `HANDOFF_NEXT_AGENT.md` modified only (uncommitted; commit not explicitly authorized). HEAD `1006781` == `refs/remotes/origin/main` (0/0); branch `main` clean.
+
+Corrections to the forty-seventh section: (a) its `HEAD 46e6adf` is stale — `1006781` is an empty-message handoff-only commit on top; (b) its claim of an uncommitted HANDOFF edit is stale — the tree is clean and that edit is in `1006781`; (c) its `15052 passed / 16 skipped` figure was for `tests/` only, not the default suite.
+
+### What was actually verified (this session)
+
+- `git status --short`: clean before this edit; only `M HANDOFF_NEXT_AGENT.md` after it. HEAD `1006781` == `refs/remotes/origin/main`; 0/0 ahead/behind.
+- `python -m pytest -q -rs` (default `testpaths` = tests, quant_trading, benchmarks, examples; `--doctest-modules -m "not slow and not network"`): **15746 passed, 20 skipped, 191 deselected, 0 failed** in 776.47s (12:56), EXIT 0.
+- Skip breakdown (all environmental): 9 `test_file_provider.py` (pyarrow/fastparquet absent), 3 `test_repository_integrity.py` (black/ruff/mypy absent), 4 doctests marked `+SKIP` (grid_search/polygon/finnhub), 4 `test_example_scripts_run.py` (1 network-marked `run_backtest.py`, 3 synthetic-provider-context). No project test failures.
+- `python -m compileall -q quant_trading examples benchmarks` OK; `import quant_trading` OK; `pip check` shows only unrelated system packages (debian agent deps).
+- Benchmark gate `python -m benchmarks.strategy_benchmarks --number 50 --repeat 5 --baseline baseline.json --threshold 0.2`: 64 strategies. Run 1: only `ker` flagged. Run 2: `ker` + `lrc` (20.9%). Repeats: `ker` 1.7801/1.7887/1.7969/1.8259/1.7805/1.8016/1.8474 ms vs baseline 1.1181 ms (reproducible ~1.6-1.65x); `lrc` 71.80/73.31/72.64 ms vs baseline 66.10 ms (~+9-11%, in line with the suite-wide +5-15% drift; the 79.9 ms in run 2 was an outlier). `ker` code is byte-identical to baseline commit `9bd5ffa` (`git diff 9bd5ffa -- quant_trading/strategies/examples.py` empty), so no code change introduced the gap.
+- KER micro-benchmark (252-bar symbol): pandas formula 0.5416 ms vs numpy cumsum prototype 0.0796 ms (6.8x). Prototype matches the pandas formula exactly on flat/NaN/inf/period-1/short/custom-index/zero-denominator inputs; on the three benchmark symbols it differs by at most 1.67e-15 (floating summation order). `generate_signals` is 1.838 ms; the formula accounts for ~1.63 ms of it.
+- `git diff 9bd5ffa -- quant_trading/strategies/examples.py` empty; no KER or other source change this session.
+
+### What remains unresolved
+
+- `baseline.json`'s `ker` entry (1.118 ms) is not reproducible from the committed code in this environment; every other entry is within ~10% drift. Cause undetermined (stale entry vs pandas 3.1.2/numpy 2.5.5 environment). Not regenerated (prohibited without approval).
+- 20 skipped checks remain unrun: 9 parquet paths (pyarrow), 3 linter/format/type gates (black/ruff/mypy), 4 `+SKIP` doctests, 4 example-context skips. Need optional deps/approval.
+- No lint/format/type gate run (tools not installed).
+
+### Approaches already failed / constraints (do not repeat)
+
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+- Do NOT rewrite KER purely to chase the gate without a numerical-equivalence test; the only risk is a <=1.7e-15 last-bit difference, so an equivalence test is mandatory if the fast path is adopted. The prototype assumes float64-convertible input; nullable/extension dtypes need explicit handling (`na_value=np.nan`) or a guard.
+- Do NOT commit unless explicitly authorized. (The newest commits `1006781`/`46e6adf` are handoff-only control markers — not project progress.)
+- Prior constraints unchanged: no `DEFAULT_END_DATE = datetime.now()`; no widening the finite-close filter; no allowlist entries; no weakened validations.
+
+### Precise next task
+
+1. Implement the validated numpy fast path in `KaufmanEfficiencyRatioStrategy._calculate_ker` (prototype below), add an equivalence test asserting `allclose(atol=1e-12, rtol=0)` plus identical signal lists on the repo's KER fixtures (including nullable/extension dtypes if supported), run `tests/test_strategy_ker.py`, `tests/test_strategy_properties.py`, `tests/test_strategy_nan_inf_robustness.py`, then re-run the benchmark gate (expect `ker` at/below baseline and exit 0). Do not regenerate `baseline.json` without explicit approval.
+2. If the user prefers no numeric changes, instead accept the `ker` baseline as environmental and document it; do not rewrite KER.
+3. With separate approval, install pyarrow + black/ruff/mypy and run the 20 skipped checks, addressing any real findings.
+
+Prototype (drop-in body for `_calculate_ker`; `np` and `cast` are already imported in `examples.py`):
+
+```python
+def _calculate_ker(self, df: pd.DataFrame) -> pd.Series:
+    close = df["close"]
+    values = close.to_numpy(dtype="float64", copy=False)
+    n = len(values)
+    out = np.full(n, np.nan, dtype="float64")
+    if n <= self.period:
+        return pd.Series(out, index=close.index)
+    net = np.full(n, np.nan, dtype="float64")
+    net[self.period:] = np.abs(values[self.period:] - values[:-self.period])
+    diff = np.abs(np.diff(values))
+    cs = np.concatenate(([0.0], np.cumsum(diff)))
+    path = np.full(n, np.nan, dtype="float64")
+    path[self.period:] = cs[self.period:] - cs[:-self.period]
+    ker = np.full(n, np.nan, dtype="float64")
+    valid = ~np.isnan(path) & ~np.isnan(net) & (path != 0)
+    ker[valid] = net[valid] / path[valid]
+    ker[path == 0] = 0.0
+    ker[np.isinf(ker)] = np.nan
+    return pd.Series(ker, index=close.index)
+```
+
+Note: the early return must build a Series (the first draft returned a raw array); the current implementation's `cast(pd.Series, ...)` pattern should be preserved. For nullable dtypes, use `close.to_numpy(dtype="float64", na_value=np.nan, copy=False)` or guard non-numpy dtypes.
+
+### Evidence/constraints
+
+- Full default suite: 15746 passed / 20 skipped / 191 deselected / 0 failed (776.47s), EXIT 0.
+- Benchmarks: 2 full runs + 5x ker + 3x lrc; ker reproducible outlier, lrc ~+10% drift.
+- Prototype equivalence: exact on 7 edge-case classes; <=1.67e-15 on benchmark data; 6.8x formula speedup.
+
+---
+
 ## Session 2026-12-19 (forty-seventh) — full default suite green in this environment at HEAD 46e6adf == origin/main; no new assignment; no code change
 
 ### What changed
