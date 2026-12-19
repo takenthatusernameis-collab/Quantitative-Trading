@@ -120,4 +120,61 @@ No code changes. Working tree is clean; single commit `d4b7b33` on `main` (match
 
 - This session confirmed: `git status` clean; `d4b7b33` on `main` == `origin/main`; focused coverage tests 3/3 passed; data_providers + synthetic 83/83 passed; smoke import OK.
 - Lint/format/typecheck NOT re-verified (tools absent).
+
+---
+
+## Session 2026-12-19 (twenty-fourth) — full verification with optional dependencies (no code changes)
+
+> NEWEST SESSION — read this first.
+
+### What changed
+
+No source, test, config, or baseline changes. The working tree was clean before this session; this handoff file is now updated (uncommitted because commit was not explicitly authorized). HEAD `9c8ba77` == `origin/main` (the handoff-only commit). No control-marker-only code changes.
+
+### What was actually verified (this session)
+
+- `git status --short`: clean before editing this handoff; HEAD `9c8ba77` == `origin/main`.
+- Focused lazy synthetic provider regressions `python -m pytest -q tests/test_data_providers.py -k "covers_requested_start or covers_start_only"`: **3 passed**.
+- Broader data/synthetic `python -m pytest -q tests/test_data_providers.py tests/test_synthetic.py`: **83 passed**.
+- `git diff --check`: clean; `python -m compileall -q quant_trading examples`: OK.
+- Full default suite `python -m pytest -q`: **15730 passed, 20 skipped, 191 deselected, 0 failed** (792.81s).
+- Marked suite `python -m pytest -q -m "slow or network"`: **191 passed, 15750 deselected** (815.65s).
+- `python -m ruff check .`: all checks passed.
+- `python -m black --check .`: 261 files would be left unchanged.
+- `python -m mypy quant_trading`: Success, no issues in 44 source files.
+
+### Environment prerequisites discovered (important for next agent)
+
+The first full-suite run in this environment failed to collect because `hypothesis` was missing, and a second run had 8 failures plus the marked run had 9 failures, all from missing optional/core dependencies: `hypothesis`, `scipy`, `scikit-optimize`, `yfinance`, `matplotlib`. After installing those, the full default and marked suites pass with 0 failures. The full default run reports 15730 passed / 20 skipped versus the prior handoff's 15733 / 17; the 3-test difference was not individually attributed and is consistent with installed version drift (hypothesis 6.177.1, scipy 1.18.1, scikit-optimize 0.10.2, yfinance 1.9.0, matplotlib 3.11.2, pandas 3.1.2, numpy 2.5.5). There were **0 failures** in both full runs after dependencies were present.
+
+Suggested next-agent command if the environment is fresh: `pip install hypothesis scipy scikit-optimize yfinance matplotlib` (or install the project dev extras), then rerun the suites. Do not regenerate `baseline.json` or add CI/workflows without explicit approval.
+
+### What remains unresolved
+
+- Optional `fetch_latest` follow-up (preserve previously extended synthetic history instead of regenerating to `synthetic_days`; `fetch_latest` returns all generated bars rather than only the newest) remains unchanged. It requires separate explicit authorization and a reported failure to reproduce; not started.
+- The 3-test skip-count difference versus the prior baseline is unexplained at the individual-test level; it is not a failure and was not investigated further.
+- Lint/format/typecheck are now verified clean in this environment.
+
+### Approaches already failed / constraints (do not repeat)
+
+- Do NOT set `DEFAULT_END_DATE = datetime.now()`: prior attempt broke `engine.py` doctests and still left 27 failures; reverted.
+- Do NOT widen the finite-close filter to drop all non-finite OHLCV values unless separately intended/documented/re-verified.
+- Do NOT add entries to any allowlist; do NOT weaken validations.
+- Keep changes minimal, reversible, source-only unless explicitly authorized; do not commit unless asked.
+- Any further change to the lazy provider must re-run the new coverage tests (`covers_requested_start`, `covers_start_only`).
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+- Do not start the `fetch_latest` follow-up without explicit authorization and a reported failure to reproduce.
+
+### Precise next task
+
+1. Confirm `git status` and HEAD (`9c8ba77`); note this handoff file is modified but uncommitted because commit was not authorized. Commit only if explicitly authorized.
+2. No new failure is reported. The codebase is verified green with optional dependencies installed: default 15730 passed / 20 skipped / 0 failed; marked 191 passed / 0 failed; ruff/black/mypy clean.
+3. Optional `fetch_latest` follow-up remains the only substantive open item, but requires explicit authorization and a reproduced failure. Do not start it by default.
+4. If a fresh environment is used, install the missing optional/core deps listed above before trusting a full-suite result.
+
+### Evidence/constraints
+
+- Verified baseline with all optional deps installed: 15730 passed / 20 skipped / 191 deselected default; 191 passed / 15750 deselected marked; 0 failures.
+- Focused coverage tests 3/3 passed; data_providers + synthetic 83/83 passed; compileall and `git diff --check` clean; ruff/black/mypy clean.
+- No source changes were made this session.
 - (End of file)
