@@ -11448,10 +11448,35 @@ class KaufmanEfficiencyRatioStrategy(Strategy):
 
     def _calculate_ker(self, df: pd.DataFrame) -> pd.Series:
         close = df["close"]
-        net = (close - close.shift(self.period)).abs()
-        path = close.diff().abs().rolling(window=self.period).sum()
-        ker = net / path
-        return cast(pd.Series, ker.mask(path == 0, 0.0).replace([np.inf, -np.inf], np.nan))
+        values = close.to_numpy(dtype="float64", na_value=np.nan, copy=False)
+        n = len(values)
+        out = np.full(n, np.nan, dtype="float64")
+        if n <= self.period:
+            return pd.Series(out, index=close.index)
+        net = np.full(n, np.nan, dtype="float64")
+        net[self.period:] = np.abs(values[self.period:] - values[:-self.period])
+        diff = np.abs(np.diff(values))
+        # pandas rolling(window=period).sum() reports NaN whenever the window
+        # contains a NaN or the sum overflows to a non-finite value. Track NaN
+        # presence per window and coerce non-finite sums to NaN so the fast
+        # path matches the pandas reference formula exactly.
+        diff_safe = np.where(np.isnan(diff), 0.0, diff)
+        cs = np.concatenate(([0.0], np.cumsum(diff_safe)))
+        raw_path = cs[self.period:] - cs[:-self.period]
+        isnan_diff = np.isnan(diff)
+        nan_cum = np.concatenate(([0], np.cumsum(isnan_diff)))
+        window_has_nan = (nan_cum[self.period:] - nan_cum[:-self.period]) > 0
+        path = np.full(n, np.nan, dtype="float64")
+        segment = raw_path.copy()
+        segment[window_has_nan] = np.nan
+        segment[~np.isfinite(raw_path)] = np.nan
+        path[self.period:] = segment
+        ker = np.full(n, np.nan, dtype="float64")
+        valid = ~np.isnan(path) & ~np.isnan(net) & (path != 0)
+        ker[valid] = net[valid] / path[valid]
+        ker[path == 0] = 0.0
+        ker[np.isinf(ker)] = np.nan
+        return pd.Series(ker, index=close.index)
 
     def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         signals: list[Signal] = []

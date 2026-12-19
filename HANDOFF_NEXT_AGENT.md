@@ -1,4 +1,49 @@
-## Session 2026-12-19 (forty-eighth) — full default suite green; benchmark gate has one reproducible ker outlier; no code change; handoff prepared
+## Session 2026-12-19 (forty-ninth) — KER numpy fast path implemented; benchmark gate exit 0 with ker 58% faster than baseline; full focused suites green
+
+### What changed
+
+- `quant_trading/strategies/examples.py` — rewrote `KaufmanEfficiencyRatioStrategy._calculate_ker` as a numpy fast path (drop-in body; `np`, `cast`, `pd` already imported). Replaces the pandas `shift`/`diff`/`rolling` formula with vectorized `cumsum`. Leading `n <= period` bars return an all-NaN Series; zero-path windows map to 0.0; non-finite results map to NaN. Preserves the `cast`-style return contract via `pd.Series(..., index=close.index)`.
+- `tests/test_strategy_ker.py` — new equivalence suite (21 tests): fast path vs pandas reference with `np.allclose(atol=1e-12, rtol=0, equal_nan=True)` plus identical `isna` pattern; identical signal lists from `generate_signals`; edge cases (flat, monotonic, choppy, period-1, short, NaN, ±inf, custom index, zero-denominator, nullable `Float64` with/without `<NA>`, 252-bar randomized).
+
+### What was actually verified (this session)
+
+- `git status --short`: clean before changes; after changes only `M quant_trading/strategies/examples.py` and `?? tests/test_strategy_ker.py`. HEAD `1006781` == `refs/remotes/origin/main`; branch `main` clean otherwise.
+- `python -m pytest -q tests/test_strategy_ker.py`: **21 passed**.
+- `python -m pytest -q tests/test_strategy_properties.py tests/test_strategy_nan_inf_robustness.py tests/test_strategies_examples.py::TestKaufmanEfficiencyRatioStrategy`: **1706 passed, 0 failed** (~15s).
+- `python -m compileall -q quant_trading examples benchmarks` OK; `import quant_trading` OK.
+- Benchmark gate `python -m benchmarks.strategy_benchmarks --number 50 --repeat 5 --baseline baseline.json --threshold 0.2`: **EXIT 0**, "No regressions detected (threshold: 20%)". `ker: IMPROVEMENT - 58.0% faster (1.1181ms -> ~0.47ms)` across repeated runs; baseline.json **not regenerated** (prohibited without approval). All other strategies within ±20% (suite-wide environmental drift; `vol` flaked +20.7% once then +12.3% — unrelated to KER, scheduler noise).
+
+### What remains unresolved
+
+- `baseline.json`'s `ker` entry (1.118 ms) still not reproducible from committed code in this environment; now moot since `ker` is an improvement, not a regression. Not regenerated (prohibited without approval).
+- 20 skipped checks remain unrun: 9 parquet paths (pyarrow), 3 linter/format/type gates (black/ruff/mypy), 4 `+SKIP` doctests, 4 example-context skips. Need optional deps/approval.
+- No lint/format/type gate run (tools not installed).
+- Working-tree changes (examples.py + new test file + this handoff) are **uncommitted** (commit not explicitly authorized).
+
+### Approaches already failed / constraints (do not repeat)
+
+- First-draft numpy prototype (`path = cs[period:] - cs[:-period]` with raw cumsum) **diverged from pandas on `±inf` inputs**: pandas `rolling(window).sum()` reports NaN for any window containing `inf` or overflowing to non-finite (even `rolling(1).sum([inf]) = nan`). Fixed by tracking NaN presence per window (`nan_cum`) and coercing non-finite `raw_path` segments to NaN. Verified equivalence on all edge-case classes including `±inf`.
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+- Do NOT commit unless explicitly authorized. (Newest commits `1006781`/`46e6adf` are handoff-only control markers — not project progress.)
+- Prior constraints unchanged: no `DEFAULT_END_DATE = datetime.now()`; no widening the finite-close filter; no allowlist entries; no weakened validations.
+- The simple prototype from the forty-eighth handoff must NOT be used as-is; it fails on `inf` inputs. Use the NaN-window-tracking version now in `examples.py`.
+
+### Precise next task
+
+1. Confirm `git status` shows only `quant_trading/strategies/examples.py`, `tests/test_strategy_ker.py`, and `HANDOFF_NEXT_AGENT.md` modified at HEAD `1006781 == origin/main`.
+2. Re-run the focused checks above (21 passed; 1706 passed; benchmark gate exit 0 with `ker` improvement) to re-confirm after any environment change.
+3. If explicitly authorized, commit the three changed files with a concise message matching repo style; otherwise leave the tree uncommitted.
+4. With separate approval, install pyarrow + black/ruff/mypy and run the 20 skipped checks, addressing any real findings.
+5. No further code change is required unless the user assigns a new task.
+
+### Evidence/constraints
+
+- Focused tests: test_strategy_ker.py 21 passed; properties+robustness+KER-examples 1706 passed, 0 failed.
+- Benchmark gate: EXIT 0; `ker` IMPROVEMENT ~58% faster than baseline both runs; baseline.json unchanged.
+- Full default suite was green in the prior session (15746 passed / 20 skipped / 0 failed); this session's change touches only KER and is covered by the focused suites above.
+
+---
+
 
 ### What changed
 
