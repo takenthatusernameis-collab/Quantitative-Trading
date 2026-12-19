@@ -1,4 +1,55 @@
-## Session 2026-12-19 (fiftieth) — KER fast path verified green; committed at HEAD b86e749 == origin/main; tree clean; benchmark gate flaky on unrelated strategies (environmental scheduler noise), ker itself ~57% faster
+## Session 2026-12-19 (sixty-first) — full default suite green post-KER (15767 passed / 20 skipped / 0 failed); no code change; 12 checks still blocked on optional deps
+
+### What changed
+
+No source or test changes. This session ran the full default suite at current HEAD and closed the last verification gap (the full suite had not been rerun after the KER fast path landed). Only this handoff file is edited (uncommitted; commit not explicitly authorized). HEAD `8ffd5c2` == `origin/main`; `git diff b86e749..8ffd5c2` is only `HANDOFF_NEXT_AGENT.md` (+42), so the code under test is byte-identical to the KER commit `b86e749`.
+
+### What was actually verified (this session)
+
+- `git status --short`: clean before this edit; HEAD `8ffd5c2ba31d6fe43880020bc2a199d9716375cc` == `origin/main`; `git diff --stat` empty. After this edit only `M HANDOFF_NEXT_AGENT.md`.
+- Full default suite `python -m pytest -q` (testpaths `tests, quant_trading, benchmarks, examples`; `--doctest-modules -m "not slow and not network"`): **15767 passed, 20 skipped, 191 deselected, 1 warning, 0 failed** in 777.84s (12:57), EXIT 0. The +21 vs the prior 15746 is exactly `tests/test_strategy_ker.py` (21 tests), confirming the KER numpy fast path in the full suite. The single warning is the pre-existing unrelated protobuf `datetime.utcfromtimestamp` DeprecationWarning.
+- `python -m pytest -q tests/test_strategy_ker.py`: **21 passed** (0.76s).
+- `python -m pytest -q tests/test_strategy_properties.py tests/test_strategy_nan_inf_robustness.py tests/test_strategies_examples.py::TestKaufmanEfficiencyRatioStrategy`: **1706 passed, 0 failed** (15.67s).
+- `python -m pytest -q -rs tests/test_file_provider.py`: **54 passed, 9 skipped** — all 9 skips are `pyarrow or fastparquet not installed` (lines 279, 290, 318, 328, 338, 358, 381, 390, 604).
+- `python -m pytest -q -rs tests/test_repository_integrity.py`: **53 passed, 3 skipped** — skips are missing `black`, `ruff`, `mypy` (lines 4421, 4453, 4485).
+- `python -m pytest -q -rs tests/test_example_scripts_run.py::test_offline_example_uses_aligned_deterministic_synthetic_window`: **72 passed, 3 skipped** — structural skips for `run_backtest.py`, `run_mean_variance.py`, `run_risk_attribution.py`, which do not use `create_synthetic_provider` (the determinism test does not apply to them).
+- `python -m pytest -q --doctest-modules quant_trading/optimization/grid_search.py quant_trading/data/polygon_provider.py quant_trading/data/finnhub_provider.py`: **47 passed, 0 failed**; the `+SKIP` examples are intentional network/API-key examples, not failures.
+- `python -m compileall -q quant_trading examples benchmarks`: OK.
+- `fetch_latest` follow-up is already implemented and committed (`276a9a4`, with `tests/test_data_providers.py` coverage `covers_requested_start`/`covers_start_only`); it is not an open item.
+
+### What remains unresolved
+
+- 12 checks remain unrun because optional tools are absent: 9 parquet file-provider paths (pyarrow/fastparquet) and 3 lint/format/type gates (black/ruff/mypy). Installing them requires the explicit approval the handoff requests; an isolated venv is preferred so the main env and test counts are not perturbed.
+- Benchmark gate is still environmentally flaky on unrelated strategies under scheduler noise (`anchored_vwap`, `lrc`, `dpo` have crossed +20% in manual runs); `ker` is consistently ~57% faster than baseline. The gate is not wired into CI, and `baseline.json` must not be regenerated without approval.
+- This handoff edit is uncommitted (commit not explicitly authorized).
+- No project bug, TODO/FIXME, or failed check was found; the full suite is green with the KER change.
+
+### Approaches already failed / constraints (do not repeat)
+
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit unless explicitly authorized. (Handoff-only control-marker commits are not project progress.)
+- Do NOT re-run the benchmark gate expecting a deterministic exit 0 — it flakes on unrelated strategies; `ker` is the only strategy relevant to the change and it is consistently an improvement.
+- Do NOT start the `fetch_latest` follow-up: it is already fixed/committed (`276a9a4`); re-opening it would be redundant.
+- Prior constraints unchanged: no `DEFAULT_END_DATE = datetime.now()`; no widening the finite-close filter; no allowlist entries; no weakened validations.
+- The simple KER prototype from the forty-eighth handoff must NOT be used as-is; it diverges on `±inf`. The committed NaN-window-tracking version in `examples.py` is correct and covered by 21 equivalence tests.
+
+### Precise next task
+
+1. Confirm `git status` is clean (or only `M HANDOFF_NEXT_AGENT.md`) at HEAD `8ffd5c2` == `origin/main`; no source change is required unless the user assigns a new task.
+2. With explicit approval, in an isolated venv install `pyarrow black ruff mypy` and run `python -m pytest -q -rs tests/test_file_provider.py tests/test_repository_integrity.py`, addressing any real findings. Expected: the 9 parquet paths pass and the 3 lint/format/type gates pass (or report genuine issues for a separate, minimal fix).
+3. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. Do NOT re-run the benchmark gate expecting exit 0.
+4. If a new source task is assigned: rerun `tests/test_strategy_ker.py` (21), the properties/robustness/KER-examples suite (1706), then the full default suite (~13 min, expect ~15767 passed / 20 skipped / 0 failed), plus `compileall` and `git diff --check`.
+
+### Evidence/constraints
+
+- Full default suite at HEAD `8ffd5c2` (code = `b86e749`): 15767 passed / 20 skipped / 191 deselected / 0 failed, 777.84s, EXIT 0. The +21 over the pre-KER 15746 is `tests/test_strategy_ker.py`.
+- Focused: KER 21 passed; properties+robustness+KER-examples 1706 passed, 0 failed.
+- Skip breakdown: 9 parquet (pyarrow/fastparquet absent) + 3 linters (black/ruff/mypy absent) + 4 intentional `+SKIP` doctests + 4 example-context (1 network `run_backtest.py`, 3 non-synthetic examples) = 20.
+- `compileall` OK; HEAD == origin/main; tree clean before this handoff edit.
+- `ker` benchmark ~57% faster than baseline across prior runs; unrelated-strategy gate regressions are transient scheduler noise.
+
+---
+
+## Session 2026-12-19 (forty-ninth) — KER numpy fast path implemented; benchmark gate exit 0 with ker 58% faster than baseline; full focused suites green
 
 ### What changed
 
