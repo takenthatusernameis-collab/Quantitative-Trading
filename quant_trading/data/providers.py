@@ -41,7 +41,7 @@ __all__ = [
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
@@ -1046,6 +1046,18 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
                     # before the generated range.
                     days_gen = max(days_gen, (end_gen.date() - start.date()).days + 1)
 
+                if self._initialized:
+                    assert self._end_gen is not None and self._days_gen is not None
+                    cached_start = self._end_gen - timedelta(days=self._days_gen - 1)
+                    requested_start = start or cached_start
+                    requested_end = end or self._end_gen
+                    if (
+                        requested_end <= self._end_gen
+                        and requested_start >= cached_start
+                        and set(symbols) <= set(self._symbols or [])
+                    ):
+                        return
+
                 regenerate = (
                     not self._initialized
                     or set(symbols) != set(self._symbols or [])
@@ -1121,8 +1133,22 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
                 # synthetic_days. Read the newest bar directly from the
                 # generated data instead of delegating to fetch(), which would
                 # re-run _ensure_initialized with no end and shrink the span.
-                if not self._initialized or set(symbols) != set(self._symbols or []):
+                if not self._initialized:
                     self._ensure_initialized(symbols)
+                else:
+                    missing = [symbol for symbol in symbols if symbol not in self._data]
+                    if missing:
+                        from quant_trading.data.synthetic import create_synthetic_data
+
+                        assert self._end_gen is not None and self._days_gen is not None
+                        regenerate_symbols = list(self._data) + missing
+                        self._data = create_synthetic_data(
+                            symbols=regenerate_symbols,
+                            days=self._days_gen,
+                            seed=self._config.synthetic_seed,
+                            end_date=self._end_gen,
+                        )
+                        self._symbols = regenerate_symbols
                 from quant_trading.data.synthetic import SYNTHETIC_FETCHED_AT
 
                 result = FetchResult()

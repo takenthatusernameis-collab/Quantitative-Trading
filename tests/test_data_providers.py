@@ -730,6 +730,91 @@ def test_lazy_synthetic_provider_fetch_latest_preserves_extended_history() -> No
     assert provider._end_gen == horizon  # type: ignore[attr-defined]
 
 
+def test_lazy_synthetic_provider_fetch_latest_subset_preserves_cached_symbols() -> None:
+    """fetch_latest on a subset must not drop or alter the other cached symbols.
+
+    Regression: fetching the latest bar for one symbol after loading two symbols
+    regenerated the provider with only that symbol. Because synthetic data is
+    generated from a single sequential RNG, the dropped symbol's prices changed
+    on the next fetch.
+    """
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    manager = create_data_manager_from_config(
+        DataConfig(provider="synthetic", offline=True, synthetic_days=120)
+    )
+    provider = manager.providers[0]
+
+    manager.fetch(["AAPL", "MSFT"])
+    assert set(provider._data) == {"AAPL", "MSFT"}  # type: ignore[attr-defined]
+    msft_before = provider._data["MSFT"]["close"].iloc[-1]  # type: ignore[attr-defined]
+
+    latest = provider.fetch_latest(["AAPL"])
+    assert latest.is_success
+    assert len(latest.data["AAPL"].data) == 1
+
+    # The other cached symbol must still be present with unchanged prices.
+    assert set(provider._data) == {"AAPL", "MSFT"}  # type: ignore[attr-defined]
+    msft_after = provider._data["MSFT"]["close"].iloc[-1]  # type: ignore[attr-defined]
+    assert msft_after == msft_before
+
+    # A subsequent subset fetch must not regenerate and alter MSFT.
+    refetched = manager.fetch(["MSFT"]).data["MSFT"].data
+    assert refetched["close"].iloc[-1] == msft_before
+
+
+def test_lazy_synthetic_provider_fetch_subset_preserves_cached_prices() -> None:
+    """Fetching a subset must not regenerate and alter the other cached symbols."""
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    manager = create_data_manager_from_config(
+        DataConfig(provider="synthetic", offline=True, synthetic_days=120)
+    )
+    provider = manager.providers[0]
+
+    manager.fetch(["AAPL", "MSFT"])
+    aapl_before = provider._data["AAPL"]["close"].iloc[-1]  # type: ignore[attr-defined]
+    msft_before = provider._data["MSFT"]["close"].iloc[-1]  # type: ignore[attr-defined]
+
+    manager.fetch(["MSFT"])
+
+    assert set(provider._data) == {"AAPL", "MSFT"}  # type: ignore[attr-defined]
+    assert provider._data["AAPL"]["close"].iloc[-1] == aapl_before  # type: ignore[attr-defined]
+    assert provider._data["MSFT"]["close"].iloc[-1] == msft_before  # type: ignore[attr-defined]
+
+
+def test_lazy_synthetic_provider_fetch_latest_subset_preserves_extended_span() -> None:
+    """A subset fetch_latest keeps extended history and the other cached symbol."""
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    horizon = datetime(2024, 1, 1)
+    manager = create_data_manager_from_config(
+        DataConfig(
+            provider="synthetic",
+            offline=True,
+            synthetic_days=30,
+            synthetic_end_date=horizon,
+        )
+    )
+    provider = manager.providers[0]
+
+    # Extend the shared span well beyond synthetic_days for both symbols.
+    manager.fetch(["AAPL", "MSFT"], start=datetime(2023, 1, 1))
+    days_before = provider._days_gen  # type: ignore[attr-defined]
+    msft_before = provider._data["MSFT"]["close"].iloc[-1]  # type: ignore[attr-defined]
+
+    latest = provider.fetch_latest(["AAPL"])
+    assert latest.is_success
+    assert len(latest.data["AAPL"].data) == 1
+    assert set(provider._data) == {"AAPL", "MSFT"}  # type: ignore[attr-defined]
+    assert provider._data["MSFT"]["close"].iloc[-1] == msft_before  # type: ignore[attr-defined]
+    assert provider._days_gen == days_before  # type: ignore[attr-defined]
+    assert provider._end_gen == horizon  # type: ignore[attr-defined]
+
+
 def test_create_data_manager_from_config_unknown_provider() -> None:
     """create_data_manager_from_config raises ValueError for unknown provider (line 293)."""
     from quant_trading.config.settings import DataConfig
