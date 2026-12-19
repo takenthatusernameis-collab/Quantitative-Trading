@@ -815,6 +815,73 @@ def test_lazy_synthetic_provider_fetch_latest_subset_preserves_extended_span() -
     assert provider._end_gen == horizon  # type: ignore[attr-defined]
 
 
+def test_lazy_synthetic_provider_earlier_start_does_not_shrink_extended_end() -> None:
+    """Fetching an earlier start without an end must not shrink the generated span.
+
+    Regression: after extending the synthetic span past the configured end, a
+    fetch with an earlier start and ``end=None`` recomputed the generation end
+    from the configured end, discarding later bars and making ``fetch_latest``
+    return an outdated date.
+    """
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    horizon = datetime(2024, 6, 30)
+    manager = create_data_manager_from_config(
+        DataConfig(
+            provider="synthetic",
+            offline=True,
+            synthetic_days=30,
+            synthetic_end_date=datetime(2024, 1, 1),
+        )
+    )
+    provider = manager.providers[0]
+
+    # Extend the generated span past the configured end first.
+    manager.fetch(["AAPL"], start=datetime(2023, 1, 1), end=horizon)
+    end_before = provider._end_gen  # type: ignore[attr-defined]
+    latest_before = provider.fetch_latest(["AAPL"]).data["AAPL"].data.index[-1]
+
+    # Requesting an earlier start without an end must keep the generated end
+    # and the newest bar intact.
+    extended = manager.fetch(["AAPL"], start=datetime(2022, 1, 1))
+    frame = extended.data["AAPL"].data
+    assert frame.index.min() == datetime(2022, 1, 1)
+    assert frame.index.max() == horizon
+    assert provider._end_gen == end_before  # type: ignore[attr-defined]
+    assert provider.fetch_latest(["AAPL"]).data["AAPL"].data.index[-1] == latest_before
+
+
+def test_lazy_synthetic_provider_fetch_subset_extended_start_preserves_cached_symbols() -> None:
+    """Fetching a subset with an extended start must not drop cached symbols.
+
+    Regression: when a subset fetch needed a longer generated window, the
+    provider regenerated with only the requested symbols, dropping the other
+    cached symbols and replacing their data.
+    """
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    manager = create_data_manager_from_config(
+        DataConfig(provider="synthetic", offline=True, synthetic_days=120)
+    )
+    provider = manager.providers[0]
+
+    manager.fetch(["AAPL", "MSFT"], start=datetime(2023, 1, 1))
+    assert set(provider._data) == {"AAPL", "MSFT"}  # type: ignore[attr-defined]
+
+    manager.fetch(["MSFT"], start=datetime(2022, 1, 1))
+
+    assert set(provider._data) == {"AAPL", "MSFT"}  # type: ignore[attr-defined]
+    assert provider._data["AAPL"].index.min() == datetime(2022, 1, 1)  # type: ignore[attr-defined]
+    assert provider._data["AAPL"].index.max() == provider._end_gen  # type: ignore[attr-defined]
+    assert provider._data["MSFT"].index.max() == provider._end_gen  # type: ignore[attr-defined]
+
+    msft = manager.fetch(["MSFT"], start=datetime(2022, 1, 1)).data["MSFT"].data
+    assert msft.index.min() == datetime(2022, 1, 1)
+    assert msft.index.max() == provider._end_gen  # type: ignore[attr-defined]
+
+
 def test_create_data_manager_from_config_unknown_provider() -> None:
     """create_data_manager_from_config raises ValueError for unknown provider (line 293)."""
     from quant_trading.config.settings import DataConfig

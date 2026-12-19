@@ -1011,7 +1011,10 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
 
                 Data is also regenerated when the requested window extends
                 beyond what was already generated, so offline synthetic runs
-                cover the full window the backtest asks for.
+                cover the full window the backtest asks for. Once initialized,
+                the generated end date never moves backwards, so a later
+                extension remains available to ``fetch_latest`` and to windows
+                that omit ``end``.
 
                 Args:
                     symbols: Tickers that will be fetched. If different from
@@ -1036,7 +1039,14 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
 
                 configured_end = self._config.synthetic_end_date
                 base_end = configured_end or DEFAULT_END_DATE
-                end_gen = max(base_end, end) if end is not None else base_end
+                if self._initialized and self._end_gen is not None:
+                    end_gen = (
+                        max(base_end, end, self._end_gen)
+                        if end is not None
+                        else max(base_end, self._end_gen)
+                    )
+                else:
+                    end_gen = max(base_end, end) if end is not None else base_end
                 days_gen = self._config.synthetic_days
                 if start is not None:
                     # Anchor generation on the latest end date, but extend the
@@ -1065,14 +1075,21 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
                     or self._days_gen != days_gen
                 )
                 if regenerate:
+                    if self._initialized:
+                        existing_symbols = list(self._symbols or [])
+                        regenerate_symbols = existing_symbols + [
+                            symbol for symbol in symbols if symbol not in set(existing_symbols)
+                        ]
+                    else:
+                        regenerate_symbols = list(symbols)
                     data = create_synthetic_data(
-                        symbols=symbols,
+                        symbols=regenerate_symbols,
                         days=days_gen,
                         seed=self._config.synthetic_seed,
                         end_date=end_gen,
                     )
                     self._data = data
-                    self._symbols = symbols
+                    self._symbols = regenerate_symbols
                     self._initialized = True
                     self._end_gen = end_gen
                     self._days_gen = days_gen
