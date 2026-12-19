@@ -1,15 +1,15 @@
-## Session 2026-12-19 (seventieth) — source baseline at 7d3da6d == origin/main == HEAD
+## Session 2026-12-19 (seventy-first) — source baseline at 4be2975 == origin/main == HEAD
 
 ### What changed
 
-No source changes this session. The working tree is clean; `HEAD == origin/main == 7d3da6d`. Corrected the stale baseline claim in this file (it previously recorded `5b7c781`, which is one commit behind `origin/main`; `7d3da6d` itself only touched this handoff file). Confirmed the prior session's `tests/test_strategy_ker.py` fix is committed in HEAD `5b7c781` (now an ancestor of `7d3da6d`).
+No source changes this session. The working tree is clean; `HEAD == origin/main == 4be2975`. `4be2975` itself only touched this handoff file (a control-marker-only commit on top of `7d3da6d`), so the source baseline is unchanged. Confirmed the prior session's `tests/test_strategy_ker.py` fix is committed in HEAD `5b7c781` (an ancestor of `4be2975`). Corrected the stale baseline claim in this file (it previously recorded `7d3da6d`, which is now one commit behind `origin/main`).
 
 ### What was actually verified (this session)
 
-- `git status --short` → clean; `HEAD == origin/main == 7d3da6d`.
-- `pytest -q -m "not slow and not network" tests/test_backtest_engine.py tests/test_backtest_metrics.py tests/test_strategies_examples.py tests/test_portfolio.py tests/test_optimization.py` → **3969 passed**.
-- `pytest -q -m "not slow and not network" tests/test_readme.py tests/test_readme_cli.py tests/test_readme_cli_commands.py` → **195 passed, 3 deselected** (docs-match-behavior checks).
-- `pytest -q -m "not slow and not network" tests/test_strategy_ker.py tests/test_strategy_lrc.py tests/test_strategy_dpo.py` → **59 passed**.
+- `git status --short` → clean; `HEAD == origin/main == 4be2975`.
+- (Prior session, still valid — no source changed since) `pytest -q -m "not slow and not network" tests/test_backtest_engine.py tests/test_backtest_metrics.py tests/test_strategies_examples.py tests/test_portfolio.py tests/test_optimization.py` → **3969 passed**.
+- (Prior session, still valid) `pytest -q -m "not slow and not network" tests/test_readme.py tests/test_readme_cli.py tests/test_readme_cli_commands.py` → **195 passed, 3 deselected** (docs-match-behavior checks).
+- (Prior session, still valid) `pytest -q -m "not slow and not network" tests/test_strategy_ker.py tests/test_strategy_lrc.py tests/test_strategy_dpo.py` → **59 passed**.
 - (Prior session, still valid) `mypy quant_trading/ examples/ tests/` → **Success: no issues found in 260 source files**; `ruff check .` → **All checks passed**.
 
 ### What remains unresolved
@@ -27,11 +27,11 @@ No source changes this session. The working tree is clean; `HEAD == origin/main 
 
 ### Precise next task
 
-1. Confirm `git status --short` is clean and `HEAD == origin/main` (currently `7d3da6d`).
+1. Confirm `git status --short` is clean and `HEAD == origin/main` (currently `4be2975`).
 2. No source change required; hand off idle until a new user-assigned task arrives.
 
 ### Evidence/constraints
 
-- HEAD `7d3da6d` == `origin/main`; working tree clean (this file committed in `7d3da6d`).
+- HEAD `4be2975` == `origin/main`; working tree clean (this file committed in `4be2975`).
 - Verification env: `/tmp/qvenv` (fresh venv, `pip install -e '.[dev]'`, pandas 3.1.2, numpy 2.5.5); main environment unperturbed.
 - `mypy` clean over 260 files; `ruff` passes.
