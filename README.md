@@ -1850,6 +1850,11 @@ manager = DataManager([YFinanceProvider(), AlphaVantageProvider()])
 # Fetch with specific provider
 result = manager.fetch(["AAPL"], provider_name="alphavantage", interval="5m")
 
+# Fetch only the latest bar per symbol, without pulling a full history window
+latest = manager.fetch_latest(["AAPL"])
+assert latest.is_success
+assert "AAPL" in latest.data
+
 # Clear in-memory cache
 manager.clear_cache()
 ```

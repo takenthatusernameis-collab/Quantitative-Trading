@@ -430,6 +430,29 @@ def _latest_only(result: FetchResult) -> FetchResult:
 
     Symbols whose frame is empty or missing are recorded as ``missing``;
     existing errors and missing entries are preserved unchanged.
+
+    Args:
+        result: The :class:`FetchResult` to reduce to the newest bar per
+            symbol. Its ``errors`` and ``missing`` entries are preserved
+            unchanged in the returned result.
+
+    Examples:
+        >>> from quant_trading.data.providers import FetchResult, MarketData
+        >>> import pandas as pd
+        >>> result = FetchResult()
+        >>> result.data["AAPL"] = MarketData(
+        ...     symbol="AAPL",
+        ...     data=pd.DataFrame({"close": [1.0, 2.0, 3.0]}),
+        ...     source="synthetic",
+        ...     fetched_at=pd.Timestamp("2024-01-03"),
+        ... )
+        >>> latest = _latest_only(result)
+        >>> len(latest.data["AAPL"].data)
+        1
+        >>> float(latest.data["AAPL"].data["close"].iloc[0])
+        3.0
+        >>> "AAPL" not in latest.missing
+        True
     """
     latest = FetchResult()
     latest.errors = dict(result.errors)
