@@ -977,8 +977,13 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
                 base_end = configured_end or DEFAULT_END_DATE
                 end_gen = max(base_end, end) if end is not None else base_end
                 days_gen = self._config.synthetic_days
-                if start is not None and end is not None:
-                    days_gen = max(days_gen, (end - start).days + 1)
+                if start is not None:
+                    # Anchor generation on the latest end date, but extend the
+                    # history backwards far enough to cover `start`. Anchoring
+                    # only on the window length would shift the data start
+                    # forward and drop leading bars when a short window begins
+                    # before the generated range.
+                    days_gen = max(days_gen, (end_gen.date() - start.date()).days + 1)
 
                 regenerate = (
                     not self._initialized

@@ -542,6 +542,66 @@ def test_lazy_synthetic_provider_fetch_latest() -> None:
     assert not result.missing
 
 
+@pytest.mark.parametrize(
+    ("synthetic_days", "start", "end", "expected_rows"),
+    [
+        (365, datetime(2023, 1, 1), datetime(2023, 12, 30), 364),
+        (100, datetime(2023, 9, 23), datetime(2023, 12, 30), 99),
+    ],
+)
+def test_lazy_synthetic_provider_covers_requested_start(
+    synthetic_days: int,
+    start: datetime,
+    end: datetime,
+    expected_rows: int,
+) -> None:
+    """A short window starting before the generated span keeps its first bars.
+
+    Regression test: the lazy provider regenerated data anchored to the window
+    end with length max(configured_days, window_days), shifting the start
+    forward and dropping bars before the requested start.
+    """
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    cfg = DataConfig(
+        provider="synthetic",
+        offline=True,
+        synthetic_days=synthetic_days,
+    )
+    manager = create_data_manager_from_config(cfg)
+
+    result = manager.fetch(["AAPL"], start=start, end=end)
+
+    assert result.is_success
+    frame = result.data["AAPL"].data
+    assert len(frame) == expected_rows
+    assert frame.index.min() == start
+    assert frame.index.max() == end
+
+
+def test_lazy_synthetic_provider_covers_start_only_window() -> None:
+    """A start-only fetch extends history back to cover the requested start."""
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    horizon = datetime(2024, 1, 1)
+    manager = create_data_manager_from_config(
+        DataConfig(
+            provider="synthetic",
+            offline=True,
+            synthetic_days=365,
+            synthetic_end_date=horizon,
+        )
+    )
+
+    start = datetime(2023, 1, 1)
+    frame = manager.fetch(["AAPL"], start=start).data["AAPL"].data
+
+    assert frame.index.min() == start
+    assert frame.index.max() == horizon
+
+
 def test_create_data_manager_from_config_unknown_provider() -> None:
     """create_data_manager_from_config raises ValueError for unknown provider (line 293)."""
     from quant_trading.config.settings import DataConfig
