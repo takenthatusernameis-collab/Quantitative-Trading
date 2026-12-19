@@ -34,21 +34,29 @@ pip install -e ".[dev]"
 ```python
 from datetime import datetime, timedelta
 from quant_trading.backtest.engine import run_backtest
+from quant_trading.data.providers import DataManager
+from quant_trading.data.synthetic import create_synthetic_provider
 from quant_trading.strategies.examples import MovingAverageCrossover
 
 # Define strategy
 strategy = MovingAverageCrossover(fast_period=10, slow_period=30)
 
-# Run backtest
-end_date = datetime.now()
+# Deterministic, offline synthetic data (no network or API key required).
+# Use fixed dates so the output is identical on every run.
+symbols = ["AAPL", "MSFT", "GOOGL"]
+end_date = datetime(2024, 1, 1)
 start_date = end_date - timedelta(days=365)
+
+provider = create_synthetic_provider(symbols, days=365, seed=42, end_date=end_date)
+data_manager = DataManager([provider])
 
 result = run_backtest(
     strategy=strategy,
-    symbols=["AAPL", "MSFT", "GOOGL"],
+    symbols=symbols,
     start=start_date,
     end=end_date,
     initial_capital=100000.0,
+    data_manager=data_manager,
 )
 
 print(f"Total Return: {result.total_return_pct:.2f}%")

@@ -1,3 +1,53 @@
+## Session 2026-12-19 (thirty-fifth) — README Quick Start made deterministic and offline
+
+> NEWEST SESSION — read this first.
+
+### What changed
+
+Made the README "Quick Start" example (README.md:34-67) deterministic and offline-capable. Previously it used `datetime.now()` (non-deterministic output on every run) and relied on the default yfinance provider (requires network / API access), which contradicts the framework's emphasis on deterministic, reproducible backtests. The example now:
+
+- Uses fixed dates (`end_date = datetime(2024, 1, 1)`, `start_date = end_date - timedelta(days=365)`).
+- Generates offline synthetic data via `create_synthetic_provider(symbols, days=365, seed=42, end_date=end_date)`.
+- Feeds it to `run_backtest(..., data_manager=data_manager)` (a documented, supported parameter).
+
+No source or test files were touched; only `README.md` changed (11 insertions, 3 deletions).
+
+### What was actually verified (this session)
+
+- `git status --short`: clean except ` M README.md`; no other files modified.
+- Extracted the Quick Start `python` code block from the README and `ast.parse()`ed it: **valid Python**.
+- Ran the equivalent script twice from the repo dir: both exited 0 and produced **byte-identical output** (deterministic, offline, no network):
+  `Total Return: 0.48%`, `Trading Costs: 3.64`, `Sharpe Ratio: -5.38`, `Max Drawdown: -0.19%`, `Unrealized PnL: 463.77`.
+- `python -m pytest -q tests/test_readme.py`: **17 passed** (README strategy-registry sync still green).
+
+### What remains unresolved
+
+- None from this task. The Quick Start change is complete and verified.
+- No further code change is required unless the user assigns a new task; the codebase remains verified green (prior sessions: ruff/black/mypy clean, focused tests pass, smoke import OK).
+
+### Approaches already failed / constraints (do not repeat)
+
+- Do NOT set `DEFAULT_END_DATE = datetime.now()`: prior attempt broke `engine.py` doctests and still left 27 failures; reverted.
+- Do NOT widen the finite-close filter to drop all non-finite OHLCV values unless separately intended/documented/re-verified.
+- Do NOT add entries to any allowlist; do NOT weaken validations.
+- Keep changes minimal, reversible, source-only unless explicitly authorized; do not commit unless asked.
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+
+### Precise next task
+
+1. Confirm `git status` shows only ` M README.md` (this session) and the tree is otherwise clean at HEAD == `origin/main`.
+2. No further code change is required unless the user assigns a new task; the codebase is verified green.
+3. Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+4. Optionally commit `README.md` (and this handoff file) only if explicitly authorized.
+
+### Evidence/constraints
+
+- `git status`: ` M README.md` only; HEAD `07c7d32` == `origin/main`.
+- Prior verified baseline (with optional deps installed): default ~15730 passed / ~20 skipped / 0 failed; ruff/black/mypy clean.
+- Suggested fresh-environment command: `pip install hypothesis scipy scikit-optimize yfinance matplotlib` then rerun suites. Do not regenerate `baseline.json` or add CI/workflows without explicit approval.
+
+---
+
 ## Session 2026-12-19 (thirty-fourth) — prior task complete, tree clean, no new assignment
 
 > NEWEST SESSION — read this first.
