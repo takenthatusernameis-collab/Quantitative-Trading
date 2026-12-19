@@ -1,6 +1,62 @@
-## Session 2026-12-19 (thirty-fifth) — README Quick Start made deterministic and offline
+## Session 2026-12-19 (thirty-sixth) — prior task executed; README fix verified, stale fetch_latest note resolved
 
 > NEWEST SESSION — read this first.
+
+### What changed
+
+No source or test files were changed in this session. The previous agent's assigned task was confirmation of the committed README Quick Start fix (commit `0614d3a`, which includes `README.md` + this handoff). That work was independently verified.
+
+This session also confirmed that the long-stale "optional `fetch_latest` follow-up" in older handoff sections is **already fixed and committed**, so the next agent should not redo it:
+
+- `LazySyntheticProvider.fetch_latest` at `quant_trading/data/providers.py:1099` preserves extended history and returns only the newest bar.
+- `DataManager.fetch_latest` exists at `quant_trading/data/providers.py:761` (session 33).
+- Regression test `test_lazy_synthetic_provider_fetch_latest_preserves_extended_history` exists at `tests/test_data_providers.py:693`.
+- Manual reproduction: after `fetch(["AAPL"], start=2023-01-01)` with `synthetic_days=30` and `synthetic_end_date=2024-01-01`, history is 366 days; `fetch_latest` returns 1 row (newest `2024-01-01`) and `_days_gen`/`_end_gen` stay at 366/`2024-01-01`. `FETCH_LATEST_FIX_CONFIRMED`.
+
+This session edited this handoff file only; it is currently **uncommitted** (` M HANDOFF_NEXT_AGENT.md`).
+
+### What was actually verified (this session)
+
+- `git status --short`: clean before this handoff edit; HEAD `0614d3a` == `origin/main`; branch `main` up to date.
+- Extracted the Quick Start `python` block from the `## Quick Start` section of `README.md` and ran it twice from the repo root with `PYTHONPATH` set: both exited 0 and produced **byte-identical output** (`Total Return: 0.48%`, `Trading Costs: 3.64`, `Sharpe Ratio: -5.38`, `Max Drawdown: -0.19%`, `Unrealized PnL: 463.77`). Deterministic and offline (synthetic provider; no yfinance/network).
+- `python -m pytest -q tests/test_readme.py`: **17 passed**.
+- `python -m pytest -q tests/test_data_providers.py tests/test_synthetic.py`: **88 passed, 0 failed**.
+- `python -m pytest -q tests/test_data_providers.py -k "fetch_latest or covers_requested_start or covers_start_only"`: **10 passed, 59 deselected**.
+- `python -m compileall -q quant_trading examples`: OK.
+- `python -m ruff check .`: all checks passed.
+- `python -m black --check .`: 261 files left unchanged.
+- `python -m mypy quant_trading`: Success, no issues in 44 source files.
+
+### What remains unresolved
+
+- No pre-authorized substantive work. The prior README Quick Start fix is complete and committed; the `fetch_latest` follow-up is resolved. The only open item is whether the user assigns a new task or authorizes committing this handoff edit.
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+
+### Approaches already failed / constraints (do not repeat)
+
+- Do NOT set `DEFAULT_END_DATE = datetime.now()`: prior attempt broke `engine.py` doctests and still left 27 failures; reverted.
+- Do NOT widen the finite-close filter to drop all non-finite OHLCV values unless separately intended/documented/re-verified.
+- Do NOT add entries to any allowlist; do NOT weaken validations.
+- The old "optional `fetch_latest` follow-up" is RESOLVED; do not revert the history-preservation/newest-bar-only behavior or add a duplicate fix.
+- Keep changes minimal, reversible, source-only unless explicitly authorized.
+- Do NOT commit unless explicitly authorized (this session did not commit; the handoff edit is uncommitted).
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+
+### Precise next task
+
+1. Confirm `git status` shows ` M HANDOFF_NEXT_AGENT.md` (this session's handoff edit) and otherwise clean at HEAD `0614d3a` == `origin/main`. Commit the handoff edit only if explicitly authorized.
+2. No pre-authorized code change is required. The README Quick Start fix and the `fetch_latest` fix are verified green. If the user assigns a new task, use the focused checks above; run the full default suite only when a source/config change warrants it (prior baseline: ~15730 passed / ~20 skipped / 0 failed with optional deps installed).
+3. Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+4. If a fresh environment is used, install `hypothesis scipy scikit-optimize yfinance matplotlib` before trusting a full-suite result.
+
+### Evidence/constraints
+
+- Verified baseline with optional deps installed (prior sessions): default ~15730 passed / ~20 skipped / 0 failed; marked suite 191 passed / 0 failed; ruff/black/mypy clean; all 75 examples exit 0.
+- This session: clean tree before handoff edit; HEAD `0614d3a` == `origin/main`; Quick Start deterministic/offline (two identical runs); focused tests green; lint/format/typecheck clean; `fetch_latest` history-preservation fix re-confirmed by test and manual reproduction.
+- Note: older handoff sections contain stale `fetch_latest` "optional follow-up" wording; the current implementation and tests supersede it.
+- (End of file)
+
+---
 
 ### What changed
 
