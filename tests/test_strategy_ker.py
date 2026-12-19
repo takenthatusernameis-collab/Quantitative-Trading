@@ -205,6 +205,10 @@ class TestKERSignalEquivalence:
 
     def test_nan_last_close_skipped(self) -> None:
         strategy = KaufmanEfficiencyRatioStrategy(period=3)
-        df = ohlcv_from_closes("AAPL", [100.0, 100.0, 100.0, 100.0, 110.0]).copy()
-        df.iloc[-1, df.columns.get_loc("close")] = np.nan
+        df = ohlcv_from_closes(
+            "AAPL",
+            [100.0, 100.0, 100.0, 100.0, np.nan],
+            high_factor=1.001,
+            low_factor=0.999,
+        )
         assert strategy.generate_signals({"AAPL": df}) == []
