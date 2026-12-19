@@ -1,6 +1,60 @@
-## Session 2026-12-19 (twenty-eighth) — state confirmation (no changes)
+## Session 2026-12-19 (twenty-ninth) — state confirmation + fetch_latest reproduction (no code changes)
 
 > NEWEST SESSION — read this first.
+
+### What changed
+
+No code changes. Working tree is clean; HEAD `f1a88f5` == `origin/main`. No modifications.
+
+### What was actually verified (this session)
+
+- `git status --short`: clean (exit 0); HEAD `f1a88f5` == `origin/main`; branch `main` up to date.
+- Focused lazy synthetic provider regressions `python -m pytest -q tests/test_data_providers.py -k "covers_requested_start or covers_start_only"`: **3 passed**.
+- Package smoke import `import quant_trading; from quant_trading.backtest.engine import run_backtest; from quant_trading.strategies.examples import MovingAverageCrossover`: OK.
+- `python -m ruff check .`: all checks passed.
+- `python -m black --check .`: 261 files left unchanged.
+- `python -m mypy quant_trading`: Success, no issues in 44 source files.
+
+### fetch_latest issue reproduced (evidence for next agent)
+
+Reproduced the `fetch_latest` regeneration problem at `quant_trading/data/providers.py:1038`:
+
+1. `provider.fetch(["AAPL"], start=2023-01-01, end=2023-06-30)` with `synthetic_days=30` → 181 rows, `_end_gen=2024-01-01`, `_days_gen=366` (history extended to cover the window).
+2. `provider.fetch_latest(["AAPL"])` → calls `_ensure_initialized(symbols)` with no `end`, regenerates to **30 rows** (`synthetic_days`), `_days_gen=30`, index range `2023-12-03 → 2024-01-01`. The previously extended 181-row history is **discarded**, and `fetch_latest` returns all 30 generated bars rather than only the newest.
+
+This confirms the handoff's open item: `fetch_latest` should preserve previously extended synthetic history instead of regenerating to `synthetic_days`, and should return only the newest bar.
+
+### What remains unresolved
+
+- `fetch_latest` follow-up (preserve previously extended synthetic history instead of regenerating to `synthetic_days`; return only the newest bar): **reproduced but NOT started**. Requires separate explicit authorization to implement. Evidence captured above.
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+
+### Approaches already failed / constraints (do not repeat)
+
+- Do NOT set `DEFAULT_END_DATE = datetime.now()`: prior attempt broke `engine.py` doctests and still left 27 failures; reverted.
+- Do NOT widen the finite-close filter to drop all non-finite OHLCV values unless separately intended/documented/re-verified.
+- Do NOT add entries to any allowlist; do NOT weaken validations.
+- Keep changes minimal, reversible, source-only unless explicitly authorized; do not commit unless asked.
+- Any further change to the lazy provider must re-run the new coverage tests (`covers_requested_start`, `covers_start_only`).
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+- Do not start the `fetch_latest` follow-up without explicit authorization and a reported failure to reproduce. (Failure now reproduced; authorization still required.)
+
+### Precise next task
+
+1. Confirm `git status` is clean and HEAD includes the lazy provider fix/tests (done: HEAD `f1a88f5` == `origin/main`; tree clean).
+2. No new failure is reported. Baseline is green: default/focused tests pass; ruff/black/mypy clean; smoke import OK.
+3. **Next agent's candidate task**: implement the `fetch_latest` fix at `quant_trading/data/providers.py:1038` so it preserves previously extended synthetic history instead of regenerating to `synthetic_days`, and returns only the newest bar. Add a regression test in `tests/test_data_providers.py`. Re-run `python -m pytest -q tests/test_data_providers.py -k "covers_requested_start or covers_start_only"` after any lazy-provider change. **Requires explicit authorization before starting.**
+4. Optionally commit this updated handoff file if explicitly authorized.
+
+### Evidence/constraints
+
+- Prior verified baseline (with optional deps installed): default 15730 passed / 20 skipped / 191 deselected / 0 failed; marked 191 passed / 15750 deselected / 0 failed; ruff/black/mypy clean; all 75 examples exit 0.
+- This session confirmed: `git status` clean; HEAD `f1a88f5` == `origin/main`; focused coverage tests 3/3 passed; ruff/black/mypy clean; smoke import OK; `fetch_latest` regeneration issue reproduced.
+- `fetch_latest` reproduction: `fetch(start=2023-01-01, end=2023-06-30)` → 181 rows; subsequent `fetch_latest()` → 30 rows, history lost. See `quant_trading/data/providers.py:1038` and `:988-993` (`_ensure_initialized` regenerate condition).
+- (End of file)
+
+---
+
 
 ### What changed
 
