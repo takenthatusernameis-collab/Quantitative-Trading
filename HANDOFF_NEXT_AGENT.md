@@ -1,6 +1,84 @@
-## Session 2026-12-19 (fortieth) — baseline re-verified green in fresh environment at HEAD 9bd5ffa; no new assignment
+## Session 2026-12-19 (forty-first) — SyntheticProvider.fetch_latest now returns newest bar only; tree clean at HEAD 9bd5ffa == origin/main; no commit
 
 > NEWEST SESSION — read this first.
+
+### What changed
+
+Fixed a contract violation in ``SyntheticDataProvider.fetch_latest`` at
+``quant_trading/data/synthetic.py``: it previously delegated to ``fetch`` with no
+date window and returned **every generated bar**, contradicting the
+``DataProvider.fetch_latest`` / ``DataManager.fetch_latest`` contract ("latest bar
+without pulling a full history window") and ``LazySyntheticProvider.fetch_latest``
+(which returns ``frame.iloc[[-1]]`` only). It now returns only the newest bar per
+symbol and reports symbols with no data as missing (no hard error).
+
+Strengthened/replaced the regression test in ``tests/test_synthetic.py``:
+- ``test_synthetic_provider_fetch_latest`` — asserts newest-bar-only (one row,
+  newest index) plus no missing/errors.
+- ``test_synthetic_provider_fetch_latest_multiple_symbols`` — newest bar per
+  symbol for a multi-symbol request.
+- ``test_synthetic_provider_fetch_latest_unknown_symbol_missing`` — unknown
+  symbol reported as missing, no errors, partial success.
+
+No other files touched. Working tree modified (2 source/test files), **uncommitted**
+(commit not explicitly authorized). HEAD unchanged at ``9bd5ffa`` == ``origin/main``.
+
+### What was actually verified (this session)
+
+- Reproduced the bug before fixing: ``fetch_latest(['AAPL'])`` on a 10-day
+  provider returned all 10 rows instead of the newest bar.
+- After fix: returns 1 row (newest bar) for single- and multi-symbol requests;
+  unknown symbol goes to ``missing`` with no errors.
+- ``python -m pytest -q tests/test_synthetic.py --doctest-modules
+  quant_trading/data/synthetic.py``: **31 passed**.
+- ``python -m pytest -q tests/test_data_providers.py tests/test_synthetic.py``:
+  **95 passed**.
+- Smoke import ``import quant_trading; ... run_backtest; ... MovingAverageCrossover``:
+  OK. ``DataManager.fetch_latest(['AAPL'])`` end-to-end returns 1 row.
+
+### What remains unresolved
+
+- Change is **not committed** (commit requires explicit authorization). Next agent
+  may commit ``quant_trading/data/synthetic.py`` and ``tests/test_synthetic.py``
+  (and optionally this handoff file) with a concise message matching repo style.
+- ``ruff check``, ``black --check``, ``mypy quant_trading`` could not be run
+  (dev tooling not installed; handoff prohibits installing without approval).
+- Full default suite (``python -m pytest -q`` on all of tests/) timed out at
+  ~10 minutes in this session — unbounded runtime, not a failure.
+
+### Approaches already failed / constraints (do not repeat)
+
+- Do NOT set ``DEFAULT_END_DATE = datetime.now()``: prior attempt broke
+  ``engine.py`` doctests and still left 27 failures; reverted.
+- Do NOT widen the finite-close filter to drop all non-finite OHLCV values unless
+  separately intended/documented/re-verified.
+- Do NOT add entries to any allowlist; do NOT weaken validations.
+- Do NOT regenerate ``baseline.json`` or add CI/workflows without explicit approval.
+- Do NOT commit unless explicitly authorized.
+
+### Precise next task
+
+1. Confirm ``git status`` shows only ``quant_trading/data/synthetic.py`` and
+   ``tests/test_synthetic.py`` modified at HEAD ``9bd5ffa`` == ``origin/main``.
+2. Re-run the focused checks above (31 + 95 passed) to re-confirm the fix after
+   any environment change.
+3. If explicitly authorized, commit the two changed files (and optionally this
+   handoff file) with a concise message matching repo style; otherwise leave the
+   tree uncommitted.
+4. No further code change is required unless the user assigns a new task.
+
+### Evidence/constraints
+
+- Verified this session: clean tree before change; HEAD ``9bd5ffa`` ==
+  ``origin/main``; bug reproduced (10 rows) then fixed (1 row); synthetic
+  tests+doctests 31 passed; providers+synthetic 95 passed; smoke import OK.
+- Prior verified baseline: core tests 2004 passed / 3 deselected; benchmark
+  comparison no regressions; all 75 examples exit 0 (session 40th).
+- Fresh environment: install ``numpy pandas pytest hypothesis scipy
+  scikit-optimize yfinance matplotlib`` before running tests (ruff/black/mypy
+  require separate approval).
+
+## Session 2026-12-19 (fortieth) — baseline re-verified green in fresh environment at HEAD 9bd5ffa; no new assignment
 
 ### What changed
 

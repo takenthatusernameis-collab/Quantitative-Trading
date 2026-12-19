@@ -302,7 +302,11 @@ class SyntheticDataProvider(DataProvider):
     def fetch_latest(self, symbols: list[str]) -> FetchResult:
         """Fetch the latest synthetic data for the requested symbols.
 
-        Equivalent to calling :meth:`fetch` with no date window.
+        Returns only the newest bar per symbol, consistent with the
+        :meth:`DataProvider.fetch_latest` contract (latest bar without pulling a
+        full history window) and with :class:`LazySyntheticProvider.fetch_latest`.
+        The previous behaviour delegated to :meth:`fetch` with no date window and
+        returned every generated bar.
 
         Args:
             symbols: Tickers to fetch.
@@ -316,9 +320,23 @@ class SyntheticDataProvider(DataProvider):
             >>> result = provider.fetch_latest(["AAPL"])
             >>> result.is_success
             True
+            >>> len(result.data["AAPL"].data)
+            1
 
         """
-        return self.fetch(symbols)
+        result = FetchResult()
+        for symbol in symbols:
+            frame = self._data.get(symbol)
+            if frame is None or frame.empty:
+                result.missing.append(symbol)
+                continue
+            result.data[symbol] = MarketData(
+                symbol=symbol,
+                data=frame.iloc[[-1]],
+                source=self.name,
+                fetched_at=SYNTHETIC_FETCHED_AT,
+            )
+        return result
 
 
 def create_synthetic_provider(

@@ -155,11 +155,39 @@ def test_create_synthetic_provider_convenience_wrapper() -> None:
 
 
 def test_synthetic_provider_fetch_latest() -> None:
-    """fetch_latest uses fetch without a window."""
+    """fetch_latest returns only the newest bar per symbol (not the full window)."""
     provider = create_synthetic_provider(["AAPL"], days=10)
     result = provider.fetch_latest(["AAPL"])
     assert result.is_success
     assert "AAPL" in result.data
+    assert not result.missing
+    assert not result.errors
+    frame = result.data["AAPL"].data
+    assert len(frame) == 1
+    assert frame.index[0] == provider._data["AAPL"].index[-1]
+
+
+def test_synthetic_provider_fetch_latest_multiple_symbols() -> None:
+    """fetch_latest returns the newest bar for each requested symbol."""
+    provider = create_synthetic_provider(["AAPL", "MSFT"], days=10, seed=7)
+    result = provider.fetch_latest(["AAPL", "MSFT"])
+    assert result.is_success
+    assert set(result.data) == {"AAPL", "MSFT"}
+    assert not result.missing
+    assert len(result.data["AAPL"].data) == 1
+    assert len(result.data["MSFT"].data) == 1
+
+
+def test_synthetic_provider_fetch_latest_unknown_symbol_missing() -> None:
+    """fetch_latest reports symbols with no data as missing instead of erroring."""
+    provider = create_synthetic_provider(["AAPL"], days=10)
+    result = provider.fetch_latest(["AAPL", "UNKNOWN"])
+    assert not result.errors
+    assert "AAPL" in result.data
+    assert len(result.data["AAPL"].data) == 1
+    assert "UNKNOWN" in result.missing
+    # A partially-complete fetch is not a full success (missing is non-empty).
+    assert not result.is_success
 
 
 def test_synthetic_provider_fetch_is_deterministic() -> None:
