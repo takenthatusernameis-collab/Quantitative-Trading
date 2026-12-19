@@ -9823,48 +9823,55 @@ class LinearRegressionChannelStrategy(Strategy):
                 pd.Series(np.nan, index=close.index),
             )
 
-        # x values for regression (0, 1, 2, ... period-1) for rolling window
+        if self.period == 1:
+            return (
+                pd.Series(np.nan, index=close.index),
+                pd.Series(np.nan, index=close.index),
+                pd.Series(np.nan, index=close.index),
+            )
+
         x = np.arange(self.period, dtype=float)
         x_mean = x.mean()
         x_var = ((x - x_mean) ** 2).sum()
 
-        # Rolling linear regression using vectorized operations
-        def _regress(window: np.ndarray) -> tuple[float, float]:
-            # window contains the last `period` close values
-            y = window
-            y_mean = y.mean()
-            # slope = sum((x - x_mean) * (y - y_mean)) / sum((x - x_mean)^2)
-            slope = np.sum((x - x_mean) * (y - y_mean)) / x_var
-            intercept = y_mean - slope * x_mean
-            return slope, intercept
+        values = close.to_numpy(dtype=float)
+        finite = np.isfinite(values)
+        filled = np.where(finite, values, 0.0)
+        cumulative = np.concatenate(([0.0], np.cumsum(filled)))
+        valid_cumulative = np.concatenate(([0.0], np.cumsum(finite)))
+        positions = np.arange(n)
+        valid = positions >= self.period - 1
+        starts = np.maximum(positions + 1 - self.period, 0)
+        right_edges = positions + 1
+        counts = valid_cumulative[right_edges] - valid_cumulative[starts]
+        complete = valid & (counts == self.period)
+        window_sums = np.where(complete, cumulative[right_edges] - cumulative[starts], np.nan)
+        means = window_sums / self.period
 
-        # Apply rolling regression
-        slopes = close.rolling(window=self.period, min_periods=self.period).apply(
-            lambda w: _regress(w)[0], raw=True
+        weighted_sums = np.full(n, np.nan)
+        weighted_sums[self.period - 1 :] = np.correlate(filled, x, mode="valid")
+        weighted_sums = np.where(complete, weighted_sums, np.nan)
+        covariances = weighted_sums - self.period * x_mean * means
+        slopes = covariances / x_var
+        intercepts = means - slopes * x_mean
+
+        sse = np.full(n, np.nan)
+        ends = np.arange(self.period - 1, n)
+        max_chunk_elements = 4_000_000
+        chunk_size = max(1, min(4096, max_chunk_elements // self.period))
+        for start in range(0, len(ends), chunk_size):
+            chunk_ends = ends[start : start + 4096]
+            windows = values[chunk_ends[:, None] - self.period + 1 + np.arange(self.period)]
+            predictions = intercepts[chunk_ends, None] + slopes[chunk_ends, None] * x
+            residuals = windows - predictions
+            residuals -= residuals.mean(axis=1, keepdims=True)
+            sse[chunk_ends] = np.sum(residuals * residuals, axis=1)
+
+        residual_stds = pd.Series(
+            np.sqrt(np.clip(sse, 0.0, None) / (self.period - 1)),
+            index=close.index,
         )
-        intercepts = close.rolling(window=self.period, min_periods=self.period).apply(
-            lambda w: _regress(w)[1], raw=True
-        )
-
-        # Middle line: regression value at the last point of each window (x = period - 1)
-        middle = intercepts + slopes * (self.period - 1)
-
-        # Residuals for standard deviation calculation. Recompute per window
-        # (slower than a rolling apply but correct).
-        residual_stds = pd.Series(index=close.index, dtype=float)
-        for i in range(self.period - 1, n):
-            window = close.iloc[i - self.period + 1 : i + 1].values
-            slope = slopes.iloc[i]
-            intercept = intercepts.iloc[i]
-            if pd.isna(slope) or pd.isna(intercept):
-                residual_stds.iloc[i] = np.nan
-            else:
-                y_pred = intercept + slope * x
-                residuals = window - y_pred
-                residual_stds.iloc[i] = (
-                    float(np.std(residuals, ddof=1)) if len(residuals) > 1 else 0.0
-                )
-
+        middle = pd.Series(intercepts + slopes * (self.period - 1), index=close.index)
         upper = middle + self.num_std * residual_stds
         lower = middle - self.num_std * residual_stds
 

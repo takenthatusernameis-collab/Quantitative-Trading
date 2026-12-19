@@ -259,6 +259,15 @@ class TestLinearRegressionChannelStrategy:
         assert upper.iloc[-1] == pytest.approx(119.0)
         assert lower.iloc[-1] == pytest.approx(119.0)
 
+    def test_calculate_channel_period_one_is_nan(self) -> None:
+        """Test that a one-bar regression window yields NaN channels."""
+        strategy = LinearRegressionChannelStrategy(period=1, num_std=2.0)
+        df = close_only("AAPL", [100.0, 101.0, 102.0])
+        middle, upper, lower = strategy._calculate_channel(df)
+        assert middle.isna().all()
+        assert upper.isna().all()
+        assert lower.isna().all()
+
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is bounded 0-1 for both directions."""
         strategy = LinearRegressionChannelStrategy(period=8, num_std=1.5)
