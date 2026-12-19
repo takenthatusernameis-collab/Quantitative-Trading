@@ -420,13 +420,17 @@ def test_synthetic_data_provider_missing_symbol() -> None:
 
 
 def test_synthetic_data_provider_fetch_latest() -> None:
-    """SyntheticDataProvider.fetch_latest delegates to fetch (line 92)."""
+    """SyntheticDataProvider.fetch_latest returns only the newest bar per symbol (not the full window)."""
     data = create_synthetic_data(["AAPL"], days=10)
     provider = SyntheticDataProvider(data)
     result = provider.fetch_latest(["AAPL"])
+    assert result.is_success
     assert "AAPL" in result.data
     assert not result.missing
     assert not result.errors
+    frame = result.data["AAPL"].data
+    assert len(frame) == 1
+    assert frame.index[0] == provider._data["AAPL"].index[-1]
 
 
 def test_create_synthetic_provider() -> None:
@@ -578,6 +582,9 @@ def test_lazy_synthetic_provider_fetch_latest() -> None:
     result = provider.fetch_latest(["AAPL"])
     assert "AAPL" in result.data
     assert not result.missing
+    frame = result.data["AAPL"].data
+    assert len(frame) == 1
+    assert frame.index[0] == provider._data["AAPL"].index[-1]
 
 
 def test_data_manager_fetch_latest() -> None:
