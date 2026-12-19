@@ -1,3 +1,57 @@
+## Session 2026-12-19 (thirtieth) — fetch_latest fix implemented and verified
+
+> NEWEST SESSION — read this first.
+
+### What changed
+
+Implemented the `fetch_latest` fix in `quant_trading/data/providers.py:1038` (`LazySyntheticProvider.fetch_latest`) and added a regression test in `tests/test_data_providers.py` (`test_lazy_synthetic_provider_fetch_latest_preserves_extended_history`).
+
+- `fetch_latest` no longer calls `_ensure_initialized(symbols)` with no `end`, which previously regenerated/shrunk the synthetic span back to `synthetic_days` and discarded previously extended history. It now only (re)generates when not initialized or the symbol set changed, preserving `_end_gen`/`_days_gen`.
+- `fetch_latest` now returns only the newest bar (`frame.iloc[[-1]]`) instead of all generated bars, reading directly from `self._data` to avoid `fetch()`'s no-end re-initialization that would shrink the span.
+- Working tree has uncommitted changes: `quant_trading/data/providers.py`, `tests/test_data_providers.py`, and this handoff file. Not committed (commit not explicitly authorized).
+
+### What was actually verified (this session)
+
+- Reproduced the bug before fixing: `fetch(start=2023-01-01, end=2023-06-30)` → 181 rows, `_end_gen=2024-01-01`, `_days_gen=366`; then `fetch_latest(["AAPL"])` → **30 rows**, `_days_gen=30`, all 30 bars returned (history lost).
+- After fix: `fetch_latest(["AAPL"])` → **1 row** (`2024-01-01`, the newest bar), `_days_gen` stays **366**, `_end_gen` stays `2024-01-01` (extended history preserved).
+- Focused regressions `python -m pytest -q tests/test_data_providers.py -k "covers_requested_start or covers_start_only"`: **3 passed**.
+- New regression test `test_lazy_synthetic_provider_fetch_latest_preserves_extended_history`: **passed**.
+- `python -m pytest -q tests/test_data_providers.py tests/test_synthetic.py`: **84 passed, 0 failed**.
+- Full default suite `python -m pytest -q`: **15734 passed, 17 skipped, 191 deselected, 0 failed** (794.48s).
+- `python -m ruff check .`: all checks passed.
+- `python -m black --check .`: unchanged.
+- `python -m mypy quant_trading tests/test_data_providers.py`: Success, no issues.
+
+### What remains unresolved
+
+- No pre-authorized substantive work remains. The fetch_latest follow-up (the only prior open item) is now complete.
+- Working-tree changes (source + test + handoff file) are uncommitted because commit was not explicitly authorized. Commit only if explicitly authorized.
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+
+### Approaches already failed / constraints (do not repeat)
+
+- Do NOT set `DEFAULT_END_DATE = datetime.now()`: prior attempt broke `engine.py` doctests and still left 27 failures; reverted.
+- Do NOT widen the finite-close filter to drop all non-finite OHLCV values unless separately intended/documented/re-verified.
+- Do NOT add entries to any allowlist; do NOT weaken validations.
+- Keep changes minimal, reversible, source-only unless explicitly authorized; do not commit unless asked.
+- Any further change to the lazy provider must re-run `python -m pytest -q tests/test_data_providers.py -k "covers_requested_start or covers_start_only"`.
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+
+### Precise next task
+
+1. Confirm `git status` shows only the intended changes (`quant_trading/data/providers.py`, `tests/test_data_providers.py`, `HANDOFF_NEXT_AGENT.md`) and the tree is otherwise clean.
+2. If explicitly authorized, commit the source + test changes (and optionally this handoff file) with a concise message matching repo style; otherwise leave the tree uncommitted.
+3. No further code change is required unless the user assigns a new task; the codebase is verified green (ruff/black/mypy clean, full suite 0 failures).
+
+### Evidence/constraints
+
+- `git status` before this session: clean; HEAD `f1a88f5` == `origin/main`. After changes: working tree modified (3 files), uncommitted.
+- Prior verified baseline (with optional deps installed): default 15730 passed / 20 skipped / 0 failed; this session 15734 passed / 17 skipped / 0 failed (count drift from installed dependency versions, 0 failures).
+- Suggested fresh-environment command: `pip install hypothesis scipy scikit-optimize yfinance matplotlib` then rerun suites. Do not regenerate `baseline.json` or add CI/workflows without explicit approval.
+- (End of file)
+
+---
+
 ## Session 2026-12-19 (twenty-ninth) — state confirmation + fetch_latest reproduction (no code changes)
 
 > NEWEST SESSION — read this first.

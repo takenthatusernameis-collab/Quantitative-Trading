@@ -1053,8 +1053,30 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
                     True
 
                 """
-                self._ensure_initialized(symbols)
-                return super().fetch_latest(symbols)
+                # Ensure data exists without shrinking a previously extended
+                # synthetic history: only (re)generate when not initialized or
+                # the symbol set changed. Preserve the existing end_gen/days_gen
+                # so a prior longer fetch is not discarded back to
+                # synthetic_days. Read the newest bar directly from the
+                # generated data instead of delegating to fetch(), which would
+                # re-run _ensure_initialized with no end and shrink the span.
+                if not self._initialized or set(symbols) != set(self._symbols or []):
+                    self._ensure_initialized(symbols)
+                from quant_trading.data.synthetic import SYNTHETIC_FETCHED_AT
+
+                result = FetchResult()
+                for symbol in symbols:
+                    if symbol in self._data:
+                        frame = self._data[symbol]
+                        result.data[symbol] = MarketData(
+                            symbol=symbol,
+                            data=frame.iloc[[-1]],
+                            source=self.name,
+                            fetched_at=SYNTHETIC_FETCHED_AT,
+                        )
+                    else:
+                        result.missing.append(symbol)
+                return result
 
         providers.append(LazySyntheticProvider(config))
     elif config.provider == "yfinance":

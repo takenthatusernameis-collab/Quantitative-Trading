@@ -602,6 +602,46 @@ def test_lazy_synthetic_provider_covers_start_only_window() -> None:
     assert frame.index.max() == horizon
 
 
+def test_lazy_synthetic_provider_fetch_latest_preserves_extended_history() -> None:
+    """fetch_latest keeps previously extended history and returns the newest bar only.
+
+    Regression: after a fetch that extends the generated span beyond
+    ``synthetic_days``, a subsequent ``fetch_latest`` must not discard the
+    extended history back to ``synthetic_days`` and must return only the
+    newest bar (providers.py:1038).
+    """
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    horizon = datetime(2024, 1, 1)
+    manager = create_data_manager_from_config(
+        DataConfig(
+            provider="synthetic",
+            offline=True,
+            synthetic_days=30,
+            synthetic_end_date=horizon,
+        )
+    )
+    provider = manager.providers[0]
+
+    # Extend history well beyond synthetic_days (30) by requesting an earlier
+    # start, mirroring a backtest that needs a long lookback.
+    start = datetime(2023, 1, 1)
+    manager.fetch(["AAPL"], start=start)
+    days_before = provider._days_gen  # type: ignore[attr-defined]
+
+    latest = provider.fetch_latest(["AAPL"])
+    assert latest.is_success
+    assert not latest.missing
+    frame = latest.data["AAPL"].data
+    assert len(frame) == 1, "fetch_latest should return only the newest bar"
+    assert frame.index.max() == horizon, "newest bar should be the generated end"
+    # The previously extended history must be preserved, not regenerated to
+    # synthetic_days.
+    assert provider._days_gen == days_before  # type: ignore[attr-defined]
+    assert provider._end_gen == horizon  # type: ignore[attr-defined]
+
+
 def test_create_data_manager_from_config_unknown_provider() -> None:
     """create_data_manager_from_config raises ValueError for unknown provider (line 293)."""
     from quant_trading.config.settings import DataConfig
