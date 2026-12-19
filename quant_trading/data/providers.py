@@ -468,7 +468,7 @@ def _latest_only(result: FetchResult) -> FetchResult:
             data=frame.iloc[[-1]],
             source=market_data.source,
             fetched_at=market_data.fetched_at,
-            metadata=dict(market_data.metadata),
+            metadata=dict(market_data.metadata or {}),
         )
     return latest
 
