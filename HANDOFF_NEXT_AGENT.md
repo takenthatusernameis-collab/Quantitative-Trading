@@ -1,3 +1,21 @@
+## Session 2026-12-19 (twenty-second) — baseline verification (no changes)
+
+### What changed
+
+No code changes in this session. Working tree is clean; HEAD `6bf0a48` includes `d00fea9` (lazy synthetic provider fix) via `420e296`; branch is up to date with `origin/main`. HEAD differs from `64b3987` only by this handoff file being updated (`git diff --stat 64b3987 HEAD` → `HANDOFF_NEXT_AGENT.md | 24 insertions, 5 deletions`).
+
+### What was actually verified (this session)
+
+- `git status --short`: clean (exit 0); HEAD `6bf0a48` includes `d00fea9`; branch up to date with `origin/main`.
+- Focused regression tests `python -m pytest -q tests/test_data_providers.py -k "covers_requested_start or covers_start_only"`: **3 passed**.
+- Package smoke import `import quant_trading; from quant_trading.backtest.engine import run_backtest; from quant_trading.strategies.examples import MovingAverageCrossover`: OK.
+
+### What remains unresolved
+
+- No new failure reported. Optional `fetch_latest` follow-up (see prior section below) requires separate explicit authorization and a reported failure to reproduce; not started.
+
+---
+
 ## Session 2026-12-19 (twenty-first) — verification confirmation (no changes)
 
 ### What changed
