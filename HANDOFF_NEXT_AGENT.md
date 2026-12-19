@@ -1,6 +1,51 @@
-## Session 2026-12-19 (thirty-sixth) — prior task executed; README fix verified, stale fetch_latest note resolved
+## Session 2026-12-19 (thirty-seventh) — state re-verified green at HEAD 3e09869; no assigned task
 
 > NEWEST SESSION — read this first.
+
+### What changed
+
+No source or test files were changed. Working tree is clean at HEAD `3e09869` == `origin/main` (this HEAD advanced past the thirty-sixth session's referenced `0614d3a` via commits `848c86a` [handoff-only] and `3e09869` [`DataManager.fetch_latest` + tests]). This session edited this handoff file only to record current state; it is currently **uncommitted** (` M HANDOFF_NEXT_AGENT.md`), commit only if explicitly authorized.
+
+### What was actually verified (this session)
+
+- `git status --short`: clean (exit 0); HEAD `3e09869` == `origin/main`; branch `main` up to date.
+- `python -m pytest -q tests/test_data_providers.py tests/test_synthetic.py`: **91 passed, 0 failed**.
+- `python -m pytest -q tests/test_readme.py`: **17 passed**.
+- `python -m ruff check .`: all checks passed.
+- `python -m black --check .`: 261 files left unchanged.
+- `python -m mypy quant_trading`: Success, no issues in 44 source files.
+
+### What remains unresolved
+
+- No pre-authorized substantive work. The README Quick Start fix and the `fetch_latest`/`DataManager.fetch_latest` fixes are complete and committed. Awaiting a new user assignment.
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+- Do NOT commit unless explicitly authorized (this handoff edit is uncommitted).
+
+### Approaches already failed / constraints (do not repeat)
+
+- Do NOT set `DEFAULT_END_DATE = datetime.now()`: prior attempt broke `engine.py` doctests and still left 27 failures; reverted.
+- Do NOT widen the finite-close filter to drop all non-finite OHLCV values unless separately intended/documented/re-verified.
+- Do NOT add entries to any allowlist; do NOT weaken validations.
+- The old "optional `fetch_latest` follow-up" is RESOLVED; do not revert the history-preservation/newest-bar-only behavior or add a duplicate fix.
+- Keep changes minimal, reversible, source-only unless explicitly authorized; do not commit unless asked.
+- Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+
+### Precise next task
+
+1. Confirm `git status` shows ` M HANDOFF_NEXT_AGENT.md` (this session's handoff edit) and otherwise clean at HEAD `3e09869` == `origin/main`. Commit the handoff edit only if explicitly authorized.
+2. No pre-authorized code change is required; the codebase is verified green. Await a new user assignment.
+3. Do NOT regenerate `baseline.json` or add CI/workflows without explicit approval.
+4. If a fresh environment is used, install `hypothesis scipy scikit-optimize yfinance matplotlib` before trusting a full-suite result.
+
+### Evidence/constraints
+
+- Verified baseline with optional deps installed (prior sessions): default ~15730 passed / ~20 skipped / 0 failed; ruff/black/mypy clean; all 75 examples exit 0.
+- This session: clean tree before handoff edit; HEAD `3e09869` == `origin/main`; focused tests green (91 + 17); lint/format/typecheck clean.
+- (End of file)
+
+---
+
+## Session 2026-12-19 (thirty-sixth) — prior task executed; README fix verified, stale fetch_latest note resolved
 
 ### What changed
 
