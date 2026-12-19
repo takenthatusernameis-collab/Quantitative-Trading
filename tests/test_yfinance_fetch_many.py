@@ -660,7 +660,6 @@ def test_fetch_latest_returns_newest_bar_only(monkeypatch: pytest.MonkeyPatch) -
     assert float(result.data["AAPL"].data["close"].iloc[0]) == 101.0
 
 
-
 # ---------------------------------------------------------------------------
 # Tests for AlphaVantageProvider offline helpers (cache, _request_key)
 # ---------------------------------------------------------------------------

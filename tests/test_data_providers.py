@@ -579,6 +579,7 @@ def test_lazy_synthetic_provider_fetch_latest() -> None:
     cfg = DataConfig(provider="synthetic", offline=True)
     mgr = create_data_manager_from_config(cfg)
     provider = mgr.providers[0]
+    assert isinstance(provider, SyntheticDataProvider)
     result = provider.fetch_latest(["AAPL"])
     assert "AAPL" in result.data
     assert not result.missing
