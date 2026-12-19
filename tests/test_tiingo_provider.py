@@ -2,11 +2,12 @@
 
 import os
 import pickle
-import pandas as pd
-import pytest
 import time
 from datetime import datetime
 from unittest.mock import patch
+
+import pandas as pd
+import pytest
 
 from quant_trading.data.providers import FetchResult, MarketData
 from quant_trading.data.tiingo_provider import TiingoProvider

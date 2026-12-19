@@ -584,7 +584,7 @@ def test_lazy_synthetic_provider_fetch_latest() -> None:
     assert not result.missing
     frame = result.data["AAPL"].data
     assert len(frame) == 1
-    assert frame.index[0] == provider._data["AAPL"].index[-1]
+    assert frame.index[0] == provider._data["AAPL"].index[-1]  # type: ignore[attr-defined]
 
 
 def test_data_manager_fetch_latest() -> None:

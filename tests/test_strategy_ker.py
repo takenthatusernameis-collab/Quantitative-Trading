@@ -31,7 +31,9 @@ def _reference_ker(close: pd.Series, period: int) -> pd.Series:
     return ker.replace([np.inf, -np.inf], np.nan)
 
 
-def _assert_ker_equals_reference(strategy: KaufmanEfficiencyRatioStrategy, df: pd.DataFrame) -> None:
+def _assert_ker_equals_reference(
+    strategy: KaufmanEfficiencyRatioStrategy, df: pd.DataFrame
+) -> None:
     """Assert the fast path matches the pandas reference within atol=1e-12, rtol=0."""
     got = strategy._calculate_ker(df)
     want = _reference_ker(df["close"], strategy.period)
