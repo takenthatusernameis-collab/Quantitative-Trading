@@ -958,3 +958,11 @@
 1. Review/commit the ADX duplicate-timestamp fix + 2 regression tests only with explicit approval; otherwise leave them in the working tree.
 2. If extending coverage, re-run the 153-key duplicate probe after any strategy calculation change to confirm duplicate-invariance; ADX is now the only strategy with dedup inside `_calculate_adx`.
 3. Otherwise the workstream is complete and green; no speculative changes.
+
+### What changed (session 128 — this session)
+
+- **No source changes.** Working tree clean (`git status`: nothing to commit; HEAD `686aa43`, `origin/main` == HEAD). ADX duplicate-timestamp fix (`quant_trading/strategies/examples.py`, `keep="last"` dedup before Wilder smoothing) and its 2 regression tests (`tests/test_strategy_adx.py`) are committed in HEAD `686aa43`; source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`.
+- Independently re-verified the baseline end-to-end at current HEAD:
+  - focused: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_strategy_supertrend.py tests/test_strategy_factory.py tests/test_strategy_adx.py` -> EXIT:0, **1032 passed** in 19.71s (baseline 1023 + 9 ADX tests incl. 2 new).
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading tests` -> Success: no issues found in 184 source files.
