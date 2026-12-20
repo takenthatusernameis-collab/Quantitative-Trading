@@ -1364,15 +1364,14 @@
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
 - Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading tests`; ruff: `python3 -m ruff check quant_trading tests benchmarks examples`; black: `python3 -m black --check quant_trading examples`.
 
-### What changed (session 140 — this session)
+### What changed (session 141 — this session)
 
 - **No source changes.** Working tree clean (`git status`: nothing to commit; `origin/main` == HEAD; source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`).
 - Independently re-verified the baseline end-to-end at current HEAD:
-  - focused: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **772 passed** in 21.60s (matches sessions 92-139 baseline).
+  - focused: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **772 passed** in 21.64s (matches sessions 92-140 baseline).
   - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
   - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
   - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
-- Working tree left clean except this uncommitted session entry (not committed, per no-explicit-approval rule).
 
 ### What remains unresolved
 
