@@ -559,6 +559,15 @@
   - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
   - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
 
+### What changed (session 118 — this session)
+
+- **No source changes.** Working tree clean (`git status`: nothing to commit, HEAD `9a1b0fd`, `origin/main` == HEAD; source tree unchanged since `89eba99`; HEAD is a control-marker-only edit to this file).
+- Independently re-verified the baseline end-to-end:
+  - `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **772 passed** in 18.98s (matches sessions 92-117 baseline).
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+- Working tree left clean except this uncommitted session entry (not committed, per no-explicit-approval rule).
+
 ### What remains unresolved
 
 - No bounded implementation task remains: suite GREEN, workstream complete. No demonstrated problem exists to solve; do not invent speculative changes.
@@ -570,7 +579,7 @@
 - Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
 - Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
 - Do NOT vectorize CCI (profiled, not a hotspot).
-- Do NOT attempt SuperTrend/KAMA vectorization without a clean exactly-equivalent formulation.
+- Do NOT attempt SuperTrend/KAMA vectorization without a clean exact-equivalence formulation.
 - Do NOT invent speculative implementation changes: the suite is green and no demonstrated problem exists to solve.
 
 ### Precise next task
