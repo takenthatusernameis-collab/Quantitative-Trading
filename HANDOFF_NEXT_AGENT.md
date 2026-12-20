@@ -1,4 +1,4 @@
-## Session 2026-12-20 (seventy-eighth) — baseline re-verified green, no new task
+## Session 2026-12-20 (seventy-ninth) — baseline re-verified green, no bounded task found
 
 ### What changed
 
@@ -7,13 +7,15 @@
 
 ### What was actually verified
 
-- This session: `import quant_trading` OK; `ruff check quant_trading/strategies/examples.py tests/test_strategy_connors_rsi_vectorized.py tests/test_strategy_obv.py` clean; `pytest tests/test_strategy_obv.py tests/test_strategy_connors_rsi_vectorized.py -q` -> 47 passed, 0 failed (5.21s).
-- Previously: `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"` -> EXIT:0, 15798 passed, 17 skipped, 191 deselected in 695.27s. Baseline was 15771 passed; +27 tests, zero failures — no regression from the OBV/Connors RSI changes.
-- Previously verified (this session chain): OBV benchmark ~28 ms -> ~1.1 ms/call (~25x); 6000 randomized equivalence trials + deterministic edge cases, 0 mismatches; `tests/test_strategy_obv.py` 20 passed; strategy subset 906 passed; `ruff check`, `mypy examples.py`, `black --check` clean.
+- This session: `import quant_trading` OK; `ruff check` clean on touched files; `/tmp/qvenv/bin/python -m mypy quant_trading` -> Success: no issues found in 44 source files (EXIT:0).
+- This session: `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"` -> EXIT:0, 15798 passed, 17 skipped, 191 deselected in 681.91s (log: /tmp/fulltest_current.log). Matches prior baseline of 15798 passed; zero regressions.
+- This session: `pytest -q -m "slow" tests/test_examples_smoke.py tests/test_example_scripts_run.py` -> EXIT:0, 175 passed, 150 deselected in 314.49s. All documented offline example scripts run end to end.
+- Previously: OBV benchmark ~28 ms -> ~1.1 ms/call (~25x); 6000 randomized equivalence trials + deterministic edge cases, 0 mismatches; strategy subset 906 passed; `black --check` clean.
 
 ### What remains unresolved
 
 - Remaining benchmark hotspots (per `--days 252 --number 50 --repeat 5`): SuperTrend ~110 ms/call, KAMA ~24 ms/call. Sequential adaptive/state-machine indicators; NOT cleanly vectorizable in pure numpy. Do not attempt without a concrete exactly-equivalent formulation and randomized equivalence trials (handoff constraint, do not repeat).
+- No bounded implementation task was found this session: every module, all 64 registered strategies, README/code sync, integrity guards, type baseline (mypy clean), and slow example scripts are verified green. The OBV/Connors RSI vectorization workstream is complete.
 
 ### Approaches already failed / do not repeat
 
@@ -22,15 +24,17 @@
 - Do NOT vectorize CCI (profiled, not a hotspot).
 - Prior constraints unchanged: no `DEFAULT_END_DATE = datetime.now()`; no widening the finite-close filter; no allowlist entries; no weakened validations.
 - Do NOT attempt SuperTrend/KAMA vectorization without a clean exact-equivalence formulation.
+- Do NOT invent speculative implementation changes: the suite is green and no demonstrated problem exists to solve.
 
 ### Precise next task
 
-1. No implementation task is assigned (OBV vectorization complete, suite GREEN).
-2. Optional bounded follow-up: profile SuperTrend/KAMA to confirm whether any small, exactly-equivalent speedup exists (e.g., numba JIT with equivalence trials), only if a concrete formulation is proposed. Otherwise the OBV workstream is done.
+1. No implementation task is assigned (suite GREEN, workstream complete).
+2. If a regression or gap is later reported, reproduce it first with `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: 15798 passed) plus the slow example smoke tests, then apply the smallest fix.
+3. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup (e.g., numba JIT with equivalence trials). Otherwise nothing remains.
 
 ### Evidence/constraints
 
-- Source base: HEAD `f47f936` (`3993c0c` was the prior session's recorded HEAD); `origin/main` == HEAD; working tree clean.
+- Source base: HEAD `f47f936`; `origin/main` == HEAD; working tree clean. HEAD commit `682f68d` is the prior handoff doc edit only (control marker, not project progress).
 - Verification env: `/tmp/qvenv` (Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0).
-- Full suite logs: `/tmp/fulltest3.log` (pre-Aroon, EXIT:0), `/tmp/fulltest_rerun.log` (post-Aroon, EXIT:0), `/tmp/fulltest_rerun2.log` (this session, EXIT:0).
-- Re-run cmd: `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"`.
+- Full suite logs: `/tmp/fulltest3.log` (pre-Aroon, EXIT:0), `/tmp/fulltest_rerun.log` (post-Aroon, EXIT:0), `/tmp/fulltest_rerun2.log` (this session chain, EXIT:0), `/tmp/fulltest_current.log` (this session, EXIT:0).
+- Re-run cmd: `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"`; mypy: `/tmp/qvenv/bin/python -m mypy quant_trading`; ruff: `/tmp/qvenv/bin/python -m ruff check quant_trading tests`.
