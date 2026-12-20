@@ -214,7 +214,7 @@ from quant_trading.data.file_provider import (
 )
 from quant_trading.data.finnhub_provider import FinnhubProvider
 from quant_trading.data.polygon_provider import PolygonProvider
-from quant_trading.data.providers import FetchResult
+from quant_trading.data.providers import FetchResult, MarketData, _latest_only
 from quant_trading.data.tiingo_provider import TiingoProvider
 from quant_trading.optimization.bayesian import _convert_to_native
 from quant_trading.optimization.sensitivity import _finite as _finite_sensitivity
@@ -2640,3 +2640,41 @@ class TestEngineFiniteHelpers:
             data[key] = value
             result = BacktestResult.from_dict(data)
             assert getattr(result, attribute) == expected
+
+
+class TestProvidersLatestOnlyMissingAppend:
+    """Tests for _latest_only in data/providers.py.
+
+    Covers the missing-append branch (providers.py:463-465): when a symbol's
+    frame is None or empty and the symbol is not already recorded as missing,
+    it is appended to latest.missing.
+    """
+
+    def test_latest_only_appends_empty_frame_symbol_not_already_missing(
+        self,
+    ) -> None:
+        """An empty frame not already missing gets appended (providers.py:463-465)."""
+        result = FetchResult()
+        result.data["AAPL"] = MarketData(
+            symbol="AAPL",
+            data=pd.DataFrame(),
+            source="synthetic",
+            fetched_at=pd.Timestamp("2024-01-01"),
+        )
+        latest = _latest_only(result)
+        assert "AAPL" in latest.missing
+
+    def test_latest_only_skips_frame_when_symbol_already_missing(
+        self,
+    ) -> None:
+        """An empty frame whose symbol is already missing is not re-appended (providers.py:463->465)."""
+        result = FetchResult()
+        result.missing = ["AAPL"]
+        result.data["AAPL"] = MarketData(
+            symbol="AAPL",
+            data=None,  # type: ignore[arg-type]
+            source="synthetic",
+            fetched_at=pd.Timestamp("2024-01-01"),
+        )
+        latest = _latest_only(result)
+        assert latest.missing == ["AAPL"]
