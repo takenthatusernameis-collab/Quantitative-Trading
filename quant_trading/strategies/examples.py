@@ -10993,6 +10993,12 @@ class ConnorsRSIStrategy(Strategy):
         A streak is the number of consecutive up or down days. Positive for
         up streaks, negative for down streaks.
 
+        The computation is fully vectorized: each maximal run of identical
+        non-zero sign in ``close.diff()`` accumulates 1, 2, 3 ... (scaled by
+        the run sign), while flat or NaN days reset to 0. This matches the
+        original iterative semantics, including the tie/reset behaviour on
+        zero and NaN deltas.
+
         Args:
             close: Series of close prices.
 
@@ -11000,29 +11006,20 @@ class ConnorsRSIStrategy(Strategy):
             Series of streak values aligned with ``close``.
 
         """
-        delta = close.diff()
-        streak: pd.Series = pd.Series(0, index=close.index, dtype=float)
-        current_streak = 0
-        for i in range(1, len(delta)):
-            if pd.isna(delta.iloc[i]):
-                streak.iloc[i] = 0
-                current_streak = 0
-            elif delta.iloc[i] > 0:
-                if current_streak > 0:
-                    current_streak += 1
-                else:
-                    current_streak = 1
-                streak.iloc[i] = current_streak
-            elif delta.iloc[i] < 0:
-                if current_streak < 0:
-                    current_streak -= 1
-                else:
-                    current_streak = -1
-                streak.iloc[i] = current_streak
-            else:
-                current_streak = 0
-                streak.iloc[i] = 0
-        return streak
+        delta = close.diff().to_numpy(dtype=float)
+        sign = np.sign(np.nan_to_num(delta, nan=0.0)).astype(np.int64)
+        sign[0] = 0
+
+        n = len(sign)
+        is_group_start = np.empty(n, dtype=bool)
+        is_group_start[0] = True
+        is_group_start[1:] = sign[1:] != sign[:-1]
+        group_start_idx = np.maximum.accumulate(np.where(is_group_start, np.arange(n), -1))
+        position = np.arange(n) - group_start_idx + 1
+        streak = (sign * position).astype(float)
+        streak[sign == 0] = 0.0
+        streak[0] = 0.0
+        return pd.Series(streak, index=close.index)
 
     def _calculate_percent_rank(self, close: pd.Series, period: int) -> pd.Series:
         """Calculate the percent rank of the current return.
@@ -11035,18 +11032,26 @@ class ConnorsRSIStrategy(Strategy):
             Series of percent rank values (0-100) aligned with ``close``.
 
         """
-        returns = close.pct_change()
-        percent_rank = pd.Series(index=close.index, dtype=float)
-        for i in range(period, len(returns)):
-            window = returns.iloc[i - period : i]
-            current_return = returns.iloc[i]
-            if pd.isna(current_return) or window.isna().all():
-                percent_rank.iloc[i] = 50.0
-            else:
-                valid_window = window.dropna()
-                rank = (valid_window <= current_return).sum()
-                percent_rank.iloc[i] = (rank / len(valid_window)) * 100.0
-        return percent_rank
+        returns = close.pct_change().to_numpy(dtype=float)
+        n = len(returns)
+        percent_rank = np.full(n, np.nan, dtype=float)
+        if n > period:
+            # Row k of the sliding window is returns[k : k + period], which is
+            # exactly the lookback window for i = k + period; the "current"
+            # return is returns[i] = returns[k + period].
+            windows = sliding_window_view(returns, period)[: n - period]
+            current = returns[period:]
+            valid = ~np.isnan(windows)
+            # NaN comparisons are False, so they are excluded from the count
+            # automatically; dens counts only valid (non-NaN) window values.
+            le = windows <= current[:, None]
+            counts = le.sum(axis=1)
+            dens = valid.sum(axis=1)
+            pr_vals = np.full(n - period, 50.0, dtype=float)
+            ok = (~np.isnan(current)) & (dens > 0)
+            pr_vals[ok] = counts[ok] / dens[ok] * 100.0
+            percent_rank[period:] = pr_vals
+        return pd.Series(percent_rank, index=close.index)
 
     def _calculate_crsi(self, df: pd.DataFrame) -> pd.Series:
         """Calculate the Connors RSI series.
