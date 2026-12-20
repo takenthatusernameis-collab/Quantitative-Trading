@@ -195,9 +195,8 @@ class TestSuperTrendStrategy:
         strategy = SuperTrendStrategy(period=5, multiplier=2.0)
         closes = [100.0 + i * 0.5 for i in range(30)]
         frame = create_st_data("AAPL", closes)
-        pos: int = frame.index.get_loc(
-            strategy._calculate_atr(frame, strategy.period).first_valid_index()
-        )
+        atr = strategy._calculate_atr(frame, strategy.period)
+        pos: int = int(frame.index.get_indexer(pd.Index([atr.first_valid_index()]))[0])
         duplicated: pd.DataFrame = pd.concat(
             [frame.iloc[: pos + 1], frame.iloc[pos : pos + 1], frame.iloc[pos + 1 :]]
         )
@@ -211,9 +210,8 @@ class TestSuperTrendStrategy:
         strategy = SuperTrendStrategy(period=5, multiplier=2.0)
         closes = [100.0 + i * 0.5 for i in range(30)]
         frame = create_st_data("AAPL", closes)
-        pos: int = frame.index.get_loc(
-            strategy._calculate_atr(frame, strategy.period).first_valid_index()
-        )
+        atr = strategy._calculate_atr(frame, strategy.period)
+        pos: int = int(frame.index.get_indexer(pd.Index([atr.first_valid_index()]))[0])
         duplicated: pd.DataFrame = pd.concat(
             [frame.iloc[: pos + 1], frame.iloc[pos : pos + 1], frame.iloc[pos + 1 :]]
         )

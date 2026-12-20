@@ -664,3 +664,44 @@
 - Source base: HEAD `89eba99` (working tree clean except uncommitted HANDOFF_NEXT_AGENT.md entry; `origin/main` == HEAD). Verified green against baseline `89eba99`.
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
 - Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading`; ruff: `python3 -m ruff check quant_trading tests benchmarks`; black: `python3 -m black --check quant_trading examples`.
+
+### What changed (session 121 — this session)
+
+- Fixed a type regression introduced by commit `3ac1e05` (SuperTrend duplicate-timestamp fix): `tests/test_strategy_supertrend.py:198,:214` annotated `pos: int = frame.index.get_loc(...)`, but `Index.get_loc` returns `int | slice | ndarray`, breaking `test_repository_is_mypy_clean`. Replaced with `pos: int = int(frame.index.get_indexer(pd.Index([atr.first_valid_index()]))[0])` (mypy-safe; `first_valid_index()` is provably present so the result is a single int at runtime). Applied `black` formatting.
+- No `quant_trading/`/`examples/` source changes. Source tree unchanged since `89eba99`; the only real source change remains the committed SuperTrend dedup fix (`3ac1e05`).
+
+### What was actually verified
+
+- `python3 -m pytest -q -m "not slow and not network"` -> EXIT:0, **15815 passed, 17 skipped, 191 deselected** in ~7m19s (baseline 15814; the prior failure `test_repository_is_mypy_clean` is now resolved).
+- Focused: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_strategy_supertrend.py` -> EXIT:0, **793 passed** in ~20s.
+- `python3 -m mypy quant_trading tests` -> Success: no issues found in 184 source files.
+- `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- `python3 -m black --check quant_trading tests benchmarks examples` -> 263 files left unchanged.
+- Duplicate-timestamp probe across all 64 registered strategies (`/tmp/probe_dups.py`): every strategy's `generate_signals` succeeds on a duplicated-index frame (OK-dup), so the SuperTrend dedup fix closed the only crash-prone case; no remaining duplicate-index bug.
+
+### What remains unresolved
+
+- No bounded implementation task remains: suite GREEN, workstream complete. No demonstrated problem exists to solve; do not invent speculative changes.
+- Candidate minor cleanup (NOT a blocker, NOT implemented): `examples/cli.py` `CLI_ARG_DEFAULTS["fast_period"]`/`["slow_period"]` = 10/30 (MA convention) vs `EMACrossover.__init__` defaults 12/26. Drift is explicitly allowlisted in `test_repository_integrity.py` (`allowed_drifts`). Do not change without a reproduced regression or explicit approval.
+- Remaining benchmark hotspots: SuperTrend ~72 ms/call, KAMA ~14 ms/call (this session's environment). NOT cleanly vectorizable in pure numpy. Do not attempt without a concrete exactly-equivalent formulation.
+- Coverage note: per-module `--cov` collection fails in this environment ("cannot load module more than once per process" for numpy) even though the full suite runs fine; do not spend time fighting it.
+
+### Approaches already failed / do not repeat
+
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+- Do NOT vectorize CCI (profiled, not a hotspot).
+- Do NOT attempt SuperTrend/KAMA vectorization without a clean exact-equivalence formulation.
+- Do NOT invent speculative implementation changes: the suite is green and no demonstrated problem exists to solve.
+
+### Precise next task
+
+1. No implementation task is assigned (suite GREEN, workstream complete).
+2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: 15815 passed; focused baseline above: 793 passed) plus the slow example smoke tests, then apply the smallest fix.
+3. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup (e.g., numba JIT with equivalence trials). Otherwise nothing remains.
+
+### Evidence/constraints
+
+- Source base: HEAD `3ac1e05` (working tree clean except uncommitted HANDOFF_NEXT_AGENT.md entry; `origin/main` == HEAD). Source tree unchanged since `89eba99` apart from the committed SuperTrend dedup fix `3ac1e05`.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
+- Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading`; ruff: `python3 -m ruff check quant_trading tests benchmarks`; black: `python3 -m black --check quant_trading examples`.
