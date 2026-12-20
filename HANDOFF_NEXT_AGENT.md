@@ -15,6 +15,11 @@
 - **No source changes.** Working tree is clean; HEAD `7697e29`, `origin/main` == HEAD.
 - Independently re-verified the baseline end-to-end (see "What was actually verified"); result matches session 93.
 
+### What changed (session 95 — this session)
+
+- **No source changes.** Working tree is clean (`git status`: nothing to commit, `origin/main` == HEAD `7697e29`).
+- Independently re-verified the baseline end-to-end (see "What was actually verified"); result matches session 94.
+
 ### What was actually verified
 
 - Session 92: `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, 772 passed in 21.10s; doctests on mean_variance.py -> 7 passed; ruff clean; mypy clean; integrity test `test_package_reexports_are_listed_in_defining_module_all` -> EXIT:0.
@@ -23,6 +28,9 @@
 - Session 93: `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
 - Session 93: `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
 - Session 94 (this session): `python3 -m pytest -q -m "not slow and not network"` -> **EXIT:0, 15798 passed, 17 skipped, 191 deselected** (matches baseline, ~7m44s).
+- Session 95 (this session): `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> **EXIT:0, 772 passed** (matches session 92/93/94 baseline).
+- Session 95: `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- Session 95: `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
 
 ### What remains unresolved
 
