@@ -5726,6 +5726,15 @@ class TestBacktestDataNormalization:
         assert cleaned["close"].equals(frame["close"])
         assert cleaned["volume"].equals(frame["volume"])
 
+    def test_helper_coerces_all_null_object_ohlcv_to_float(self) -> None:
+        """An all-null object column coerces to float NaN rather than raising."""
+        frame = self._frame()
+        frame["open"] = pd.Series([None] * len(frame), index=frame.index, dtype=object)
+        cleaned = _prepare_market_data({"AAPL": frame})["AAPL"]
+        assert cleaned["open"].isna().all()
+        assert cleaned["open"].dtype.kind == "f"
+        assert cleaned["close"].equals(frame["close"])
+
     def test_helper_raises_on_non_numeric_ohlcv_dtype(self) -> None:
         """A non-object/non-string non-numeric dtype (e.g. datetime) raises."""
         frame = self._frame()
