@@ -6,6 +6,7 @@ from typing import Any, cast
 
 import numpy as np
 import pandas as pd
+from numpy.lib.stride_tricks import sliding_window_view
 
 from .base import Signal, Strategy
 
@@ -2411,52 +2412,35 @@ class AroonStrategy(Strategy):
             - aroon_up: ((period - periods since highest high) / period) * 100
             - aroon_down: ((period - periods since lowest low) / period) * 100
 
+        The number of periods since the last occurrence of the window's max/min
+        is computed vectorized with a sliding-window view over the reversed
+        window (``argmax``/``argmin`` from the end), which yields the most
+        recent occurrence on ties and matches the previous
+        ``rolling().apply`` semantics, including NaN propagation.
         """
-        # Calculate periods since highest high and lowest low
-        # Using rolling window to find the index of max/min within the period
-        # Then calculate how many periods ago that was
+        period = self.period
 
-        def periods_since_high(x: pd.Series) -> int:
-            # Get the index of the maximum value (most recent if tie)
-            # When all values are equal, we want the most recent (highest index)
-            max_val = x.max()
-            # Find the most recent index with the maximum value
-            max_idx = len(x) - 1
-            for i in range(len(x) - 1, -1, -1):
-                if x.iloc[i] == max_val:
-                    max_idx = i
-                    break
-            else:  # pragma: no cover
-                pass
-            return self.period - 1 - max_idx
+        def periods_since(arr: np.ndarray, use_min: bool) -> np.ndarray:
+            n = arr.shape[0]
+            out = np.full(n, np.nan, dtype=np.float64)
+            if n < period:
+                return out
+            view = sliding_window_view(arr, period)
+            rev = view[:, ::-1]
+            pos = np.argmin(rev, axis=1) if use_min else np.argmax(rev, axis=1)
+            has_nan = sliding_window_view(np.isnan(arr), period).sum(axis=1) > 0
+            pos = np.where(has_nan, np.nan, pos)
+            out[period - 1 :] = pos
+            return out
 
-        def periods_since_low(x: pd.Series) -> int:
-            # Get the index of the minimum value (most recent if tie)
-            # When all values are equal, we want the most recent (highest index)
-            min_val = x.min()
-            # Find the most recent index with the minimum value
-            min_idx = len(x) - 1
-            for i in range(len(x) - 1, -1, -1):
-                if x.iloc[i] == min_val:
-                    min_idx = i
-                    break
-            else:  # pragma: no cover
-                pass
-            return self.period - 1 - min_idx
+        high_arr = np.asarray(high, dtype=np.float64)
+        low_arr = np.asarray(low, dtype=np.float64)
+        periods_since_high = periods_since(high_arr, use_min=False)
+        periods_since_low = periods_since(low_arr, use_min=True)
 
-        # Calculate rolling applications
-        periods_since_high_series = high.rolling(window=self.period).apply(
-            periods_since_high, raw=False
-        )
-        periods_since_low_series = low.rolling(window=self.period).apply(
-            periods_since_low, raw=False
-        )
-
-        # Calculate Aroon values
-        aroon_up = ((self.period - periods_since_high_series) / self.period) * 100
-        aroon_down = ((self.period - periods_since_low_series) / self.period) * 100
-
-        return aroon_up, aroon_down
+        aroon_up = ((period - periods_since_high) / period) * 100.0
+        aroon_down = ((period - periods_since_low) / period) * 100.0
+        return pd.Series(aroon_up, index=high.index), pd.Series(aroon_down, index=low.index)
 
     def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         """Generate trading signals based on Aroon indicator crossovers.
