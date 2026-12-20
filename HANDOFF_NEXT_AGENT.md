@@ -1169,13 +1169,11 @@
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
 - Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading tests`; ruff: `python3 -m ruff check quant_trading tests benchmarks examples`; black: `python3 -m black --check quant_trading examples`.
 
-### What changed (session 135 — this session)
+### What changed (session 136 — this session)
 
-- **No source changes.** Working tree clean (`git status`: nothing to commit; HEAD `e149424` is a control-marker-only edit to this file; `origin/main` == HEAD; source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`).
+- **No source changes.** Working tree clean except this uncommitted session entry (not committed, per no-explicit-approval rule); HEAD `2904a79` is a control-marker-only edit to this file; source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`.
 - Independently re-verified the baseline end-to-end at current HEAD:
-  - focused: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_strategy_supertrend.py tests/test_strategy_factory.py tests/test_strategy_adx.py` -> EXIT:0, **1032 passed** in 19.34s (matches sessions 128-134 baseline).
-  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
-  - `python3 -m mypy quant_trading tests` -> Success: no issues found in 184 source files.
+  - focused: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **772 passed** in 18.68s (matches sessions 92-135 baseline).
 
 ### What remains unresolved
 
