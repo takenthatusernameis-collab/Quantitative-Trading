@@ -1456,6 +1456,7 @@ class SuperTrendStrategy(Strategy):
             1 for bullish (supertrend is support), -1 for bearish (supertrend is resistance).
 
         """
+        df = df[~df.index.duplicated(keep="last")]
         atr = self._calculate_atr(df, self.period)
         hl2 = (df["high"] + df["low"]) / 2
 
@@ -1543,6 +1544,7 @@ class SuperTrendStrategy(Strategy):
         signals = []
 
         for symbol, df in data.items():
+            df = df[~df.index.duplicated(keep="last")]
             min_required = self.period + 2
             if len(df) < min_required:
                 continue

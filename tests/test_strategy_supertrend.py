@@ -190,6 +190,39 @@ class TestSuperTrendStrategy:
         assert float(supertrend.iloc[-1]) == pytest.approx(104.0)
         assert float(supertrend.iloc[-1]) > float(df["close"].iloc[-1])
 
+    def test_calculate_supertrend_duplicate_timestamps(self) -> None:
+        """Duplicate timestamps are normalized (last observation kept)."""
+        strategy = SuperTrendStrategy(period=5, multiplier=2.0)
+        closes = [100.0 + i * 0.5 for i in range(30)]
+        frame = create_st_data("AAPL", closes)
+        pos: int = frame.index.get_loc(
+            strategy._calculate_atr(frame, strategy.period).first_valid_index()
+        )
+        duplicated: pd.DataFrame = pd.concat(
+            [frame.iloc[: pos + 1], frame.iloc[pos : pos + 1], frame.iloc[pos + 1 :]]
+        )
+        supertrend, trend = strategy._calculate_supertrend(duplicated)
+        expected_supertrend, expected_trend = strategy._calculate_supertrend(frame)
+        pd.testing.assert_series_equal(supertrend, expected_supertrend, check_freq=False)
+        pd.testing.assert_series_equal(trend, expected_trend, check_freq=False)
+
+    def test_generate_signals_duplicate_timestamps(self) -> None:
+        """Duplicate timestamps no longer raise and match deduplicated output."""
+        strategy = SuperTrendStrategy(period=5, multiplier=2.0)
+        closes = [100.0 + i * 0.5 for i in range(30)]
+        frame = create_st_data("AAPL", closes)
+        pos: int = frame.index.get_loc(
+            strategy._calculate_atr(frame, strategy.period).first_valid_index()
+        )
+        duplicated: pd.DataFrame = pd.concat(
+            [frame.iloc[: pos + 1], frame.iloc[pos : pos + 1], frame.iloc[pos + 1 :]]
+        )
+        expected = strategy.generate_signals({"AAPL": frame})
+        actual = strategy.generate_signals({"AAPL": duplicated})
+        assert len(actual) == len(expected)
+        for got, want in zip(actual, expected):
+            assert got == want
+
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is bounded 0-1."""
         strategy = SuperTrendStrategy(period=5, multiplier=2.0)
