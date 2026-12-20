@@ -1,4 +1,4 @@
-## Session 2026-12-20 (eightieth) — baseline re-verified green, no bounded task found
+## Session 2026-12-20 (eighty-first) — baseline re-verified green, no bounded task found
 
 ### What changed
 
@@ -10,6 +10,7 @@
 
 - This session: `import quant_trading` OK.
 - This session: `/tmp/qvenv/bin/python -m ruff check quant_trading tests benchmarks` -> All checks passed (EXIT:0).
+- This session: `/tmp/qvenv/bin/python -m mypy quant_trading` -> Success, no issues in 44 source files.
 - This session: benchmark supertrend/kama -> numbers match `baseline.json` within noise; no regression.
 - Previously: `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"` -> EXIT:0, 15798 passed, 17 skipped, 191 deselected in 681.91s (log: /tmp/fulltest_current.log). Matches prior baseline of 15798 passed; zero regressions.
 - Previously: `pytest -q -m "slow" tests/test_examples_smoke.py tests/test_example_scripts_run.py` -> EXIT:0, 175 passed, 150 deselected in 314.49s. All documented offline example scripts run end to end.
