@@ -1,5 +1,6 @@
 """Tests for KAMA (Kaufman's Adaptive Moving Average) strategy."""
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -239,6 +240,82 @@ class TestKAMA:
         )
         with pytest.raises(KeyError):
             strategy.generate_signals({"AAPL": df})
+
+
+def _reference_kama(strategy: KAMA, close: pd.Series) -> pd.Series:
+    """Reimplementation of the pre-vectorization recursive loop."""
+    period = strategy.period
+    fastest = 2.0 / (strategy.fast_period + 1.0)
+    slowest = 2.0 / (strategy.slow_period + 1.0)
+
+    close = close.astype(float)
+    direction = close.diff(period).abs()
+    volatility = close.diff().abs().rolling(window=period, min_periods=period).sum()
+    er = direction / volatility
+    sc = (er * (fastest - slowest) + slowest) ** 2
+
+    kama = pd.Series(index=close.index, dtype=float)
+    kama.iloc[: period + 1] = float("nan")
+    if len(close) > period:
+        kama.iloc[period] = float(close.iloc[period])
+        for i in range(period + 1, len(close)):
+            prev_kama = kama.iloc[i - 1]
+            current_sc = sc.iloc[i]
+            if pd.isna(prev_kama) or pd.isna(current_sc):
+                kama.iloc[i] = float("nan")
+            else:
+                kama.iloc[i] = prev_kama + float(current_sc) * (float(close.iloc[i]) - prev_kama)
+    return kama
+
+
+class TestKAMAReferenceEquivalence:
+    """The recursive KAMA loop must stay bit-for-bit equivalent to its reference."""
+
+    @pytest.mark.parametrize(
+        ("period", "fast_period", "slow_period"),
+        [(1, 1, 2), (2, 2, 30), (5, 2, 30), (10, 2, 30), (20, 5, 50), (60, 10, 100)],
+    )
+    def test_matches_reference_on_synthetic_series(
+        self, period: int, fast_period: int, slow_period: int
+    ) -> None:
+        rng = np.random.default_rng(20261220)
+        strategy = KAMA(period=period, fast_period=fast_period, slow_period=slow_period)
+        cases: list[pd.Series] = []
+        for length in list(range(40)) + [60, 120, 252]:
+            close = pd.Series(rng.normal(100.0, 15.0, length))
+            if length and rng.random() < 0.7:
+                close.iloc[int(rng.integers(0, length))] = np.nan
+            if length and rng.random() < 0.3:
+                close.iloc[:] = 100.0
+            if length and rng.random() < 0.2:
+                close.iloc[int(rng.integers(0, length))] = np.inf
+            cases.append(close)
+
+        for close in cases:
+            expected = _reference_kama(strategy, close)
+            actual = strategy._calculate_kama(close)
+            pd.testing.assert_series_equal(actual, expected, check_exact=True)
+
+    def test_matches_reference_with_nullable_float_na(self) -> None:
+        strategy = KAMA(period=3, fast_period=2, slow_period=10)
+        close = pd.Series([1.0, pd.NA, 3.0, 4.0, pd.NA, 6.0, 7.0], dtype="Float64")
+        pd.testing.assert_series_equal(
+            strategy._calculate_kama(close),
+            _reference_kama(strategy, close),
+            check_exact=True,
+        )
+
+    def test_matches_reference_with_duplicate_and_unsorted_index(self) -> None:
+        strategy = KAMA(period=3, fast_period=2, slow_period=10)
+        close = pd.Series(
+            [10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0],
+            index=[3, 1, 2, 2, 5, 4, 6],
+        )
+        pd.testing.assert_series_equal(
+            strategy._calculate_kama(close),
+            _reference_kama(strategy, close),
+            check_exact=True,
+        )
 
 
 if __name__ == "__main__":

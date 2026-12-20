@@ -10415,20 +10415,20 @@ class KAMA(Strategy):
         er = direction / volatility
         sc = (er * (fastest - slowest) + slowest) ** 2
 
-        kama = pd.Series(index=close.index, dtype=float)
-        kama.iloc[: period + 1] = float("nan")
-        if len(close) > period:
-            kama.iloc[period] = float(close.iloc[period])
-            for i in range(period + 1, len(close)):
-                prev_kama = kama.iloc[i - 1]
-                current_sc = sc.iloc[i]
-                if pd.isna(prev_kama) or pd.isna(current_sc):
-                    kama.iloc[i] = float("nan")
+        close_values = close.to_numpy(dtype=float, copy=False)
+        sc_values = sc.to_numpy(dtype=float, copy=False)
+        count = len(close_values)
+        kama_values = np.full(count, np.nan, dtype=float)
+        if count > period:
+            kama_values[period] = close_values[period]
+            for i in range(period + 1, count):
+                previous = kama_values[i - 1]
+                smoothing = sc_values[i]
+                if np.isnan(previous) or np.isnan(smoothing):
+                    kama_values[i] = np.nan
                 else:
-                    kama.iloc[i] = prev_kama + float(current_sc) * (
-                        float(close.iloc[i]) - prev_kama
-                    )
-        return kama
+                    kama_values[i] = previous + smoothing * (close_values[i] - previous)
+        return pd.Series(kama_values, index=close.index)
 
     def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         """Generate buy/sell signals based on price crossing the KAMA line.
