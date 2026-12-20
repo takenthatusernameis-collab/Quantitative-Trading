@@ -2412,45 +2412,28 @@ class AroonStrategy(Strategy):
             - aroon_down: ((period - periods since lowest low) / period) * 100
 
         """
-        # Calculate periods since highest high and lowest low
-        # Using rolling window to find the index of max/min within the period
-        # Then calculate how many periods ago that was
+        # Calculate periods since highest high / lowest low using a fully
+        # vectorized sliding-window argmax/argmin over reversed windows. The
+        # most recent occurrence of the window's max/min is the first
+        # occurrence of the max/min in the reversed window, which equals the
+        # number of periods since that high/low. Windows containing any NaN
+        # have fewer than `period` non-NaN observations (min_periods=period)
+        # and therefore yield NaN, matching the prior rolling().apply behaviour.
 
-        def periods_since_high(x: pd.Series) -> int:
-            # Get the index of the maximum value (most recent if tie)
-            # When all values are equal, we want the most recent (highest index)
-            max_val = x.max()
-            # Find the most recent index with the maximum value
-            max_idx = len(x) - 1
-            for i in range(len(x) - 1, -1, -1):
-                if x.iloc[i] == max_val:
-                    max_idx = i
-                    break
-            else:  # pragma: no cover
-                pass
-            return self.period - 1 - max_idx
+        def periods_since(values: pd.Series, op) -> pd.Series:
+            n = len(values)
+            if n < self.period:
+                return pd.Series([np.nan] * n, index=values.index)
+            arr = values.to_numpy(dtype=float, na_value=np.nan)
+            windows = np.lib.stride_tricks.sliding_window_view(arr, self.period)
+            periods_since = op(windows[:, ::-1], axis=1).astype(float)
+            periods_since[np.isnan(windows).any(axis=1)] = np.nan
+            result = np.full(n, np.nan)
+            result[self.period - 1:] = periods_since
+            return pd.Series(result, index=values.index)
 
-        def periods_since_low(x: pd.Series) -> int:
-            # Get the index of the minimum value (most recent if tie)
-            # When all values are equal, we want the most recent (highest index)
-            min_val = x.min()
-            # Find the most recent index with the minimum value
-            min_idx = len(x) - 1
-            for i in range(len(x) - 1, -1, -1):
-                if x.iloc[i] == min_val:
-                    min_idx = i
-                    break
-            else:  # pragma: no cover
-                pass
-            return self.period - 1 - min_idx
-
-        # Calculate rolling applications
-        periods_since_high_series = high.rolling(window=self.period).apply(
-            periods_since_high, raw=False
-        )
-        periods_since_low_series = low.rolling(window=self.period).apply(
-            periods_since_low, raw=False
-        )
+        periods_since_high_series = periods_since(high, np.argmax)
+        periods_since_low_series = periods_since(low, np.argmin)
 
         # Calculate Aroon values
         aroon_up = ((self.period - periods_since_high_series) / self.period) * 100
