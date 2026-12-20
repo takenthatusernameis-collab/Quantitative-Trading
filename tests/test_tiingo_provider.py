@@ -383,6 +383,30 @@ def test_tiingo_provider_fetch_forex_prices_empty(mock_get) -> None:
 
 
 @patch("quant_trading.data.tiingo_provider.requests.get")
+def test_tiingo_provider_fetch_crypto_prices_error(mock_get) -> None:
+    """_fetch_crypto_prices returns error on request failure."""
+    import requests
+
+    mock_get.side_effect = requests.RequestException("Network error")
+    provider = TiingoProvider(api_key="test")
+    result = provider._fetch_crypto_prices("btcusd", None, None, "1day")
+    assert result.has_errors
+    assert "btcusd" in result.errors
+
+
+@patch("quant_trading.data.tiingo_provider.requests.get")
+def test_tiingo_provider_fetch_forex_prices_error(mock_get) -> None:
+    """_fetch_forex_prices returns error on request failure."""
+    import requests
+
+    mock_get.side_effect = requests.RequestException("Network error")
+    provider = TiingoProvider(api_key="test")
+    result = provider._fetch_forex_prices("eurusd", None, None, "1day")
+    assert result.has_errors
+    assert "eurusd" in result.errors
+
+
+@patch("quant_trading.data.tiingo_provider.requests.get")
 def test_tiingo_provider_fetch_mixed_symbols(mock_get) -> None:
     """fetch handles multiple symbols of different asset classes."""
     # Mock responses for different endpoints

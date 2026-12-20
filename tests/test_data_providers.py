@@ -614,6 +614,34 @@ def test_lazy_synthetic_provider_fetch_latest_adds_new_symbol_after_init() -> No
     assert len(provider._data["MSFT"]) == aapl_bars  # type: ignore[attr-defined]
 
 
+def test_lazy_synthetic_provider_ensure_initialized_early_return() -> None:
+    """A within-span, subset refresh does not regenerate cached synthetic data.
+
+    Regression: a redundant refresh must return early and leave the cached
+    frames (and their RNG-dependent prices) untouched instead of regenerating.
+    """
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    manager = create_data_manager_from_config(
+        DataConfig(provider="synthetic", offline=True, synthetic_days=90)
+    )
+    provider = manager.providers[0]
+    provider._ensure_initialized(["AAPL"])  # type: ignore[attr-defined]
+    data_before = provider._data  # type: ignore[attr-defined]
+    frame_before = provider._data["AAPL"]  # type: ignore[attr-defined]
+    aapl_before = frame_before["close"].iloc[-1]
+    end_before = provider._end_gen  # type: ignore[attr-defined]
+    days_before = provider._days_gen  # type: ignore[attr-defined]
+
+    provider._ensure_initialized(["AAPL"])  # type: ignore[attr-defined]
+    assert provider._data is data_before  # type: ignore[attr-defined]
+    assert provider._data["AAPL"] is frame_before  # type: ignore[attr-defined]
+    assert provider._data["AAPL"]["close"].iloc[-1] == aapl_before  # type: ignore[attr-defined]
+    assert provider._end_gen == end_before  # type: ignore[attr-defined]
+    assert provider._days_gen == days_before  # type: ignore[attr-defined]
+
+
 def test_data_manager_fetch_latest() -> None:
     """DataManager.fetch_latest delegates to provider.fetch_latest and caches."""
     data = create_synthetic_data(["AAPL", "MSFT"], days=10)
