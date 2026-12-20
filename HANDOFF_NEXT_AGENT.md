@@ -1,4 +1,4 @@
-## Session 2026-12-20 (eighty-eighth) — baseline re-verified green, no bounded task found
+## Session 2026-12-20 (eighty-ninth) — baseline re-verified green, no bounded task found
 
 ### What changed
 
@@ -7,12 +7,11 @@
 
 ### What was actually verified
 
-- This session: `import quant_trading` OK.
-- This session: `/tmp/qvenv/bin/python -m ruff check quant_trading tests` -> All checks passed.
-- This session: focused pytest `tests/test_repository_integrity.py tests/test_readme.py tests/test_readme_cli.py` -> EXIT:0, 76 passed.
-- Previously (prior session): full suite `pytest -q -m "not slow and not network"` -> EXIT:0, 15798 passed, 17 skipped, 191 deselected in 681.91s.
-- Previously (prior session): slow example smoke `pytest -q -m "slow" tests/test_examples_smoke.py tests/test_example_scripts_run.py` -> EXIT:0, 175 passed.
-- Git: `git status` clean; branch `main` up to date with `origin/main` at `7045490` (source unchanged since `b4bd5c3`; intervening commits were handoff-doc edits only).
+- This session: `import quant_trading` OK (system Python 3.14.4, pandas 3.1.2, numpy 2.5.5; `/tmp/qvenv` absent, deps installed from requirements.txt).
+- This session: `python3 -m ruff check quant_trading tests benchmarks` -> All checks passed.
+- This session: focused pytest `tests/test_repository_integrity.py tests/test_readme.py tests/test_readme_cli.py` -> EXIT:0, 76 passed in 42.39s.
+- Previously (prior session): full suite `pytest -q -m "not slow and not network"` -> EXIT:0, 15798 passed, 17 skipped, 191 deselected in 681.91s (per prior handoff; full-suite logs `/tmp/fulltest*.log` not present in this env).
+- Git: `git status` clean; branch `main` up to date with `origin/main` at `2155c93` (single local commit; prior handoff cited `7045490`, which does not exist in this checkout).
 
 ### What remains unresolved
 
@@ -31,12 +30,11 @@
 ### Precise next task
 
 1. No implementation task is assigned (suite GREEN, workstream complete).
-2. If a regression or gap is later reported, reproduce it first with `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: 15798 passed) plus the slow example smoke tests, then apply the smallest fix.
+2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: 15798 passed) plus the slow example smoke tests, then apply the smallest fix.
 3. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup (e.g., numba JIT with equivalence trials). Otherwise nothing remains.
 
 ### Evidence/constraints
 
-- Source base: HEAD `7045490`; `origin/main` == HEAD; working tree clean. Source unchanged since `b4bd5c3`; intervening commits were handoff-doc edits only (control markers, not project progress).
-- Verification env: `/tmp/qvenv` (Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0).
-- Full suite logs: `/tmp/fulltest3.log`, `/tmp/fulltest_rerun.log`, `/tmp/fulltest_rerun2.log`, `/tmp/fulltest_current.log` (all EXIT:0).
-- Re-run cmd: `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"`; mypy: `/tmp/qvenv/bin/python -m mypy quant_trading`; ruff: `/tmp/qvenv/bin/python -m ruff check quant_trading tests benchmarks`.
+- Source base: HEAD `2155c93`; `origin/main` == HEAD; working tree clean. Only one local commit present; prior-handoff SHA `7045490` / `b4bd5c3` not found in this checkout.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff installed via `pip install -r requirements.txt` (modules importable from `~/.local`).
+- Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading`; ruff: `python3 -m ruff check quant_trading tests benchmarks`.
