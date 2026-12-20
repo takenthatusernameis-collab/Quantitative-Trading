@@ -587,6 +587,33 @@ def test_lazy_synthetic_provider_fetch_latest() -> None:
     assert frame.index[0] == provider._data["AAPL"].index[-1]  # type: ignore[attr-defined]
 
 
+def test_lazy_synthetic_provider_fetch_latest_adds_new_symbol_after_init() -> None:
+    """fetch_latest after init regenerates when a symbol was never fetched.
+
+    The lazy provider must extend the cached history with the new symbol while
+    preserving the existing symbol's span instead of regenerating everything
+    back to ``synthetic_days``.
+    """
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    cfg = DataConfig(provider="synthetic", offline=True)
+    mgr = create_data_manager_from_config(cfg)
+    provider = mgr.providers[0]
+
+    first = provider.fetch_latest(["AAPL"])
+    assert "AAPL" in first.data
+    aapl_bars = len(provider._data["AAPL"])  # type: ignore[attr-defined]
+    aapl_last = first.data["AAPL"].data.index[0]
+
+    second = provider.fetch_latest(["AAPL", "MSFT"])
+    assert set(second.data) == {"AAPL", "MSFT"}
+    assert not second.missing
+    assert len(provider._data["AAPL"]) == aapl_bars  # type: ignore[attr-defined]
+    assert provider._data["AAPL"].index[-1] == aapl_last  # type: ignore[attr-defined]
+    assert len(provider._data["MSFT"]) == aapl_bars  # type: ignore[attr-defined]
+
+
 def test_data_manager_fetch_latest() -> None:
     """DataManager.fetch_latest delegates to provider.fetch_latest and caches."""
     data = create_synthetic_data(["AAPL", "MSFT"], days=10)

@@ -212,3 +212,14 @@ class TestKERSignalEquivalence:
             low_factor=0.999,
         )
         assert strategy.generate_signals({"AAPL": df}) == []
+
+    def test_generate_signals_skips_when_ker_is_nan(self) -> None:
+        """An internal NaN leaves the final KER undefined, so no signal fires."""
+        strategy = KaufmanEfficiencyRatioStrategy(period=3)
+        closes = [100.0, 100.0, 100.0, 100.0, 110.0, float("nan"), 105.0]
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
+        assert strategy.generate_signals(data) == []
+
+    def test_invalid_exit_threshold_not_below_entry_raises(self) -> None:
+        with pytest.raises(ValueError, match="invalid exit_threshold"):
+            KaufmanEfficiencyRatioStrategy(period=3, entry_threshold=0.2, exit_threshold=0.2)

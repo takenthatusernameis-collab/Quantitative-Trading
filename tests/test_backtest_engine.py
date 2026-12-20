@@ -19,6 +19,7 @@ from quant_trading.backtest.engine import (
     Trade,
     _iso,
     _prepare_market_data,
+    _restrict_frames_to_range,
     run_backtest,
 )
 from quant_trading.backtest.metrics import calculate_backtest_metrics
@@ -5435,6 +5436,86 @@ def _run_normalized_frame(frame: pd.DataFrame) -> BacktestResult:
     return engine.run(["AAPL"], frame.index.min(), frame.index.max(), "1d")
 
 
+class TestBacktestWindowTrimming:
+    """Trimming and reversed-date-window handling in the backtest engine."""
+
+    @staticmethod
+    def _frame() -> pd.DataFrame:
+        index = pd.date_range("2024-01-01", periods=10, freq="D")
+        closes = 100.0 + np.arange(10, dtype=float)
+        return pd.DataFrame(
+            {
+                "open": closes,
+                "high": closes + 1.0,
+                "low": closes - 1.0,
+                "close": closes,
+                "volume": 1000.0,
+            },
+            index=index,
+        )
+
+    def test_restrict_frames_trims_tz_aware_bounds_against_tz_aware_index(self) -> None:
+        index = pd.date_range("2024-01-01", periods=5, freq="D", tz="UTC")
+        frame = pd.DataFrame({"close": [1.0, 2.0, 3.0, 4.0, 5.0]}, index=index)
+        trimmed = _restrict_frames_to_range(
+            {"AAPL": frame},
+            pd.Timestamp("2024-01-02T00:00:00Z"),
+            pd.Timestamp("2024-01-04T00:00:00Z"),
+        )["AAPL"]
+        assert trimmed.index.tolist() == index[1:4].tolist()
+
+    def test_restrict_frames_interprets_aware_bounds_as_utc_for_naive_index(self) -> None:
+        frame = self._frame()
+        trimmed = _restrict_frames_to_range(
+            {"AAPL": frame},
+            pd.Timestamp("2024-01-03T00:00:00Z"),
+            pd.Timestamp("2024-01-05T00:00:00Z"),
+        )["AAPL"]
+        assert trimmed.index.tolist() == frame.index[2:5].tolist()
+
+    def test_restrict_frames_skips_empty_and_non_dataframe_inputs(self) -> None:
+        frame = self._frame()
+        result = _restrict_frames_to_range(
+            cast(
+                dict[str, pd.DataFrame],
+                {"EMPTY": pd.DataFrame(), "NOT_A_FRAME": "nope", "AAPL": frame},
+            ),
+            pd.Timestamp("2024-01-01"),
+            pd.Timestamp("2024-01-10"),
+        )
+        assert list(result) == ["AAPL"]
+
+    def test_restrict_frames_passes_through_non_datetime_index(self) -> None:
+        frame = pd.DataFrame({"close": [1.0, 2.0]}, index=[0, 1])
+        result = _restrict_frames_to_range(
+            {"AAPL": frame},
+            pd.Timestamp("2024-01-01"),
+            pd.Timestamp("2024-01-10"),
+        )
+        assert result["AAPL"] is frame
+
+    def test_run_swaps_reversed_start_and_end(self) -> None:
+        frame = self._frame()
+        engine = BacktestEngine(
+            config=BacktestConfig(initial_capital=100000.0),
+            data_manager=DataManager([_FrameDataProvider({"AAPL": frame})]),
+        )
+        engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
+        result = engine.run(["AAPL"], frame.index.max(), frame.index.min(), "1d")
+        assert result.equity_curve.iloc[0] == pytest.approx(100000.0)
+        assert len(result.equity_curve) == len(frame) + 1
+
+    def test_run_raises_when_requested_range_has_no_data(self) -> None:
+        frame = self._frame()
+        engine = BacktestEngine(
+            config=BacktestConfig(initial_capital=100000.0),
+            data_manager=DataManager([_FrameDataProvider({"AAPL": frame})]),
+        )
+        engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
+        with pytest.raises(ValueError, match="No market data within the requested date range"):
+            engine.run(["AAPL"], pd.Timestamp("2030-01-01"), pd.Timestamp("2030-02-01"), "1d")
+
+
 class TestBacktestDataNormalization:
     """The engine normalizes provider frames before generating signals."""
 
@@ -5636,6 +5717,21 @@ class TestBacktestDataNormalization:
         cleaned = _prepare_market_data({"AAPL": decimal_frame})["AAPL"]
         assert cleaned["close"].dtype == object
         assert all(isinstance(value, Decimal) for value in cleaned["close"])
+
+    def test_helper_tolerates_missing_open(self) -> None:
+        """Missing ``open`` is tolerated; high/low/volume remain required."""
+        frame = self._frame().drop(columns=["open"])
+        cleaned = _prepare_market_data({"AAPL": frame})["AAPL"]
+        assert "open" not in cleaned.columns
+        assert cleaned["close"].equals(frame["close"])
+        assert cleaned["volume"].equals(frame["volume"])
+
+    def test_helper_raises_on_non_numeric_ohlcv_dtype(self) -> None:
+        """A non-object/non-string non-numeric dtype (e.g. datetime) raises."""
+        frame = self._frame()
+        frame["volume"] = pd.date_range("2020-01-01", periods=len(frame))
+        with pytest.raises(ValueError, match="must be numeric"):
+            _prepare_market_data({"AAPL": frame})
 
     def test_helper_coerces_numeric_string_ohlcv_for_engine(self) -> None:
         frame = self._frame()

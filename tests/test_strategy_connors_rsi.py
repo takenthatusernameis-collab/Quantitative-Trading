@@ -224,6 +224,15 @@ class TestConnorsRSIStrategy:
         # Last value should have a valid percent rank
         assert percent_rank.iloc[-1] >= 0 and percent_rank.iloc[-1] <= 100
 
+    def test_calculate_percent_rank_short_input_returns_all_nan(self) -> None:
+        """An input no longer than the rank period yields all-NaN percent ranks."""
+        strategy = ConnorsRSIStrategy(rsi_period=3, streak_period=2, rank_period=10)
+        close = pd.Series([100.0, 101.0, 102.0, 103.0, 104.0, 105.0, 106.0])
+
+        percent_rank = strategy._calculate_percent_rank(close, 10)
+
+        assert percent_rank.isna().all()
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

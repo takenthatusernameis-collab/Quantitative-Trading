@@ -258,6 +258,17 @@ class TestAroonStrategy:
         pd.testing.assert_series_equal(aroon_up, expected_up)
         pd.testing.assert_series_equal(aroon_down, expected_down)
 
+    def test_aroon_calculation_short_input_returns_all_nan(self) -> None:
+        """An input shorter than the period yields all-NaN Aroon values."""
+        strategy = AroonStrategy(period=10)
+        high = pd.Series([10.0, 12.0, 11.0, 13.0, 15.0, 14.0, 16.0])
+        low = pd.Series([8.0, 9.0, 7.0, 8.0, 6.0, 5.0, 4.0])
+
+        aroon_up, aroon_down = strategy._calculate_aroon(high, low)
+
+        assert aroon_up.isna().all()
+        assert aroon_down.isna().all()
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

@@ -20,10 +20,15 @@
 - **No source changes.** Working tree is clean (`git status`: nothing to commit, `origin/main` == HEAD `7697e29`).
 - Independently re-verified the baseline end-to-end (see "What was actually verified"); result matches session 94.
 
-### What changed (session 96 — this session)
+### What changed (session 97 — this session)
 
-- **No source changes.** Working tree is clean (`git status`: nothing to commit, `origin/main` == HEAD `7697e29`, current HEAD `55cb24c` which only updated HANDOFF_NEXT_AGENT.md).
-- Independently re-verified the baseline end-to-end (see "What was actually verified"); result matches session 93/94/95.
+- Added 13 regression tests covering previously-uncovered statement/branch paths across the backtest engine, data providers, and strategy modules (no source changes):
+  - `tests/test_backtest_engine.py`: new class `TestBacktestWindowTrimming` covering `_restrict_frames_to_range` (tz-aware/naive bounds on tz-aware and naive indexes, empty/non-DataFrame skip, non-DatetimeIndex passthrough) and engine `run()` (reversed start/end swap, requested range with no data); plus `_coerce_numeric_ohlcv` tolerance of a missing ``open`` column and rejection of a non-numeric column dtype.
+  - `tests/test_data_providers.py`: `test_lazy_synthetic_provider_fetch_latest_adds_new_symbol_after_init` covering lazy synthetic regeneration when a never-fetched symbol is added after init.
+  - `tests/test_strategy_aroon.py`: `test_aroon_calculation_short_input_returns_all_nan` covering the ``n < period`` early return.
+  - `tests/test_strategy_connors_rsi.py`: `test_calculate_percent_rank_short_input_returns_all_nan` covering the ``n <= period`` percent-rank branch.
+  - `tests/test_strategy_ker.py`: `test_generate_signals_skips_when_ker_is_nan` and `test_invalid_exit_threshold_not_below_entry_raises` covering the KER NaN skip and the ``exit_threshold >= entry_threshold`` validation error.
+- No other source changes. Working tree has uncommitted changes (the test additions above and this file).
 
 ### What was actually verified
 
@@ -36,16 +41,18 @@
 - Session 95 (this session): `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> **EXIT:0, 772 passed** (matches session 92/93/94 baseline).
 - Session 95: `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
 - Session 95: `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
-- Session 96 (this session): `python3 -m pytest -q -m "not slow and not network"` -> **EXIT:0, 15798 passed, 17 skipped, 191 deselected** in 7m51s (matches session 93/94/95 baseline exactly).
-- Session 96: `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
-- Session 96: `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
-- Session 96: `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+- Session 97 (this session): `python3 -m pytest -q -m "not slow and not network"` -> **EXIT:0, 15811 passed, 17 skipped, 191 deselected** in 7m54s (baseline 15798; +13 new regression tests).
+- Session 97: `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- Session 97: `python3 -m mypy quant_trading tests` -> Success: no issues found in 184 source files.
+- Session 97: `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+- Session 97: `python3 -m pytest tests/test_repository_integrity.py` -> EXIT:0 (including `test_repository_is_mypy_clean`).
 
 ### What remains unresolved
 
 - No bounded implementation task remains: every module, all 64 registered strategies, README/code sync, integrity guards, type baseline (mypy clean), lint (ruff clean), format (black clean), and slow example scripts are verified green.
-- Remaining benchmark hotspots: SuperTrend ~108 ms/call, KAMA ~24 ms/call. NOT cleanly vectorizable in pure numpy. Do not attempt without a concrete exactly-equivalent formulation (handoff constraint).
+- Remaining benchmark hotspots: SuperTrend ~73 ms/call, KAMA ~15 ms/call (this session's environment). NOT cleanly vectorizable in pure numpy. Do not attempt without a concrete exactly-equivalent formulation (handoff constraint).
 - Candidate minor cleanup (NOT a blocker, NOT implemented): `examples/cli.py:1558` maps `ema` -> `fast_period=10, slow_period=30` but `EMACrossover.__init__` defaults are `fast_period=12, slow_period=26`. This drift is explicitly allowlisted in `test_repository_integrity.py` (`allowed_drifts`, lines 1124-1129). Do not change without a reproduced regression or explicit approval.
+- Coverage note: per-module `--cov` collection fails in this environment ("cannot load module more than once per process" for numpy) even though the full suite runs fine; do not spend time fighting it. Statement coverage is 99% with only defensive/error-path branches uncovered, all of which now have regression tests except the nearly-dead `providers.py:1230` missing-symbol else-branch (unreachable because every regenerated symbol is re-added to `self._data`).
 
 ### Approaches already failed / do not repeat
 
