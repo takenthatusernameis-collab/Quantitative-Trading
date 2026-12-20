@@ -1443,3 +1443,43 @@
 - Source base: HEAD `04b19cf` (working tree clean except this uncommitted session entry; `origin/main` == HEAD). Source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`. Verified green against baseline `89eba99`.
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
 - Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading tests`; ruff: `python3 -m ruff check quant_trading tests benchmarks examples`; black: `python3 -m black --check quant_trading examples`.
+
+### What changed (session 144 — this session)
+
+- **No new source changes.** HEAD `1e15870` (committed by prior session) vectorized `SuperTrendStrategy._calculate_supertrend` and `KAMA._calculate_kama` from pandas `.iloc` to pure numpy in `quant_trading/strategies/examples.py`; source tree changed since `89eba99` apart from prior committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`. This session independently verified the vectorization is exactly equivalent to the pre-change implementation via an old-vs-new output probe (`/tmp/probe_equiv.py`): SuperTrend supertrend+trend match=True, KAMA match=True on synthetic data with NaN. The handoff's "exactly-equivalent formulation" constraint is therefore satisfied.
+- Working tree clean except this uncommitted session entry (not committed, per no-explicit-approval rule).
+
+### What was actually verified
+
+- `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_strategy_kama.py tests/test_strategy_supertrend.py` -> EXIT:0, **824 passed** in ~24s (focused baseline 772 + 52 kama/supertrend).
+- `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+- `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+- Old-vs-new equivalence probe (SuperTrend/KAMA pre-`1e15870` vs HEAD) -> match=True for all outputs.
+
+### What remains unresolved
+
+- No bounded implementation task remains: suite GREEN, workstream complete. No demonstrated problem exists to solve; do not invent speculative changes.
+- Candidate minor cleanup (NOT a blocker, NOT implemented): `examples/cli.py` `CLI_ARG_DEFAULTS["fast_period"]`/`["slow_period"]` = 10/30 (MA convention) vs `EMACrossover.__init__` defaults 12/26. Drift is explicitly allowlisted in `test_repository_integrity.py` (`allowed_drifts`). Do not change without a reproduced regression or explicit approval.
+- Remaining benchmark hotspots: SuperTrend ~72 ms/call, KAMA ~14 ms/call (this session's environment). The already-committed `1e15870` rewrite is exactly equivalent; do not attempt further changes without a concrete exactly-equivalent formulation and a reproduced need.
+- Coverage note: per-module `--cov` collection fails in this environment ("cannot load module more than once per process" for numpy) even though the full suite runs fine; do not spend time fighting it.
+
+### Approaches already failed / do not repeat
+
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+- Do NOT vectorize CCI (profiled, not a hotspot).
+- Do NOT attempt further SuperTrend/KAMA changes without a concrete exactly-equivalent formulation (the `1e15870` rewrite is already exactly equivalent and committed).
+- Do NOT invent speculative implementation changes: the suite is green and no demonstrated problem exists to solve.
+
+### Precise next task
+
+1. No implementation task assigned (suite GREEN, workstream complete). A cross-strategy duplicate-timestamp regression test (`tests/test_strategy_factory.py::TestDuplicateTimestampTolerance`, 192 parametrized tests), the ADX duplicate-timestamp fix + 2 regression tests, and the KAMA/SuperTrend exact-equivalence numpy rewrite are committed; no further work remains.
+2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: full suite 16008 passed; focused baseline 1032/824 passed) plus the slow example smoke tests, then apply the smallest fix.
+3. Optional bounded follow-up only if a concrete exactly-equivalent SuperTrend/KAMA speedup formulation is proposed (e.g., numba JIT with equivalence trials). Otherwise nothing remains.
+
+### Evidence/constraints
+
+- Source base: HEAD `1e15870` (working tree clean except this uncommitted HANDOFF_NEXT_AGENT.md entry; `origin/main` == HEAD). Source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05`, ADX fix `686aa43`, and KAMA/SuperTrend exact-equivalence numpy rewrite `1e15870`. Verified green against baseline `89eba99`.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
+- Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading tests`; ruff: `python3 -m ruff check quant_trading tests benchmarks examples`; black: `python3 -m black --check quant_trading examples`.
