@@ -28,6 +28,12 @@ except ImportError:  # pragma: no cover - SciPy optional in core-only environmen
     minimize = None
     SCIPY_AVAILABLE = False
 
+__all__ = [
+    "MeanVarianceOptimizer",
+    "MeanVarianceResult",
+    "optimize_mean_variance",
+]
+
 
 @dataclass
 class MeanVarianceResult:
