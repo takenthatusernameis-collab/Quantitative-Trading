@@ -1,10 +1,10 @@
-## Session 2026-12-20 (seventy-fifth) — Aroon vectorized; full suite not yet re-run after this change
+## Session 2026-12-20 (seventy-fifth) — Aroon vectorized; full suite re-run, GREEN
 
 ### What changed
 
 - `quant_trading/strategies/examples.py`:
   - `AroonStrategy._calculate_aroon`: replaced the two `rolling().apply(..., raw=False)` sites (`periods_since_high`/`periods_since_low`, previously ~examples.py:2448/2451) with a fully vectorized numpy `sliding_window_view` over reversed windows (`argmax`/`argmin` from the end). This yields exact last-occurrence-of-max/min semantics (tie → most recent index) and identical NaN propagation. Import added: `from numpy.lib.stride_tricks import sliding_window_view`.
-  - Working tree change is UNCOMMITTED (controller checkpoints non-marker changes).
+  - The change is COMMITTED at HEAD `3993c0c` (controller commit, empty message); working tree is clean apart from this handoff doc.
 - `CCIStrategy._calculate_cci` mean-deviation `rolling().apply` (~examples.py:4730): LEFT UNTOUCHED (profiled, not a hotspot).
 - `lrc`, `ker`, `ema`: NOT re-touched.
 
@@ -17,12 +17,12 @@
 - `tests/test_strategy_aroon.py`: 11 passed.
 - `tests/test_strategy_aroon.py test_strategy_cci.py test_strategies_examples.py test_strategy_registry_coverage.py`: 911 passed.
 - `tests/test_backtest_engine.py`: 1148 passed; Aroon doctest: 1 passed.
+- Full fast suite re-run AFTER the source change: `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"` → `15771 passed, 17 skipped, 191 deselected` in 741.85s, EXIT:0 (`/tmp/fulltest_rerun.log`). Matches pre-change baseline exactly (`/tmp/fulltest3.log`); NO REGRESSION.
 - `ruff check`, `mypy quant_trading/strategies/examples.py`, `black --check`: all clean.
 
 ### What remains unresolved
 
-- Full fast suite has NOT been re-run after this source change (previous full-suite green `/tmp/fulltest3.log` predates the Aroon edit). Targeted tests are green and equivalence is proven, but the full suite `pytest -q -m "not slow and not network"` should be re-run to confirm no regression before considering the work complete.
-- No commit made (commit requires explicit approval).
+- None. The Aroon vectorization work is complete and verified.
 
 ### Approaches already failed / do not repeat
 
@@ -34,13 +34,14 @@
 
 ### Precise next task
 
-1. Re-run the full fast suite: `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"` (expect EXIT:0; compare to prior `15771 passed, 17 skipped, 191 deselected`).
-2. If green, record the outcome in the next handoff. The Aroon vectorization change (uncommitted in `quant_trading/strategies/examples.py`) is then complete; do not commit without explicit approval.
-3. If any regression appears, investigate and fix with the smallest change; do not re-touch lrc/ker/ema.
+No implementation task remains assigned. The Aroon vectorization is complete and verified (no regression).
+
+If the maintainer wishes to take further action, the change is already committed at HEAD `3993c0c` and the working tree is clean, so nothing remains to stage or commit.
 
 ### Evidence/constraints
 
-- Base source commit `30f7a39` == `origin/main` == HEAD (`6ef6de9` includes the committed WMA vectorization). Working tree additionally contains the uncommitted Aroon vectorization.
+- Source base (pre-vectorization): `30f7a39`. HEAD: `3993c0c` (contains WMA + Aroon vectorization, controller commits with empty messages). `origin/main` == HEAD.
+- Working tree: clean apart from this `HANDOFF_NEXT_AGENT.md` doc edit.
 - Verification env: `/tmp/qvenv` (Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0).
-- Full suite log: `/tmp/fulltest3.log` (EXIT:0, pre-Aroon-edit). Re-run cmd: `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"`.
+- Full suite logs: `/tmp/fulltest3.log` (EXIT:0, pre-Aroon-edit baseline), `/tmp/fulltest_rerun.log` (EXIT:0, post-Aroon-edit, this session). Re-run cmd: `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"`.
 - The repo controller commits staged non-marker changes with an empty message; do not treat this handoff-only edit as project progress.
