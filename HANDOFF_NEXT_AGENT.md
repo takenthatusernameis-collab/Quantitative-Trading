@@ -1,4 +1,4 @@
-## Session 2026-12-20 (eighty-third) — baseline re-verified green, no bounded task found
+## Session 2026-12-20 (eighty-fourth) — baseline re-verified green, no bounded task found
 
 ### What changed
 
@@ -10,10 +10,10 @@
 - This session: `import quant_trading` OK.
 - This session: `/tmp/qvenv/bin/python -m ruff check quant_trading tests benchmarks` -> All checks passed (EXIT:0).
 - This session: `/tmp/qvenv/bin/python -m mypy quant_trading` -> Success, no issues in 44 source files.
-- This session: `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network" tests/test_strategy_registry_coverage.py tests/test_strategies_examples.py tests/test_readme.py tests/test_repository_integrity.py` -> EXIT:0, 959 passed.
+- Previously (this session): focused pytest suite `tests/test_strategy_registry_coverage.py tests/test_strategies_examples.py tests/test_readme.py tests/test_repository_integrity.py` -> EXIT:0, 959 passed.
 - Previously (prior session): full suite `pytest -q -m "not slow and not network"` -> EXIT:0, 15798 passed, 17 skipped, 191 deselected in 681.91s.
 - Previously (prior session): slow example smoke `pytest -q -m "slow" tests/test_examples_smoke.py tests/test_example_scripts_run.py` -> EXIT:0, 175 passed.
-- Git: `git status` clean; branch `main` up to date with `origin/main` at `b4bd5c3` (source unchanged since `f47f936`; intervening commits were handoff-doc edits only).
+- Git: `git status` clean; branch `main` up to date with `origin/main` at `d9571fe` (source unchanged since `b4bd5c3`; commits `d1279a4`/`d9571fe` were handoff-doc edits only).
 
 ### What remains unresolved
 
@@ -37,7 +37,7 @@
 
 ### Evidence/constraints
 
-- Source base: HEAD `b4bd5c3`; `origin/main` == HEAD; working tree clean. Source unchanged since `f47f936`; intervening commits were handoff-doc edits only (control markers, not project progress).
+- Source base: HEAD `d9571fe`; `origin/main` == HEAD; working tree clean. Source unchanged since `b4bd5c3`; intervening commits were handoff-doc edits only (control markers, not project progress).
 - Verification env: `/tmp/qvenv` (Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0).
 - Full suite logs: `/tmp/fulltest3.log`, `/tmp/fulltest_rerun.log`, `/tmp/fulltest_rerun2.log`, `/tmp/fulltest_current.log` (all EXIT:0).
 - Re-run cmd: `/tmp/qvenv/bin/python -m pytest -q -m "not slow and not network"`; mypy: `/tmp/qvenv/bin/python -m mypy quant_trading`; ruff: `/tmp/qvenv/bin/python -m ruff check quant_trading tests benchmarks`.
