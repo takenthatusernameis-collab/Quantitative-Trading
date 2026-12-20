@@ -4972,14 +4972,11 @@ class OBVStrategy(Strategy):
 
         """
         obv: pd.Series = pd.Series(index=close.index, dtype=float)
-        obv.iloc[0] = 0.0
-        for i in range(1, len(close)):
-            if close.iloc[i] > close.iloc[i - 1]:
-                obv.iloc[i] = obv.iloc[i - 1] + volume.iloc[i]
-            elif close.iloc[i] < close.iloc[i - 1]:
-                obv.iloc[i] = obv.iloc[i - 1] - volume.iloc[i]
-            else:
-                obv.iloc[i] = obv.iloc[i - 1]
+        diff = close.diff()
+        sign: np.ndarray = (diff > 0).to_numpy(dtype=float) - (diff < 0).to_numpy(dtype=float)
+        changes = sign * volume.to_numpy(dtype=float)
+        changes[sign == 0] = 0.0
+        obv[:] = np.cumsum(changes)
         return obv
 
     def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
