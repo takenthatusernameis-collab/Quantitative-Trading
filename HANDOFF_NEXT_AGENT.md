@@ -3,8 +3,8 @@
 ### What changed
 
 - No source changes this session. `quant_trading/strategies/examples.py` contains the vectorized `OBVStrategy._calculate_obv` (`sign = (close.diff() > 0) - (close.diff() < 0)`, `obv = cumsum(sign * volume)`, NaN/tie semantics matching the original loop, `obv.iloc[0] = 0.0`) and the vectorized `ConnorsRSIStrategy` (commits `72bc00f`/`8726fb5`), plus `tests/test_strategy_connors_rsi_vectorized.py`.
+- This session re-inspected the repository end to end (strategies, README registry, CLI keys/provider flags/param map, packaging, config.yaml, example scripts): no bounded high-value task found; every invariant guard is green and no demonstrated problem exists. Working tree clean.
 - Working tree: clean. Branch `main` up to date with `origin/main` at `f47f936`.
-- Fresh benchmark re-confirmation (this session, `--days 252 --number 50 --repeat 5`): SuperTrend 108.09 ms/call best (baseline.json: 105.75 ms), KAMA 24.26 ms/call best (baseline.json: 23.91 ms). Hotspots stable; `baseline.json` already captures all 64 registered strategies and remains current.
 
 ### What was actually verified
 
