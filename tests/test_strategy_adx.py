@@ -87,6 +87,31 @@ class TestADXStrategy:
         assert np.isfinite(plus_di.iloc[-1])
         assert np.isfinite(minus_di.iloc[-1])
 
+    def test_calculate_adx_duplicate_timestamps(self) -> None:
+        """Duplicate timestamps are normalized (last observation kept)."""
+        strategy = ADXStrategy(period=14)
+        df = create_trending_data("AAPL", days=60)
+        pos = 30
+        duplicated = pd.concat(
+            [df.iloc[: pos + 1], df.iloc[[pos]], df.iloc[pos + 1 :]]
+        ).sort_index()
+        expected = strategy._calculate_adx(df["high"], df["low"], df["close"])
+        actual = strategy._calculate_adx(duplicated["high"], duplicated["low"], duplicated["close"])
+        for got, want in zip(actual, expected):
+            pd.testing.assert_series_equal(got, want, check_freq=False)
+
+    def test_generate_signals_duplicate_timestamps(self) -> None:
+        """Duplicate timestamps no longer silently change the signal."""
+        strategy = ADXStrategy(period=14, threshold=1.0)
+        df = create_trending_data("AAPL", days=60)
+        pos = 30
+        duplicated = pd.concat(
+            [df.iloc[: pos + 1], df.iloc[[pos]], df.iloc[pos + 1 :]]
+        ).sort_index()
+        expected = strategy.generate_signals({"AAPL": df})
+        actual = strategy.generate_signals({"AAPL": duplicated})
+        assert actual == expected
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

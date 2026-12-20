@@ -925,3 +925,36 @@
 - Source base: HEAD `0328da8` (working tree clean except this uncommitted session entry; `origin/main` == HEAD). Source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05`.
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
 - Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading tests`; ruff: `python3 -m ruff check quant_trading tests benchmarks examples`; black: `python3 -m black --check quant_trading examples`.
+
+### What changed (session 127 — this session)
+
+- **Source fix (uncommitted):** `ADXStrategy._calculate_adx` now normalizes duplicate timestamps before Wilder smoothing (`quant_trading/strategies/examples.py:4541-4545`, `keep="last"`), matching the existing SuperTrend dedup fix `3ac1e05`. A registry-wide probe showed ADX was the only one of 153 strategy keys whose output silently changed when a duplicate timestamp was inserted: the extra row shifted Wilder smoothing and altered the latest ADX/DI and therefore signal strength/metadata. All other 152 keys were duplicate-invariant.
+- **Regression tests:** added `test_calculate_adx_duplicate_timestamps` and `test_generate_signals_duplicate_timestamps` in `tests/test_strategy_adx.py` (both assert deduped-input equality).
+- No other source changes. Working tree has these two modified files uncommitted; not committed (no explicit approval).
+
+### What was actually verified
+
+- Sensitivity: with the dedup temporarily removed, both new tests FAIL (2 failed); with the fix restored they PASS (2 passed).
+- Focused: `pytest -q tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_strategy_supertrend.py tests/test_strategy_factory.py tests/test_strategy_adx.py` -> EXIT:0, **1032 passed** (baseline 1023 + 9 ADX tests incl. 2 new).
+- Full (non-slow, non-network): `pytest -q -m "not slow and not network"` -> EXIT:0, **16010 passed, 17 skipped, 191 deselected** in 615s (baseline 16008 + 2 new).
+- Full including slow (pre-fix code; no slow test covers duplicate handling): `pytest -q -m "not network"` -> EXIT:0, **16191 passed, 17 skipped, 8 deselected** in 970s.
+- Registry-wide duplicate probe: 153/153 strategy keys produce identical signals for a DataFrame with an inserted duplicate timestamp vs its deduplicated form (pre-fix: 151/153, ADX mismatching).
+- `ruff check quant_trading tests benchmarks examples` -> All checks passed; `mypy quant_trading tests` -> no issues in 184 files; `black --check quant_trading examples` -> 121 unchanged.
+
+### What remains unresolved
+
+- No bounded implementation task remains for the reported gap; the duplicate-timestamp inconsistency is fixed and covered.
+- Still uncommitted (by rule); next session should commit only with explicit approval.
+- Unchanged candidates: EMA CLI default drift (10/30 vs 12/26) remains allowlisted and untouched; SuperTrend/KAMA vectorization not attempted.
+
+### Approaches already failed / do not repeat
+
+- Do NOT expect the pre-fix ADX mismatch to reappear; to re-prove, temporarily remove the dedup block or re-run the 153-key probe (`/tmp/probe_dup.py`, may not persist across sessions — recreate it if needed).
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+
+### Precise next task
+
+1. Review/commit the ADX duplicate-timestamp fix + 2 regression tests only with explicit approval; otherwise leave them in the working tree.
+2. If extending coverage, re-run the 153-key duplicate probe after any strategy calculation change to confirm duplicate-invariance; ADX is now the only strategy with dedup inside `_calculate_adx`.
+3. Otherwise the workstream is complete and green; no speculative changes.

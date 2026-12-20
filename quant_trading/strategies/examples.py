@@ -4538,6 +4538,12 @@ class ADXStrategy(Strategy):
         """
         period = self.period
 
+        if close.index.has_duplicates:
+            keep = ~close.index.duplicated(keep="last")
+            high = high[keep]
+            low = low[keep]
+            close = close[keep]
+
         up_move = high.diff()
         down_move = low.shift(1) - low
         plus_dm = up_move.where((up_move > down_move) & (up_move > 0), 0.0)
