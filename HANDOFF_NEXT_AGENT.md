@@ -705,3 +705,43 @@
 - Source base: HEAD `3ac1e05` (working tree clean except uncommitted HANDOFF_NEXT_AGENT.md entry; `origin/main` == HEAD). Source tree unchanged since `89eba99` apart from the committed SuperTrend dedup fix `3ac1e05`.
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
 - Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading`; ruff: `python3 -m ruff check quant_trading tests benchmarks`; black: `python3 -m black --check quant_trading examples`.
+
+### What changed (session 122 — this session)
+
+- Added `tests/test_strategy_factory.py::TestDuplicateTimestampTolerance`: 192 parametrized regression tests (64 registered strategies × duplicate positions start/middle/end) asserting every strategy tolerates duplicate index labels without crashing (`ValueError` for insufficient lookback accepted). Regression guard for the duplicate-index crash fixed in `SuperTrendStrategy` (`3ac1e05`); previously only SuperTrend itself was covered.
+- No `quant_trading/`/`examples/` source changes. Working tree now has the uncommitted test addition above; source tree otherwise unchanged since `89eba99` apart from the committed SuperTrend dedup fix `3ac1e05`.
+
+### What was actually verified
+
+- `python3 -m pytest -q -m "not slow and not network"` -> EXIT:0, **16008 passed, 17 skipped, 191 deselected** in 7m20s (baseline 15815; +192 new tests; 0 failed).
+- `tests/test_strategy_factory.py` -> EXIT:0, 230 passed.
+- `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- `python3 -m mypy quant_trading tests` -> Success: no issues found in 184 source files.
+- `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+- `/tmp/probe_edges.py` and `/tmp/probe_engine_dup.py`: all 64 strategies handle NaN/constant/empty/short/tz/unsorted/zero-volume/duplicate inputs without crashes; engine output identical for clean vs duplicate-timestamp data.
+
+### What remains unresolved
+
+- Candidate minor cleanup (NOT a blocker, NOT implemented): `examples/cli.py` `CLI_ARG_DEFAULTS["fast_period"]`/`["slow_period"]` = 10/30 (MA convention) vs `EMACrossover.__init__` defaults 12/26. Drift is explicitly allowlisted in `test_repository_integrity.py` (`allowed_drifts`). Do not change without a reproduced regression or explicit approval.
+- Remaining benchmark hotspots: SuperTrend ~72 ms/call, KAMA ~14 ms/call (this session's environment). NOT cleanly vectorizable in pure numpy. Do not attempt without a concrete exactly-equivalent formulation.
+- Coverage note: per-module `--cov` collection fails in this environment ("cannot load module more than once per process" for numpy) even though the full suite runs fine; do not spend time fighting it.
+
+### Approaches already failed / do not repeat
+
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+- Do NOT vectorize CCI (profiled, not a hotspot).
+- Do NOT attempt SuperTrend/KAMA vectorization without a clean exact-equivalence formulation.
+- Do NOT invent speculative implementation changes: the suite is green and no demonstrated problem exists to solve.
+
+### Precise next task
+
+1. No implementation task is assigned (suite GREEN, workstream complete). A cross-strategy duplicate-timestamp regression test was added this session (tests/test_strategy_factory.py::TestDuplicateTimestampTolerance) and is now part of the baseline.
+2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: 16008 passed; focused baseline above: 230 passed for test_strategy_factory.py) plus the slow example smoke tests, then apply the smallest fix.
+3. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup (e.g., numba JIT with equivalence trials). Otherwise nothing remains.
+
+### Evidence/constraints
+
+- Source base: HEAD `6a8bf33` (working tree has uncommitted test addition to tests/test_strategy_factory.py; `origin/main` == HEAD). Source tree unchanged since `89eba99` apart from the committed SuperTrend dedup fix `3ac1e05`.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
+- Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading tests`; ruff: `python3 -m ruff check quant_trading tests benchmarks examples`; black: `python3 -m black --check quant_trading examples`.

@@ -329,3 +329,51 @@ class TestStrategyBase:
 
         strategy = DelegatingStrategy(name="Delegating")
         assert strategy.generate_signals({}) is None
+
+
+def _ohlcv_frame() -> pd.DataFrame:
+    dates = pd.date_range("2023-01-01", periods=80, freq="D")
+    return pd.DataFrame(
+        {
+            "open": [100.0 + i * 0.5 for i in range(len(dates))],
+            "high": [101.0 + i * 0.5 for i in range(len(dates))],
+            "low": [99.0 + i * 0.5 for i in range(len(dates))],
+            "close": [100.5 + i * 0.5 for i in range(len(dates))],
+            "volume": [1000.0] * len(dates),
+        },
+        index=dates,
+    )
+
+
+def _frame_with_duplicate(position: str) -> pd.DataFrame:
+    frame = _ohlcv_frame()
+    dup_row = frame.iloc[[39]]
+    if position == "start":
+        return pd.concat([dup_row, frame])
+    if position == "middle":
+        return pd.concat([frame.iloc[:40], dup_row, frame.iloc[40:]])
+    return pd.concat([frame, dup_row])
+
+
+class TestDuplicateTimestampTolerance:
+    """Every registered strategy must tolerate duplicate timestamp rows without crashing.
+
+    Regression guard for the duplicate-index crash fixed in SuperTrendStrategy
+    (quant_trading/strategies/examples.py); a future strategy or a revert must
+    not silently reintroduce a crash on duplicated index labels.
+    """
+
+    @pytest.mark.parametrize("position", ["start", "middle", "end"])
+    @pytest.mark.parametrize("key", list_strategies())
+    def test_strategy_tolerates_duplicate_timestamps(self, key: str, position: str) -> None:
+        strategy = create_strategy(key, name=key)
+        data = {"SYM": _frame_with_duplicate(position)}
+        try:
+            signals = strategy.generate_signals(data)
+        except ValueError:
+            return  # insufficient data for the strategy's lookback is acceptable
+        except Exception as exc:  # noqa: BLE001
+            pytest.fail(
+                f"{key} raised {type(exc).__name__} on duplicate {position} " f"timestamps: {exc}"
+            )
+        assert isinstance(signals, list)
