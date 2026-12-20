@@ -1,4 +1,4 @@
-## Session 2026-12-20 (eighty-fourth) — baseline re-verified green, no bounded task found
+## Session 2026-12-20 (eighty-fifth) — baseline re-verified green, no bounded task found
 
 ### What changed
 
@@ -8,9 +8,10 @@
 ### What was actually verified
 
 - This session: `import quant_trading` OK.
-- This session: `/tmp/qvenv/bin/python -m ruff check quant_trading tests benchmarks` -> All checks passed (EXIT:0).
-- This session: `/tmp/qvenv/bin/python -m mypy quant_trading` -> Success, no issues in 44 source files.
-- Previously (this session): focused pytest suite `tests/test_strategy_registry_coverage.py tests/test_strategies_examples.py tests/test_readme.py tests/test_repository_integrity.py` -> EXIT:0, 959 passed.
+- This session: `/tmp/qvenv/bin/python -m ruff check quant_trading tests benchmarks examples` -> All checks passed (EXIT:0).
+- This session: `/tmp/qvenv/bin/python -m mypy quant_trading examples` -> Success, no issues in 121 source files.
+- This session: `/tmp/qvenv/bin/python -m black --check quant_trading tests benchmarks examples` -> All files unchanged (EXIT:0).
+- This session: focused pytest `tests/test_repository_integrity.py tests/test_readme.py tests/test_readme_cli.py tests/test_coverage_gaps.py tests/test_strategy_registry_coverage.py tests/test_strategies_examples.py` -> EXIT:0, 1163 passed.
 - Previously (prior session): full suite `pytest -q -m "not slow and not network"` -> EXIT:0, 15798 passed, 17 skipped, 191 deselected in 681.91s.
 - Previously (prior session): slow example smoke `pytest -q -m "slow" tests/test_examples_smoke.py tests/test_example_scripts_run.py` -> EXIT:0, 175 passed.
 - Git: `git status` clean; branch `main` up to date with `origin/main` at `d9571fe` (source unchanged since `b4bd5c3`; commits `d1279a4`/`d9571fe` were handoff-doc edits only).
