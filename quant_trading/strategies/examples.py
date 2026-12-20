@@ -1463,71 +1463,73 @@ class SuperTrendStrategy(Strategy):
         basic_upper = hl2 + self.multiplier * atr
         basic_lower = hl2 - self.multiplier * atr
 
-        final_upper = basic_upper.copy()
-        final_lower = basic_lower.copy()
-        supertrend = pd.Series(index=df.index, dtype=float)
-        trend = pd.Series(index=df.index, dtype=int)
+        upper = basic_upper.to_numpy(dtype=float, copy=False)
+        lower = basic_lower.to_numpy(dtype=float, copy=False)
+        close = df["close"].to_numpy(dtype=float, copy=False)
+        count = len(df)
+
+        final_upper = upper.copy()
+        final_lower = lower.copy()
+        supertrend = np.full(count, np.nan, dtype=float)
+        trend = np.full(count, -1, dtype=float)
 
         # Find first valid index (where ATR is not NaN)
         valid_idx = atr.first_valid_index()
         if valid_idx is None:
             # No valid ATR values, return all NaN
-            trend.iloc[:] = -1
-            return supertrend, trend
+            trend_series = pd.Series(index=df.index, dtype=int)
+            trend_series.iloc[:] = trend
+            return pd.Series(supertrend, index=df.index), trend_series
 
         start_i = df.index.get_loc(valid_idx)
         assert isinstance(start_i, int)
 
-        # Initialize values before start_i as NaN/neutral
-        for i in range(start_i):
-            trend.iloc[i] = -1
-
         # Initialize at start_i
-        i = start_i
-        final_upper.iloc[i] = basic_upper.iloc[i]
-        final_lower.iloc[i] = basic_lower.iloc[i]
-        supertrend.iloc[i] = final_upper.iloc[i]
-        trend.iloc[i] = -1  # Start bearish
+        final_upper[start_i] = upper[start_i]
+        final_lower[start_i] = lower[start_i]
+        supertrend[start_i] = final_upper[start_i]
+        trend[start_i] = -1  # Start bearish
 
         # Calculate for remaining rows
-        for i in range(start_i + 1, len(df)):
-            close = df["close"].iloc[i]
-            prev_close = df["close"].iloc[i - 1]
-            prev_final_upper = final_upper.iloc[i - 1]
-            prev_final_lower = final_lower.iloc[i - 1]
-            prev_trend = trend.iloc[i - 1]
+        for i in range(start_i + 1, count):
+            prev_close = close[i - 1]
+            prev_final_upper = final_upper[i - 1]
+            prev_final_lower = final_lower[i - 1]
+            prev_trend = trend[i - 1]
 
             # Final upper band
-            if basic_upper.iloc[i] < prev_final_upper or prev_close > prev_final_upper:
-                final_upper.iloc[i] = basic_upper.iloc[i]
+            if upper[i] < prev_final_upper or prev_close > prev_final_upper:
+                final_upper[i] = upper[i]
             else:
-                final_upper.iloc[i] = prev_final_upper
+                final_upper[i] = prev_final_upper
 
             # Final lower band
-            if basic_lower.iloc[i] > prev_final_lower or prev_close < prev_final_lower:
-                final_lower.iloc[i] = basic_lower.iloc[i]
+            if lower[i] > prev_final_lower or prev_close < prev_final_lower:
+                final_lower[i] = lower[i]
             else:
-                final_lower.iloc[i] = prev_final_lower
+                final_lower[i] = prev_final_lower
 
             # Determine trend and supertrend value
-            if prev_trend == -1 and close > prev_final_upper:
+            if prev_trend == -1 and close[i] > prev_final_upper:
                 # Trend change: bearish to bullish
-                trend.iloc[i] = 1
-                supertrend.iloc[i] = final_lower.iloc[i]
-            elif prev_trend == 1 and close < prev_final_lower:
+                trend[i] = 1
+                supertrend[i] = final_lower[i]
+            elif prev_trend == 1 and close[i] < prev_final_lower:
                 # Trend change: bullish to bearish
-                trend.iloc[i] = -1
-                supertrend.iloc[i] = final_upper.iloc[i]
+                trend[i] = -1
+                supertrend[i] = final_upper[i]
             elif prev_trend == 1:
                 # Continue bullish
-                trend.iloc[i] = 1
-                supertrend.iloc[i] = final_lower.iloc[i]
+                trend[i] = 1
+                supertrend[i] = final_lower[i]
             else:
                 # Continue bearish
-                trend.iloc[i] = -1
-                supertrend.iloc[i] = final_upper.iloc[i]
+                trend[i] = -1
+                supertrend[i] = final_upper[i]
 
-        return supertrend, trend
+        trend_series = pd.Series(index=df.index, dtype=int)
+        trend_series.iloc[:] = trend
+        return pd.Series(supertrend, index=df.index), trend_series
 
     def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         """Generate buy/sell signals from SuperTrend trend reversals.

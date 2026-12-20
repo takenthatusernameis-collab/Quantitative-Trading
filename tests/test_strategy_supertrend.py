@@ -1,5 +1,6 @@
 """Tests for SuperTrendStrategy."""
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -249,6 +250,185 @@ class TestSuperTrendStrategy:
         )
         with pytest.raises(KeyError):
             strategy.generate_signals({"AAPL": df})
+
+
+class _ReferenceSuperTrendStrategy(SuperTrendStrategy):
+    """Strategy that uses the pre-optimization loop implementation as an oracle."""
+
+    def _calculate_supertrend(self, df: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+        return _reference_supertrend(self, df)
+
+
+def _reference_supertrend(
+    strategy: SuperTrendStrategy, df: pd.DataFrame
+) -> tuple[pd.Series, pd.Series]:
+    """Compute SuperTrend with the original per-element pandas loop.
+
+    This is the pre-optimization implementation, kept as an equivalence oracle
+    for the vectorized-array rewrite of :meth:`SuperTrendStrategy._calculate_supertrend`.
+    """
+    df = df[~df.index.duplicated(keep="last")]
+    atr = strategy._calculate_atr(df, strategy.period)
+    hl2 = (df["high"] + df["low"]) / 2
+
+    basic_upper = hl2 + strategy.multiplier * atr
+    basic_lower = hl2 - strategy.multiplier * atr
+
+    final_upper = basic_upper.copy()
+    final_lower = basic_lower.copy()
+    supertrend = pd.Series(index=df.index, dtype=float)
+    trend = pd.Series(index=df.index, dtype=int)
+
+    valid_idx = atr.first_valid_index()
+    if valid_idx is None:
+        trend.iloc[:] = -1
+        return supertrend, trend
+
+    start_i = df.index.get_loc(valid_idx)
+    assert isinstance(start_i, int)
+
+    for i in range(start_i):
+        trend.iloc[i] = -1
+
+    i = start_i
+    final_upper.iloc[i] = basic_upper.iloc[i]
+    final_lower.iloc[i] = basic_lower.iloc[i]
+    supertrend.iloc[i] = final_upper.iloc[i]
+    trend.iloc[i] = -1
+
+    for i in range(start_i + 1, len(df)):
+        close = df["close"].iloc[i]
+        prev_close = df["close"].iloc[i - 1]
+        prev_final_upper = final_upper.iloc[i - 1]
+        prev_final_lower = final_lower.iloc[i - 1]
+        prev_trend = trend.iloc[i - 1]
+
+        if basic_upper.iloc[i] < prev_final_upper or prev_close > prev_final_upper:
+            final_upper.iloc[i] = basic_upper.iloc[i]
+        else:
+            final_upper.iloc[i] = prev_final_upper
+
+        if basic_lower.iloc[i] > prev_final_lower or prev_close < prev_final_lower:
+            final_lower.iloc[i] = basic_lower.iloc[i]
+        else:
+            final_lower.iloc[i] = prev_final_lower
+
+        if prev_trend == -1 and close > prev_final_upper:
+            trend.iloc[i] = 1
+            supertrend.iloc[i] = final_lower.iloc[i]
+        elif prev_trend == 1 and close < prev_final_lower:
+            trend.iloc[i] = -1
+            supertrend.iloc[i] = final_upper.iloc[i]
+        elif prev_trend == 1:
+            trend.iloc[i] = 1
+            supertrend.iloc[i] = final_lower.iloc[i]
+        else:
+            trend.iloc[i] = -1
+            supertrend.iloc[i] = final_upper.iloc[i]
+
+    return supertrend, trend
+
+
+def _frame(
+    closes: list[float],
+    highs: list[float] | None = None,
+    lows: list[float] | None = None,
+    index: pd.DatetimeIndex | None = None,
+    duplicate_at: int | None = None,
+) -> pd.DataFrame:
+    n = len(closes)
+    if index is None:
+        index = pd.date_range("2020-01-01", periods=n, freq="D")
+    df = pd.DataFrame(
+        {
+            "close": closes,
+            "high": highs if highs is not None else [c + 1.0 for c in closes],
+            "low": lows if lows is not None else [c - 1.0 for c in closes],
+        },
+        index=index,
+    )
+    if duplicate_at is not None:
+        df = pd.concat([df, df.iloc[[duplicate_at]]])
+    return df
+
+
+def _deterministic_frames() -> dict[str, pd.DataFrame]:
+    frames: dict[str, pd.DataFrame] = {
+        "flat": _frame([100.0] * 40),
+        "uptrend": _frame([100.0 + i * 0.7 for i in range(60)]),
+        "downtrend": _frame([100.0 - i * 0.7 for i in range(60)]),
+        "zigzag": _frame([100.0 + (20.0 if i % 2 == 0 else -20.0) for i in range(80)]),
+        "spiky": _frame(
+            [100.0 + (100.0 if i % 17 == 0 else -80.0 if i % 23 == 0 else 0.0) for i in range(80)]
+        ),
+        "nan_low": _frame([100.0] * 40, lows=[100.0 if i != 20 else 0.0 for i in range(40)]),
+        "nan_high_mid": _frame([100.0] * 40, highs=[100.0 if i != 30 else 0.0 for i in range(40)]),
+        "nan_close_last": _frame([100.0] * 39 + [float("nan")]),
+        "duplicate": _frame([100.0 + i * 0.3 for i in range(50)], duplicate_at=25),
+        "int": _frame([100 + i for i in range(40)]).astype("int64"),
+        "float32": _frame([100.0 + i * 0.3 for i in range(40)]).astype("float32"),
+        "all_nan": _frame([float("nan")] * 30),
+        "short": _frame([100.0] * 5),
+        "one": _frame([100.0] * 1),
+        "empty": _frame([], index=pd.DatetimeIndex([])),
+        "single_duplicate": _frame([100.0] * 1, duplicate_at=0),
+    }
+    base = _frame([100.0 + i * 0.5 for i in range(50)])
+    rng = np.random.default_rng(123)
+    frames["shuffled"] = base.iloc[rng.permutation(len(base))]
+    conflicting = _frame([100.0 + i * 0.5 for i in range(40)])
+    conflicting = pd.concat(
+        [conflicting, conflicting.iloc[[10]].assign(close=999.0, high=1000.0, low=998.0)]
+    )
+    frames["conflicting_duplicates"] = conflicting
+    return frames
+
+
+def _random_frames() -> dict[str, pd.DataFrame]:
+    frames: dict[str, pd.DataFrame] = {}
+    rng = np.random.default_rng(2024)
+    for i in range(8):
+        n = int(rng.integers(15, 120))
+        close = 100.0 + np.cumsum(rng.normal(0.0, 5.0, n))
+        df = pd.DataFrame(
+            {
+                "open": close,
+                "high": close + rng.uniform(0.0, 5.0, n),
+                "low": close - rng.uniform(0.0, 5.0, n),
+                "close": close,
+                "volume": rng.uniform(1_000.0, 1_000_000.0, n),
+            },
+            index=pd.date_range("2020-01-01", periods=n, freq="D"),
+        )
+        for _ in range(int(rng.integers(0, 4))):
+            df.iloc[int(rng.integers(0, n)), int(rng.integers(0, 5))] = np.nan
+        if i % 3 == 0:
+            df = pd.concat([df, df.iloc[[int(rng.integers(0, n))]]])
+        if i % 4 == 0:
+            df = df.iloc[rng.permutation(n)]
+        frames[f"random_{i}"] = df
+    return frames
+
+
+class TestSuperTrendVectorizedEquivalence:
+    """The optimized array-based implementation must match the loop exactly."""
+
+    @pytest.mark.parametrize(
+        "period,multiplier",
+        [(1, 1.0), (2, 2.0), (3, 1.5), (5, 3.0), (10, 2.5), (14, 1.5)],
+    )
+    def test_matches_reference_on_all_frames(self, period: int, multiplier: float) -> None:
+        strategy = SuperTrendStrategy(period=period, multiplier=multiplier)
+        reference = _ReferenceSuperTrendStrategy(period=period, multiplier=multiplier)
+        frames = {**_deterministic_frames(), **_random_frames()}
+        for name, df in frames.items():
+            got_st, got_tr = strategy._calculate_supertrend(df)
+            want_st, want_tr = reference._calculate_supertrend(df)
+            pd.testing.assert_series_equal(got_st, want_st, check_names=False)
+            pd.testing.assert_series_equal(got_tr, want_tr, check_names=False)
+            assert strategy.generate_signals({"AAPL": df}) == reference.generate_signals(
+                {"AAPL": df}
+            ), name
 
 
 if __name__ == "__main__":
