@@ -1739,3 +1739,32 @@
 - Source base: HEAD `f16e112` (working tree clean except uncommitted HANDOFF_NEXT_AGENT.md entry; `origin/main` == HEAD). Source tree unchanged apart from committed baseline lineage (`3ac1e05`, `686aa43`, `1e15870`) plus committed test additions `fc24815`. Verified green against baseline lineage.
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
 - Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading tests`; ruff: `python3 -m ruff check quant_trading tests benchmarks examples`; black: `python3 -m black --check quant_trading examples`.
+
+### Session 151 — this session
+
+- **Test-only change (no library/source changes):** `tests/test_yfinance_network.py` — added `@classmethod` and changed the class-scoped `provider` fixture from `self` to `cls`. This eliminates the `PytestRemovedIn10Warning` ("Class-scoped fixtures defined as instance methods are deprecated") while preserving the single shared provider per class.
+- **Verified:**
+  - `python3 -m pytest -q -m network` -> **8 passed**, 1 warning (third-party `google/protobuf` `utcfromtimestamp` DeprecationWarning), 6.87s. The pytest fixture deprecation warning is gone.
+  - `python3 -m pytest -q -m "slow or network"` -> **191 passed**, 1 warning (the same third-party protobuf warning only), 312.08s (previously 2 warnings; the fixture warning is eliminated).
+  - `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> **772 passed** in 22.99s.
+  - `python3 -m ruff check tests/test_yfinance_network.py` -> All checks passed; `python3 -m mypy tests/test_yfinance_network.py` -> no issues; `python3 -m black --check tests/test_yfinance_network.py` -> unchanged.
+  - Full default suite before this test-only change: **16027 passed, 17 skipped, 191 deselected** in 449.45s. The change is in a network-marked test deselected by default, so it does not affect the default suite.
+- **Working tree:** one uncommitted test-only modification (`M tests/test_yfinance_network.py`, +2/-1). Not committed, per the no-explicit-approval rule.
+- **What remains unresolved**
+  - No library implementation task; suite green. The only working-tree change is the verified test-only fixture fix.
+  - Candidate minor cleanup (NOT implemented, requires explicit approval): `examples/cli.py` `CLI_ARG_DEFAULTS["fast_period"]`/`["slow_period"]` = 10/30 vs `EMACrossover.__init__` defaults 12/26. Drift is explicitly allowlisted in `test_repository_integrity.py` (`allowed_drifts`). Do not change without a reproduced regression or explicit approval.
+  - Third-party `google/protobuf` `utcfromtimestamp` warning is external and not actionable here.
+- **Approaches already failed / do not repeat**
+  - Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+  - Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+  - Do NOT vectorize CCI (profiled, not a hotspot).
+  - Do NOT attempt further SuperTrend/KAMA changes without a concrete exactly-equivalent formulation.
+  - Do NOT invent speculative library changes: the suite is green and no demonstrated library problem exists.
+- **Precise next task**
+  1. Review/accept the uncommitted test-only fixture fix. If the user approves, commit it with a message such as `Fix class-scoped fixture deprecation warning in YFinance network tests`; otherwise revert it. Do not make further library changes.
+  2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (current baseline: 16027 passed, 17 skipped, 191 deselected) plus `python3 -m pytest -q -m "slow or network"` (191 passed), then apply the smallest fix.
+  3. Optional bounded follow-up only with explicit approval: align `examples/cli.py` EMA defaults 10/30 with `EMACrossover` 12/26 (or document intent) and update `allowed_drifts`; verify the full suite.
+- **Evidence/constraints**
+  - HEAD `4b38cfe` (handoff-doc-only commit); source tree unchanged apart from the uncommitted test-only fixture fix. `origin/main` == HEAD before the working-tree edit.
+  - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy/black available.
+  - Re-run cmd: `python3 -m pytest -q` (default, deselects slow/network); `python3 -m pytest -q -m "slow or network"`; `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; mypy/ruff/black as above.

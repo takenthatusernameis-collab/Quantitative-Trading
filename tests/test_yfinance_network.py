@@ -20,7 +20,8 @@ class TestYFinanceProviderNetwork:
     """Live network tests against Yahoo Finance."""
 
     @pytest.fixture(scope="class")
-    def provider(self) -> YFinanceProvider:
+    @classmethod
+    def provider(cls) -> YFinanceProvider:
         """Provider with a temp cache directory."""
         return YFinanceProvider(cache_dir="./data/test_cache", cache_ttl_hours=1.0)
 
