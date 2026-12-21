@@ -2821,3 +2821,39 @@
   - Source base: HEAD `2c7b176` (`origin/main` == HEAD), working tree clean except this uncommitted doc entry. Source tree equals the `cec318a` baseline lineage; all later commits are `HANDOFF_NEXT_AGENT.md`-only control markers on top of `cec318a`.
   - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, pyarrow 26.0.1 (installed for verification only), ruff/mypy/black available.
   - Re-run cmd: `python3 -m pytest -q`; `python3 -m pytest -q -m "slow or network"`; `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp`; `python3 -m pytest -q tests/test_repository_integrity.py`; mypy/ruff/black as above.
+
+
+### Session 195 — this session
+
+- **Assignment executed:** accepted the verified green state from session 194, then found and fixed a concrete CLI validation gap: the built-in `--strategy kama` run path accepted `--kama-fast-period > --kama-slow-period` (e.g. 30/2), while the CLI optimizer grid rejects that ordering (`fast_period <= slow_period`) and would return an empty grid. The KAMA library calculations were not modified.
+- **What changed (source):**
+  - `examples/cli.py:1611-1622` (`create_strategy`): after building KAMA kwargs, reject `fast_period > slow_period` with `ValueError("invalid fast_period: the value must be less than or equal to slow_period")`. Equality remains allowed, matching the optimizer grid and KAMA semantics.
+  - `tests/test_cli.py:1832-1857`: added the `KAMA` import and two regression tests in `TestCreateStrategy`: rejects fast=30/slow=2; allows fast=slow=2.
+- **What was actually verified:**
+  - `python3 -m pytest -q tests/test_cli.py -k kama` -> EXIT:0, 2 passed, 417 deselected.
+  - `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, 772 passed in 21.49s (includes the integrity test that runs mypy on examples/cli.py).
+  - `python3 -m pytest -q` (full suite, pyarrow 26.0.1) -> EXIT:0, **16047 passed, 8 skipped, 191 deselected** in 372.74s (baseline before the 2 new tests: 16045 passed).
+  - `python3 -m mypy examples/cli.py` -> Success: no issues found in 1 source file. (`python3 -m mypy quant_trading` -> no issues in 44 files.)
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+  - Manual CLI: `--strategy kama --kama-fast-period 30 --kama-slow-period 2` -> exit 1, `Error: invalid fast_period: the value must be less than or equal to slow_period`; equality `--kama-fast-period 2 --kama-slow-period 2` -> exit 0 and completes a synthetic backtest.
+- **Conclusion:** fix verified end-to-end and by the full suite; working tree has only `examples/cli.py` and `tests/test_cli.py` modified (uncommitted). No speculative library changes.
+- **What remains unresolved:**
+  - The `--strategy-config` YAML path and direct library use still accept KAMA fast > slow because `KAMA.validate_parameters` only checks positivity; the optimizer grid rejects the ordering but a config file bypasses it. Library-level validation is a product decision and was not changed, honoring the handoff's "do not re-touch KAMA" constraint (no numerical/KAMA-calculation change is involved).
+  - The optimizer path with an entirely invalid grid still exits 0 and prints `Best parameters: {} / Best Score: -inf` instead of a hard error. Separate UX issue, not changed.
+  - The approval-gated EMA default alignment (CLI 10/30 vs library 12/26; `allowed_drifts` in `tests/test_repository_integrity.py:1124-1129`, pinned by `tests/test_cli.py:2682`) remains the only documented product decision. Do not implement without explicit approval.
+  - Per-module `--cov` collection still fails in this environment ("cannot load module more than once per process" for numpy); not actionable.
+- **Approaches already failed / do not repeat:**
+  - Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+  - Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+  - Do NOT vectorize CCI or attempt SuperTrend/KAMA numerical changes without an exact-equivalence formulation; the KAMA library calculations are untouched by this fix.
+  - Do NOT redo the duplicate-timestamp wrapper or invent speculative library changes.
+  - Do NOT implement the EMA default alignment without explicit approval.
+- **Precise next task:**
+  1. Accept this fix: the full suite is green (16047 passed, 8 skipped, 191 deselected) and the working tree contains only the two files above. If the controller commits, commit only those two files plus this handoff entry; do not include unrelated changes.
+  2. Only if the orchestrator explicitly approves: (a) add library-level `KAMA.validate_parameters` rejection of `fast_period > slow_period` plus a regression test, and/or (b) implement the EMA CLI default alignment with dedicated `--ema-fast-period`/`--ema-slow-period` flags (defaults 12/26), update `allowed_drifts` and `tests/test_cli.py:2682`, and run the full suite. Otherwise stop; accept green.
+  3. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q` (baseline: 16047 passed, 8 skipped, 191 deselected with pyarrow; 16038 passed, 17 skipped, 191 deselected without pyarrow) and the focused 772 set, then apply the smallest fix.
+- **Evidence/constraints:**
+  - Source base before fix: HEAD `0194f42` (control-marker-only duplicate Session 194 entry on top of `2c7b176`; source tree == `cec318a` baseline). After fix: uncommitted modifications in `examples/cli.py` and `tests/test_cli.py`; this handoff entry is also uncommitted.
+  - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, pyarrow 26.0.1, ruff/mypy/black available.
+  - Re-run cmd: `python3 -m pytest -q`; `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; `python3 -m pytest -q tests/test_cli.py -k kama`; `python3 -m mypy examples/cli.py`; `python3 -m ruff check quant_trading tests benchmarks examples`; `python3 -m black --check quant_trading examples`.

@@ -38,6 +38,7 @@ from examples.cli import (
 from quant_trading.backtest.report import MATPLOTLIB_AVAILABLE
 from quant_trading.config.settings import Config
 from quant_trading.strategies.examples import (
+    KAMA,
     BollingerBandsStrategy,
     DonchianChannelStrategy,
     IchimokuCloudStrategy,
@@ -1827,6 +1828,28 @@ class TestCreateStrategy:
         assert (
             strategy.name == "Ichimoku_Cloud"
         )  # name is not customized in create_strategy for ichimoku
+
+    def test_create_kama_strategy_rejects_fast_greater_than_slow(self) -> None:
+        args = argparse.Namespace(
+            strategy="kama",
+            kama_period=10,
+            kama_fast_period=30,
+            kama_slow_period=2,
+        )
+        with pytest.raises(ValueError, match="less than or equal to slow_period"):
+            create_strategy(args)
+
+    def test_create_kama_strategy_allows_fast_equals_slow(self) -> None:
+        args = argparse.Namespace(
+            strategy="kama",
+            kama_period=10,
+            kama_fast_period=2,
+            kama_slow_period=2,
+        )
+        strategy = create_strategy(args)
+        assert isinstance(strategy, KAMA)
+        assert strategy.fast_period == 2
+        assert strategy.slow_period == 2
 
     def test_create_sar_strategy(self) -> None:
         args = argparse.Namespace(

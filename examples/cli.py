@@ -1608,6 +1608,18 @@ def create_strategy(args: argparse.Namespace):
             value = getattr(args, cli_arg, CLI_ARG_DEFAULTS.get(cli_arg))
             kwargs[param_name] = value
 
+        if args.strategy == "kama":
+            fast_period = kwargs["fast_period"]
+            slow_period = kwargs["slow_period"]
+            if (
+                isinstance(fast_period, int)
+                and isinstance(slow_period, int)
+                and fast_period > slow_period
+            ):
+                raise ValueError(
+                    "invalid fast_period: the value must be less than or equal to slow_period"
+                )
+
         # Generate the strategy name based on the strategy and parameters
         if args.strategy == "ma":
             kwargs["name"] = (
