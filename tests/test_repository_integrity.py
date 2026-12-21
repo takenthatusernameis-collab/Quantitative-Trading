@@ -4565,3 +4565,28 @@ def test_no_generated_cache_files_are_tracked() -> None:
         "generated cache files are tracked in git; add the directory to "
         ".gitignore and `git rm --cached` the files:\n" + "\n".join(offenders)
     )
+
+
+def test_every_package_init_has_all() -> None:
+    """Every ``quant_trading`` package ``__init__.py`` must declare ``__all__``.
+
+    A package without ``__all__`` has an implicit public surface (every
+    non-underscore name), which silently drifts as the package evolves. An
+    explicit ``__all__`` makes ``from package import *`` deterministic and is
+    already the convention for every package in ``quant_trading/``. This guard
+    locks the convention in place so a newly added package cannot omit it.
+    """
+    offenders: list[str] = []
+    for init in sorted((REPO_ROOT / "quant_trading").rglob("__init__.py")):
+        rel = init.relative_to(REPO_ROOT)
+        tree = _parse(init)
+        has_all = any(
+            isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id == "__all__" for target in node.targets
+            )
+            for node in tree.body
+        )
+        if not has_all:
+            offenders.append(str(rel))
+    assert not offenders, "package __init__.py missing __all__:\n" + "\n".join(sorted(offenders))
