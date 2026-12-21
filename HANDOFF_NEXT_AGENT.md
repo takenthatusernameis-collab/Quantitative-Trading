@@ -2302,3 +2302,47 @@
   - Source base: HEAD `9e58055` (`origin/main` == HEAD), working tree clean except this uncommitted doc entry. Source tree unchanged apart from committed baseline lineage (`3ac1e05`, `686aa43`, `1e15870`) plus committed test additions `fc24815`, fixture fix `0e1ecf3`, and session 157 central duplicate-invariance wrapper + invariance test. Verified green against baseline lineage.
   - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, pyarrow 26.0.1, ruff/mypy/black available.
   - Re-run cmd: `python3 -m pytest -q`; `python3 -m pytest -q -m "slow or network"`; `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; mypy/ruff/black as above.
+
+### Session 172 — this session (HEAD 8b37140)
+
+- **No source/library/test changes.** `git status`: clean (nothing to commit); HEAD `8b37140` (`origin/main` == HEAD), a control-marker-only edit on top of session 171's HEAD `827c3e4`. Source tree unchanged apart from committed baseline lineage (`3ac1e05` SuperTrend dedup, `686aa43` ADX fix, `1e15870` KAMA/SuperTrend exact-equivalence numpy rewrite) plus committed test additions `fc24815`, fixture fix `0e1ecf3`, and session 157 central duplicate-invariance wrapper. This entry is uncommitted, per no-explicit-approval rule; not counted as project progress.
+- **Freshly re-verified at current HEAD (full evidence):**
+  - `python3 -m pytest -q` -> **EXIT:0, 16045 passed, 8 skipped, 191 deselected** in 580.53s (with pyarrow 26.0.1; the 8 skips are legitimate: 3 example-script skips + 5 doctest/optional-extra skips).
+  - `python3 -m pytest -q -m "slow or network"` -> **EXIT:0, 191 passed, 16053 deselected** in 415.12s.
+  - `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> **EXIT:0, 772 passed** in 25.19s.
+  - `python3 -m pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> **EXIT:0, 201 passed, 38 deselected** (duplicate-invariance intact, 0 mismatches).
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+- **Conclusion:** suite GREEN at current HEAD, workstream complete. No demonstrated problem exists to solve. The only open item is the single approval-gated design decision below; I deliberately did NOT change it because it alters default CLI backtest behavior and the standing handoff requires explicit approval.
+- **Approval-gated candidate (NOT implemented):** `examples/cli.py` `CLI_ARG_DEFAULTS["fast_period"]`/`["slow_period"]` = 10/30 (MA convention, shared with `ma`/`vwma` via `strategy_param_map` `ema` -> `fast_period`/`slow_period` at cli.py:1540) while `EMACrossover.__init__` declares canonical 12/26 (`quant_trading/strategies/examples.py:3943-3955`) and `examples/run_ema_crossover.py` uses 12/26. The drift is allowlisted in `tests/test_repository_integrity.py` (`allowed_drifts`, lines 1124-1129) and pinned by `tests/test_cli.py:2682` (`EMA_Crossover_10_30`). It is a behavior change (no-flag `--strategy ema` would move 10/30 -> 12/26) and a product decision (which default is canonical; dedicated-flag precedence), so it requires explicit approval. Ready-to-implement plan if approved: add `--ema-fast-period`/`--ema-slow-period` (defaults 12/26) with precedence dedicated > shared `--fast-period/--slow-period` > 12/26; remove the two `allowed_drifts` entries; update `tests/test_cli.py:2682` to `EMA_Crossover_12_26`; add an integrity assertion that EMA CLI defaults equal `EMACrossover` defaults; then re-run full suite, slow/network, focused 772, and DuplicateTimestamp (expect 201).
+- **Third-party `google/protobuf` `utcfromtimestamp` DeprecationWarning** is external (dist-packages) and not actionable here.
+
+### What remains unresolved
+
+- No bounded implementation task remains without a product decision: suite GREEN, workstream complete. The central duplicate-invariance wrapper covers all 64 registered strategies and is regression-tested (201 passed).
+- The only open item is the approval-gated EMA default alignment above (10/30 vs 12/26), which I did NOT implement because it changes default CLI backtest behavior and needs explicit approval.
+- Remaining benchmark hotspots: SuperTrend ~72 ms/call, KAMA ~14 ms/call (this environment). NOT cleanly vectorizable in pure numpy; do not attempt without a concrete exactly-equivalent formulation.
+- Coverage note: per-module `--cov` collection fails in this environment ("cannot load module more than once per process" for numpy) even though the full suite runs fine; do not spend time fighting it. Statement coverage is 99% with only unreachable defensive branches uncovered.
+
+### Approaches already failed / do not repeat
+
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+- Do NOT vectorize CCI (profiled, not a hotspot).
+- Do NOT attempt further SuperTrend/KAMA changes without an exact-equivalence formulation.
+- Do NOT redo the central duplicate-timestamp wrapper; do NOT add per-strategy dedups.
+- Do NOT implement the EMA default alignment without explicit approval because it changes default CLI backtest behavior.
+- Do NOT invent speculative library changes; do NOT chase per-module `--cov` collection failure; do NOT treat the pyarrow install as a repo dependency change.
+
+### Precise next task
+
+1. Accept the verified green state; no source/library/test change is needed. Confirm `git status`/`git log` show HEAD `8b37140` and a clean source tree; re-run at least the focused 772 set plus `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` (expect 201 passed) before accepting.
+2. Only if the orchestrator explicitly approves aligning the CLI `ema` default to the library canonical 12/26, implement the plan above (dedicated `--ema-fast-period`/`--ema-slow-period`, remove `allowed_drifts` entries, update `tests/test_cli.py:2682` to `EMA_Crossover_12_26`, add integrity assertion), then run the full suite (`pytest -q`, expect 16045/8 with pyarrow), `pytest -q -m "slow or network"` (191), the focused 772 set, and `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` (expect 201 passed). If approval is not given, stop; the correct next action is to accept green.
+3. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q` (baseline: 16045 passed, 8 skipped, 191 deselected with pyarrow; 16036 passed, 17 skipped, 191 deselected without), `python3 -m pytest -q -m "slow or network"` (191 passed), and the focused 772-test set, then apply the smallest fix. Treat the skips as legitimate environment skips, not failures.
+
+### Evidence/constraints
+
+- Source base: HEAD `8b37140` (`origin/main` == HEAD), working tree clean before this uncommitted doc entry. Source tree unchanged apart from committed baseline lineage (`3ac1e05`, `686aa43`, `1e15870`) plus committed test additions `fc24815`, fixture fix `0e1ecf3`, and session 157 central duplicate-invariance wrapper + invariance test.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, pyarrow 26.0.1, ruff/mypy/black available.
+- Re-run cmd: `python3 -m pytest -q`; `python3 -m pytest -q -m "slow or network"`; the focused 772-test set; `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp`; mypy/ruff/black as above.
