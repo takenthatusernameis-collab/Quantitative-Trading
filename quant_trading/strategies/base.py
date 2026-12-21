@@ -1,12 +1,13 @@
 """Base strategy classes and interfaces."""
 
+import functools
 import math
 import numbers
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -576,6 +577,26 @@ class Strategy(ABC):
                         self.parameters[key] = attr
 
         cls.validate_parameters = _wrapped
+
+        original_generate_signals = cls.generate_signals
+        if original_generate_signals is not Strategy.generate_signals and not getattr(
+            original_generate_signals, "_dedups_duplicate_index", False
+        ):
+
+            @functools.wraps(original_generate_signals)
+            def _wrapped_generate_signals(self: Any, data: dict[str, pd.DataFrame]) -> list[Signal]:
+                cleaned = {
+                    symbol: (
+                        frame
+                        if not frame.index.has_duplicates
+                        else frame[~frame.index.duplicated(keep="last")]
+                    )
+                    for symbol, frame in data.items()
+                }
+                return cast(list[Signal], original_generate_signals(self, cleaned))
+
+            cast(Any, _wrapped_generate_signals)._dedups_duplicate_index = True
+            cls.generate_signals = _wrapped_generate_signals
 
     def __init__(self, name: str, parameters: dict[str, Any] | None = None) -> None:
         """Initialize the strategy.

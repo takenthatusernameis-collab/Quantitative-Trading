@@ -1,5 +1,6 @@
 """Tests for the strategy factory and registry."""
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -377,3 +378,51 @@ class TestDuplicateTimestampTolerance:
                 f"{key} raised {type(exc).__name__} on duplicate {position} " f"timestamps: {exc}"
             )
         assert isinstance(signals, list)
+
+
+def _signal_frame(seed: int, periods: int = 240) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    close = 100.0 + np.cumsum(rng.normal(0.0, 1.5, periods))
+    open_ = np.r_[close[0], close[:-1]] * (1.0 + rng.normal(0.0, 0.002, periods))
+    high = np.maximum(open_, close) + rng.uniform(0.0, 1.5, periods)
+    low = np.minimum(open_, close) - rng.uniform(0.0, 1.5, periods)
+    dates = pd.date_range("2023-01-01", periods=periods, freq="D")
+    return pd.DataFrame(
+        {
+            "open": open_,
+            "high": high,
+            "low": low,
+            "close": close,
+            "volume": rng.integers(1000, 5000, periods).astype(float),
+        },
+        index=dates,
+    )
+
+
+def _frame_with_identical_duplicate(frame: pd.DataFrame, position: str) -> pd.DataFrame:
+    if position == "start":
+        return pd.concat([frame.iloc[[0]], frame])
+    if position == "middle":
+        split = len(frame) // 2
+        return pd.concat([frame.iloc[:split], frame.iloc[[split]], frame.iloc[split:]])
+    return pd.concat([frame, frame.iloc[[-1]]])
+
+
+class TestDuplicateTimestampInvariance:
+    """Duplicate timestamps must not change any registered strategy's signals."""
+
+    @pytest.mark.parametrize("position", ["start", "middle", "end"])
+    @pytest.mark.parametrize("seed", [1, 2, 3])
+    def test_signals_match_deduplicated_input(self, seed: int, position: str) -> None:
+        frame = _signal_frame(seed)
+        duplicated = _frame_with_identical_duplicate(frame, position)
+        for key in list_strategies():
+            strategy = create_strategy(key, name=key)
+            try:
+                expected = strategy.generate_signals({"SYM": frame})
+            except ValueError:
+                continue
+            actual = strategy.generate_signals({"SYM": duplicated})
+            assert actual == expected, (
+                f"{key} signals changed with duplicate {position} timestamps " f"(seed={seed})"
+            )

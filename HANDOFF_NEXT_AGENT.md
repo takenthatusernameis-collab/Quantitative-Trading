@@ -1794,7 +1794,10 @@
 - **Precise next task**
   1. Accept the committed fixture fix in `0e1ecf3`; no action needed unless the user wants it reverted.
   2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q` (baseline: 16027 passed, 17 skipped, 191 deselected), `python3 -m pytest -q -m "slow or network"` (191 passed), and the focused 772-test set, then apply the smallest fix. Treat the 17 skips as legitimate environment skips, not failures.
-  3. Optional bounded follow-up only with explicit approval: align `examples/cli.py` EMA defaults 10/30 with `EMACrossover` 12/26 (or document intent) and update `allowed_drifts`; verify the full suite and slow/network group.
+3. Optional bounded follow-up only with explicit approval: align `examples/cli.py` EMA defaults 10/30 with `EMACrossover` 12/26 (or document intent) and update `allowed_drifts`; verify the full suite and slow/network group.
+
+---
+
 - **Evidence/constraints**
   - Source base: HEAD `0e1ecf3` (handoff-doc + test-only fixture fix); `origin/main` == HEAD; working tree clean except this uncommitted entry.
   - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy/black available.
@@ -1924,3 +1927,44 @@
 1. No implementation task assigned (suite GREEN, workstream complete). Accept the verified green state; no source/library change is needed.
 2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q` (baseline: 16027 passed, 17 skipped, 191 deselected), `python3 -m pytest -q -m "slow or network"` (191 passed), and the focused 772-test set, then apply the smallest fix. Treat the 17 skips as legitimate environment skips, not failures.
 3. Optional bounded follow-up only with explicit approval: align `examples/cli.py` EMA defaults 10/30 with `EMACrossover` 12/26 (or document intent) and update `allowed_drifts`; verify the full suite and slow/network group.
+
+## Session 2026-12-21 — central duplicate-timestamp invariance fix (session 157)
+
+### What changed (session 157 — this session)
+
+- **Source fix:** added central duplicate-timestamp normalization at the strategy boundary in `quant_trading/strategies/base.py:581-600` (`Strategy.__init_subclass__` wraps each concrete `generate_signals`; frames with duplicate index labels are deduplicated `keep="last"` before the strategy runs, while clean frames pass through unchanged). This generalizes the ADX fix `686aa43` and SuperTrend dedup `3ac1e05` from two strategies to all 64 registered strategies and future subclasses. The per-strategy internal dedup remains for direct `_calculate_*` calls.
+- **Regression test:** added `tests/test_strategy_factory.py:411-429` (`TestDuplicateTimestampInvariance`). For 3 deterministic realistic OHLCV frames and duplicate positions start/middle/end (identical row values), it asserts every registered strategy's full signal list equals its clean-input signal list. It failed before the fix (9/9 seed/position cases; e.g. `vwap` metadata/strength and `hma` signal presence differed) and passes after.
+- Why: the existing cross-strategy test only asserted "does not crash" (tolerance), not value invariance, so it passed while 26 strategy keys changed signals under identical duplicate rows (5-seed probe; 9 on the test frames). ADX/SuperTrend dedup was not universal.
+
+### What was actually verified
+
+- Pre-fix reproduction: `pytest -q tests/test_strategy_factory.py -k DuplicateTimestampInvariance` -> **9 failed**, 230 deselected (before adding the wrapper).
+- Post-fix: same command -> **201 passed, 38 deselected** (192 tolerance + 9 invariance).
+- 15-seed x 3-position probe over all 64 strategies, duplicated vs clean frames -> **0 mismatches** (before the fix, 26 keys were affected across 5 seeds).
+- Focused: `pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> **772 passed**.
+- Full default: `pytest -q` -> **16036 passed, 17 skipped, 191 deselected, EXIT:0** (561s; baseline 16027 + 9 new tests).
+- Slow/network: `pytest -q -m "slow or network"` -> **191 passed**.
+- `ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- `mypy quant_trading tests` -> no issues in 184 source files.
+- `black --check quant_trading examples tests` -> 261 files unchanged.
+- Environment note: this fresh container lacked Python test deps; installed with `python3 -m pip install --break-system-packages -r requirements.txt` (pytest 9.2.0, pandas 3.1.2, numpy 2.5.5, mypy 2.5.0, ruff 0.17.8, black 26.12.0). Reinstall if the next session starts from a clean image.
+
+### What remains unresolved
+
+- No bounded implementation task remains: the duplicate-invariance invariant is now enforced centrally and covered for all 64 strategies.
+- `ker` was among the affected strategies; the fix is generic input normalization, not a KER algorithm change. `lrc`/`ema` were not affected and remain untouched. The prior "do not re-touch ker" constraint is satisfied by the reproduced duplicate-invariance regression and the generic wrapper; do not add per-strategy KER/LRC/EMA special cases.
+- Candidate minor cleanup (NOT a blocker, NOT implemented, requires explicit approval): EMA CLI defaults 10/30 vs `EMACrossover` 12/26; allowlisted. Unchanged.
+- SuperTrend/KAMA performance hotspots and the coverage note/third-party warning are unchanged from prior entries.
+
+### Approaches already failed / do not repeat
+
+- Tolerance-only duplicate testing (no signal equality) under-detects; always compare full signal lists for identical duplicates at start/middle/end.
+- Do not redo the central wrapper or add per-strategy dedups; it is in place and green.
+- Do NOT commit manually: leave the two modified source/test files uncommitted for the controller to stage/commit/push (a manual commit would make the controller see no project diff). The handoff entry is also uncommitted.
+- Keep prior constraints: no `baseline.json` regeneration, no CI/workflow changes, no LRC/EMA algorithm changes without a reproduced regression, no SuperTrend/KAMA changes without an exact-equivalence formulation.
+
+### Precise next task
+
+1. No implementation task. Review `git diff` (two files: `quant_trading/strategies/base.py`, `tests/test_strategy_factory.py`) and let the controller commit/push; do not re-implement the wrapper.
+2. If a strategy calculation changes later, re-run `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` and the 15-seed/3-position invariance probe to confirm 0 mismatches.
+3. Optional only with explicit approval: EMA default alignment; verify full suite + slow/network.
