@@ -1837,6 +1837,29 @@
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy/black available.
 - Re-run cmd: `python3 -m pytest -q`; `python3 -m pytest -q -m "slow or network"`; `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; mypy/ruff/black as above.
 
+### What changed (session 155 — this session)
+
+- **No source changes.** `git status`: nothing to commit, working tree clean except this uncommitted session entry (not committed, per no-explicit-approval rule); HEAD `ffb968b` (`origin/main` == HEAD; control-marker-only edit to this file). Source tree unchanged apart from committed baseline lineage (`3ac1e05` SuperTrend dedup fix, `686aa43` ADX fix, `1e15870` KAMA/SuperTrend exact-equivalence numpy rewrite) plus committed test additions `fc24815` and fixture fix `0e1ecf3`.
+- Independently re-verified the baseline end-to-end at current HEAD:
+  - `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **772 passed** in 21.99s (matches sessions 92-154 baseline).
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+
+### What remains unresolved
+
+- No bounded implementation task remains: suite GREEN, workstream complete. No demonstrated problem exists to solve; do not invent speculative changes.
+- Candidate minor cleanup (NOT a blocker, NOT implemented, requires explicit approval): `examples/cli.py` `CLI_ARG_DEFAULTS["fast_period"]`/`["slow_period"]` = 10/30 (MA convention) vs `EMACrossover.__init__` defaults 12/26; drift is allowlisted in `test_repository_integrity.py` (`allowed_drifts`). Do not change without a reproduced regression or explicit approval.
+- Third-party `google/protobuf` `utcfromtimestamp` warning is external and not actionable here.
+
+### Approaches already failed / do not repeat
+
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+- Do NOT vectorize CCI (profiled, not a hotspot).
+- Do NOT attempt further SuperTrend/KAMA changes without a concrete exactly-equivalent formulation (the `1e15870` rewrite is already exactly equivalent and committed).
+- Do NOT invent speculative library changes: the suite is green and no demonstrated library problem exists.
+
 ### What changed (session 154 — this session)
 
 - **No source changes.** `git status`: nothing to commit, working tree clean except this uncommitted session entry (not committed, per no-explicit-approval rule); HEAD `2b70384` (`origin/main` == HEAD; control-marker-only edit to this file). Source tree unchanged apart from committed baseline lineage: SuperTrend dedup fix `3ac1e05`, ADX fix `686aa43`, KAMA/SuperTrend exact-equivalence numpy rewrite `1e15870`, plus committed test additions `fc24815` and fixture fix `0e1ecf3`.
