@@ -5412,6 +5412,38 @@ class TestUserErrorReporting:
         assert "step must be greater than 0" in output
         assert "Traceback" not in output
 
+    def test_optimizer_with_an_all_invalid_grid_fails_loudly(
+        self, capsys: CaptureFixture[Any]
+    ) -> None:
+        """An optimizer grid with no valid combination exits 1 instead of 0.
+
+        The grid search skips combinations that violate a strategy's parameter
+        constraints (for example ``fast_period >= slow_period`` for a crossover
+        strategy). When every combination is invalid it returns empty
+        ``best_params`` with a ``-inf`` score. Without this guard the CLI still
+        exited 0 and printed an empty result, so a pipeline treating a zero exit
+        as success would accept a run containing no usable parameters.
+        """
+        result, output = self._run(
+            [
+                "--optimize",
+                "--ma-fast-range",
+                "30,30,1",
+                "--ma-slow-range",
+                "2,2,1",
+                "--offline",
+                "--symbols",
+                "AAPL",
+                "--days",
+                "60",
+            ],
+            capsys,
+        )
+        assert result == 1
+        assert "no valid parameter combination was found" in output
+        assert "MovingAverageCrossover" in output
+        assert "Traceback" not in output
+
     def test_invalid_config_field_type_is_reported(
         self, capsys: CaptureFixture[Any], tmp_path: Path
     ) -> None:

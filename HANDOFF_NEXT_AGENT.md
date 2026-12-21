@@ -3034,3 +3034,39 @@
   - Source base: HEAD `1a2ce7b` (`origin/main` == HEAD), working tree clean except this uncommitted doc entry. Source tree unchanged apart from committed baseline lineage (`3ac1e05`, `686aa43`, `1e15870`) plus committed test additions `fc24815`, fixture fix `0e1ecf3`, session 157 central duplicate-invariance wrapper + invariance test, and session 195/196 KAMA CLI validation committed in `51c17f9`/`197d53e`. Verified green against baseline lineage.
   - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy/black available.
   - Re-run cmd: `python3 -m pytest -q`; `python3 -m pytest -q -m "slow or network"`; `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp`; mypy/ruff/black as above.
+
+### Session 203 — this session
+
+- **Assignment executed:** the prior session (202) was acceptance-only (accept the green state). I re-verified the green baseline, then — per the "do not wait passively" rule — investigated the documented optimizer UX gap and implemented one bounded fix: the single `--optimize` path exited 0 with an empty result when the entire parameter grid was invalid.
+- **What changed (source, uncommitted):**
+  - `examples/cli.py` (`run_optimization`, right after `result = optimizer.run()`): if `result.best_params` is empty, print an error to stderr and `return 1` instead of reporting "Optimization Complete" with `{}`/`-inf` and exiting 0. This catches empty grids and grids whose every combination is invalid, for all optimizer types (grid/random/bayesian).
+  - `tests/test_cli.py` (`TestUserErrorReporting`): added `test_optimizer_with_an_all_invalid_grid_fails_loudly`, running `--optimize --ma-fast-range 30,30,1 --ma-slow-range 2,2,1` (fast > slow everywhere) and asserting exit 1, the error text, and no traceback.
+- **Why:** reproduced defect — `quant-trading --optimize --strategy ma --ma-fast-range 30,30,1 --ma-slow-range 2,2,1` printed `Best parameters: {} / Best Score: -inf` and exited 0 (silent success on a run with no usable parameters). Now exits 1 with a clear stderr message; a valid grid still exits 0 and reports normally.
+- **What was actually verified:**
+  - New regression test: `pytest -q tests/test_cli.py::TestUserErrorReporting::test_optimizer_with_an_all_invalid_grid_fails_loudly` -> EXIT:0 (2 passed with the adjacent invalid-range test).
+  - Manual: invalid MA grid -> exit 1, stderr `Error: no valid parameter combination was found for MovingAverageCrossover with the supplied grid.`; valid grid (`--ma-fast-range 5,10,5 --ma-slow-range 20,30,10`) -> exit 0 with a normal result.
+  - Focused: `pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> **772 passed** (includes integrity guards that run mypy/ruff/black on `examples/cli.py`).
+  - Full CLI module: `pytest -q tests/test_cli.py` -> **419 passed, 3 deselected** (was 418; +1 new test).
+  - Full default suite: `pytest -q` -> EXIT:0, **16051 passed, 8 skipped, 191 deselected** (was 16050; +1 new test) in ~350s.
+  - Slow/network: `pytest -q -m "slow or network"` -> **191 passed**.
+  - Duplicate invariance: `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> **201 passed, 38 deselected**.
+  - `ruff check quant_trading tests benchmarks examples` -> All checks passed; `mypy quant_trading tests` -> no issues in 184 files; `black --check quant_trading examples tests` -> 261 files unchanged.
+- **Working tree:** `examples/cli.py` (+15) and `tests/test_cli.py` (+32) modified, uncommitted; not committed (no explicit approval). No unrelated changes.
+- **What remains unresolved:**
+  - The walk-forward path (`run_walk_forward`) still exits 0 with all-`N/A` windows when its grid is entirely invalid (reproduced: `--walk-forward --strategy ma --wf-windows 2 --wf-train-size 0.7 --ma-fast-range 30,30,1 --ma-slow-range 2,2,1` -> exit 0, N/A rows). Not changed: it is a separate code path and its N/A could also arise from short data, so a fix needs its own decision. Same class of silent-success bug; candidate for the next agent if approved.
+  - Direct library use (`KAMA(fast_period=30, slow_period=2)`) still accepts fast > slow (library-level validation is a product decision, not changed).
+  - EMA default alignment (CLI 10/30 vs library 12/26) remains approval-gated.
+- **Approaches already failed / do not repeat:**
+  - Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+  - Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+  - Do NOT vectorize CCI or attempt SuperTrend/KAMA numerical changes without an exact-equivalence formulation.
+  - Do NOT redo the central duplicate-timestamp wrapper or invent speculative library changes.
+  - Do NOT implement the EMA default alignment or library-level KAMA ordering rejection without explicit approval.
+- **Precise next task:**
+  1. Accept this fix if desired: review `git diff` (only `examples/cli.py` and `tests/test_cli.py`), and commit those two files plus this entry only with explicit approval. Otherwise leave uncommitted.
+  2. If the orchestrator approves, extend the same guard to `run_walk_forward` (detect an all-invalid walk-forward grid / all-N/A windows and exit 1 with a clear message), then re-run the full suite (expect 16051/8 with pyarrow), slow/network (191), focused 772, and DuplicateTimestamp (201).
+  3. If a regression or gap is later reported, reproduce it first with the commands above, then apply the smallest fix.
+- **Evidence/constraints:**
+  - Source base: working tree modified vs HEAD `1a2ce7b` (control-marker-only); the fix is uncommitted. Source baseline lineage unchanged (`3ac1e05` SuperTrend dedup, `686aa43` ADX fix, `1e15870` KAMA/SuperTrend rewrite, `fc24815` test additions, `0e1ecf3` fixture fix, session 157 duplicate-invariance wrapper, session 195/196 KAMA CLI validation).
+  - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, pyarrow 26.0.1, ruff/mypy/black available.
+  - Re-run cmd: `python3 -m pytest -q`; `python3 -m pytest -q -m "slow or network"`; `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp`; `pytest -q tests/test_cli.py`; `python3 -m mypy quant_trading tests`; `python3 -m ruff check quant_trading tests benchmarks examples`; `python3 -m black --check quant_trading examples tests`.

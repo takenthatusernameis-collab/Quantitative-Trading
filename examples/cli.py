@@ -2723,6 +2723,21 @@ def run_optimization(
 
     result = optimizer.run()
 
+    if not result.best_params:
+        print(
+            f"Error: no valid parameter combination was found for "
+            f"{strategy_cls.__name__} with the supplied grid.",
+            file=sys.stderr,
+        )
+        print(
+            "Nothing was written and no result was reported. Check that the "
+            "--*-range values produce at least one valid combination for the "
+            "strategy (for example fast_period < slow_period for a crossover "
+            "strategy) and that the data span is sufficient.",
+            file=sys.stderr,
+        )
+        return 1
+
     print(f"\n{'=' * 60}")
     print("Optimization Complete")
     print(f"{'=' * 60}")
