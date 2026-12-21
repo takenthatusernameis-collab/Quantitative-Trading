@@ -1486,6 +1486,31 @@ def _validate_range_arguments(args: argparse.Namespace) -> None:
             raise ValueError(f"invalid --{name.replace('_', '-')}: {e}") from e
 
 
+def _validate_strategy_parameter_ordering(
+    strategy_type: str | None, parameters: dict[str, Any]
+) -> None:
+    """Reject strategies whose fast period exceeds their slow period.
+
+    Args:
+        strategy_type: Strategy key (e.g. ``"kama"``); None means unknown.
+        parameters: Strategy parameters; missing keys are allowed because
+            defaults apply.
+
+    Raises:
+        ValueError: If KAMA's fast period is greater than its slow period.
+
+    Examples:
+        >>> _validate_strategy_parameter_ordering("kama", {"fast_period": 2, "slow_period": 30})
+        >>> _validate_strategy_parameter_ordering("ma", {"fast_period": 30, "slow_period": 2})
+    """
+    if strategy_type != "kama":
+        return
+    fast_period = parameters.get("fast_period")
+    slow_period = parameters.get("slow_period")
+    if isinstance(fast_period, int) and isinstance(slow_period, int) and fast_period > slow_period:
+        raise ValueError("invalid fast_period: the value must be less than or equal to slow_period")
+
+
 def create_strategy(args: argparse.Namespace):
     """Create strategy instance from args using the factory registry.
 
@@ -1527,6 +1552,10 @@ def create_strategy(args: argparse.Namespace):
         from quant_trading.strategies.base import Strategy
 
         try:
+            _validate_strategy_parameter_ordering(
+                strategy_config.get("type"),
+                parameters if isinstance(parameters, dict) else {},
+            )
             return Strategy.from_config(strategy_config)
         except (TypeError, AttributeError, ValueError) as e:
             # A malformed file reaches the strategy constructor as a bad
@@ -1608,17 +1637,7 @@ def create_strategy(args: argparse.Namespace):
             value = getattr(args, cli_arg, CLI_ARG_DEFAULTS.get(cli_arg))
             kwargs[param_name] = value
 
-        if args.strategy == "kama":
-            fast_period = kwargs["fast_period"]
-            slow_period = kwargs["slow_period"]
-            if (
-                isinstance(fast_period, int)
-                and isinstance(slow_period, int)
-                and fast_period > slow_period
-            ):
-                raise ValueError(
-                    "invalid fast_period: the value must be less than or equal to slow_period"
-                )
+        _validate_strategy_parameter_ordering(args.strategy, kwargs)
 
         # Generate the strategy name based on the strategy and parameters
         if args.strategy == "ma":

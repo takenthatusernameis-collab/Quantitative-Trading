@@ -1851,6 +1851,38 @@ class TestCreateStrategy:
         assert strategy.fast_period == 2
         assert strategy.slow_period == 2
 
+    def test_create_strategy_from_config_rejects_kama_fast_greater_than_slow(
+        self, tmp_path: Path
+    ) -> None:
+        config_path = tmp_path / "kama.yaml"
+        config_path.write_text(
+            "type: kama\n"
+            "name: KAMA\n"
+            "parameters:\n"
+            "  period: 10\n"
+            "  fast_period: 30\n"
+            "  slow_period: 2\n"
+        )
+        args = argparse.Namespace(strategy_config=str(config_path))
+        with pytest.raises(ValueError, match="less than or equal to slow_period"):
+            create_strategy(args)
+
+    def test_create_strategy_from_config_allows_kama_fast_equals_slow(self, tmp_path: Path) -> None:
+        config_path = tmp_path / "kama.yaml"
+        config_path.write_text(
+            "type: kama\n"
+            "name: KAMA\n"
+            "parameters:\n"
+            "  period: 10\n"
+            "  fast_period: 2\n"
+            "  slow_period: 2\n"
+        )
+        args = argparse.Namespace(strategy_config=str(config_path))
+        strategy = create_strategy(args)
+        assert isinstance(strategy, KAMA)
+        assert strategy.fast_period == 2
+        assert strategy.slow_period == 2
+
     def test_create_sar_strategy(self) -> None:
         args = argparse.Namespace(
             strategy="sar",

@@ -2857,3 +2857,44 @@
   - Source base before fix: HEAD `0194f42` (control-marker-only duplicate Session 194 entry on top of `2c7b176`; source tree == `cec318a` baseline). After fix: uncommitted modifications in `examples/cli.py` and `tests/test_cli.py`; this handoff entry is also uncommitted.
   - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, pyarrow 26.0.1, ruff/mypy/black available.
   - Re-run cmd: `python3 -m pytest -q`; `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; `python3 -m pytest -q tests/test_cli.py -k kama`; `python3 -m mypy examples/cli.py`; `python3 -m ruff check quant_trading tests benchmarks examples`; `python3 -m black --check quant_trading examples`.
+
+
+### Session 196 — this session
+
+- **Assignment executed:** accepted session 195's committed KAMA CLI fix (HEAD `51c17f9`) and closed the remaining CLI bypass: `--strategy-config` YAML still accepted KAMA `fast_period > slow_period` (manual run exited 0) while the built-in path now rejected it. Fixed the YAML path only; no library/KAMA-calculation change.
+- **What changed (source):**
+  - `examples/cli.py:1489-1514`: added `_validate_strategy_parameter_ordering(strategy_type: str | None, parameters: dict[str, Any]) -> None`; rejects KAMA `fast_period > slow_period`, allows equality, ignores non-int/missing values (defaults/other strategies unaffected). It has a docstring Examples section with two valid doctest lines, required by `test_documented_examples_are_valid`; the helper's doctest is collected as one pytest item.
+  - `examples/cli.py:1555-1560`: YAML branch calls the helper before `Strategy.from_config` (inside the existing try, so the error is wrapped as `invalid strategy config '<path>': ...`).
+  - `examples/cli.py:1640`: replaced the inline built-in KAMA check with a call using `kwargs`, removing duplication without changing behavior.
+  - `tests/test_cli.py:1854-1887`: added two regression tests in `TestCreateStrategy` for the YAML path: rejects fast=30/slow=2; allows fast=slow=2.
+- **What was actually verified:**
+  - Full default suite `python3 -m pytest -q` -> EXIT:0, **16050 passed, 8 skipped, 191 deselected** in 374.16s (baseline 16047; +2 YAML unit tests +1 new helper doctest item).
+  - Slow/network `python3 -m pytest -q -m "slow or network"` -> EXIT:0, **191 passed, 16058 deselected** in 266.62s.
+  - Focused `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **772 passed** in 22.04s (includes the integrity docstring/black/mypy guards).
+  - Full CLI module `python3 -m pytest -q tests/test_cli.py` -> EXIT:0, **418 passed, 3 deselected** in 62.50s.
+  - `... tests/test_cli.py -k "kama or strategy_config"` -> 15 passed, 406 deselected.
+  - Duplicate invariance: `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> **201 passed, 38 deselected** in 1.35s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading tests` -> Success: no issues found in 184 source files.
+  - `python3 -m black --check quant_trading examples tests` -> 261 files left unchanged.
+  - Manual: YAML KAMA fast=30/slow=2 -> exit 1, `Error: invalid strategy config '<tmp>/kama.yaml': invalid fast_period: the value must be less than or equal to slow_period`; YAML fast=2/slow=2 -> exit 0 and completes a synthetic backtest.
+- **Conclusion:** KAMA ordering is now enforced consistently on both the built-in and `--strategy-config` YAML paths; no library semantics changed. Working tree has only `examples/cli.py` and `tests/test_cli.py` modified (uncommitted) plus this doc entry. No commit made (no explicit approval).
+- **What remains unresolved:**
+  - Direct library use (`KAMA(fast_period=30, slow_period=2)`) and `Strategy.from_config` outside the CLI still accept the ordering because `KAMA.validate_parameters` only checks positivity. Library-level validation is a product decision and was deliberately not changed, per the prior handoff's "do not re-touch KAMA" constraint (validation-only, not numerical). Add it only with explicit orchestrator approval.
+  - The optimizer path with an entirely invalid grid still exits 0 and prints `Best parameters: {} / Best Score: -inf`; separate UX issue, unchanged.
+  - EMA default alignment (CLI 10/30 vs library 12/26) remains approval-gated.
+  - Per-module `--cov` collection still fails in this environment (numpy "cannot load module more than once per process"); not actionable.
+- **Approaches already failed / do not repeat:**
+  - Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+  - Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+  - Do NOT vectorize CCI or attempt SuperTrend/KAMA numerical changes without an exact-equivalence formulation; the KAMA calculations are untouched by this fix.
+  - Do NOT redo the duplicate-timestamp wrapper or invent speculative library changes.
+  - Do NOT implement the EMA default alignment or library-level KAMA ordering rejection without explicit approval.
+- **Precise next task:**
+  1. Review the diff and commit only `examples/cli.py`, `tests/test_cli.py`, and this handoff entry if the controller asks/approves; do not include unrelated changes. Re-run the focused 772 set and the full default suite after any commit (expect 772 passed; 16050 passed, 8 skipped, 191 deselected with pyarrow).
+  2. Only with explicit orchestrator approval: (a) add library-level `KAMA.validate_parameters` rejection of `fast_period > slow_period` plus a regression test (then rerun the full suite), and/or (b) implement the EMA CLI default alignment with dedicated `--ema-fast-period`/`--ema-slow-period` flags (defaults 12/26), update `allowed_drifts` and `tests/test_cli.py:2682`, and run the full suite. Otherwise accept green.
+  3. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q` (baseline with pyarrow: 16050 passed, 8 skipped, 191 deselected; without pyarrow the parquet delta and 17 skips are environmental, so verify the local count rather than assuming) and the focused 772 set, then apply the smallest fix.
+- **Evidence/constraints:**
+  - Source base before this session: HEAD `51c17f9` (contains session 195's committed KAMA CLI fix: inline built-in check + 2 built-in tests; `origin/main` == HEAD). After this session: uncommitted modifications in `examples/cli.py` and `tests/test_cli.py`; this handoff entry is also uncommitted. No commit made.
+  - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, pyarrow 26.0.1, ruff/mypy/black available.
+  - Re-run cmd: `python3 -m pytest -q`; `python3 -m pytest -q -m "slow or network"`; `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; `python3 -m pytest -q tests/test_cli.py`; `python3 -m pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp`; `python3 -m ruff check quant_trading tests benchmarks examples`; `python3 -m mypy quant_trading tests`; `python3 -m black --check quant_trading examples tests`.
