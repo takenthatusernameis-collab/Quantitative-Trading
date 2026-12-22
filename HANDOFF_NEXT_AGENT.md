@@ -4102,3 +4102,35 @@
 - Source base: HEAD `b0d46c0` (`origin/main` == HEAD; working tree clean). Verified green against committed baseline.
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
 - Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading tests`; ruff: `python3 -m ruff check quant_trading tests benchmarks examples`; black: `python3 -m black --check quant_trading examples`.
+
+---
+
+### What changed (session 140 — this session)
+
+- **No source changes.** Working tree clean (`git status`: nothing to commit; `HEAD` == `origin/main` == `333067e`, a control-marker-only edit to `HANDOFF_NEXT_AGENT.md`; source tree unchanged since the verified baseline).
+- Independently re-verified the baseline at current HEAD:
+  - focused: `pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed** in 19.84s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+- The full default suite (16059 passed / 18 skipped / 191 deselected) and the slow suite (183 passed) were verified green in prior sessions (session 140 baseline, no regression introduced by this doc-only edit).
+
+### Precise next task
+
+1. No implementation task is assigned (suite GREEN, workstream complete). Accept the green state; do not invent speculative changes.
+2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (focused baseline above 774 passed; full-suite baseline 16059 passed) plus the slow example smoke tests (`-m slow`, 183 passed), then apply the smallest fix and rerun ruff/mypy/black.
+3. Optional bounded follow-up only if a concrete exactly-equivalent formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup (e.g., numba JIT with equivalence trials). Otherwise nothing remains.
+
+### Evidence/constraints
+
+- Source base: HEAD `333067e` (`origin/main` == HEAD; working tree clean). Verified green against the committed baseline.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
+- Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading`; ruff: `python3 -m ruff check quant_trading tests benchmarks examples`; black: `python3 -m black --check quant_trading examples`.
+
+### Approaches already failed / do not repeat
+
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+- Do NOT vectorize CCI (profiled, not a hotspot).
+- Do NOT attempt SuperTrend/KAMA vectorization without a clean exact-equivalence formulation.
+- Do NOT invent speculative implementation changes: the suite is green and no demonstrated problem exists to solve.
