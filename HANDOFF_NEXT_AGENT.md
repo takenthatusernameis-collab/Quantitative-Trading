@@ -3882,3 +3882,35 @@
   - Source base: HEAD `5dd24b0` (control-marker-only), `origin/main` == HEAD; working-tree modifications: `examples/cli.py`, `tests/test_cli.py` (help-text fix + regression test), plus this handoff entry. No source logic changed.
   - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy via `pip install -r requirements.txt`.
   - Re-run cmd: full `python3 -m pytest -q`; focused `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; mypy/ruff/black as above.
+
+### Session 2026-12-22 (Kilo) — accepted green at HEAD 968c7a2, no source changes
+
+- **Supersedes:** the "LATEST" entry above. Its help-text fix and regression test are now committed in `968c7a2`; that entry's "uncommitted" note is stale. Its verified numbers remain valid.
+- **What changed:** No new source/library/test changes in this session. HEAD `968c7a2` includes the EMA shared/dedicated help-text fix, `test_ema_period_help_distinguishes_shared_and_dedicated_defaults`, and the prior handoff lineage; working tree clean except this entry (uncommitted; no explicit commit approval).
+- **What was actually verified (current HEAD `968c7a2`, `origin/main` == HEAD):**
+  - Full default suite `python3 -m pytest -q` -> EXIT:0, **16059 passed, 18 skipped, 191 deselected** in 707.20s (0 failures; only the external `google/protobuf` `datetime.utcfromtimestamp` DeprecationWarning in `tests/test_yfinance_fetch_many.py`).
+  - focused `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed** in 28.97s.
+  - `pytest -q tests/test_cli.py` -> EXIT:0, **432 passed, 3 deselected** (includes the new help-text test).
+  - `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> EXIT:0, **201 passed, 38 deselected**.
+  - `ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `mypy quant_trading` -> Success: no issues in 44 source files.
+  - `black --check quant_trading examples` -> 121 files unchanged.
+  - `--help` spot-check: shared `--fast-period/--slow-period` show "(shared default: 10/30)" and dedicated `--ema-fast-period/--ema-slow-period` show single "(default: 12/26)".
+- **What remains unresolved:**
+  - No bounded implementation task remains; suite GREEN at `968c7a2`. No demonstrated problem exists; do not invent speculative changes.
+  - Degenerate walk-forward zero-trade edge (`--days 10 --wf-windows 5 --wf-train-size 0.5` exits 0 with all-zero windows) is intentional and codified in `tests/test_cli.py` (~line 5848); not a defect. Do not change without explicit product approval.
+  - Performance hotspots SuperTrend (~73 ms/call) and KAMA (~15 ms/call) remain; not cleanly vectorizable in pure numpy. Do not attempt without a concrete exactly-equivalent formulation.
+  - Coverage 99% (only `engine.py:1837` defensive `continue` and `providers.py:1125->exit/1230` unreachable/defensive remain); per-module `--cov` collection failure is environmental.
+- **Approaches already failed / do not repeat:**
+  - Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+  - Do NOT re-touch lrc, ker, or ema library logic unless a specific regression is reproduced; the EMA alignment (`7069118`) and help-text fix (`968c7a2`) are complete.
+  - Do NOT vectorize CCI/SuperTrend/KAMA without exact-equivalence.
+  - Do NOT re-implement the KAMA ordering rejection, optimizer all-invalid guard, walk-forward all-invalid/zero-window guards, or the walk-forward zero-trade exit-0+warning behavior (all committed/tested).
+- **Precise next task:**
+  1. Accept the verified green state at HEAD `968c7a2`; no source/library/test change is needed.
+  2. If a regression or gap is reported, reproduce first with full `python3 -m pytest -q` (baseline 16059/18/191) plus focused 774 and DuplicateTimestamp 201, then apply the smallest fix.
+  3. Only with explicit product approval, consider the walk-forward zero-trade exit-code policy (currently intentional/tested). Otherwise nothing remains.
+- **Evidence/constraints:**
+  - Source base: HEAD `968c7a2`, `origin/main` == HEAD; working tree clean except this uncommitted handoff entry. The previously uncommitted help-text fix is committed in `968c7a2`.
+  - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy via `pip install -r requirements.txt`.
+  - Re-run cmd: full `python3 -m pytest -q`; focused `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; mypy/ruff/black as above.
