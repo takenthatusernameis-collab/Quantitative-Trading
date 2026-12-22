@@ -5486,6 +5486,76 @@ class TestUserErrorReporting:
         assert "Traceback" not in output
         assert not output_path.exists()
 
+    def test_walk_forward_with_no_windows_reports_data_sufficiency(
+        self, capsys: CaptureFixture[Any], tmp_path: Path
+    ) -> None:
+        """A zero-window walk-forward run exits 1 with a data-sufficiency message.
+
+        ``train_size=1.0`` leaves no out-of-sample span, and a data span too
+        short for the requested window count produces no windows either. The
+        all-invalid guard otherwise reports a parameter-grid problem even when
+        the grid is valid, which misdiagnoses the cause.
+        """
+        output_path = tmp_path / "walk-forward.json"
+        result, output = self._run(
+            [
+                "--walk-forward",
+                "--strategy",
+                "ma",
+                "--ma-fast-range",
+                "5,10,5",
+                "--ma-slow-range",
+                "20,30,10",
+                "--offline",
+                "--symbols",
+                "AAPL",
+                "--days",
+                "120",
+                "--wf-windows",
+                "3",
+                "--wf-train-size",
+                "1.0",
+                "--output",
+                str(output_path),
+            ],
+            capsys,
+        )
+        assert result == 1
+        assert "no walk-forward windows could be generated" in output
+        assert "--wf-train-size is 100%" in output
+        assert "Traceback" not in output
+        assert not output_path.exists()
+
+        short_path = tmp_path / "short.json"
+        result, output = self._run(
+            [
+                "--walk-forward",
+                "--strategy",
+                "ma",
+                "--ma-fast-range",
+                "5,10,5",
+                "--ma-slow-range",
+                "20,30,10",
+                "--offline",
+                "--symbols",
+                "AAPL",
+                "--days",
+                "10",
+                "--wf-windows",
+                "50",
+                "--wf-train-size",
+                "0.5",
+                "--output",
+                str(short_path),
+            ],
+            capsys,
+        )
+        assert result == 1
+        assert "no walk-forward windows could be generated" in output
+        assert "data span is too short" in output
+        assert "Traceback" not in output
+        assert not short_path.exists()
+
     def test_invalid_config_field_type_is_reported(
         self, capsys: CaptureFixture[Any], tmp_path: Path
     ) -> None:

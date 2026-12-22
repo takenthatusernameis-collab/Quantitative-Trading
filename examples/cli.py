@@ -2889,6 +2889,28 @@ def run_walk_forward(
 
     result = optimizer.run()
 
+    if not result.windows:
+        if args.wf_train_size >= 1.0:
+            reason = (
+                "--wf-train-size is 100%, which leaves no out-of-sample " "test span for any window"
+            )
+        else:
+            reason = (
+                "the data span is too short for the requested "
+                f"--wf-windows {args.wf_windows} and --wf-train-size "
+                f"{args.wf_train_size:.0%}"
+            )
+        print(
+            "Error: no walk-forward windows could be generated: " f"{reason}.",
+            file=sys.stderr,
+        )
+        print(
+            "Nothing was written and no result was reported. Increase the "
+            "data span, reduce --wf-windows, or use a train size below 100%.",
+            file=sys.stderr,
+        )
+        return 1
+
     if not any(window.best_params for window in result.windows):
         print(
             "Error: no valid parameter combination was found for "
