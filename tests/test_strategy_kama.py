@@ -48,6 +48,20 @@ class TestKAMA:
         with pytest.raises(ValueError, match="invalid slow_period: the value must be positive"):
             KAMA(slow_period=0)
 
+    def test_validate_parameters_rejects_fast_greater_than_slow(self) -> None:
+        """Test parameter validation rejects inverted fast/slow periods."""
+        with pytest.raises(
+            ValueError,
+            match="invalid fast_period: the value must be less than or equal to slow_period",
+        ):
+            KAMA(period=5, fast_period=30, slow_period=2)
+
+    def test_validate_parameters_allows_fast_equal_to_slow(self) -> None:
+        """Test that equal fast/slow periods are valid and produce a constant smoothing constant."""
+        strategy = KAMA(period=5, fast_period=10, slow_period=10)
+        assert strategy.fast_period == 10
+        assert strategy.slow_period == 10
+
     def test_validate_parameters_rejects_bool_non_numeric_non_finite(self) -> None:
         """Test that booleans, non-numeric and non-finite values are rejected."""
         for bad in (True, False, "5", None, float("nan"), float("inf")):

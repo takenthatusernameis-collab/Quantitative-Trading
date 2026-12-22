@@ -10319,8 +10319,10 @@ class KAMA(Strategy):
 
     Parameters:
         period (int): Efficiency ratio lookback (default: 10). Must be positive.
-        fast_period (int): Fastest smoothing constant (default: 2). Must be positive.
-        slow_period (int): Slowest smoothing constant (default: 30). Must be positive.
+        fast_period (int): Fastest smoothing constant (default: 2). Must be positive
+            and less than or equal to ``slow_period``.
+        slow_period (int): Slowest smoothing constant (default: 30). Must be
+            positive and greater than or equal to ``fast_period``.
 
     Examples:
         >>> from quant_trading.strategies.examples import KAMA
@@ -10347,7 +10349,8 @@ class KAMA(Strategy):
             **kwargs: Additional arguments.
 
         Raises:
-            ValueError: If parameters are invalid.
+            ValueError: If any parameter is invalid, including when
+                ``fast_period`` is greater than ``slow_period``.
         """
         super().__init__(
             name,
@@ -10382,6 +10385,10 @@ class KAMA(Strategy):
             lambda v: v > 0,
             "the value must be positive",
         )
+        if self.fast_period > self.slow_period:
+            raise ValueError(
+                "invalid fast_period: the value must be less than or equal to slow_period"
+            )
 
     def _calculate_kama(self, close: pd.Series) -> pd.Series:
         """Compute Kaufman's Adaptive Moving Average for a close series.
