@@ -63,6 +63,7 @@ DEFAULT_SYMBOLS: tuple[str, ...] = ("AAPL", "MSFT", "GOOG")
 DEFAULT_DAYS = 252
 DEFAULT_NUMBER = 50
 DEFAULT_REPEAT = 5
+DEFAULT_NOISE_FLOOR_S = 2e-6
 
 
 @dataclass(frozen=True)
