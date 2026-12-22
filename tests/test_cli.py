@@ -288,6 +288,27 @@ class TestParseArgs:
         assert "Stochastic %K period" in out
         assert "Stochastic %D period" in out
 
+    def test_ema_period_help_distinguishes_shared_and_dedicated_defaults(
+        self, capsys: CaptureFixture[Any]
+    ) -> None:
+        """The shared period help must not imply the EMA default is 10/30.
+
+        The EMA strategy has dedicated ``--ema-fast-period``/``--ema-slow-period``
+        flags defaulting to 12/26. The shared flags apply to EMA only when the
+        dedicated flags are absent, so their help must say so explicitly instead
+        of implying that the shared 10/30 defaults are the EMA defaults.
+        """
+        with patch("sys.argv", ["cli.py", "--help"]), pytest.raises(SystemExit):
+            parse_args()
+        flat = " ".join(capsys.readouterr().out.split())
+        assert "for ema, used when --ema-fast-period is not supplied (shared default: 10)" in flat
+        assert "for ema, used when --ema-slow-period is not supplied (shared default: 30)" in flat
+        assert "--ema-fast-period" in flat and "(default: 12)" in flat
+        assert "--ema-slow-period" in flat and "(default: 26)" in flat
+        # argparse appends the default; the help text must not repeat it.
+        assert "(default: 12) (default: 12)" not in flat
+        assert "(default: 26) (default: 26)" not in flat
+
     def test_mc_simulations_below_one_is_rejected(self) -> None:
         """A ``--mc-simulations`` below 1 is a usage error, not a library failure.
 

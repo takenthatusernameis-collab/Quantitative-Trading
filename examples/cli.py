@@ -1085,8 +1085,8 @@ def _create_parser() -> argparse.ArgumentParser:
         default=CLI_ARG_DEFAULTS["fast_period"],
         action=_RecordExplicit,
         help=(
-            "Fast period for MA/VWMA crossover strategies "
-            "(EMA uses --ema-fast-period; default: 10)"
+            "Fast period for MA/VWMA crossover strategies; for ema, used when "
+            "--ema-fast-period is not supplied (shared default: 10)"
         ),
     )
     parser.add_argument(
@@ -1095,8 +1095,8 @@ def _create_parser() -> argparse.ArgumentParser:
         default=CLI_ARG_DEFAULTS["slow_period"],
         action=_RecordExplicit,
         help=(
-            "Slow period for MA/VWMA crossover strategies "
-            "(EMA uses --ema-slow-period; default: 30)"
+            "Slow period for MA/VWMA crossover strategies; for ema, used when "
+            "--ema-slow-period is not supplied (shared default: 30)"
         ),
     )
     parser.add_argument(
@@ -1104,14 +1104,14 @@ def _create_parser() -> argparse.ArgumentParser:
         type=int,
         default=CLI_ARG_DEFAULTS["ema_fast_period"],
         action=_RecordExplicit,
-        help="Fast EMA period for the ema strategy (default: 12)",
+        help="Fast EMA period for the ema strategy",
     )
     parser.add_argument(
         "--ema-slow-period",
         type=int,
         default=CLI_ARG_DEFAULTS["ema_slow_period"],
         action=_RecordExplicit,
-        help="Slow EMA period for the ema strategy (default: 26)",
+        help="Slow EMA period for the ema strategy",
     )
     # Markers record whether the shared/dedicated period flags were explicitly
     # supplied so EMA can implement dedicated > shared > class-default

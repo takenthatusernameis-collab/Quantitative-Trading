@@ -3847,3 +3847,38 @@
 - Source base: HEAD `742f237` (working tree clean except uncommitted HANDOFF_NEXT_AGENT.md entry; `origin/main` == HEAD). Source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`. Verified green against baseline `89eba99`.
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
 - Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading`; ruff: `python3 -m ruff check quant_trading tests benchmarks`; black: `python3 -m black --check quant_trading examples`.
+
+### Session 2026-12-22 (Kilo) — LATEST: EMA shared/dedicated help-text fix + regression test (uncommitted)
+
+- **Supersedes:** the stale session-142 block immediately above. That block predates commit `7069118` and incorrectly lists the EMA cleanup as still pending. The EMA CLI alignment is committed in `7069118`; this session only fixes the remaining help-text ambiguity and adds a regression test.
+- **What changed:**
+  - `examples/cli.py`: rewrote the `--fast-period`/`--slow-period` help so it no longer says "(EMA uses --ema-fast-period; default: 10/30)". It now reads: "Fast period for MA/VWMA crossover strategies; for ema, used when --ema-fast-period is not supplied (shared default: 10)" (and the slow analog with 30). Also removed the redundant explicit "(default: 12/26)" from the dedicated `--ema-fast-period`/`--ema-slow-period` help strings; argparse already appends those defaults, so `--help` no longer shows "(default: 12) (default: 12)" / "(default: 26) (default: 26)".
+  - `tests/test_cli.py`: added `test_ema_period_help_distinguishes_shared_and_dedicated_defaults`, which renders `--help`, normalizes whitespace, asserts the new shared/dedicated wording, asserts dedicated defaults 12/26, and asserts no doubled default strings.
+- **What was actually verified (final tree; working-tree modifications uncommitted):**
+  - Full suite `python3 -m pytest -q` -> EXIT:0, **16059 passed, 18 skipped, 191 deselected** in 703.38s (baseline 16058/18/191 + 1 new test; 0 failures; only the external google/protobuf DeprecationWarning).
+  - focused `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed** in 32.93s.
+  - `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> EXIT:0, **201 passed, 38 deselected**.
+  - `pytest -q tests/test_cli.py` -> EXIT:0, **432 passed, 3 deselected** (includes the new test).
+  - `ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `mypy quant_trading` -> Success: no issues in 44 source files.
+  - `black --check quant_trading examples` -> 121 files unchanged.
+  - `--help` spot-checked: shared flags show "(shared default: 10/30)" and dedicated EMA flags show a single "(default: 12/26)".
+- **What remains unresolved:**
+  - No bounded implementation task remains; suite GREEN. The EMA help fix is the only source/test change this session and is **uncommitted** (no explicit commit approval). The next agent may commit it only if authorized; otherwise leave it in the working tree.
+  - The degenerate walk-forward zero-trade edge (`--days 10 --wf-windows 5 --wf-train-size 0.5` exits 0 with all-zero windows) is intentional and already codified: `tests/test_cli.py` (~line 5848) asserts exit 0, the warning, and that the output file is written. It is a policy decision, not a defect; do not "fix" without approval.
+  - Performance hotspots SuperTrend (~73 ms/call) and KAMA (~15 ms/call) remain; not cleanly vectorizable in pure numpy. Do not attempt without a concrete exactly-equivalent formulation.
+  - Coverage is 99% (only `engine.py:1837` defensive `continue` and `providers.py:1125->exit/1230` unreachable/defensive remain); per-module `--cov` collection failure is environmental.
+- **Approaches already failed / do not repeat:**
+  - Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+  - Do NOT re-touch lrc, ker, or ema library logic unless a specific regression is reproduced; the EMA CLI alignment (`7069118`) and this help-text fix are complete.
+  - Do NOT vectorize CCI/SuperTrend/KAMA without exact-equivalence.
+  - Do NOT re-implement the KAMA ordering rejection, optimizer all-invalid guard, walk-forward all-invalid/zero-window guards, or the walk-forward zero-trade exit-0+warning behavior (all committed/tested).
+  - Do NOT invent speculative changes: the suite is green.
+- **Precise next task:**
+  1. Accept the verified green state at HEAD `5dd24b0` with the two uncommitted working-tree modifications (`examples/cli.py`, `tests/test_cli.py`) plus this handoff entry.
+  2. If a regression or gap is reported, reproduce first with `python3 -m pytest -q -m "not slow and not network"` (baseline ~15811 passed/17 skipped/191 deselected) plus focused 774 and DuplicateTimestamp 201, then apply the smallest fix.
+  3. Optional approval-gated only: commit the help-text fix, or implement a walk-forward zero-trade exit-code policy (requires explicit product approval; current behavior is tested and intentional). Otherwise nothing remains.
+- **Evidence/constraints:**
+  - Source base: HEAD `5dd24b0` (control-marker-only), `origin/main` == HEAD; working-tree modifications: `examples/cli.py`, `tests/test_cli.py` (help-text fix + regression test), plus this handoff entry. No source logic changed.
+  - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy via `pip install -r requirements.txt`.
+  - Re-run cmd: full `python3 -m pytest -q`; focused `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; mypy/ruff/black as above.
