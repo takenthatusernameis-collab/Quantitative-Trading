@@ -5444,6 +5444,48 @@ class TestUserErrorReporting:
         assert "MovingAverageCrossover" in output
         assert "Traceback" not in output
 
+    def test_walk_forward_with_an_all_invalid_grid_fails_loudly(
+        self, capsys: CaptureFixture[Any], tmp_path: Path
+    ) -> None:
+        """An all-invalid walk-forward grid exits 1 instead of 0.
+
+        Walk-forward runs every window independently and reports ``N/A`` for
+        windows with no usable parameters. When the entire grid is invalid
+        (for example ``fast_period >= slow_period`` in every combination) every
+        window is ``N/A``, the summary is all zeros, and the command still
+        exited 0. That silently accepted a run containing no usable parameters,
+        so the guard fails the run before writing any output.
+        """
+        output_path = tmp_path / "walk-forward.json"
+        result, output = self._run(
+            [
+                "--walk-forward",
+                "--strategy",
+                "ma",
+                "--ma-fast-range",
+                "30,30,1",
+                "--ma-slow-range",
+                "2,2,1",
+                "--offline",
+                "--symbols",
+                "AAPL",
+                "--days",
+                "60",
+                "--wf-windows",
+                "2",
+                "--wf-train-size",
+                "0.5",
+                "--output",
+                str(output_path),
+            ],
+            capsys,
+        )
+        assert result == 1
+        assert "no valid parameter combination was found" in output
+        assert "MovingAverageCrossover" in output
+        assert "Traceback" not in output
+        assert not output_path.exists()
+
     def test_invalid_config_field_type_is_reported(
         self, capsys: CaptureFixture[Any], tmp_path: Path
     ) -> None:
@@ -7550,7 +7592,7 @@ class TestRunWalkForwardOutputBranches:
             "combined_test_sharpe": 1.0,
         }
         mock_result.combined_test_result = None
-        mock_result.windows = []
+        mock_result.windows = [MagicMock(best_params={"fast_period": 5, "slow_period": 20})]
         mock_result.to_dict.return_value = {}
 
         mock_wf_opt.return_value.run.return_value = mock_result
@@ -7951,12 +7993,16 @@ class TestRunWalkForwardOutputBranches:
 
     @patch("examples.cli.WalkForwardOptimizer")
     @patch("examples.cli.get_strategy")
-    def test_walk_forward_no_window_params_fallback(
+    def test_walk_forward_skips_invalid_windows_for_output_config(
         self, mock_get_strategy: MagicMock, mock_wf_opt: MagicMock, tmp_path: Path
     ) -> None:
-        from argparse import Namespace
-        from datetime import datetime, timedelta
+        """Walk-forward skips windows without usable parameters when persisting config.
 
+        Windows whose optimization found no valid combination leave
+        ``best_params`` falsy. The last window *with* usable parameters is the
+        natural calibration to persist; windows without usable parameters are
+        skipped instead of leaking an empty config.
+        """
         import pandas as pd
 
         from examples.cli import run_walk_forward
@@ -7984,7 +8030,10 @@ class TestRunWalkForwardOutputBranches:
             "combined_test_sharpe": 1.0,
         }
         mock_result.combined_test_result = None
-        mock_result.windows = [MagicMock(best_params=None)]
+        mock_result.windows = [
+            MagicMock(best_params=None),
+            MagicMock(best_params={"fast_period": 5, "slow_period": 20}),
+        ]
         mock_result.to_dict.return_value = {}
 
         mock_wf_opt.return_value.run.return_value = mock_result
@@ -8033,7 +8082,7 @@ class TestRunWalkForwardOutputBranches:
             sar_step_range="0.01,0.05,0.01",
             sar_max_step_range="0.10,0.20,0.05",
             atr_period_range="10,30,5",
-            atr_multiplier_range="1.0,3.0,0.5",
+            atr_multiplier_range="1.0,3.0,5",
             interval="1d",
             output=None,
             output_strategy_config=str(tmp_path / "wf_empty.yaml"),
@@ -8056,7 +8105,7 @@ class TestRunWalkForwardOutputBranches:
         with open(tmp_path / "wf_empty.yaml") as f:
             saved = yaml.safe_load(f)
         assert saved["type"] == "ma"
-        assert saved["parameters"] == {}
+        assert saved["parameters"] == {"fast_period": 5, "slow_period": 20}
 
 
 class TestMainErrorHandling:
