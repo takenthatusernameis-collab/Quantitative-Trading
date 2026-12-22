@@ -3665,3 +3665,33 @@
 - **What remains unresolved:** Approval-gated product decisions only: EMA CLI default alignment 10/30 vs `EMACrossover` canonical 12/26 (`allowed_drifts` allowlisted, pinned by `tests/test_cli.py:2682`); these were previously gated and remain unimplemented without explicit approval. Third-party `google/protobuf` `utcfromtimestamp` DeprecationWarning external and not actionable; per-module `--cov` collection failure environmental; installing pyarrow/skopt/matplotlib/yfinance is an environment change, not a repo dependency change.
 - **Approaches already failed / do not repeat:** do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval; do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced; do NOT vectorize CCI/SuperTrend/KAMA without exact-equivalence; do NOT invent speculative library changes; do NOT chase per-module `--cov` collection failure; do NOT treat pyarrow/skopt/matplotlib/yfinance installs as repo dependency changes; do NOT re-implement KAMA ordering rejection or the optimizer guard (both committed).
 - **Precise next task:** Accept the verified green state at HEAD `046b5fe`; no further source/library/test change is needed. Confirm `git status`/`git log` show HEAD `046b5fe` and a clean source tree; re-run at least the focused 773 set plus `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` (expect 201 passed) before accepting. Only with explicit orchestrator approval, implement one approval-gated option (EMA CLI alignment as specified in prior session entries) then re-run the full suite. If approval is not given, stop; the correct next action is to accept green. If a regression is later reported, reproduce first with `python3 -m pytest -q -m "not slow and not network"` + the focused 773 set + DuplicateTimestamp, then apply the smallest fix.
+
+### What changed (session 139 — this session)
+
+- **One source-adjacent fix, UNCOMMITTED:** `tests/test_coverage_gaps.py:2675` passed `data=None` to `MarketData(data: pd.DataFrame)`, a genuine `[arg-type]` error that made `test_repository_is_mypy_clean` fail (`tests/test_repository_integrity.py:4472` runs mypy over `SOURCE_DIRS` including `tests/`). Changed to `data=pd.DataFrame()` — `_latest_only` treats `frame is None or frame.empty` identically (`quant_trading/data/providers.py:462`), so the already-missing/empty-frame skip branch is covered identically; no test-intent change.
+- No `quant_trading/`/`examples/` changes. Working tree now has exactly one uncommitted change (the test fix); commit only with explicit approval (standing constraint).
+- Environment note: pytest/mypy/ruff/black were not preinstalled; installed via `pip install -r requirements.txt` (pytest 9.2.0, mypy 2.5.0, matching handoff env otherwise).
+
+### What was actually verified (current HEAD `3cd38fe`, clean tree before fix)
+
+- Focused: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **773 passed** in 22.67s (pre-run: 772 passed + 1 failed on `test_repository_is_mypy_clean`; post-fix: 773 passed).
+- `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> EXIT:0, **201 passed, 38 deselected** (matches assigned expectation).
+- `python3 -m mypy quant_trading tests` -> Success: no issues found in 184 source files.
+- `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- `python3 -m black --check quant_trading tests examples` -> 261 files unchanged.
+
+### What remains unresolved
+
+- The `test_coverage_gaps.py` fix is UNCOMMITTED. Next action: with explicit approval, commit the one-line test fix and re-run the focused set + DuplicateTimestamp; without approval, leave the uncommitted fix in place (tree is otherwise green).
+- Candidate minor cleanup (NOT a blocker, NOT implemented): `examples/cli.py` `CLI_ARG_DEFAULTS["fast_period"]`/`["slow_period"]` = 10/30 vs `EMACrossover.__init__` defaults 12/26 (`allowed_drifts` allowlisted, pinned by `tests/test_cli.py:2682`). Do not change without explicit approval.
+- Remaining benchmark hotspots: SuperTrend ~72 ms/call, KAMA ~14 ms/call. NOT cleanly vectorizable in pure numpy. Do not attempt without a concrete exactly-equivalent formulation.
+
+### Approaches already failed / do not repeat
+
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval; do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced; do NOT vectorize CCI/SuperTrend/KAMA without exact-equivalence; do NOT invent speculative library changes; do NOT chase per-module `--cov` collection failure.
+
+### Precise next task
+
+1. Decide (with explicit approval) whether to commit the uncommitted `tests/test_coverage_gaps.py:2675` fix (`data=None` -> `data=pd.DataFrame()`). If approved: commit only that file, then re-run the focused set (expect 773 passed) and `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` (expect 201 passed).
+2. If not approved: stop — green state accepted with the fix left uncommitted and documented here.
+3. Otherwise: no further implementation work; suite is green, workstream complete.

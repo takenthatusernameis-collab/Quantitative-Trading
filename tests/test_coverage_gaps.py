@@ -2672,7 +2672,7 @@ class TestProvidersLatestOnlyMissingAppend:
         result.missing = ["AAPL"]
         result.data["AAPL"] = MarketData(
             symbol="AAPL",
-            data=None,
+            data=pd.DataFrame(),
             source="synthetic",
             fetched_at=pd.Timestamp("2024-01-01"),
         )
