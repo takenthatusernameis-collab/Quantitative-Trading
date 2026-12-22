@@ -1,9 +1,10 @@
 ## CURRENT STATE — READ THIS FIRST (supersedes all older session blocks below)
 
-- Source base: current checkout `HEAD f940f34` (squashed import `61953c8` plus handoff-only commits `0c3065e`/`f940f34`). Working tree was clean before this header; this header is documentation-only and uncommitted. Do not use the old commit ids (`89eba99`, `968c7a2`, etc.) — they are not in this checkout's history.
+- Source base: current checkout `HEAD 08dcfb6` (handoff-only marker commits on top of the squashed import `61953c8`); working tree was clean before this header and is clean except uncommitted handoff documentation. The squashed source contains all fixes referenced in older blocks (EMA `7069118`/`968c7a2`, SuperTrend/ADX duplicate dedup, KAMA ordering rejection, optimizer/walk-forward guards), and the suite covers them. Do not use old commit ids (`89eba99`, `968c7a2`, `352309c`, etc.) — they are not in this checkout's history.
 - The EMA drift recorded in older blocks is already resolved in source and tests: `examples/cli.py` resolves EMA periods as dedicated > shared > class default (12/26), and `tests/test_cli.py::test_ema_period_help_distinguishes_shared_and_dedicated_defaults` (line 291) plus the integrity guards at `tests/test_repository_integrity.py:1109-1155` lock it. Do not re-open that cleanup.
 - SuperTrend duplicate-timestamp and ADX duplicate-timestamp regressions are fixed and covered (`tests/test_strategy_supertrend.py:194`, `tests/test_strategy_adx.py:90`).
 - No source/logic change is warranted: the workstream is green and no demonstrated problem exists. Do not invent speculative changes.
+- Latest refresh (this session, 2026-12-22): full default 16059 passed/18 skipped/191 deselected in 612.15s; `-m "slow or network"` 191 passed in 307.19s; focused 774 passed in 19.95s; ruff/mypy/black clean; fuzz 3328 backtest runs across five edge suites with 0 failures and 0 duplicate-induced diffs; benchmark current supertrend 2.63ms/call, kama 1.57ms, lrc 0.82ms, aroon 0.54ms, obv 0.62ms, connors_rsi 3.92ms, hma 0.46ms, ker 0.27ms. The older ~73/15ms hotspot figures are stale (the vectorized rewrites are present).
 
 ### Verified in this session (2026-12-22, Kilo)
 
@@ -13,13 +14,13 @@
 - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
 - `python3 -m mypy quant_trading` -> Success: no issues in 44 source files.
 - `python3 -m black --check quant_trading examples` -> 121 files unchanged.
-- Live-Yahoo network tests were not run (external network; deselected by project config). If available to the next agent, `python3 -m pytest -q -m network` is the only unverified suite; treat failures there as environmental unless reproducible offline.
+- Live-Yahoo network tests were run this session: `python3 -m pytest -q -m network` -> EXIT:0, **8 passed**, 16260 deselected (6.78s), only the external `google/protobuf` DeprecationWarning. Combined deselected set `python3 -m pytest -q -m "slow or network"` -> EXIT:0, **191 passed**, 16077 deselected (307.19s). Treat any future network failure as environmental unless reproducible offline.
 
 ### Precise next task
 
 1. If a regression/gap is reported: reproduce with the full default command and the slow command above (baseline counts above), then apply the smallest fix and rerun both plus ruff/mypy/black.
-2. Only with explicit product approval and a proven formulation: consider the SuperTrend (~73 ms/call) / KAMA (~15 ms/call) exact-equivalence speedup (differential equivalence test, same inputs -> identical/near-identical outputs). Do not vectorize without that proof; do not touch lrc/ker/ema library logic absent a reproduced regression.
-3. Otherwise accept the green state and stop. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. The walk-forward zero-trade exit-0+warning behavior is intentional and tested; do not change it without approval.
+2. The old SuperTrend (~73 ms/call) / KAMA (~15 ms/call) hotspot figures are stale: the current benchmark shows supertrend 2.63ms, kama 1.57ms, lrc 0.82ms, aroon 0.54ms, obv 0.62ms, connors_rsi 3.92ms, hma 0.46ms, ker 0.27ms per call. Do not re-open a speedup without a reproduced regression or a concrete exactly-equivalent formulation; do not touch lrc/ker/ema library logic absent a reproduced regression.
+3. Otherwise accept the green state and stop. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. The walk-forward zero-trade exit-0+warning behavior is intentional and tested; do not change it without approval. One approval-gated option remains if the orchestrator wants durable progress: the committed `baseline.json` is stale/environment-mismatched (62/64 strategies appear faster; nvi/pvi are flagged at 0.0008->0.0010ms, pure sub-microsecond noise, causing the comparator to exit 1). With explicit approval, either regenerate `baseline.json` on a stable machine or add an absolute sub-microsecond noise floor to `benchmarks/strategy_benchmarks.py::compare_results` plus a regression test; then rerun the benchmark and the focused/full suites.
 
 ### Approaches already failed / do not repeat
 
@@ -4154,3 +4155,38 @@
 1. No implementation task is assigned (suite GREEN, workstream complete).
 2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: 15814 passed) plus the slow example smoke tests, then apply the smallest fix.
 3. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup. Otherwise nothing remains.
+
+---
+
+### Session 2026-12-22 (Kilo) — verification refresh, no source changes (LATEST)
+
+- **Supersedes:** any older statement that the network suite was unverified, and any "~73 ms SuperTrend / ~15 ms KAMA" hotspot figure. Both are stale: the network suite passes and the vectorized SuperTrend/KAMA/lrc/aroon/obv/connors_rsi/hma/ker rewrites are present and fast.
+- **What changed:** No source/library/test/benchmark changes. Only this handoff entry plus the top CURRENT STATE refresh (documentation-only, uncommitted; no commit made, per the no-explicit-approval rule).
+- **What was actually verified (current tree, HEAD 08dcfb6, source baseline 61953c8):**
+  - Full default `python3 -m pytest -q` -> EXIT:0, **16059 passed, 18 skipped, 191 deselected**, only the external `google/protobuf` DeprecationWarning, 612.15s.
+  - `python3 -m pytest -q -m "slow or network"` -> EXIT:0, **191 passed**, 16077 deselected, 307.19s. The default run and this run together cover the full collected set (16268 tests); the 18 skips are optional-dependency skips.
+  - Focused `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed** in 19.95s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed; `python3 -m mypy quant_trading` -> no issues in 44 source files; `python3 -m black --check quant_trading examples` -> 121 files unchanged.
+  - Warning-as-error subset (`tests/test_strategy_*.py tests/test_backtest_engine.py tests/test_data_providers.py` with `-W error::DeprecationWarning -W error::FutureWarning`) -> **5357 passed**, no repo-originated deprecation/future warnings.
+  - Fuzz (all 64 registered strategies, synthetic OHLCV, 3-4 seeds per suite):
+    * `/tmp/fuzz_backtest_edge.py` (nan/inf/dup/flat/zero_vol/tiny/huge): 1344 runs, **0 failures** (2232 expected RuntimeWarnings from ADX wilder-smoothing on NaN/inf; no exceptions or non-finite equity).
+    * `/tmp/fuzz_backtest_edge2.py` (flat/zero_vol/tiny/huge/dup): 640 runs, **0 failures**.
+    * `/tmp/fuzz_unsorted.py` (shuffled rows, 10%/30% row gaps, duplicate start/middle/end): 384 runs, **0 failures**, **0 duplicate-induced result diffs**.
+    * `/tmp/fuzz_dup_engine.py` (duplicate timestamp at start/middle/end vs clean, all strategies, 3 seeds; compares final value, trade count, total return, equity curve): 576 runs, **0 diffs**.
+    * `/tmp/fuzz_backtest.py` (normal synthetic data, 6 seeds): 384 runs, **0 failures**.
+    * Total: **3328 backtest runs, 0 failures, 0 duplicate-induced diffs.**
+  - Benchmarks: **62/64 strategies IMPROVEMENT** vs the committed baseline; the only REGRESSION flags are nvi/pvi at 0.0008->0.0010ms (0.2µs, sub-microsecond noise; stable at 1.0µs with 200 calls x 10 repeats). Current per-call times: supertrend 2.63ms, kama 1.57ms, lrc 0.82ms, aroon 0.54ms, obv 0.62ms, connors_rsi 3.92ms, hma 0.46ms, ker 0.27ms. The committed baseline is stale/environment-mismatched (most strategies show ~30% "improvements" from machine variance), so the comparator exits 1 on nvi/pvi noise.
+- **What remains unresolved:** No bounded implementation task; suite GREEN. The only non-speculative open items are approval-gated: (a) regenerate `baseline.json` on a stable machine, or (b) add an absolute sub-microsecond noise floor to `benchmarks/strategy_benchmarks.py::compare_results` plus a regression test. Do not do either without explicit approval (prior handoff forbids speculative changes and baseline regeneration).
+- **Approaches already failed / do not repeat:**
+  - Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+  - Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced; the vectorized rewrites are present and benchmarked.
+  - Do NOT vectorize CCI (profiled, not a hotspot).
+  - Do NOT attempt SuperTrend/KAMA vectorization without a clean exact-equivalence formulation; the current implementations are already fast (2.63ms/1.57ms per call).
+  - Do NOT invent speculative implementation changes: the suite is green and no demonstrated problem exists to solve.
+- **Precise next task:** Accept the verified green state at HEAD `08dcfb6`. If a regression/gap is reported, reproduce first with the full default command, `-m "slow or network"`, the focused 774 set, and the fuzz scripts above; then apply the smallest fix and rerun ruff/mypy/black plus the full/default and slow+network suites. If the orchestrator requires a durable code change, the single evidence-backed candidate is the comparator sub-microsecond noise floor (or baseline regeneration) with explicit approval; otherwise no code change.
+
+### Evidence/constraints
+
+- Source base: HEAD `08dcfb6` (squashed import `61953c8`); working tree clean except uncommitted handoff documentation; no commit made.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy/black installed via `pip install -r requirements.txt`.
+- Re-run cmds: full default `python3 -m pytest -q`; deselected `python3 -m pytest -q -m "slow or network"`; focused `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; fuzz scripts in `/tmp`; benchmark `python3 -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2`; lint/types/format as above.
