@@ -1,3 +1,34 @@
+## CURRENT STATE — READ THIS FIRST (supersedes all older session blocks below)
+
+- Source base: current checkout `HEAD f940f34` (squashed import `61953c8` plus handoff-only commits `0c3065e`/`f940f34`). Working tree was clean before this header; this header is documentation-only and uncommitted. Do not use the old commit ids (`89eba99`, `968c7a2`, etc.) — they are not in this checkout's history.
+- The EMA drift recorded in older blocks is already resolved in source and tests: `examples/cli.py` resolves EMA periods as dedicated > shared > class default (12/26), and `tests/test_cli.py::test_ema_period_help_distinguishes_shared_and_dedicated_defaults` (line 291) plus the integrity guards at `tests/test_repository_integrity.py:1109-1155` lock it. Do not re-open that cleanup.
+- SuperTrend duplicate-timestamp and ADX duplicate-timestamp regressions are fixed and covered (`tests/test_strategy_supertrend.py:194`, `tests/test_strategy_adx.py:90`).
+- No source/logic change is warranted: the workstream is green and no demonstrated problem exists. Do not invent speculative changes.
+
+### Verified in this session (2026-12-22, Kilo)
+
+- `python3 -m pytest -q` -> EXIT:0, **16059 passed, 18 skipped, 191 deselected** in 441.54s (only the external `google/protobuf` DeprecationWarning; matches the recorded baseline count).
+- `python3 -m pytest -q -m slow` -> EXIT:0, **183 passed, 16085 deselected** in 301.66s (example-script smoke suite, not in the default deselected set).
+- `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed** in 19.96s.
+- `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- `python3 -m mypy quant_trading` -> Success: no issues in 44 source files.
+- `python3 -m black --check quant_trading examples` -> 121 files unchanged.
+- Live-Yahoo network tests were not run (external network; deselected by project config). If available to the next agent, `python3 -m pytest -q -m network` is the only unverified suite; treat failures there as environmental unless reproducible offline.
+
+### Precise next task
+
+1. If a regression/gap is reported: reproduce with the full default command and the slow command above (baseline counts above), then apply the smallest fix and rerun both plus ruff/mypy/black.
+2. Only with explicit product approval and a proven formulation: consider the SuperTrend (~73 ms/call) / KAMA (~15 ms/call) exact-equivalence speedup (differential equivalence test, same inputs -> identical/near-identical outputs). Do not vectorize without that proof; do not touch lrc/ker/ema library logic absent a reproduced regression.
+3. Otherwise accept the green state and stop. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. The walk-forward zero-trade exit-0+warning behavior is intentional and tested; do not change it without approval.
+
+### Approaches already failed / do not repeat
+
+- SuperTrend/KAMA vectorization without an exactly-equivalent formulation (prior attempts/profiles); CCI vectorization (profiled, not a hotspot).
+- Regenerating `baseline.json`, adding CI/workflows, or committing without approval.
+- Per-module `--cov` collection ("cannot load module more than once per process" for numpy) — environmental; do not fight it.
+
+---
+
 ## Session 2026-12-20 (ninety-second) — bounded fix: added `__all__` to mean_variance.py
 
 ### What changed (session 92)
