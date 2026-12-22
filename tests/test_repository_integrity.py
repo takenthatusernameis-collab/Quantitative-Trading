@@ -1104,29 +1104,15 @@ def test_cli_arg_defaults_match_strategy_init_defaults() -> None:
     strategy ``__init__`` parameters in ``strategy_param_map``. A mismatch means
     the CLI silently runs with different defaults than the library, so users
     get different behaviour depending on the entry point. This guard locks the
-    two in sync for every mapped (strategy, cli_arg, param) triple.
-
-    A small, explicit allowlist documents the intentional exceptions where the
-    CLI and class defaults are known to diverge: ``ema`` reuses the shared
-    ``--fast-period``/``--slow-period`` flags (whose defaults follow the MA
-    convention, 10/30) while ``EMACrossover`` declares its own canonical class
-    defaults (12/26). The allowlist is keyed by (strategy, cli_arg, param) so a
-    new drift cannot slip in unnoticed.
+    two in sync for every mapped (strategy, cli_arg, param) triple, including
+    ``ema`` whose dedicated ``--ema-fast-period``/``--ema-slow-period`` flags
+    now default to the ``EMACrossover`` class defaults (12/26) instead of the
+    shared MA/VWMA convention (10/30).
     """
     cli_path = REPO_ROOT / "examples" / "cli.py"
     tree = _parse(cli_path)
     cli_defaults = _cli_default_values(tree)
     param_map = _cli_strategy_param_map(tree)
-
-    # (strategy, cli_arg, param, cli_default, class_default) -> rationale
-    # Intentional, documented drifts only. Add an entry here only after
-    # deciding which side is canonical and documenting why they differ.
-    allowed_drifts: set[tuple[str, str, str]] = {
-        # EMA shares --fast-period/--slow-period (MA-style 10/30) but the
-        # EMACrossover class declares canonical 12/26 defaults.
-        ("ema", "fast_period", "fast_period"),
-        ("ema", "slow_period", "slow_period"),
-    }
 
     from quant_trading.strategies import get_strategy
 
@@ -1150,8 +1136,6 @@ def test_cli_arg_defaults_match_strategy_init_defaults() -> None:
             cli_default = cli_defaults[cli_arg]
             if cli_default == class_default:
                 continue
-            if (strategy_key, cli_arg, param_name) in allowed_drifts:
-                continue
             failures.append(
                 f"{strategy_key}: CLI {cli_arg}={cli_default!r} "
                 f"!= {cls.__name__}.{param_name} default {class_default!r}"
@@ -1159,6 +1143,36 @@ def test_cli_arg_defaults_match_strategy_init_defaults() -> None:
     assert not failures, "CLI defaults drift from strategy __init__ defaults:\n" + "\n".join(
         failures
     )
+
+
+def test_ema_cli_defaults_equal_strategy_class_defaults() -> None:
+    """The dedicated EMA CLI flags must default to EMACrossover's class defaults.
+
+    ``EMACrossover`` declares canonical ``fast_period=12``/``slow_period=26``
+    (used by ``examples/run_ema_crossover.py``), so the dedicated CLI flags
+    ``--ema-fast-period``/``--ema-slow-period`` must default to 12/26 and must
+    be mapped to those parameters rather than to the shared MA/VWMA flags
+    (whose defaults follow the 10/30 convention).
+    """
+    cli_path = REPO_ROOT / "examples" / "cli.py"
+    tree = _parse(cli_path)
+    cli_defaults = _cli_default_values(tree)
+    param_map = _cli_strategy_param_map(tree)
+
+    from quant_trading.strategies import get_strategy
+
+    cls = get_strategy("ema")
+    assert cls is not None
+    signature = inspect.signature(cls)
+    fast_default = signature.parameters["fast_period"].default
+    slow_default = signature.parameters["slow_period"].default
+
+    assert cli_defaults["ema_fast_period"] == fast_default
+    assert cli_defaults["ema_slow_period"] == slow_default
+    assert param_map["ema"] == [
+        ("ema_fast_period", "fast_period"),
+        ("ema_slow_period", "slow_period"),
+    ]
 
 
 def _cli_flag_defaults(tree: ast.Module) -> dict[str, dict[str, object]]:

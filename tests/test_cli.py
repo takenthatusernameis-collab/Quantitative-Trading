@@ -41,6 +41,7 @@ from quant_trading.strategies.examples import (
     KAMA,
     BollingerBandsStrategy,
     DonchianChannelStrategy,
+    EMACrossover,
     IchimokuCloudStrategy,
     KeltnerChannelStrategy,
     MACDStrategy,
@@ -81,6 +82,37 @@ class TestParseArgs:
         assert args.alphavantage_key is None
         assert args.combined is False
         assert args.strategy_config is None
+
+    def test_ema_dedicated_flags_default_to_class_defaults(self) -> None:
+        with patch("sys.argv", ["cli.py"]):
+            args = parse_args()
+        assert args.ema_fast_period == 12
+        assert args.ema_slow_period == 26
+        assert args._explicit_ema_fast_period is False
+        assert args._explicit_ema_slow_period is False
+        assert args._explicit_fast_period is False
+        assert args._explicit_slow_period is False
+
+    def test_ema_dedicated_flags_are_parsed(self) -> None:
+        with patch(
+            "sys.argv",
+            ["cli.py", "--ema-fast-period", "20", "--ema-slow-period", "40"],
+        ):
+            args = parse_args()
+        assert args.ema_fast_period == 20
+        assert args.ema_slow_period == 40
+        assert args._explicit_ema_fast_period is True
+        assert args._explicit_ema_slow_period is True
+
+    def test_shared_period_flags_record_explicit_when_given(self) -> None:
+        with patch("sys.argv", ["cli.py", "--fast-period", "5", "--slow-period", "50"]):
+            args = parse_args()
+        assert args.fast_period == 5
+        assert args.slow_period == 50
+        assert args._explicit_fast_period is True
+        assert args._explicit_slow_period is True
+        assert args._explicit_ema_fast_period is False
+        assert args._explicit_ema_slow_period is False
 
     def test_cost_flags_are_parsed(self) -> None:
         with patch(
@@ -1829,6 +1861,227 @@ class TestCreateStrategy:
             strategy.name == "Ichimoku_Cloud"
         )  # name is not customized in create_strategy for ichimoku
 
+    def test_create_ema_strategy_uses_dedicated_flags_with_class_defaults(self) -> None:
+        args = argparse.Namespace(
+            strategy="ema",
+            fast_period=10,
+            slow_period=30,
+            ema_fast_period=12,
+            ema_slow_period=26,
+            rsi_period=14,
+            rsi_oversold=30,
+            rsi_overbought=70,
+            bb_period=20,
+            bb_std=2.0,
+            macd_fast=12,
+            macd_slow=26,
+            macd_signal=9,
+            macd_zero_line=False,
+            st_period=10,
+            st_multiplier=3.0,
+            dc_period=20,
+            dc_exit_period=20,
+            aroon_period=25,
+            kc_ema_period=20,
+            kc_atr_period=10,
+            kc_multiplier=2.0,
+            kc_use_middle_cross=False,
+            stoch_k_period=14,
+            stoch_d_period=3,
+            stoch_oversold=20,
+            stoch_overbought=80,
+            stoch_use_midline=False,
+        )
+        strategy = create_strategy(args)
+        assert isinstance(strategy, EMACrossover)
+        assert strategy.fast_period == 12
+        assert strategy.slow_period == 26
+        assert "EMA_Crossover_12_26" in strategy.name
+
+    def test_create_ema_dedicated_flag_overrides_shared_flags(self) -> None:
+        args = argparse.Namespace(
+            strategy="ema",
+            fast_period=5,
+            slow_period=50,
+            ema_fast_period=20,
+            ema_slow_period=40,
+            rsi_period=14,
+            rsi_oversold=30,
+            rsi_overbought=70,
+            bb_period=20,
+            bb_std=2.0,
+            macd_fast=12,
+            macd_slow=26,
+            macd_signal=9,
+            macd_zero_line=False,
+            st_period=10,
+            st_multiplier=3.0,
+            dc_period=20,
+            dc_exit_period=20,
+            aroon_period=25,
+            kc_ema_period=20,
+            kc_atr_period=10,
+            kc_multiplier=2.0,
+            kc_use_middle_cross=False,
+            stoch_k_period=14,
+            stoch_d_period=3,
+            stoch_oversold=20,
+            stoch_overbought=80,
+            stoch_use_midline=False,
+            _explicit_fast_period=True,
+            _explicit_slow_period=True,
+            _explicit_ema_fast_period=True,
+            _explicit_ema_slow_period=True,
+        )
+        strategy = create_strategy(args)
+        assert strategy.fast_period == 20
+        assert strategy.slow_period == 40
+        assert "EMA_Crossover_20_40" in strategy.name
+
+    def test_create_ema_shared_flags_used_when_dedicated_flags_absent(self) -> None:
+        args = argparse.Namespace(
+            strategy="ema",
+            fast_period=5,
+            slow_period=50,
+            ema_fast_period=12,
+            ema_slow_period=26,
+            rsi_period=14,
+            rsi_oversold=30,
+            rsi_overbought=70,
+            bb_period=20,
+            bb_std=2.0,
+            macd_fast=12,
+            macd_slow=26,
+            macd_signal=9,
+            macd_zero_line=False,
+            st_period=10,
+            st_multiplier=3.0,
+            dc_period=20,
+            dc_exit_period=20,
+            aroon_period=25,
+            kc_ema_period=20,
+            kc_atr_period=10,
+            kc_multiplier=2.0,
+            kc_use_middle_cross=False,
+            stoch_k_period=14,
+            stoch_d_period=3,
+            stoch_oversold=20,
+            stoch_overbought=80,
+            stoch_use_midline=False,
+            _explicit_fast_period=True,
+            _explicit_slow_period=True,
+        )
+        strategy = create_strategy(args)
+        assert strategy.fast_period == 5
+        assert strategy.slow_period == 50
+        assert "EMA_Crossover_5_50" in strategy.name
+
+    def test_create_ema_defaults_to_class_defaults_when_nothing_is_explicit(self) -> None:
+        args = argparse.Namespace(
+            strategy="ema",
+            fast_period=10,
+            slow_period=30,
+            ema_fast_period=12,
+            ema_slow_period=26,
+            rsi_period=14,
+            rsi_oversold=30,
+            rsi_overbought=70,
+            bb_period=20,
+            bb_std=2.0,
+            macd_fast=12,
+            macd_slow=26,
+            macd_signal=9,
+            macd_zero_line=False,
+            st_period=10,
+            st_multiplier=3.0,
+            dc_period=20,
+            dc_exit_period=20,
+            aroon_period=25,
+            kc_ema_period=20,
+            kc_atr_period=10,
+            kc_multiplier=2.0,
+            kc_use_middle_cross=False,
+            stoch_k_period=14,
+            stoch_d_period=3,
+            stoch_oversold=20,
+            stoch_overbought=80,
+            stoch_use_midline=False,
+        )
+        strategy = create_strategy(args)
+        assert strategy.fast_period == 12
+        assert strategy.slow_period == 26
+        assert "EMA_Crossover_12_26" in strategy.name
+
+    def test_create_ema_partial_dedicated_pair_is_rejected(self) -> None:
+        args = argparse.Namespace(
+            strategy="ema",
+            fast_period=10,
+            slow_period=30,
+            ema_fast_period=20,
+            ema_slow_period=26,
+            rsi_period=14,
+            rsi_oversold=30,
+            rsi_overbought=70,
+            bb_period=20,
+            bb_std=2.0,
+            macd_fast=12,
+            macd_slow=26,
+            macd_signal=9,
+            macd_zero_line=False,
+            st_period=10,
+            st_multiplier=3.0,
+            dc_period=20,
+            dc_exit_period=20,
+            aroon_period=25,
+            kc_ema_period=20,
+            kc_atr_period=10,
+            kc_multiplier=2.0,
+            kc_use_middle_cross=False,
+            stoch_k_period=14,
+            stoch_d_period=3,
+            stoch_oversold=20,
+            stoch_overbought=80,
+            stoch_use_midline=False,
+            _explicit_ema_fast_period=True,
+        )
+        with pytest.raises(ValueError, match="must be provided together"):
+            create_strategy(args)
+
+    def test_create_ema_partial_shared_pair_is_rejected(self) -> None:
+        args = argparse.Namespace(
+            strategy="ema",
+            fast_period=5,
+            slow_period=30,
+            ema_fast_period=12,
+            ema_slow_period=26,
+            rsi_period=14,
+            rsi_oversold=30,
+            rsi_overbought=70,
+            bb_period=20,
+            bb_std=2.0,
+            macd_fast=12,
+            macd_slow=26,
+            macd_signal=9,
+            macd_zero_line=False,
+            st_period=10,
+            st_multiplier=3.0,
+            dc_period=20,
+            dc_exit_period=20,
+            aroon_period=25,
+            kc_ema_period=20,
+            kc_atr_period=10,
+            kc_multiplier=2.0,
+            kc_use_middle_cross=False,
+            stoch_k_period=14,
+            stoch_d_period=3,
+            stoch_oversold=20,
+            stoch_overbought=80,
+            stoch_use_midline=False,
+            _explicit_fast_period=True,
+        )
+        with pytest.raises(ValueError, match="must be provided together"):
+            create_strategy(args)
+
     def test_create_kama_strategy_rejects_fast_greater_than_slow(self) -> None:
         args = argparse.Namespace(
             strategy="kama",
@@ -2734,7 +2987,7 @@ class TestRunCombined:
             ("VWMA_Crossover_10_30", 6.0),
             ("VWMA_Envelope_20_2.5", 6.5),
             ("Vortex", 17.0),
-            ("EMA_Crossover_10_30", 6.5),
+            ("EMA_Crossover_12_26", 6.5),
             ("Momentum", 9.5),
             ("ADX_14_25.0", 11.0),
             ("CCI", 10.0),

@@ -284,6 +284,8 @@ OPTIMIZERS = {
 CLI_ARG_DEFAULTS = {
     "fast_period": 10,
     "slow_period": 30,
+    "ema_fast_period": 12,
+    "ema_slow_period": 26,
     "rsi_period": 14,
     "rsi_oversold": 30,
     "rsi_overbought": 70,
@@ -344,6 +346,26 @@ def _is_supported_interval(interval: str | None) -> bool:
     if hours_match:
         return int(hours_match.group(1)) > 0
     return False
+
+
+class _RecordExplicit(argparse.Action):
+    """Store an option value and record that the option was supplied.
+
+    argparse cannot distinguish an explicitly passed value from a default when
+    both share the same destination. The EMA strategy needs that distinction to
+    implement dedicated-flag precedence without silently ignoring an explicit
+    ``--fast-period``/``--slow-period`` pair.
+    """
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: str | None = None,
+    ) -> None:
+        setattr(namespace, self.dest, values)
+        setattr(namespace, f"_explicit_{self.dest}", True)
 
 
 def _create_parser() -> argparse.ArgumentParser:
@@ -1061,13 +1083,44 @@ def _create_parser() -> argparse.ArgumentParser:
         "--fast-period",
         type=int,
         default=CLI_ARG_DEFAULTS["fast_period"],
-        help="Fast period for moving-average/VWMA crossover strategies",
+        action=_RecordExplicit,
+        help=(
+            "Fast period for MA/VWMA crossover strategies "
+            "(EMA uses --ema-fast-period; default: 10)"
+        ),
     )
     parser.add_argument(
         "--slow-period",
         type=int,
         default=CLI_ARG_DEFAULTS["slow_period"],
-        help="Slow period for moving-average/VWMA crossover strategies",
+        action=_RecordExplicit,
+        help=(
+            "Slow period for MA/VWMA crossover strategies "
+            "(EMA uses --ema-slow-period; default: 30)"
+        ),
+    )
+    parser.add_argument(
+        "--ema-fast-period",
+        type=int,
+        default=CLI_ARG_DEFAULTS["ema_fast_period"],
+        action=_RecordExplicit,
+        help="Fast EMA period for the ema strategy (default: 12)",
+    )
+    parser.add_argument(
+        "--ema-slow-period",
+        type=int,
+        default=CLI_ARG_DEFAULTS["ema_slow_period"],
+        action=_RecordExplicit,
+        help="Slow EMA period for the ema strategy (default: 26)",
+    )
+    # Markers record whether the shared/dedicated period flags were explicitly
+    # supplied so EMA can implement dedicated > shared > class-default
+    # precedence without confusing an explicit 10/30 with the defaults.
+    parser.set_defaults(
+        _explicit_fast_period=False,
+        _explicit_slow_period=False,
+        _explicit_ema_fast_period=False,
+        _explicit_ema_slow_period=False,
     )
     parser.add_argument(
         "--rsi-period",
@@ -1511,6 +1564,45 @@ def _validate_strategy_parameter_ordering(
         raise ValueError("invalid fast_period: the value must be less than or equal to slow_period")
 
 
+def _resolve_ema_periods(args: argparse.Namespace) -> tuple[int, int]:
+    """Resolve EMA fast/slow periods with dedicated > shared > class-default precedence.
+
+    Precedence:
+      1. ``--ema-fast-period``/``--ema-slow-period`` (both required together)
+      2. ``--fast-period``/``--slow-period`` (both required together)
+      3. ``EMACrossover`` class defaults (12/26)
+
+    Args:
+        args: Parsed CLI arguments.
+
+    Returns:
+        ``(fast_period, slow_period)`` for the EMA crossover strategy.
+
+    Raises:
+        ValueError: If only one of a dedicated or shared pair is supplied.
+
+    Examples:
+        >>> _resolve_ema_periods(argparse.Namespace())  # doctest: +SKIP
+        (12, 26)
+    """
+    dedicated_fast = bool(getattr(args, "_explicit_ema_fast_period", False))
+    dedicated_slow = bool(getattr(args, "_explicit_ema_slow_period", False))
+    shared_fast = bool(getattr(args, "_explicit_fast_period", False))
+    shared_slow = bool(getattr(args, "_explicit_slow_period", False))
+
+    if dedicated_fast or dedicated_slow:
+        if not (dedicated_fast and dedicated_slow):
+            raise ValueError("--ema-fast-period and --ema-slow-period must be provided together")
+        return int(args.ema_fast_period), int(args.ema_slow_period)
+
+    if shared_fast or shared_slow:
+        if not (shared_fast and shared_slow):
+            raise ValueError("--fast-period and --slow-period must be provided together")
+        return int(args.fast_period), int(args.slow_period)
+
+    return 12, 26
+
+
 def create_strategy(args: argparse.Namespace):
     """Create strategy instance from args using the factory registry.
 
@@ -1566,7 +1658,7 @@ def create_strategy(args: argparse.Namespace):
     # Map strategy keys to lists of (cli_arg, param_name) tuples for built-in strategies
     strategy_param_map = {
         "ma": [("fast_period", "fast_period"), ("slow_period", "slow_period")],
-        "ema": [("fast_period", "fast_period"), ("slow_period", "slow_period")],
+        "ema": [("ema_fast_period", "fast_period"), ("ema_slow_period", "slow_period")],
         "rsi": [
             ("rsi_period", "period"),
             ("rsi_oversold", "oversold"),
@@ -1639,15 +1731,19 @@ def create_strategy(args: argparse.Namespace):
 
         _validate_strategy_parameter_ordering(args.strategy, kwargs)
 
+        ema_fast = ema_slow = None
+        if args.strategy == "ema":
+            ema_fast, ema_slow = _resolve_ema_periods(args)
+            kwargs["fast_period"] = ema_fast
+            kwargs["slow_period"] = ema_slow
+
         # Generate the strategy name based on the strategy and parameters
         if args.strategy == "ma":
             kwargs["name"] = (
                 f"MA_Crossover_{getattr(args, 'fast_period', CLI_ARG_DEFAULTS.get('fast_period'))}_{getattr(args, 'slow_period', CLI_ARG_DEFAULTS.get('slow_period'))}"
             )
         elif args.strategy == "ema":
-            kwargs["name"] = (
-                f"EMA_Crossover_{getattr(args, 'fast_period', CLI_ARG_DEFAULTS.get('fast_period'))}_{getattr(args, 'slow_period', CLI_ARG_DEFAULTS.get('slow_period'))}"
-            )
+            kwargs["name"] = f"EMA_Crossover_{ema_fast}_{ema_slow}"
         elif args.strategy == "rsi":
             kwargs["name"] = f"RSI_{args.rsi_period}"
         elif args.strategy == "bb":
