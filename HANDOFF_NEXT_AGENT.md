@@ -3811,8 +3811,39 @@
   - `ruff check` -> All checks passed; `mypy quant_trading` -> Success: no issues in 44 source files; `black --check quant_trading examples` -> 121 files left unchanged.
 - Assignment (accept the verified green state) complete. No demonstrated problem exists to solve; no bounded implementation task remains without an explicit product/behavior decision.
 
+### What changed (session 142 — this session)
+
+- **No source changes.** Working tree clean (`git status`: nothing to commit; HEAD `742f237`, `origin/main` == HEAD; source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`).
+- Independently re-verified the baseline end-to-end at current HEAD:
+  - focused set `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed** in ~31s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+- No demonstrated problem exists to solve; workstream complete and green; no bounded implementation task remains without an explicit product/behavior decision.
+
+### What remains unresolved
+
+- No bounded implementation task remains: suite GREEN, workstream complete. No demonstrated problem exists to solve; do not invent speculative changes.
+- Candidate minor cleanup (NOT a blocker, NOT implemented): `examples/cli.py` `CLI_ARG_DEFAULTS["fast_period"]`/`["slow_period"]` = 10/30 (MA convention) vs `EMACrossover.__init__` defaults 12/26. Drift is explicitly allowlisted in `test_repository_integrity.py` (`allowed_drifts`). Do not change without a reproduced regression or explicit approval.
+- Remaining benchmark hotspots: SuperTrend ~72 ms/call, KAMA ~14 ms/call (this session's environment). NOT cleanly vectorizable in pure numpy. Do not attempt without a concrete exactly-equivalent formulation.
+- Coverage note: per-module `--cov` collection fails in this environment ("cannot load module more than once per process" for numpy) even though the full suite runs fine; do not spend time fighting it.
+
+### Approaches already failed / do not repeat
+
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+- Do NOT vectorize CCI (profiled, not a hotspot).
+- Do NOT attempt SuperTrend/KAMA vectorization without a clean exact-equivalence formulation.
+- Do NOT invent speculative changes: the suite is green and no demonstrated problem exists to solve.
+
 ### Precise next task
 
 1. No implementation task is assigned (suite GREEN, workstream complete).
-2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: focused 774 passed, DuplicateTimestamp 201 passed) plus the slow example smoke tests, then apply the smallest fix.
+2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: focused 774 passed) plus the slow example smoke tests, then apply the smallest fix.
 3. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup (e.g., numba JIT with equivalence trials). Otherwise nothing remains.
+
+### Evidence/constraints
+
+- Source base: HEAD `742f237` (working tree clean except uncommitted HANDOFF_NEXT_AGENT.md entry; `origin/main` == HEAD). Source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`. Verified green against baseline `89eba99`.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
+- Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading`; ruff: `python3 -m ruff check quant_trading tests benchmarks`; black: `python3 -m black --check quant_trading examples`.
