@@ -2926,6 +2926,22 @@ def run_walk_forward(
         )
         return 1
 
+    all_windows_flat = all(
+        window.test_result is not None
+        and window.test_result.metrics.num_trades == 0
+        and window.test_result.total_return_pct == 0
+        for window in result.windows
+    )
+    if all_windows_flat:
+        print(
+            "Warning: every walk-forward window reported zero trades and zero "
+            "returns. This can mean the data span is too short for the "
+            "strategy's lookback periods, the market was flat, or the strategy "
+            "never triggered; treat these results as uninformative until the "
+            "data and parameters are checked.",
+            file=sys.stderr,
+        )
+
     print(f"\n{'=' * 60}")
     print("Walk-Forward Optimization Complete")
     print(f"{'=' * 60}")

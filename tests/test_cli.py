@@ -5556,6 +5556,47 @@ class TestUserErrorReporting:
         assert "Traceback" not in output
         assert not short_path.exists()
 
+    def test_walk_forward_all_zero_windows_warns_but_succeeds(
+        self, capsys: CaptureFixture[Any], tmp_path: Path
+    ) -> None:
+        """An all-zero-but-valid walk-forward warns on stderr and still writes.
+
+        The grid is valid and windows are produced, but the 10-day data span is
+        shorter than the slowest lookback, so every window has zero trades and
+        zero returns. That is uninformative rather than a grid failure, so the
+        CLI exits 0 and writes the report while warning that the results may
+        reflect insufficient data or a flat market.
+        """
+        output_path = tmp_path / "walk-forward.json"
+        result, output = self._run(
+            [
+                "--walk-forward",
+                "--strategy",
+                "ma",
+                "--ma-fast-range",
+                "5,10,5",
+                "--ma-slow-range",
+                "20,30,10",
+                "--offline",
+                "--symbols",
+                "AAPL",
+                "--days",
+                "10",
+                "--wf-windows",
+                "5",
+                "--wf-train-size",
+                "0.5",
+                "--output",
+                str(output_path),
+            ],
+            capsys,
+        )
+        assert result == 0
+        assert "every walk-forward window reported zero trades and zero returns" in output
+        assert "uninformative" in output
+        assert output_path.exists()
+        assert "Traceback" not in output
+
     def test_invalid_config_field_type_is_reported(
         self, capsys: CaptureFixture[Any], tmp_path: Path
     ) -> None:
