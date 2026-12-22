@@ -3775,3 +3775,19 @@
 - **What remains unresolved:** No bounded implementation task remains; suite GREEN. Open items are approval-gated product decisions only: degenerate walk-forward zero-trade edge (`--days 10 --wf-windows 5 --wf-train-size 0.5` exits 0 with all-zero windows because `best_params` is non-empty though the data span is shorter than the slow period — a data-sufficiency/zero-trade policy decision that could reject legitimate flat-market zero-trade windows, so left unfixed). Third-party `google/protobuf` `utcfromtimestamp` DeprecationWarning external and not actionable; per-module `--cov` collection failure environmental; installing pyarrow/skopt/matplotlib/yfinance is an environment change, not a repo dependency change. KAMA ordering rejection (`1f9d561`), optimizer all-invalid guard (`5eb0946`), walk-forward all-invalid guard, zero-window data-sufficiency diagnosis (`3cd38fe`/`c5d2721`), and EMA CLI alignment (`7069118`) are complete — do not re-implement.
 - **Approaches already failed / do not repeat:** do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval; do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced; do NOT vectorize CCI/SuperTrend/KAMA without exact-equivalence; do NOT invent speculative library changes; do NOT chase per-module `--cov` collection failure; do NOT treat pyarrow/skopt/matplotlib/yfinance installs as repo dependency changes; do NOT re-implement the KAMA ordering rejection, optimizer guard, walk-forward all-invalid guard, zero-window guard, or EMA alignment (all committed).
 - **Precise next task:** Accept the verified green state at HEAD `5e22bbf`; no source/library/test change is needed. Confirm `git status`/`git log` show HEAD `5e22bbf` and a clean source tree; re-run at least the focused 774 set plus `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` (expect 201 passed) before accepting, and optionally the full `pytest -q` (expect ~16056/8/191 with all declared deps installed). Only with explicit orchestrator approval, implement one approval-gated option (walk-forward zero-trade guard, if desired) then re-run the full suite. If approval is not given, stop; the correct next action is to accept green. If a regression is later reported, reproduce first with `python3 -m pytest -q -m "not slow and not network"` + the focused 774 set + DuplicateTimestamp, then apply the smallest fix.
+
+### What changed (session 116 — this session)
+
+- **No source changes.** Working tree clean (`git status`: nothing to commit; `origin/main` == HEAD; source tree unchanged since `89eba99`).
+- Independently re-verified the baseline end-to-end:
+  - `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed** in 30.54s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+- No bounded implementation task exists: suite GREEN, workstream complete. No demonstrated problem to solve.
+
+### Precise next task
+
+1. No implementation task is assigned (suite GREEN, workstream complete).
+2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: 15814 passed; focused baseline above: 774 passed) plus the slow example smoke tests, then apply the smallest fix.
+3. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup (e.g., numba JIT with equivalence trials). Otherwise nothing remains.
