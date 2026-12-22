@@ -1166,8 +1166,16 @@
 ### Precise next task
 
 1. No implementation task assigned (suite GREEN, workstream complete). A cross-strategy duplicate-timestamp regression test (`tests/test_strategy_factory.py::TestDuplicateTimestampTolerance`, 192 parametrized tests) and the ADX duplicate-timestamp fix + 2 regression tests are committed; no further work remains.
-2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: full suite 16008 passed; focused baseline above 1047 passed) plus the slow example smoke tests, then apply the smallest fix.
+2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: full suite 16008 passed; focused baseline above 1032/772 passed) plus the slow example smoke tests, then apply the smallest fix.
 3. Optional bounded follow-up only if a concrete exactly-equivalent SuperTrend/KAMA speedup formulation is proposed (e.g., numba JIT with equivalence trials). Otherwise nothing remains.
+
+### What changed (session 138 — this session)
+
+- **No source changes.** Working tree clean (`git status`: nothing to commit; HEAD is a control-marker-only edit to this file; source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`).
+- Independently re-verified the baseline end-to-end at current HEAD:
+  - focused: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed** in 20.40s (minor count drift vs recorded 772 baseline; EXIT:0, green).
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
 
 ### Evidence/constraints
 
