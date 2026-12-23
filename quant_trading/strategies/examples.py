@@ -883,120 +883,65 @@ class RSIStrategy(Strategy):
                 continue
 
             close = df["close"]
-            state = self._rsi_state.get(symbol)
             n = len(close)
-            if state is not None and state.get("n") == n - 1:
-                current_rsi, prev_rsi, current_price = self._rsi_last_two(close)
-                tail = close.iloc[-(self.period + 2) :]
-                delta = tail.diff()
-                gain_seq = delta.where(delta > 0, 0.0)
-                loss_seq = -delta.where(delta < 0, 0.0)
-                gain_hist = gain_seq.iloc[-self.period :].tolist()
-                loss_hist = loss_seq.iloc[-self.period :].tolist()
-                self._rsi_state[symbol] = {
-                    "n": n,
-                    "gain_hist": gain_hist,
-                    "loss_hist": loss_hist,
-                    "gain_sum": float(sum(gain_hist)),
-                    "loss_sum": float(sum(loss_hist)),
-                    "last_close": current_price,
-                    "curr_rsi": current_rsi,
-                }
-                if pd.isna(prev_rsi) or pd.isna(current_rsi) or pd.isna(current_price):
-                    continue
-                if prev_rsi is None or current_rsi is None or current_price is None:
-                    continue  # pragma: no cover
-                timestamp = df.index[-1]
-                # Check signals
-                if prev_rsi <= self.oversold and current_rsi > self.oversold:
-                    signals.append(
-                        Signal(
-                            symbol=symbol,
-                            action="buy",
-                            strength=min(1.0, (self.oversold - prev_rsi) / self.oversold + 0.5),
-                            price=current_price,
-                            timestamp=timestamp,
-                            metadata={
-                                "rsi": current_rsi,
-                                "signal_type": "oversold_bounce",
-                            },
-                        )
-                    )
-                elif prev_rsi >= self.overbought and current_rsi < self.overbought:
-                    signals.append(
-                        Signal(
-                            symbol=symbol,
-                            action="sell",
-                            strength=min(
-                                1.0, (prev_rsi - self.overbought) / (100 - self.overbought) + 0.5
-                            ),
-                            price=current_price,
-                            timestamp=timestamp,
-                            metadata={
-                                "rsi": current_rsi,
-                                "signal_type": "overbought_rejection",
-                            },
-                        )
-                    )
+            # Always compute full RSI; do not assume length n-1 input is an append
+            # (history-independent, matches ma/bb fix).
+            rsi = self._calculate_rsi(close)
+            current_rsi = rsi.iloc[-1]
+            prev_rsi = rsi.iloc[-2]
+            current_price = close.iloc[-1]
+            # Initialize state for future increments (rolling means of
+            # gains/losses over the last ``period`` deltas).
+            delta = close.diff()
+            gain_seq = delta.where(delta > 0, 0.0)
+            loss_seq = -delta.where(delta < 0, 0.0)
+            gain_hist = gain_seq.iloc[-self.period :].tolist()
+            loss_hist = loss_seq.iloc[-self.period :].tolist()
+            self._rsi_state[symbol] = {
+                "n": n,
+                "gain_hist": gain_hist,
+                "loss_hist": loss_hist,
+                "gain_sum": float(sum(gain_hist)),
+                "loss_sum": float(sum(loss_hist)),
+                "last_close": float(current_price),
+                "curr_rsi": float(current_rsi) if pd.notna(current_rsi) else current_rsi,
+            }
+            if pd.isna(current_rsi) or pd.isna(prev_rsi) or pd.isna(current_price):
                 continue
-            else:
-                # Compute full RSI
-                rsi = self._calculate_rsi(close)
-                current_rsi = rsi.iloc[-1]
-                prev_rsi = rsi.iloc[-2]
-                current_price = close.iloc[-1]
-                # Initialize state for future increments (rolling means of
-                # gains/losses over the last ``period`` deltas).
-                delta = close.diff()
-                gain_seq = delta.where(delta > 0, 0.0)
-                loss_seq = -delta.where(delta < 0, 0.0)
-                gain_hist = gain_seq.iloc[-self.period :].tolist()
-                loss_hist = loss_seq.iloc[-self.period :].tolist()
-                self._rsi_state[symbol] = {
-                    "n": n,
-                    "gain_hist": gain_hist,
-                    "loss_hist": loss_hist,
-                    "gain_sum": float(sum(gain_hist)),
-                    "loss_sum": float(sum(loss_hist)),
-                    "last_close": float(current_price),
-                    "curr_rsi": float(current_rsi) if pd.notna(current_rsi) else current_rsi,
-                }
-                if pd.isna(current_rsi) or pd.isna(prev_rsi) or pd.isna(current_price):
-                    continue
-                timestamp = df.index[-1]
+            timestamp = df.index[-1]
 
-                # Oversold - buy signal
-                if prev_rsi <= self.oversold and current_rsi > self.oversold:
-                    signals.append(
-                        Signal(
-                            symbol=symbol,
-                            action="buy",
-                            strength=min(1.0, (self.oversold - prev_rsi) / self.oversold + 0.5),
-                            price=current_price,
-                            timestamp=timestamp,
-                            metadata={
-                                "rsi": current_rsi,
-                                "signal_type": "oversold_bounce",
-                            },
-                        )
+            # Oversold - buy signal
+            if prev_rsi <= self.oversold and current_rsi > self.oversold:
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="buy",
+                        strength=min(1.0, (self.oversold - prev_rsi) / self.oversold + 0.5),
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "rsi": current_rsi,
+                            "signal_type": "oversold_bounce",
+                        },
                     )
-                # Overbought - sell signal
-                elif prev_rsi >= self.overbought and current_rsi < self.overbought:
-                    signals.append(
-                        Signal(
-                            symbol=symbol,
-                            action="sell",
-                            strength=min(
-                                1.0, (prev_rsi - self.overbought) / (100 - self.overbought) + 0.5
-                            ),
-                            price=current_price,
-                            timestamp=timestamp,
-                            metadata={
-                                "rsi": current_rsi,
-                                "signal_type": "overbought_rejection",
-                            },
-                        )
+                )
+            # Overbought - sell signal
+            elif prev_rsi >= self.overbought and current_rsi < self.overbought:
+                signals.append(
+                    Signal(
+                        symbol=symbol,
+                        action="sell",
+                        strength=min(
+                            1.0, (prev_rsi - self.overbought) / (100 - self.overbought) + 0.5
+                        ),
+                        price=current_price,
+                        timestamp=timestamp,
+                        metadata={
+                            "rsi": current_rsi,
+                            "signal_type": "overbought_rejection",
+                        },
                     )
+                )
 
         return signals
 
