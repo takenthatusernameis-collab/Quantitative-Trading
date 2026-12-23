@@ -830,6 +830,21 @@ class RSIStrategy(Strategy):
     def _rsi_last_two(self, close: pd.Series) -> tuple[float, float, float]:
         """Return the RSI for the last two bars and the last close.
 
+        Args:
+            close: Series of close prices indexed by timestamp.
+
+        Returns:
+            A tuple of ``(current_rsi, previous_rsi, current_close)`` where
+            ``current_rsi`` is the RSI of the most recent bar,
+            ``previous_rsi`` is the RSI of the bar before it (or NaN if fewer
+            than two RSI values are available), and ``current_close`` is the
+            most recent close price.
+
+        Examples:
+            >>> strategy = RSIStrategy(period=14)
+            >>> close = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+            >>> strategy._rsi_last_two(close)
+
         The RSI at a bar depends only on the preceding ``period`` price
         changes, so both values can be derived from the final
         ``period + 2`` closes without consulting prior strategy state.
