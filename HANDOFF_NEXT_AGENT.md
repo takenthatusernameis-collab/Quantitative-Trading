@@ -4224,3 +4224,8 @@
 
 ### Precise next task
 Accept the verified green state. If a regression/gap is reported, reproduce with the full default command, `-m "slow or network"`, the focused 774 set, and the fuzz scripts; then apply the smallest fix and rerun ruff/mypy/black plus the default and slow+network suites. If the orchestrator requires a durable code change, the single evidence-backed candidate is the comparator sub-microsecond noise floor (or baseline regeneration) with explicit approval; otherwise no code change.
+
+### What changed (session 115 — this session)
+
+- **No source changes.** Working tree clean (`git status`: nothing to commit; `origin/main` == HEAD; source tree unchanged). Re-verified baseline: ruff/mypy/black all clean.
+- No implementation task assigned; suite GREEN. Approval-gated option remains: wire `DEFAULT_NOISE_FLOOR_S = 2e-6` into `compare_results` (noise floor short-circuit before ratio check) plus regression test, pending explicit approval. Do NOT regenerate `baseline.json`.
