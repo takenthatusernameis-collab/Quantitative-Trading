@@ -4876,3 +4876,29 @@ Full detail in the entry at line 4529 above. Summary:
   - Source base: `6b7d099` (initial/source commit); HEAD `bc80046` (handoff-doc-only on source baseline); `origin/main` == HEAD; working tree clean.
   - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff 0.17.8, mypy 2.5.0, black 26.12.0.
   - Fuzz harness: `/tmp/fuzz_append_all.py` (run with `PYTHONPATH=.`; 768 trials, 0 failures). Re-run before converting to a regression test.
+
+### Session 2026-12-23 (Kilo) — executed prior assignment (lock history independence) and full re-verification; no source changes
+
+- **Assignment executed:** prior next-task #2 was, on explicit approval, to add `tests/test_strategy_state_independence.py` from `/tmp/fuzz_append_all.py`. That work is already committed in `3d8da88` (adds the 113-line, all-64-strategies regression test; the commit message is empty but the diff is the test addition — legitimate project progress, not a control-marker-only commit). This session verified it instead of re-adding it.
+- **What changed:** No source/library/test changes; no commits made (no explicit approval). Working tree has only this uncommitted doc entry. HEAD `3d8da88`, `origin/main` == HEAD.
+- **What was actually verified (this session, at HEAD `3d8da88`):**
+  - new test alone: `python3 -m pytest -q tests/test_strategy_state_independence.py` -> EXIT:0, **8 passed** in 12.14s.
+  - extended focused: `python3 -m pytest -q -m "not slow and not network" tests/test_strategy_state_independence.py tests/test_strategies_examples.py tests/test_strategy_ma.py tests/test_strategy_bb.py tests/test_helpers.py tests/test_repository_integrity.py tests/test_strategy_supertrend.py tests/test_strategy_factory.py tests/test_strategy_adx.py` -> EXIT:0, **1259 passed** in 46.55s (includes the 8 new parametrization cases).
+  - factory: `python3 -m pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> EXIT:0, **201 passed** in 2.19s.
+  - full default `python3 -m pytest -q` -> EXIT:0, **16084 passed, 18 skipped, 191 deselected** in 732.67s (baseline 16076 + 8 new tests; only external `google/protobuf` DeprecationWarning).
+  - slow/network `python3 -m pytest -q -m "slow or network"` -> EXIT:0, **191 passed** in 523.16s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files unchanged.
+- **Finding:** the new test covers full->shorter (`n-1`), shorter->full (one appended bar), and 6 same-length bar-perturbed replacements per strategy/seed across all 64 registered strategies, and passes, confirming the history-independent MA/BB helpers and the RSI `_rsi_last_two` path. Combined with prior `/tmp/fuzz_append_all.py` (768 trials, 0 mismatches), no incremental `n-1` append assumption remains anywhere.
+- **Conclusion:** suite GREEN at HEAD `3d8da88`; workstream complete. No demonstrated problem exists; no bounded implementation task remains without an explicit product/behavior decision or approval.
+- **What remains unresolved:** None implementation-wise. The only approval-gated option remains aligning the CLI `ema` default (10/30) to `EMACrossover` canonical 12/26. This entry is uncommitted; `3d8da88` contains the test addition.
+- **Approaches already failed / do not repeat:** re-adding the incremental `n-1` append assumption (root cause of the ma/bb bug); re-adding `/tmp/fuzz_append_all.py` conversion (already done in `3d8da88`); regenerating `baseline.json`; adding CI/workflows; re-touching `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation; per-module `--cov` collection failure (environmental). Handoff-doc-only commits are not project progress.
+- **Precise next task:**
+  1. Accept the verified green state at HEAD `3d8da88`; make no source/library/test change unless explicitly approved. Confirm `git status`/`git log` show `3d8da88` and a clean tree except this doc entry; the evidence above already satisfies full default (16084/18/191), slow/network (191), extended focused (1259), factory (201), and lint/type/format.
+  2. Only if the orchestrator explicitly approves aligning the CLI `ema` default to canonical 12/26: implement the prior steps (`--ema-fast-period`/`--ema-slow-period` with dedicated > shared > 12/26 precedence, explicit shared values tracked via sentinel; remove the two `allowed_drifts` entries in `tests/test_repository_integrity.py`; update `tests/test_cli.py:2682` expectation `EMA_Crossover_10_30` -> `EMA_Crossover_12_26` and any other default-EMA expectation; add an integrity assertion that EMA CLI defaults equal `EMACrossover` defaults), then re-run full default (expect 16084/18/191), `-m "slow or network"` (191), extended focused (1259), and factory `-k DuplicateTimestamp` (201).
+  3. If a regression/gap is later reported, reproduce first with `python3 -m pytest -q` (expect 16084 passed/18 skipped/191 deselected), `python3 -m pytest -q -m "slow or network"` (expect 191), the extended focused set (expect 1259), and factory `-k DuplicateTimestamp` (expect 201), then apply the smallest fix and rerun ruff/mypy/black.
+- **Evidence/constraints:**
+  - Source base: `20fd383`; HEAD `3d8da88` (adds `tests/test_strategy_state_independence.py`); `origin/main` == HEAD; working tree clean except this uncommitted doc entry.
+  - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff 0.17.8, mypy 2.5.0, black 26.12.0.
+  - Fuzz harnesses: `/tmp/fuzz_extended.py`, `/tmp/fuzz_rsi2.py`, `/tmp/fuzz_append_all.py` (run with `PYTHONPATH=.`).
