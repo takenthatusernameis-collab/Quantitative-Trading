@@ -316,6 +316,10 @@ def compare_results(
 
     A regression is flagged when a strategy's ``per_call_best`` time exceeds
     the baseline by more than ``threshold`` (fractional, e.g. 0.2 = 20%).
+    Absolute differences no larger than ``DEFAULT_NOISE_FLOOR_S`` (2
+    microseconds) are reported as OK instead, because they are at or below
+    benchmark timing noise and would otherwise produce false regressions on
+    very fast strategies.
 
     Args:
         current: Current benchmark results.
@@ -324,8 +328,8 @@ def compare_results(
 
     Returns:
         Tuple of (has_regression, messages). ``has_regression`` is True if any
-        strategy regressed beyond the threshold. ``messages`` contains
-        human-readable descriptions of each comparison.
+        strategy regressed beyond the threshold and outside the noise floor.
+        ``messages`` contains human-readable descriptions of each comparison.
     """
     baseline_map = {r.key: r for r in baseline}
     messages = []
@@ -335,6 +339,16 @@ def compare_results(
         base = baseline_map.get(curr.key)
         if base is None:
             messages.append(f"{curr.key}: no baseline available (new strategy)")
+            continue
+
+        difference = abs(curr.per_call_best - base.per_call_best)
+        if difference <= DEFAULT_NOISE_FLOOR_S:
+            messages.append(
+                f"{curr.key}: OK - within noise floor "
+                f"({base.per_call_best * 1000:.4f}ms -> {curr.per_call_best * 1000:.4f}ms; "
+                f"difference {difference * 1e6:.2f}us "
+                f"<= {DEFAULT_NOISE_FLOOR_S * 1e6:.1f}us)"
+            )
             continue
 
         ratio = curr.per_call_best / base.per_call_best if base.per_call_best > 0 else float("inf")

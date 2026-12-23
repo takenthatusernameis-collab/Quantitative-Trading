@@ -1,10 +1,10 @@
 ## CURRENT STATE — READ THIS FIRST (supersedes all older session blocks below)
 
-- Source base: current checkout `HEAD 08dcfb6` (handoff-only marker commits on top of the squashed import `61953c8`); working tree was clean before this header and is clean except uncommitted handoff documentation. The squashed source contains all fixes referenced in older blocks (EMA `7069118`/`968c7a2`, SuperTrend/ADX duplicate dedup, KAMA ordering rejection, optimizer/walk-forward guards), and the suite covers them. Do not use old commit ids (`89eba99`, `968c7a2`, `352309c`, etc.) — they are not in this checkout's history.
+- Source base: current checkout `HEAD a4ac3ba` — a single squashed import commit containing the full tree; `origin/main` == HEAD; old commit ids (`89eba99`, `08dcfb6`, `968c7a2`, `352309c`, etc.) are NOT in this checkout's history. Working tree contains uncommitted changes: the benchmark noise-floor fix + regression tests + this handoff entry; source-tree changes are limited to `benchmarks/strategy_benchmarks.py` and `tests/test_strategy_benchmarks.py`. Inspect `git status`/`git diff` rather than trusting older commit references.
 - The EMA drift recorded in older blocks is already resolved in source and tests: `examples/cli.py` resolves EMA periods as dedicated > shared > class default (12/26), and `tests/test_cli.py::test_ema_period_help_distinguishes_shared_and_dedicated_defaults` (line 291) plus the integrity guards at `tests/test_repository_integrity.py:1109-1155` lock it. Do not re-open that cleanup.
 - SuperTrend duplicate-timestamp and ADX duplicate-timestamp regressions are fixed and covered (`tests/test_strategy_supertrend.py:194`, `tests/test_strategy_adx.py:90`).
-- No source/logic change is warranted: the workstream is green and no demonstrated problem exists. Do not invent speculative changes.
-- Latest refresh (this session, 2026-12-23): full default 16059 passed/18 skipped/191 deselected in 438.00s; `-m "slow or network"` 191 passed/16077 deselected in 307.43s; focused 774 included in the full run; ruff/mypy/black clean. Benchmark reproduced against committed `baseline.json`: exit 1 with only nvi/pvi flagged (nvi 0.0008->0.0011ms, +30.7%; pvi 0.0008->0.0010ms, +25.9%; 0.3/0.2µs absolute on ~0.8µs calls), 62 IMPROVEMENT and 0 OK. `DEFAULT_NOISE_FLOOR_S = 2e-6` is defined at `benchmarks/strategy_benchmarks.py:66` but never used — a dangling half-fix. No source change made this session (prior handoff requires explicit approval for benchmark/baseline changes). The 2026-12-22 refresh remains valid for fuzz (3328 runs, 0 failures/diffs) and per-call hot spots (supertrend 2.63ms, kama 1.57ms, lrc 0.82ms, aroon 0.54ms, obv 0.62ms, connors_rsi 3.92ms, hma 0.46ms, ker 0.27ms).
+- One non-speculative change was implemented earlier this session: wired the already-present `DEFAULT_NOISE_FLOOR_S = 2e-6` into `benchmarks/strategy_benchmarks.py::compare_results` so sub-microsecond timing differences report OK instead of false regressions, with regression tests in `tests/test_strategy_benchmarks.py`. No other source/logic change is warranted; do not invent speculative changes.
+- Latest refresh (this session, 2026-12-23): full default `python3 -m pytest -q` -> EXIT:0, **16062 passed, 18 skipped, 191 deselected** in 674.13s (baseline 16059 + 3 new noise-floor regression tests); `-m "slow or network"` -> EXIT:0, **191 passed** in 475.64s; focused `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed**; `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> EXIT:0, **201 passed**; ruff/mypy/black clean. Benchmark against committed `baseline.json`: nvi/pvi now report OK within the 2us noise floor; exit 1 remains on `ma` (~+24%) and `bb` (~+20-21%, borderline) vs the committed baseline, i.e. the committed baseline is stale/environment-mismatched for those keys. Do NOT regenerate `baseline.json` (machine-specific, non-durable). Per-call hot spots unchanged: supertrend 2.63ms, kama 1.57ms, lrc 0.82ms, aroon 0.54ms, obv 0.62ms, connors_rsi 3.92ms, hma 0.46ms, ker 0.27ms.
 
 ### Verified in this session (2026-12-22, Kilo)
 
@@ -18,9 +18,9 @@
 
 ### Precise next task
 
-1. If a regression/gap is reported: reproduce with the full default command and the slow command above (baseline counts above), then apply the smallest fix and rerun both plus ruff/mypy/black.
-2. The old SuperTrend (~73 ms/call) / KAMA (~15 ms/call) hotspot figures are stale: the current benchmark shows supertrend 2.63ms, kama 1.57ms, lrc 0.82ms, aroon 0.54ms, obv 0.62ms, connors_rsi 3.92ms, hma 0.46ms, ker 0.27ms per call. Do not re-open a speedup without a reproduced regression or a concrete exactly-equivalent formulation; do not touch lrc/ker/ema library logic absent a reproduced regression.
-3. Otherwise accept the green state and stop. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. The walk-forward zero-trade exit-0+warning behavior is intentional and tested; do not change it without approval. One approval-gated option remains if the orchestrator wants durable progress: the committed `baseline.json` is stale/environment-mismatched (62/64 strategies appear faster; nvi/pvi are flagged at 0.0008->0.0010/0.0011ms, pure sub-microsecond noise, causing the comparator to exit 1). With explicit approval, the preferred fix is to wire the already-present `DEFAULT_NOISE_FLOOR_S = 2e-6` into `compare_results` (if `abs(curr.per_call_best - base.per_call_best) <= DEFAULT_NOISE_FLOOR_S`, emit an OK message and `continue` before the ratio check) and add a regression test using ~0.8µs vs ~1.5µs results; then rerun the full benchmark and the focused/full suites. Do NOT regenerate `baseline.json` (machine-specific, non-durable).
+1. Accept the verified green state; no implementation task is currently assigned. The previous agent's only remaining open item (wire `DEFAULT_NOISE_FLOOR_S` into `compare_results` + regression test) is now implemented and verified.
+2. Unresolved follow-up (do not do unless the next agent wants durable progress): `python -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2` still exits 1 because `ma` (~+24%) and `bb` (~+20-21%, borderline) exceed the 20% threshold vs the committed baseline. `ma`'s incremental state keys on `state["n"] == n - 1`, so repeated full-data benchmark calls never use it; this may be a real cold-path slowdown or baseline staleness. Reproduce the ma/bb slowdown first; then either add an exact-equivalence unchanged-data fast path (with equivalence tests proving identical signals) or treat as baseline staleness pending explicit approval to regenerate `baseline.json`. Do NOT regenerate `baseline.json` without explicit approval (machine-specific, non-durable).
+3. Otherwise accept green and stop. Do not re-touch lrc/ker/ema or vectorize SuperTrend/KAMA/CCI without a reproduced regression and a concrete exactly-equivalent formulation; do not change the walk-forward zero-trade exit-0+warning behavior without explicit product approval.
 
 ### Approaches already failed / do not repeat
 
@@ -4229,3 +4229,38 @@ Accept the verified green state. If a regression/gap is reported, reproduce with
 
 - **No source changes.** Working tree clean (`git status`: nothing to commit; `origin/main` == HEAD; source tree unchanged). Re-verified baseline: ruff/mypy/black all clean.
 - No implementation task assigned; suite GREEN. Approval-gated option remains: wire `DEFAULT_NOISE_FLOOR_S = 2e-6` into `compare_results` (noise floor short-circuit before ratio check) plus regression test, pending explicit approval. Do NOT regenerate `baseline.json`.
+
+---
+
+## Session 2026-12-23 (this session) — benchmark noise-floor fix + green-state verification
+
+### What changed
+- Wired the already-present `DEFAULT_NOISE_FLOOR_S = 2e-6` into `benchmarks/strategy_benchmarks.py::compare_results`: before the ratio check, if `abs(curr.per_call_best - base.per_call_best) <= DEFAULT_NOISE_FLOOR_S` the result is reported OK ("within noise floor") and `continue`s; updated docstring.
+- Added 3 regression tests to `tests/test_strategy_benchmarks.py` (`TestBenchmarkHarness`):
+  - `test_compare_results_treats_sub_microsecond_difference_as_noise` (0.8us baseline vs ~1.1us current still 37.5% over threshold but inside floor -> OK, not REGRESSION).
+  - `test_compare_results_detects_regression_above_noise_floor` (difference well above floor -> REGRESSION).
+  - `test_compare_results_reports_improvement_above_noise_floor` (improvement above floor -> IMPROVEMENT).
+- Source-tree changes limited to `benchmarks/strategy_benchmarks.py` (+10 lines / -2) and `tests/test_strategy_benchmarks.py` (+42 lines). `baseline.json` NOT regenerated.
+
+### What was actually verified (this session)
+- New test failing before the fix (`assert True is False`, `has_regression` True), then passing after: `tests/test_strategy_benchmarks.py` -> EXIT:0, **23 passed**.
+- Reproduced false positive against committed baseline: nvi 0.0008->0.0011ms (0.3us absolute) flagged REGRESSION -37.5% before the fix; after the fix reports OK within noise floor (0.3us <= 2.0us); pvi same. Full benchmark run now shows nvi/pvi OK.
+- `python3 -m pytest -q` -> EXIT:0, **16062 passed, 18 skipped, 191 deselected** in 674.13s (16059 baseline + 3 new tests).
+- `python3 -m pytest -q -m "slow or network"` -> EXIT:0, **191 passed** in 475.64s.
+- `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed**; `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> EXIT:0, **201 passed**.
+- `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed; `python3 -m mypy quant_trading` -> Success, no issues in 44 source files; `python3 -m black --check quant_trading examples` -> 121 files unchanged.
+
+### What remains unresolved
+- `python -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2` still exits 1 on `ma` (~+24%) and `bb` (~+20-21%, borderline) vs the committed baseline; `force_index`/`dpo` flagged in some full runs but OK in targeted re-runs (machine noise). The committed `baseline.json` is stale/environment-mismatched for those keys. `ma`'s incremental state keys on `state["n"] == n - 1`, so repeated full-data calls never use it; this may be a real cold-path slowdown or baseline staleness — not yet determined.
+- Approval-gated: regenerate `baseline.json` on a stable machine, or add an exact-equivalence unchanged-data fast path to `ma`/`bb` with equivalence tests. Do NOT regenerate `baseline.json` without explicit approval.
+
+### Approaches already failed / do not repeat
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch lrc/ker/ema unless a specific regression is reproduced.
+- Do NOT vectorize CCI/SuperTrend/KAMA without a clean exact-equivalence formulation.
+- Do NOT chase the ma/bb benchmark flag without first reproducing and ruling out machine-noise/baseline-staleness (targeted re-runs already show force_index/dpo are inconsistent).
+
+### Evidence/constraints
+- Source base: HEAD `a4ac3ba` (squashed import), `origin/main` == HEAD; working tree contains the two edited files plus this handoff entry. Old commit ids from prior handoff blocks are absent from this clone's history.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy/black via `pip install -r requirements.txt`.
+- Re-run cmds: full default `python3 -m pytest -q`; deselected `python3 -m pytest -q -m "slow or network"`; focused `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; comparator `python3 -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2`.

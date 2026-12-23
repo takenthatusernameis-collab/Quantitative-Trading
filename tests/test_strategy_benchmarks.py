@@ -17,6 +17,7 @@ import pytest
 
 from benchmarks.strategy_benchmarks import (
     DEFAULT_DAYS,
+    DEFAULT_NOISE_FLOOR_S,
     DEFAULT_NUMBER,
     DEFAULT_REPEAT,
     DEFAULT_SYMBOLS,
@@ -205,6 +206,47 @@ class TestBenchmarkHarness:
         has_regression, messages = compare_results(current, baseline, threshold=0.2)
         assert has_regression is False
         assert any("OK" in m for m in messages)
+
+    def test_compare_results_treats_sub_microsecond_difference_as_noise(self) -> None:
+        """compare_results reports OK for differences inside the noise floor.
+
+        A small absolute increase inside DEFAULT_NOISE_FLOOR_S is still 37.5%
+        under the ratio threshold, so it must not be flagged as a regression.
+        This mirrors the nvi/pvi false positives seen against the committed
+        baseline on sub-microsecond strategies.
+        """
+        floor = DEFAULT_NOISE_FLOOR_S
+        current = [
+            BenchmarkResult(
+                "nvi", "Negative_Volume_Index", 1, 1, floor * 0.55, floor * 0.55, floor * 0.55, 0
+            )
+        ]
+        baseline = [
+            BenchmarkResult(
+                "nvi", "Negative_Volume_Index", 1, 1, floor * 0.40, floor * 0.40, floor * 0.40, 0
+            )
+        ]
+        has_regression, messages = compare_results(current, baseline, threshold=0.2)
+        assert has_regression is False
+        assert any("OK" in m and "noise floor" in m for m in messages)
+
+    def test_compare_results_detects_regression_above_noise_floor(self) -> None:
+        """compare_results still flags regressions larger than the noise floor."""
+        floor = DEFAULT_NOISE_FLOOR_S
+        current = [BenchmarkResult("rsi", "RSI", 1, 1, floor * 5.0, floor * 5.0, floor * 5.0, 0)]
+        baseline = [BenchmarkResult("rsi", "RSI", 1, 1, floor * 0.5, floor * 0.5, floor * 0.5, 0)]
+        has_regression, messages = compare_results(current, baseline, threshold=0.2)
+        assert has_regression is True
+        assert any("REGRESSION" in m for m in messages)
+
+    def test_compare_results_reports_improvement_above_noise_floor(self) -> None:
+        """compare_results reports improvements larger than the noise floor."""
+        floor = DEFAULT_NOISE_FLOOR_S
+        current = [BenchmarkResult("rsi", "RSI", 1, 1, floor * 0.25, floor * 0.25, floor * 0.25, 0)]
+        baseline = [BenchmarkResult("rsi", "RSI", 1, 1, floor * 2.5, floor * 2.5, floor * 2.5, 0)]
+        has_regression, messages = compare_results(current, baseline, threshold=0.2)
+        assert has_regression is False
+        assert any("IMPROVEMENT" in m for m in messages)
 
     def test_compare_results_missing_baseline_key(self) -> None:
         """compare_results handles missing baseline key gracefully."""
