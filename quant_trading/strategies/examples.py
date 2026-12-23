@@ -827,6 +827,24 @@ class RSIStrategy(Strategy):
         rsi: pd.Series = 100 - (100 / (1 + rs))
         return rsi
 
+    def _rsi_last_two(self, close: pd.Series) -> tuple[float, float, float]:
+        """Return the RSI for the last two bars and the last close.
+
+        The RSI at a bar depends only on the preceding ``period`` price
+        changes, so both values can be derived from the final
+        ``period + 2`` closes without consulting prior strategy state.
+        """
+        tail = close.iloc[-(self.period + 2) :]
+        delta = tail.diff()
+        gain = (delta.where(delta > 0, 0)).rolling(window=self.period).mean()
+        loss = (-delta.where(delta < 0, 0)).rolling(window=self.period).mean()
+        rs = gain / loss
+        rsi = 100 - (100 / (1 + rs))
+        current_rsi = float(rsi.iloc[-1])
+        prev_rsi = float(rsi.iloc[-2]) if len(rsi) >= 2 else float("nan")
+        current_price = float(close.iloc[-1])
+        return current_rsi, prev_rsi, current_price
+
     def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         """Generate buy/sell signals from RSI crossovers of thresholds.
 
@@ -852,45 +870,22 @@ class RSIStrategy(Strategy):
             state = self._rsi_state.get(symbol)
             n = len(close)
             if state is not None and state.get("n") == n - 1:
-                # Incremental update: rolling mean of gains/losses over the
-                # last ``period`` deltas, matching _calculate_rsi exactly.
-                last_close = state["last_close"]
-                curr_close = float(close.iloc[-1])
-                delta = curr_close - last_close
-                gain = max(delta, 0.0) if pd.notna(delta) else 0.0
-                loss = max(-delta, 0.0) if pd.notna(delta) else 0.0
-
-                gain_hist = state["gain_hist"]
-                loss_hist = state["loss_hist"]
-                gain_sum = state["gain_sum"] + gain
-                loss_sum = state["loss_sum"] + loss
-                gain_hist.append(gain)
-                loss_hist.append(loss)
-                if len(gain_hist) > self.period:
-                    gain_sum -= gain_hist.pop(0)
-                    loss_sum -= loss_hist.pop(0)
-
-                avg_gain = gain_sum / self.period
-                avg_loss = loss_sum / self.period
-                if avg_loss == 0 and avg_gain == 0:
-                    curr_rsi = float("nan")
-                elif avg_loss == 0:
-                    curr_rsi = 100.0
-                else:
-                    rs = avg_gain / avg_loss
-                    curr_rsi = 100 - (100 / (1 + rs))
-                prev_rsi = state.get("curr_rsi")
+                current_rsi, prev_rsi, current_price = self._rsi_last_two(close)
+                tail = close.iloc[-(self.period + 2) :]
+                delta = tail.diff()
+                gain_seq = delta.where(delta > 0, 0.0)
+                loss_seq = -delta.where(delta < 0, 0.0)
+                gain_hist = gain_seq.iloc[-self.period :].tolist()
+                loss_hist = loss_seq.iloc[-self.period :].tolist()
                 self._rsi_state[symbol] = {
                     "n": n,
                     "gain_hist": gain_hist,
                     "loss_hist": loss_hist,
-                    "gain_sum": gain_sum,
-                    "loss_sum": loss_sum,
-                    "last_close": curr_close,
-                    "curr_rsi": curr_rsi,
+                    "gain_sum": float(sum(gain_hist)),
+                    "loss_sum": float(sum(loss_hist)),
+                    "last_close": current_price,
+                    "curr_rsi": current_rsi,
                 }
-                current_rsi = curr_rsi
-                current_price = curr_close
                 if pd.isna(prev_rsi) or pd.isna(current_rsi) or pd.isna(current_price):
                     continue
                 if prev_rsi is None or current_rsi is None or current_price is None:

@@ -1079,6 +1079,50 @@ class TestRSIStrategy:
         assert isinstance(signals_full, list)
         assert isinstance(signals_inc, list)
 
+    def test_incremental_matches_full_after_arbitrary_replacement(self) -> None:
+        """Replacing history and growing it by one bar must not corrupt RSI state.
+
+        The incremental path assumed the new series was the previous series
+        plus one bar. Replacing the history with a different series of length
+        n+1 left stale gains/losses and emitted a wrong signal. Every result
+        must equal a fresh cold start.
+        """
+        strategy = RSIStrategy(period=5, oversold=45, overbought=55)
+        rng = random.Random(0)
+        closes = [rng.uniform(1.0, 100.0) for _ in range(10)]
+        for _ in range(300):
+            op = rng.random()
+            if op < 0.30:
+                closes.append(rng.uniform(1.0, 100.0))
+            elif op < 0.45 and len(closes) > 7:
+                closes.pop(0)
+            elif op < 0.75:
+                closes = [rng.uniform(1.0, 100.0) for _ in range(rng.randint(6, 14))]
+            else:
+                closes = closes[-rng.randint(1, min(5, len(closes))) :] + [
+                    rng.uniform(1.0, 100.0) for _ in range(rng.randint(0, 3))
+                ]
+            if len(closes) < 6:
+                continue
+            df = ohlcv_from_closes("AAA", closes)
+            expected = RSIStrategy(period=5, oversold=45, overbought=55).generate_signals(
+                {"AAA": df}
+            )
+            actual = strategy.generate_signals({"AAA": df})
+
+            def normalize(signals):
+                return [
+                    (
+                        s.action,
+                        s.price,
+                        s.timestamp,
+                        {**s.metadata, "rsi": round(float(s.metadata["rsi"]), 12)},
+                    )
+                    for s in signals
+                ]
+
+            assert normalize(actual) == normalize(expected)
+
     def test_generate_signals_rsi_incremental_edge_cases(self) -> None:
         """Test RSI incremental edge cases."""
         strategy = RSIStrategy(period=2, oversold=30, overbought=70)
