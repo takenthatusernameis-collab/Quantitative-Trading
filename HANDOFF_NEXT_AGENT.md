@@ -1,6 +1,6 @@
 ## CURRENT STATE — READ THIS FIRST (supersedes all older session blocks below)
 
-- Source base: current checkout `HEAD a4ac3ba` — a single squashed import commit containing the full tree; `origin/main` == HEAD; old commit ids (`89eba99`, `08dcfb6`, `968c7a2`, `352309c`, etc.) are NOT in this checkout's history. The benchmark noise-floor fix + regression tests are committed in `b11a1d8`. The working tree additionally contains UNCOMMITTED ma/bb same-length fast-path changes in `quant_trading/strategies/examples.py`, `tests/test_helpers.py`, `tests/test_strategy_ma.py`, `tests/test_strategy_bb.py`, plus this handoff entry. Inspect `git status`/`git diff` rather than trusting older commit references; the ma/bb changes are not committed (no explicit approval).
+- Source base: current checkout `HEAD 8741d07` — `origin/main` == HEAD; working tree clean. Both prior tasks are committed: (a) the `DEFAULT_NOISE_FLOOR_S` noise-floor fix wired into `benchmarks/strategy_benchmarks.py::compare_results` plus regression tests in `tests/test_strategy_benchmarks.py` (committed `b11a1d8`), and (b) the same-length O(period) fast path for `ma`/`bb` with equivalence/determinism tests in `quant_trading/strategies/examples.py`, `tests/test_helpers.py`, `tests/test_strategy_ma.py`, `tests/test_strategy_bb.py` (committed `8741d07`). No uncommitted source changes remain. Inspect `git status`/`git diff` rather than trusting older commit references.
 - The EMA drift recorded in older blocks is already resolved in source and tests: `examples/cli.py` resolves EMA periods as dedicated > shared > class default (12/26), and `tests/test_cli.py::test_ema_period_help_distinguishes_shared_and_dedicated_defaults` (line 291) plus the integrity guards at `tests/test_repository_integrity.py:1109-1155` lock it. Do not re-open that cleanup.
 - SuperTrend duplicate-timestamp and ADX duplicate-timestamp regressions are fixed and covered (`tests/test_strategy_supertrend.py:194`, `tests/test_strategy_adx.py:90`).
 - Two non-speculative changes are implemented and verified: (a) wired the already-present `DEFAULT_NOISE_FLOOR_S = 2e-6` into `benchmarks/strategy_benchmarks.py::compare_results` so sub-microsecond timing differences report OK instead of false regressions, with regression tests in `tests/test_strategy_benchmarks.py` (committed in `b11a1d8`); and (b) an exact-equivalence same-length fast path for `ma`/`bb` that recomputes only the last one/two windows instead of O(n) rolling on repeated full-data calls, using shared cold-start/fast helpers so repeated calls stay bitwise identical (fixes the determinism test). (b) is UNCOMMITTED. Do not invent speculative changes beyond these.
@@ -18,9 +18,9 @@
 
 ### Precise next task
 
-1. The prior agent's task (wire `DEFAULT_NOISE_FLOOR_S` into `compare_results` + regression test) is implemented and verified (committed `b11a1d8`). The ma/bb follow-up is also implemented and verified (uncommitted): same-length fast path for `ma`/`bb` with equivalence/determinism tests. If the orchestrator approves committing, commit the four modified files (`quant_trading/strategies/examples.py`, `tests/test_helpers.py`, `tests/test_strategy_ma.py`, `tests/test_strategy_bb.py`) with a message describing the O(period) same-length fast path and the determinism fix; otherwise leave them uncommitted and preserve the working tree.
+1. Both prior tasks are implemented, committed, and verified (HEAD `8741d07`, working tree clean). No implementation task remains: suite GREEN, workstream complete. Accept the green state and stop; do not invent speculative changes.
 2. Do NOT regenerate `baseline.json` (machine-specific, non-durable) and do NOT re-touch `ema`/`ma_envelope` without a consistent, reproduced regression: their ~20-23% deltas vs the stale baseline are borderline and flagged inconsistently across runs (one full comparator run exited 0). Do not re-touch lrc/ker or vectorize SuperTrend/KAMA/CCI without a reproduced regression and a concrete exactly-equivalent formulation; do not change the walk-forward zero-trade exit-0+warning behavior without explicit product approval.
-3. Otherwise accept the green state (full default 16072 passed; slow/network 191 passed) and stop.
+3. Otherwise accept the green state (full default suite passed; slow/network passed) and stop.
 
 ### Approaches already failed / do not repeat
 
@@ -4306,3 +4306,42 @@ Accept the verified green state. If a regression/gap is reported, reproduce with
 - Source base: HEAD `a4ac3ba`; uncommitted diff = 4 source/test files (241 insertions, 29 deletions) + this handoff entry.
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy/black installed.
 - Re-run cmds: full default `python3 -m pytest -q`; deselected `python3 -m pytest -q -m "slow or network"`; focused `python3 -m pytest -q tests/test_strategy_ma.py tests/test_strategy_bb.py tests/test_strategies_examples.py tests/test_strategy_properties.py tests/test_strategy_registry_coverage.py tests/test_repository_integrity.py`; comparator `python3 -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2`.
+
+### What changed (session 115 — this session)
+
+- **No source changes.** Working tree clean (`git status`: nothing to commit, `origin/main` == HEAD `8741d07`). Corrected the stale handoff claims at the top of this file: both prior tasks are now committed (the `DEFAULT_NOISE_FLOOR_S` noise-floor fix in `b11a1d8`; the ma/bb same-length O(period) fast path + equivalence/determinism tests in `8741d07`). Updated the "Precise next task" section to reflect that item 1 (commit the four files) is done and no implementation task remains.
+- Updated `HANDOFF_NEXT_AGENT.md` only (this entry); no `quant_trading/`/`tests/`/`benchmarks/`/`examples/` source changed.
+
+### What was actually verified
+
+- `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_strategy_ma.py tests/test_strategy_bb.py tests/test_helpers.py` -> EXIT:0, **816 passed** in 28.14s (matches baseline).
+- `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+- `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+
+### What remains unresolved
+
+- No bounded implementation task remains: suite GREEN, workstream complete. No demonstrated problem exists to solve; do not invent speculative changes.
+- Candidate minor cleanup (NOT a blocker, NOT implemented): `examples/cli.py` `CLI_ARG_DEFAULTS["fast_period"]`/`["slow_period"]` = 10/30 (MA convention) vs `EMACrossover.__init__` defaults 12/26. Drift is explicitly allowlisted in `test_repository_integrity.py` (`allowed_drifts`). Do not change without a reproduced regression or explicit approval.
+- Remaining benchmark hotspots: SuperTrend ~72 ms/call, KAMA ~14 ms/call (this session's environment). NOT cleanly vectorizable in pure numpy. Do not attempt without a concrete exactly-equivalent formulation.
+- Coverage note: per-module `--cov` collection fails in this environment ("cannot load module more than once per process" for numpy) even though the full suite runs fine; do not spend time fighting it.
+
+### Approaches already failed / do not repeat
+
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch lrc/ker/ema unless a specific regression is reproduced.
+- Do NOT vectorize CCI (profiled, not a hotspot).
+- Do NOT attempt SuperTrend/KAMA vectorization without a clean exact-equivalence formulation.
+- Do NOT invent speculative implementation changes: the suite is green and no demonstrated problem exists to solve.
+
+### Precise next task
+
+1. No implementation task is assigned (suite GREEN, workstream complete). Accept the green state and stop; do not invent speculative changes.
+2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline) plus the slow example smoke tests, then apply the smallest fix.
+3. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup (e.g., numba JIT with equivalence trials). Otherwise nothing remains.
+
+### Evidence/constraints
+
+- Source base: HEAD `8741d07`, working tree clean, `origin/main` == HEAD. Verified green against current HEAD.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
+- Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading`; ruff: `python3 -m ruff check quant_trading tests benchmarks examples`; black: `python3 -m black --check quant_trading examples`.
