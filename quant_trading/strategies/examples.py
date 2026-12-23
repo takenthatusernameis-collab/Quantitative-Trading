@@ -827,40 +827,6 @@ class RSIStrategy(Strategy):
         rsi: pd.Series = 100 - (100 / (1 + rs))
         return rsi
 
-    def _rsi_last_two(self, close: pd.Series) -> tuple[float, float, float]:
-        """Return the RSI for the last two bars and the last close.
-
-        Args:
-            close: Series of close prices indexed by timestamp.
-
-        Returns:
-            A tuple of ``(current_rsi, previous_rsi, current_close)`` where
-            ``current_rsi`` is the RSI of the most recent bar,
-            ``previous_rsi`` is the RSI of the bar before it (or NaN if fewer
-            than two RSI values are available), and ``current_close`` is the
-            most recent close price.
-
-        Examples:
-            >>> strategy = RSIStrategy(period=14)
-            >>> close = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
-            >>> strategy._rsi_last_two(close)
-            (nan, nan, 7.0)
-
-        The RSI at a bar depends only on the preceding ``period`` price
-        changes, so both values can be derived from the final
-        ``period + 2`` closes without consulting prior strategy state.
-        """
-        tail = close.iloc[-(self.period + 2) :]
-        delta = tail.diff()
-        gain = (delta.where(delta > 0, 0)).rolling(window=self.period).mean()
-        loss = (-delta.where(delta < 0, 0)).rolling(window=self.period).mean()
-        rs = gain / loss
-        rsi = 100 - (100 / (1 + rs))
-        current_rsi = float(rsi.iloc[-1])
-        prev_rsi = float(rsi.iloc[-2]) if len(rsi) >= 2 else float("nan")
-        current_price = float(close.iloc[-1])
-        return current_rsi, prev_rsi, current_price
-
     def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         """Generate buy/sell signals from RSI crossovers of thresholds.
 
