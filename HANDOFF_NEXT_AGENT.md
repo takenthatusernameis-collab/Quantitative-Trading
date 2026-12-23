@@ -4483,6 +4483,50 @@ Interpretation: `ma_envelope` is the only entry consistently above 20% (20.8-21.
 
 ---
 
+## Session 2026-12-23 (Kilo) — RSI doctest fix + full-suite verification
+
+### What changed
+
+- `quant_trading/strategies/examples.py`: corrected `RSIStrategy._rsi_last_two` doctest expected output from (none) to `(nan, nan, 7.0)`; the prior example asserted no output but the method returns `(nan, nan, 7.0)` for a 7-bar series with period 14. Black-formatted (1-line diff: +1).
+- Environment: installed missing dev dependencies from `requirements.txt` (`hypothesis`, `scikit-optimize`, `matplotlib`, `yfinance`) so the full suite can collect/run as the baseline assumes. No repo change.
+
+### What was actually verified
+
+- Extended stateful fuzz vs cold-start for MA/BB/RSI: full signal equality (action/price/strength/timestamp/metadata), incl. append/truncate/replace/prepend/shuffle and NaN/zero injection; 20 seeds × 1500 steps = 0 mismatches.
+- Focused: `tests/test_strategies_examples.py tests/test_strategy_ma.py tests/test_strategy_bb.py tests/test_helpers.py tests/test_repository_integrity.py` -> **976 passed** in 20.77s.
+- Full default: `python3 -m pytest -q` -> **16076 passed, 18 skipped, 191 deselected**, EXIT:0 in 471.61s.
+- Slow/network: `python3 -m pytest -q -m "slow or network"` -> **191 passed**, 16094 deselected, EXIT:0 in 335.90s.
+- `ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- `mypy quant_trading` -> Success: no issues in 44 source files.
+- `black --check quant_trading examples` -> 121 files unchanged.
+- Integrity tests: 58 passed.
+
+### What remains unresolved / risks
+
+- The only source change is the 1-line doctest expected-output fix; uncommitted (commit only if authorized).
+- The same length-`n-1` append assumption exists in `RSIStrategy`'s `_rsi_state` path (~line 894); the extended fuzz did not reproduce a mismatch, so it was not changed. Revisit only with a concrete reproduced mismatch.
+- Benchmark comparator exit 1 / stale `baseline.json` remains out of scope; do not regenerate the baseline.
+- SuperTrend/KAMA hotspots remain not cleanly vectorizable; no concrete exact-equivalence formulation.
+
+### Approaches already failed / do not repeat
+
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a reproduced regression and a concrete exactly-equivalent formulation.
+- Do NOT re-add an incremental `n-1` path that assumes the input is the previous series plus one bar.
+
+### Precise next task
+
+1. Inspect `git diff` (1-line doctest fix in `quant_trading/strategies/examples.py`); commit only if authorized, otherwise leave uncommitted.
+2. No implementation task remains; accept the green state. Only act if a regression/gap is reported: reproduce with the full default + slow/network + focused sets, then apply the smallest fix and rerun ruff/mypy/black.
+3. Optional bounded follow-up only with explicit approval: fuzz `RSIStrategy`/other stateful strategies further only if a concrete mismatch is reproduced; do not speculate.
+
+### Evidence/constraints
+
+- Source base: 8741d07; HEAD 4b6fa35 (handoff+fix+docstring); working tree has the 1-line doctest fix uncommitted.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0; hypothesis/scikit-optimize/matplotlib/yfinance installed this session; ruff/mypy/black installed.
+- Re-run: focused 976; full default 16076/18/191; slow/network 191; extended fuzz 20 seeds × 1500 steps = 0 mismatches.
+"
+
 ## Session 2026-12-23 (Kilo) — fixed pre-existing incremental-state bug in ma/bb
 
 ### What changed

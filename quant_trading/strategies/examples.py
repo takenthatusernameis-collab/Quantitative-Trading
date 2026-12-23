@@ -844,6 +844,7 @@ class RSIStrategy(Strategy):
             >>> strategy = RSIStrategy(period=14)
             >>> close = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
             >>> strategy._rsi_last_two(close)
+            (nan, nan, 7.0)
 
         The RSI at a bar depends only on the preceding ``period`` price
         changes, so both values can be derived from the final
