@@ -1186,11 +1186,20 @@
 
 ### What changed (session 137 — this session)
 
-- **No source changes.** Working tree clean except this uncommitted session entry (not committed, per no-explicit-approval rule); HEAD `337c653` is a control-marker-only edit to this file; source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`.
+- **No source changes.** Working tree clean (`git status`: nothing to commit; HEAD `60a0409`, `origin/main` == HEAD; source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`; HEAD is a control-marker-only edit to this file).
 - Independently re-verified the baseline end-to-end at current HEAD:
-  - focused: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **772 passed** in 19.44s (matches sessions 92-136 baseline).
+  - focused: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **772 passed** in 19.00s (matches sessions 92-136 baseline).
   - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
   - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+
+### What changed (this session)
+
+- **No source changes.** Working tree clean (`git status`: nothing to commit; HEAD `7d3ddde`, `origin/main` == HEAD; source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`).
+- Independently re-verified the baseline end-to-end at current HEAD:
+  - focused: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_strategy_supertrend.py tests/test_strategy_factory.py tests/test_strategy_adx.py` -> EXIT:0, **1049 passed** in 33.87s (matches prior green baseline).
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading tests` -> Success: no issues found in 184 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
   - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
 
 ### What remains unresolved
