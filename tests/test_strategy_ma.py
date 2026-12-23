@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import MovingAverageCrossover
-from tests.test_helpers import close_only
+from tests.test_helpers import assert_signals_equivalent, close_only
 
 
 class TestMovingAverageCrossover:
@@ -216,6 +216,55 @@ class TestMovingAverageCrossover:
         assert [(sig.action, pytest.approx(sig.strength)) for sig in second] == [
             (sig.action, pytest.approx(sig.strength)) for sig in expected
         ]
+
+    def test_repeated_same_length_calls_match_fresh_recompute(self) -> None:
+        """Repeated calls with unchanged data use the fast path and match a fresh strategy."""
+        strategy = MovingAverageCrossover(fast_period=3, slow_period=10)
+        closes = [100.0] * 30 + [200.0]
+        data = {"AAPL": close_only("AAPL", closes)}
+
+        first = strategy.generate_signals(data)
+        assert len(first) == 1
+        assert first[0].action == "buy"
+
+        for _ in range(3):
+            assert_signals_equivalent(strategy.generate_signals(data), first)
+
+    def test_same_length_replay_with_mutated_values_matches_fresh_recompute(self) -> None:
+        """A same-length replay must recompute from the current data, not stale state."""
+        strategy = MovingAverageCrossover(fast_period=3, slow_period=10)
+        closes = [100.0] * 30 + [200.0]
+        data = {"AAPL": close_only("AAPL", closes)}
+        strategy.generate_signals(data)
+
+        mutated_closes = list(closes)
+        mutated_closes[25] += 25.0
+        mutated_closes[5] = float("nan")
+        mutated = {"AAPL": close_only("AAPL", mutated_closes)}
+        expected = MovingAverageCrossover(fast_period=3, slow_period=10).generate_signals(mutated)
+
+        assert_signals_equivalent(strategy.generate_signals(mutated), expected)
+
+    def test_repeated_calls_after_append_match_fresh_recompute(self) -> None:
+        """An append after a same-length replay still matches a fresh strategy."""
+        strategy = MovingAverageCrossover(fast_period=3, slow_period=10)
+        closes = [100.0] * 30 + [200.0]
+        strategy.generate_signals({"AAPL": close_only("AAPL", closes[:30])})
+
+        data = {"AAPL": close_only("AAPL", closes)}
+        expected = MovingAverageCrossover(fast_period=3, slow_period=10).generate_signals(data)
+
+        assert_signals_equivalent(strategy.generate_signals(data), expected)
+
+    def test_repeated_calls_at_minimum_length_match_fresh_recompute(self) -> None:
+        """The same-length fast path handles n == slow_period (NaN slow prev)."""
+        strategy = MovingAverageCrossover(fast_period=2, slow_period=4)
+        data = {"AAPL": close_only("AAPL", [10.0, 11.0, 12.0, 13.0])}
+
+        strategy.generate_signals(data)
+        expected = MovingAverageCrossover(fast_period=2, slow_period=4).generate_signals(data)
+
+        assert_signals_equivalent(strategy.generate_signals(data), expected)
 
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is bounded 0-1."""

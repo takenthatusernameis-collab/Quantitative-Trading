@@ -11,6 +11,9 @@ from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
+import pytest
+
+from quant_trading.strategies.base import Signal
 
 
 def _make_dates(
@@ -41,6 +44,32 @@ def close_only(
         {"close": values},
         index=dates,
     )
+
+
+def assert_signals_equivalent(
+    actual: Sequence[Signal],
+    expected: Sequence[Signal],
+) -> None:
+    """Assert two signal lists describe the same trades.
+
+    Floats are compared with :meth:`pytest.approx` because a fast path may
+    recompute a window sum with a different floating-point summation order
+    than the rolling reference implementation.
+    """
+    assert len(actual) == len(expected)
+    for got, want in zip(actual, expected):
+        assert got.symbol == want.symbol
+        assert got.action == want.action
+        assert got.price == pytest.approx(want.price)
+        assert got.strength == pytest.approx(want.strength)
+        assert got.timestamp == want.timestamp
+        assert got.metadata.keys() == want.metadata.keys()
+        for key, want_value in want.metadata.items():
+            got_value = got.metadata[key]
+            if isinstance(want_value, (float, np.floating)):
+                assert got_value == pytest.approx(want_value)
+            else:
+                assert got_value == want_value
 
 
 def ohlcv_from_closes(

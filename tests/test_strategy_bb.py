@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from quant_trading.strategies.examples import BollingerBandsStrategy
-from tests.test_helpers import close_only
+from tests.test_helpers import assert_signals_equivalent, close_only
 
 
 class TestBollingerBandsStrategy:
@@ -58,6 +58,54 @@ class TestBollingerBandsStrategy:
         strategy = BollingerBandsStrategy(period=5)
         data = {"AAPL": close_only("AAPL", [100.0] * 4)}
         assert strategy.generate_signals(data) == []
+
+    def test_repeated_same_length_calls_match_fresh_recompute(self) -> None:
+        """Repeated calls with unchanged data use the fast path and match a fresh strategy."""
+        strategy = BollingerBandsStrategy(period=20, std_dev=2.0)
+        closes = [100.0] * 20 + [90.0]
+        data = {"AAPL": close_only("AAPL", closes)}
+
+        first = strategy.generate_signals(data)
+        assert len(first) == 1
+        assert first[0].action == "buy"
+
+        for _ in range(3):
+            assert_signals_equivalent(strategy.generate_signals(data), first)
+
+    def test_same_length_replay_with_mutated_values_matches_fresh_recompute(self) -> None:
+        """A same-length replay must recompute from the current data, not stale state."""
+        strategy = BollingerBandsStrategy(period=20, std_dev=2.0)
+        closes = [100.0] * 20 + [90.0]
+        data = {"AAPL": close_only("AAPL", closes)}
+        strategy.generate_signals(data)
+
+        mutated_closes = list(closes)
+        mutated_closes[15] = 130.0
+        mutated_closes[0] = float("nan")
+        mutated = {"AAPL": close_only("AAPL", mutated_closes)}
+        expected = BollingerBandsStrategy(period=20, std_dev=2.0).generate_signals(mutated)
+
+        assert_signals_equivalent(strategy.generate_signals(mutated), expected)
+
+    def test_repeated_calls_at_minimum_length_match_fresh_recompute(self) -> None:
+        """The same-length fast path handles n == period."""
+        strategy = BollingerBandsStrategy(period=4, std_dev=2.0)
+        data = {"AAPL": close_only("AAPL", [10.0, 11.0, 12.0, 13.0])}
+
+        strategy.generate_signals(data)
+        expected = BollingerBandsStrategy(period=4, std_dev=2.0).generate_signals(data)
+
+        assert_signals_equivalent(strategy.generate_signals(data), expected)
+
+    def test_period_one_repeated_same_length_matches_fresh_recompute(self) -> None:
+        """period=1 keeps NaN bands on repeated same-length calls."""
+        strategy = BollingerBandsStrategy(period=1)
+        data = {"AAPL": close_only("AAPL", [1.0, 2.0, 3.0])}
+
+        strategy.generate_signals(data)
+        expected = BollingerBandsStrategy(period=1).generate_signals(data)
+
+        assert_signals_equivalent(strategy.generate_signals(data), expected)
 
     def test_generate_signals_buy_touch(self) -> None:
         """Test generate_signals detects a touch of the lower Bollinger band (buy)."""

@@ -1,10 +1,10 @@
 ## CURRENT STATE — READ THIS FIRST (supersedes all older session blocks below)
 
-- Source base: current checkout `HEAD a4ac3ba` — a single squashed import commit containing the full tree; `origin/main` == HEAD; old commit ids (`89eba99`, `08dcfb6`, `968c7a2`, `352309c`, etc.) are NOT in this checkout's history. Working tree contains uncommitted changes: the benchmark noise-floor fix + regression tests + this handoff entry; source-tree changes are limited to `benchmarks/strategy_benchmarks.py` and `tests/test_strategy_benchmarks.py`. Inspect `git status`/`git diff` rather than trusting older commit references.
+- Source base: current checkout `HEAD a4ac3ba` — a single squashed import commit containing the full tree; `origin/main` == HEAD; old commit ids (`89eba99`, `08dcfb6`, `968c7a2`, `352309c`, etc.) are NOT in this checkout's history. The benchmark noise-floor fix + regression tests are committed in `b11a1d8`. The working tree additionally contains UNCOMMITTED ma/bb same-length fast-path changes in `quant_trading/strategies/examples.py`, `tests/test_helpers.py`, `tests/test_strategy_ma.py`, `tests/test_strategy_bb.py`, plus this handoff entry. Inspect `git status`/`git diff` rather than trusting older commit references; the ma/bb changes are not committed (no explicit approval).
 - The EMA drift recorded in older blocks is already resolved in source and tests: `examples/cli.py` resolves EMA periods as dedicated > shared > class default (12/26), and `tests/test_cli.py::test_ema_period_help_distinguishes_shared_and_dedicated_defaults` (line 291) plus the integrity guards at `tests/test_repository_integrity.py:1109-1155` lock it. Do not re-open that cleanup.
 - SuperTrend duplicate-timestamp and ADX duplicate-timestamp regressions are fixed and covered (`tests/test_strategy_supertrend.py:194`, `tests/test_strategy_adx.py:90`).
-- One non-speculative change was implemented earlier this session: wired the already-present `DEFAULT_NOISE_FLOOR_S = 2e-6` into `benchmarks/strategy_benchmarks.py::compare_results` so sub-microsecond timing differences report OK instead of false regressions, with regression tests in `tests/test_strategy_benchmarks.py`. No other source/logic change is warranted; do not invent speculative changes.
-- Latest refresh (this session, 2026-12-23): full default `python3 -m pytest -q` -> EXIT:0, **16062 passed, 18 skipped, 191 deselected** in 674.13s (baseline 16059 + 3 new noise-floor regression tests); `-m "slow or network"` -> EXIT:0, **191 passed** in 475.64s; focused `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed**; `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> EXIT:0, **201 passed**; ruff/mypy/black clean. Benchmark against committed `baseline.json`: nvi/pvi now report OK within the 2us noise floor; exit 1 remains on `ma` (~+24%) and `bb` (~+20-21%, borderline) vs the committed baseline, i.e. the committed baseline is stale/environment-mismatched for those keys. Do NOT regenerate `baseline.json` (machine-specific, non-durable). Per-call hot spots unchanged: supertrend 2.63ms, kama 1.57ms, lrc 0.82ms, aroon 0.54ms, obv 0.62ms, connors_rsi 3.92ms, hma 0.46ms, ker 0.27ms.
+- Two non-speculative changes are implemented and verified: (a) wired the already-present `DEFAULT_NOISE_FLOOR_S = 2e-6` into `benchmarks/strategy_benchmarks.py::compare_results` so sub-microsecond timing differences report OK instead of false regressions, with regression tests in `tests/test_strategy_benchmarks.py` (committed in `b11a1d8`); and (b) an exact-equivalence same-length fast path for `ma`/`bb` that recomputes only the last one/two windows instead of O(n) rolling on repeated full-data calls, using shared cold-start/fast helpers so repeated calls stay bitwise identical (fixes the determinism test). (b) is UNCOMMITTED. Do not invent speculative changes beyond these.
+- Latest refresh (this session, 2026-12-23, final): full default `python3 -m pytest -q` -> EXIT:0, **16072 passed, 18 skipped, 191 deselected** in 740.30s (16062 + 8 new ma/bb equivalence tests + 2 new helper doctests); `-m "slow or network"` -> EXIT:0, **191 passed** in 541.96s; focused ma/bb/properties/registry/integrity + doctests -> EXIT:0, **178 passed**, and the broader 999-passed set; ruff/mypy/black clean; `test_all_strategies_are_deterministic` passes. Benchmark against committed `baseline.json`: `ma` now IMPROVEMENT ~25-27% faster (0.7229ms -> ~0.52-0.55ms) and `bb` IMPROVEMENT ~67-69% faster (0.5836ms -> ~0.18-0.19ms); `ema`/`ma_envelope` remain borderline ~20-23% and are flagged inconsistently across runs (one full comparator run exited 0), i.e. noise/stale baseline, not reproduced regressions. Do NOT regenerate `baseline.json` (machine-specific, non-durable). Per-call hot spots unchanged: supertrend 2.63ms, kama 1.57ms, lrc 0.82ms, aroon 0.54ms, obv 0.62ms, connors_rsi 3.92ms, hma 0.46ms, ker 0.27ms.
 
 ### Verified in this session (2026-12-22, Kilo)
 
@@ -18,9 +18,9 @@
 
 ### Precise next task
 
-1. Accept the verified green state; no implementation task is currently assigned. The previous agent's only remaining open item (wire `DEFAULT_NOISE_FLOOR_S` into `compare_results` + regression test) is now implemented and verified.
-2. Unresolved follow-up (do not do unless the next agent wants durable progress): `python -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2` still exits 1 because `ma` (~+24%) and `bb` (~+20-21%, borderline) exceed the 20% threshold vs the committed baseline. `ma`'s incremental state keys on `state["n"] == n - 1`, so repeated full-data benchmark calls never use it; this may be a real cold-path slowdown or baseline staleness. Reproduce the ma/bb slowdown first; then either add an exact-equivalence unchanged-data fast path (with equivalence tests proving identical signals) or treat as baseline staleness pending explicit approval to regenerate `baseline.json`. Do NOT regenerate `baseline.json` without explicit approval (machine-specific, non-durable).
-3. Otherwise accept green and stop. Do not re-touch lrc/ker/ema or vectorize SuperTrend/KAMA/CCI without a reproduced regression and a concrete exactly-equivalent formulation; do not change the walk-forward zero-trade exit-0+warning behavior without explicit product approval.
+1. The prior agent's task (wire `DEFAULT_NOISE_FLOOR_S` into `compare_results` + regression test) is implemented and verified (committed `b11a1d8`). The ma/bb follow-up is also implemented and verified (uncommitted): same-length fast path for `ma`/`bb` with equivalence/determinism tests. If the orchestrator approves committing, commit the four modified files (`quant_trading/strategies/examples.py`, `tests/test_helpers.py`, `tests/test_strategy_ma.py`, `tests/test_strategy_bb.py`) with a message describing the O(period) same-length fast path and the determinism fix; otherwise leave them uncommitted and preserve the working tree.
+2. Do NOT regenerate `baseline.json` (machine-specific, non-durable) and do NOT re-touch `ema`/`ma_envelope` without a consistent, reproduced regression: their ~20-23% deltas vs the stale baseline are borderline and flagged inconsistently across runs (one full comparator run exited 0). Do not re-touch lrc/ker or vectorize SuperTrend/KAMA/CCI without a reproduced regression and a concrete exactly-equivalent formulation; do not change the walk-forward zero-trade exit-0+warning behavior without explicit product approval.
+3. Otherwise accept the green state (full default 16072 passed; slow/network 191 passed) and stop.
 
 ### Approaches already failed / do not repeat
 
@@ -4264,3 +4264,45 @@ Accept the verified green state. If a regression/gap is reported, reproduce with
 - Source base: HEAD `a4ac3ba` (squashed import), `origin/main` == HEAD; working tree contains the two edited files plus this handoff entry. Old commit ids from prior handoff blocks are absent from this clone's history.
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy/black via `pip install -r requirements.txt`.
 - Re-run cmds: full default `python3 -m pytest -q`; deselected `python3 -m pytest -q -m "slow or network"`; focused `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; comparator `python3 -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2`.
+
+---
+
+### Session 2026-12-23 (this session) — ma/bb same-length fast path + determinism fix (uncommitted)
+
+#### What changed (uncommitted; 4 files, +241/-29 plus this handoff entry)
+
+- `quant_trading/strategies/examples.py`:
+  - `MovingAverageCrossover._ma_last_two_windows(close, n)` computes the current/previous fast/slow averages from only the last one/two windows (O(period)). The cold-start branch and a new same-length fast branch (`state["n"] == n`) both use it; the incremental append branch (`state["n"] == n - 1`) is unchanged.
+  - `BollingerBandsStrategy._bb_last_window(close)` computes the last-bar SMA/std and window sums from the final `period` closes; cold-start and a new same-length fast branch use it; the incremental append branch is unchanged.
+  - Cold-start for both now uses the window helper instead of full rolling, so cold and fast are bitwise identical. This fixed `test_all_strategies_are_deterministic`, which failed on BB (seed=5/days=59): the rolling cold start and window fast path differed in upper/lower band floats by ~3e-13, changing strength in the last bit.
+- `tests/test_helpers.py`: added `assert_signals_equivalent` (approx for floats, exact for action/timestamp/metadata keys) and the `Signal` import.
+- `tests/test_strategy_ma.py`: 4 new tests — repeated same-length matches fresh; same-length replay with a mutated in-window bar + an early NaN matches fresh; append after a same-length replay matches fresh; n == slow_period (NaN slow prev) repeated matches fresh.
+- `tests/test_strategy_bb.py`: 4 new tests — repeated same-length matches fresh; same-length replay with a mutated in-window bar + early NaN matches fresh; n == period repeated matches fresh; period=1 repeated same-length matches fresh (NaN bands).
+- `baseline.json` NOT regenerated. No commits made (no explicit approval).
+
+#### Why (reproduced evidence)
+- Before: full comparator flagged `ma` +27.1% (0.7229ms -> 0.9189ms) and `bb` +22.6% (0.5836ms -> 0.7157ms). Root cause: the incremental branches key on `state["n"] == n - 1`, so the benchmark's warmup + timed repeats (same full data, same length) never take the incremental path and fall back to O(n) rolling on every call. `ma`/`bb` were the flagged strategies with this cold-path gap.
+- After: `ma` ~0.52-0.55ms (IMPROVEMENT 24.6-27.5%) and `bb` ~0.18-0.19ms (IMPROVEMENT 66.9-69.5%) across 3 comparator runs. `ema`/`ma_envelope` remain borderline ~20-23% and flagged inconsistently (one full comparator run exited 0) — treated as noise/stale baseline, not touched.
+
+#### What was actually verified
+- `python3 -m pytest -q` -> EXIT:0, **16072 passed, 18 skipped, 191 deselected** in 740.30s (16062 + 8 new tests + 2 new helper doctests).
+- `python3 -m pytest -q -m "slow or network"` -> EXIT:0, **191 passed** in 541.96s.
+- Focused `tests/test_strategy_ma.py tests/test_strategy_bb.py tests/test_strategies_examples.py tests/test_strategy_properties.py tests/test_strategy_registry_coverage.py tests/test_repository_integrity.py --doctest-modules quant_trading/strategies/examples.py` -> EXIT:0, **178 passed**; the same 6 files without doctests -> **999 passed**.
+- `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed; `python3 -m mypy quant_trading tests` -> no issues in 184 source files; `python3 -m black --check quant_trading examples` -> unchanged.
+- `test_all_strategies_are_deterministic` passes (seed=5/days=59 BB case fixed).
+- Comparator: `ma`/`bb` IMPROVEMENT in 3/3 runs; remaining `ema`/`ma_envelope` flags (~20-23%) inconsistent across runs, one run exit 0.
+
+#### What remains unresolved
+- The ma/bb changes are UNCOMMITTED (no explicit approval). If committing is authorized, commit the four files with a message describing the O(period) same-length fast path and the determinism fix.
+- `ema`/`ma_envelope` borderline deltas vs the stale baseline are not reproducible consistently; do not regenerate baseline.json or re-touch them without a consistent regression.
+- The incremental append path is unchanged and still uses running sums; it can differ from the window path by last-bit floats in append-then-same-length scenarios (pre-existing pattern; the determinism test uses cold-then-repeat, not append-then-repeat). No action taken.
+
+#### Approaches already failed / do not repeat
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch lrc/ker/ema or vectorize SuperTrend/KAMA/CCI without a reproduced regression and exact-equivalence formulation.
+- Do NOT chase ema/ma_envelope benchmark flags without a consistent reproduced regression (they are borderline noise).
+
+#### Evidence/constraints
+- Source base: HEAD `a4ac3ba`; uncommitted diff = 4 source/test files (241 insertions, 29 deletions) + this handoff entry.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy/black installed.
+- Re-run cmds: full default `python3 -m pytest -q`; deselected `python3 -m pytest -q -m "slow or network"`; focused `python3 -m pytest -q tests/test_strategy_ma.py tests/test_strategy_bb.py tests/test_strategies_examples.py tests/test_strategy_properties.py tests/test_strategy_registry_coverage.py tests/test_repository_integrity.py`; comparator `python3 -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2`.

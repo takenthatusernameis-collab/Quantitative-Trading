@@ -277,7 +277,22 @@ class MovingAverageCrossover(Strategy):
 
             state = self._ma_state.get(symbol)
             n = len(close)
-            if (
+            if state is not None and state.get("n") == n:
+                # Same-length repeat: recompute only the last two windows.
+                # The moving averages at the final two bars depend solely on
+                # those windows, so this matches a full rolling recompute
+                # while avoiding O(n) work when the same data is replayed.
+                fast_sum, slow_sum, fast_prev, slow_prev, fast_current, slow_current = (
+                    self._ma_last_two_windows(close, n)
+                )
+                self._ma_state[symbol] = {
+                    "n": n,
+                    "fast_sum": fast_sum,
+                    "slow_sum": slow_sum,
+                    "fast_current": fast_current,
+                    "slow_current": slow_current,
+                }
+            elif (
                 state is not None
                 and state.get("n") == n - 1
                 and "fast_sum" in state
@@ -318,24 +333,8 @@ class MovingAverageCrossover(Strategy):
                     "slow_current": slow_current,
                 }
             else:
-                fast_ma = close.rolling(window=self.fast_period).mean()
-                slow_ma = close.rolling(window=self.slow_period).mean()
-                if len(fast_ma) < 2 or len(slow_ma) < 2:
-                    continue
-                fast_current = fast_ma.iloc[-1]
-                fast_prev = fast_ma.iloc[-2]
-                slow_current = slow_ma.iloc[-1]
-                slow_prev = slow_ma.iloc[-2]
-                # Initialize state
-                fast_sum = (
-                    float(close.iloc[max(0, n - self.fast_period) : n].sum())
-                    if n >= self.fast_period
-                    else float(close.sum())
-                )
-                slow_sum = (
-                    float(close.iloc[max(0, n - self.slow_period) : n].sum())
-                    if n >= self.slow_period
-                    else float(close.sum())
+                fast_sum, slow_sum, fast_prev, slow_prev, fast_current, slow_current = (
+                    self._ma_last_two_windows(close, n)
                 )
                 self._ma_state[symbol] = {
                     "n": n,
@@ -400,6 +399,47 @@ class MovingAverageCrossover(Strategy):
                 )
 
         return signals
+
+    def _ma_last_two_windows(
+        self, close: pd.Series, n: int
+    ) -> tuple[float, float, float | None, float | None, float, float]:
+        """Compute the current and previous fast/slow averages from the last windows.
+
+        The moving averages at the final two bars depend only on the last
+        ``fast_period`` / ``slow_period`` closes, so this is equivalent to a
+        full rolling recompute while avoiding O(n) work on repeated same-length
+        calls. Both the cold start and the fast path use this helper so
+        repeated calls are bitwise identical.
+
+        Args:
+            close: Price series whose final two windows are inspected.
+            n: Number of bars in ``close``; must be at least ``slow_period``.
+
+        Returns:
+            Tuple of ``(fast_sum, slow_sum, fast_prev, slow_prev,
+            fast_current, slow_current)``.
+
+        Examples:
+            >>> import pandas as pd
+            >>> strategy = MovingAverageCrossover(fast_period=2, slow_period=3)
+            >>> strategy._ma_last_two_windows(pd.Series([1.0, 2.0, 3.0, 4.0]), 4)
+            (7.0, 9.0, 2.5, 2.0, 3.5, 3.0)
+        """
+        fast_sum = float(close.iloc[n - self.fast_period : n].sum(skipna=False))
+        slow_sum = float(close.iloc[n - self.slow_period : n].sum(skipna=False))
+        fast_prev: float | None = (
+            float(close.iloc[n - 1 - self.fast_period : n - 1].sum(skipna=False)) / self.fast_period
+        )
+        if n > self.slow_period:
+            slow_prev: float | None = (
+                float(close.iloc[n - 1 - self.slow_period : n - 1].sum(skipna=False))
+                / self.slow_period
+            )
+        else:
+            slow_prev = float("nan")
+        fast_current = fast_sum / self.fast_period
+        slow_current = slow_sum / self.slow_period
+        return fast_sum, slow_sum, fast_prev, slow_prev, fast_current, slow_current
 
 
 class VolumeWeightedMovingAverageCrossover(Strategy):
@@ -1051,6 +1091,43 @@ class BollingerBandsStrategy(Strategy):
             "the value must be positive",
         )
 
+    def _bb_last_window(self, close: pd.Series) -> tuple[float, float, list[float], float, float]:
+        """Compute the last-bar SMA/std and window sums from the final window.
+
+        The bands at the last bar depend only on the final ``period`` closes,
+        so this is equivalent to a full rolling recompute while avoiding O(n)
+        work on repeated same-length calls. Both the cold start and the fast
+        path use this helper so repeated calls are bitwise identical.
+
+        Args:
+            close: Price series whose final window is inspected.
+
+        Returns:
+            Tuple of ``(current_sma, current_std, last_closes, s_sum,
+            s_sumsq)`` for the final ``period`` closes.
+
+        Examples:
+            >>> import pandas as pd
+            >>> strategy = BollingerBandsStrategy(period=3, std_dev=2.0)
+            >>> strategy._bb_last_window(pd.Series([1.0, 2.0, 3.0, 4.0]))
+            (3.0, 1.0, [2.0, 3.0, 4.0], 9.0, 29.0)
+        """
+        last_closes = [float(x) for x in close.iloc[-self.period :].tolist()]
+        s_sum = float(sum(last_closes))
+        s_sumsq = float(sum(x * x for x in last_closes))
+        if self.period < 2:
+            # A one-bar window has no dispersion (pandas rolling(1).std()
+            # is NaN); keep bands NaN so the bar is skipped, matching
+            # the full-recompute branch.
+            std_val = float("nan")
+        else:
+            var = (s_sumsq - (s_sum * s_sum) / self.period) / (self.period - 1)
+            if var < 0:
+                var = 0.0
+            std_val = var**0.5
+        current_sma = s_sum / self.period
+        return current_sma, std_val, last_closes, s_sum, s_sumsq
+
     def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         """Generate buy/sell signals from Bollinger Band touches.
 
@@ -1072,7 +1149,22 @@ class BollingerBandsStrategy(Strategy):
             close = df["close"]
             n = len(close)
             state = self._bb_state.get(symbol)
-            if state is not None and state.get("n") == n - 1:
+            if state is not None and state.get("n") == n:
+                # Same-length repeat: recompute the bands from the final window
+                # directly. The last bar's bands depend only on the final
+                # ``period`` closes, so this matches the cold-start computation
+                # while avoiding O(n) work when the same data is replayed.
+                current_sma, current_std, last_closes, s_sum, s_sumsq = self._bb_last_window(close)
+                current_price = float(close.iloc[-1])
+                current_upper = current_sma + (current_std * self.std_dev)
+                current_lower = current_sma - (current_std * self.std_dev)
+                self._bb_state[symbol] = {
+                    "n": n,
+                    "last_closes": last_closes,
+                    "sum": s_sum,
+                    "sumsq": s_sumsq,
+                }
+            elif state is not None and state.get("n") == n - 1:
                 last_closes = state["last_closes"]
                 s_sum = state["sum"]
                 s_sumsq = state["sumsq"]
@@ -1109,16 +1201,10 @@ class BollingerBandsStrategy(Strategy):
                 current_upper = upper_band_val
                 current_lower = lower_band_val
             else:
-                sma = close.rolling(window=self.period).mean()
-                std = close.rolling(window=self.period).std()
-                current_sma = float(sma.iloc[-1])
-                current_std = float(std.iloc[-1])
+                current_sma, current_std, last_closes, s_sum, s_sumsq = self._bb_last_window(close)
                 current_price = float(close.iloc[-1])
                 current_upper = current_sma + (current_std * self.std_dev)
                 current_lower = current_sma - (current_std * self.std_dev)
-                last_closes = [float(x) for x in close.iloc[-self.period :].tolist()]
-                s_sum = float(sum(last_closes))
-                s_sumsq = float(sum(x * x for x in last_closes))
                 self._bb_state[symbol] = {
                     "n": n,
                     "last_closes": last_closes,
