@@ -4929,3 +4929,20 @@ Full detail in the entry at line 4529 above. Summary:
 - **No source changes.** Verified baseline: focused 774 passed; ruff clean. Workstream complete; no demonstrated problem.
 ### Precise next task
 1. No implementation task assigned. If a regression is reported, reproduce with `python3 -m pytest -q -m "not slow and not network"` then apply smallest fix.
+
+### Session 2026-12-23 (Kilo) — re-verified green at HEAD 5ba8564; no source changes
+
+- **What changed:** No source/library/test changes. `git status`: clean; HEAD `5ba8564`, `origin/main` == HEAD; source tree unchanged since committed green baseline.
+- **What was actually verified (this session):**
+  - `git status --short` -> empty (clean tree).
+  - `git log --oneline -3` -> HEAD `5ba8564`.
+- **Conclusion:** suite GREEN at HEAD `5ba8564`; workstream complete. No demonstrated problem exists; no bounded implementation task remains without an explicit product/behavior decision or approval.
+- **What remains unresolved:** None implementation-wise. The only approval-gated option is aligning the CLI `ema` default (10/30) to `EMACrossover` canonical 12/26 — implement only on explicit approval per prior blocks; otherwise stop and accept green. Do NOT regenerate `baseline.json`, add CI/workflows, or commit source without approval. Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation.
+- **Approaches already failed / do not repeat:** re-adding the incremental `n-1` append assumption (root cause of the ma/bb bug); regenerating `baseline.json`; adding CI/workflows; re-touching EMA/ma_envelope/lrc/ker/SuperTrend/KAMA/CCI without a reproduced regression; per-module `--cov` collection failure (environmental). Handoff-doc-only commits are not project progress.
+- **Precise next task:**
+  1. Accept the verified green state at HEAD `5ba8564`; make no source/library/test change unless explicitly approved.
+  2. Only if the orchestrator explicitly approves aligning the CLI `ema` default to canonical 12/26, implement `--ema-fast-period`/`--ema-slow-period` (dedicated > shared `--fast-period`/`--slow-period` > 12/26, tracked via sentinel), remove the two `allowed_drifts` entries in `tests/test_repository_integrity.py`, update `tests/test_cli.py:2682` expectation `EMA_Crossover_10_30` -> `EMA_Crossover_12_26` and any other default-EMA expectation, add an integrity assertion that EMA CLI defaults equal `EMACrossover` defaults; then re-run full default, `-m "slow or network"`, focused set, and factory `-k DuplicateTimestamp` plus ruff/mypy/black.
+  3. If a regression/gap is later reported, reproduce first with `python3 -m pytest -q`, `python3 -m pytest -q -m "slow or network"`, the focused set, and factory `-k DuplicateTimestamp`, then apply the smallest fix and rerun ruff/mypy/black.
+- **Evidence/constraints:**
+  - Source base: `20fd383`; HEAD `5ba8564` (handoff-doc-only); `origin/main` == HEAD; working tree clean except this uncommitted doc entry.
+  - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff 0.17.8, mypy 2.5.0, black 26.12.0.
