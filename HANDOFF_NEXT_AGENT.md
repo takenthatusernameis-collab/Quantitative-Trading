@@ -4525,6 +4525,41 @@ Interpretation: `ma_envelope` is the only entry consistently above 20% (20.8-21.
 - Source base: 8741d07; HEAD 4b6fa35 (handoff+fix+docstring); working tree has the 1-line doctest fix uncommitted.
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0; hypothesis/scikit-optimize/matplotlib/yfinance installed this session; ruff/mypy/black installed.
 - Re-run: focused 976; full default 16076/18/191; slow/network 191; extended fuzz 20 seeds × 1500 steps = 0 mismatches.
+
+### Session 2026-12-23 (Kilo) — executed prior assignment, verified green, no source changes
+
+**Task executed:** the prior handoff assigned (1) review/commit the uncommitted ma/bb incremental-state fix + RSI doctest fix, (2) fuzz the remaining `RSIStrategy` length-`n-1` path (`quant_trading/strategies/examples.py:888`) with arbitrary replacements, (3) re-run focused/full/lint. The working tree was already clean at `03e917f`; the ma/bb fix, RSI arbitrary-replacement test, and doctest fix are present in the effective tree (root import `1dd648a` in this grafted clone; recent commits `4b6fa35`/`2c378c5` are the RSI doctest docstring + expected-output fix). Commits `6efc6a8`/`03e917f` are handoff-doc-only and are **not** project progress.
+
+**What changed:** none. Only this handoff entry, left uncommitted for review (repo rule: no commits without explicit approval).
+
+**What was actually verified (this session, current tree):**
+- Focused: `python3 -m pytest -q -m "not slow and not network" tests/test_strategies_examples.py tests/test_strategy_ma.py tests/test_strategy_bb.py tests/test_helpers.py tests/test_repository_integrity.py` -> EXIT:0, **976 passed** in 20.69s.
+- Full default: `python3 -m pytest -q` -> EXIT:0, **16076 passed, 18 skipped, 191 deselected** in 461.76s (only external `google/protobuf` DeprecationWarning).
+- Deselected: `python3 -m pytest -q -m "slow or network"` -> EXIT:0, **191 passed**, 16094 deselected in 329.68s.
+- Fuzz RSI vs fresh cold start with arbitrary append/drop/truncate/replace (including forced length-`n-1` replacements): `/tmp/fuzz_rsi2.py` 500 trials **0 mismatches**; `/tmp/fuzz_extended.py` 20 seeds × 1500 steps **0 mismatches** (MA/BB/RSI). This confirms the remaining RSI `n-1` branch at `examples.py:888` is history-independent (it recomputes from the last `period+2` closes via `_rsi_last_two`) and needs no change.
+- Regression tests: `tests/test_strategies_examples.py::TestMovingAverageCrossover::test_incremental_matches_full_after_arbitrary_replacement`, `...::TestBollingerBandsStrategy::...`, `...::TestRSIStrategy::...` -> 3 passed.
+- `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- `python3 -m mypy quant_trading` -> Success: no issues in 44 source files.
+- `python3 -m black --check quant_trading examples` -> 121 files unchanged.
+- `git status` clean before this entry; `git diff HEAD` empty for source.
+
+**What remains unresolved:** No bounded implementation task remains: the suite is GREEN, the ma/bb incremental-state bug is fixed and regression-tested, the RSI `n-1` path is fuzz-verified equivalent, and the doctest fix is committed. No demonstrated problem exists to solve; do not invent speculative changes.
+
+**Approaches already failed / do not repeat:**
+- Do NOT re-add an incremental `n-1` path that assumes the input is the previous series plus one bar; it was the root cause of the ma/bb bug. The RSI `n-1` branch is safe only because it recomputes from the tail via `_rsi_last_two`.
+- Do NOT regenerate `baseline.json` (machine-specific/stale) or add CI/workflows, or commit source without explicit approval.
+- Do NOT chase intermittent comparator >20% entries (`eom`/`dpo`/`force_index`/`ma_envelope`/`ema`) or re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and a concrete exactly-equivalent formulation.
+- Do NOT treat handoff-doc-only commits (`6efc6a8`, `03e917f`) as project progress.
+
+**Precise next task:**
+1. Accept the green state; no implementation task is warranted. If a regression or gap is later reported, reproduce it first with full `python3 -m pytest -q` (baseline 16076/18/191), `python3 -m pytest -q -m "slow or network"` (191), and the focused 976 set, then apply the smallest fix and rerun ruff/mypy/black.
+2. Optional bounded follow-up ONLY with a concrete reproduced mismatch (not speculation): fuzz any other stateful strategy against a fresh cold-start reference with arbitrary replacements; if a mismatch appears, replace the incremental `n-1` branch with a history-independent helper/tail recompute and add a regression test. The only remaining `n-1` branch is `examples.py:888`, already fuzz-verified equivalent.
+3. Optional bounded follow-up only with explicit approval: none is warranted by current evidence. Do NOT regenerate `baseline.json`, commit this handoff entry, or re-touch the benchmark-flagged strategies without a consistent reproduced regression.
+
+**Evidence/constraints:**
+- Source base: effective tree at `1dd648a` (grafted import); HEAD `03e917f` (handoff-doc-only); `origin/main` == HEAD; working tree has only this handoff entry uncommitted after this session.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0; ruff/mypy/black installed.
+- Re-run: full `python3 -m pytest -q` (16076/18/191, ~462s); deselected `python3 -m pytest -q -m "slow or network"` (191, ~330s); focused `... tests/test_strategies_examples.py tests/test_strategy_ma.py tests/test_strategy_bb.py tests/test_helpers.py tests/test_repository_integrity.py` (976, ~21s); fuzz `/tmp/fuzz_rsi2.py` and `/tmp/fuzz_extended.py` with `PYTHONPATH=.` (0 mismatches).
 "
 
 ## Session 2026-12-23 (Kilo) — fixed pre-existing incremental-state bug in ma/bb
@@ -4610,3 +4645,15 @@ Interpretation: `ma_envelope` is the only entry consistently above 20% (20.8-21.
 1. No implementation task is assigned (suite GREEN, workstream complete).
 2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: 15814 passed; focused baseline above: 774 passed) plus the slow example smoke tests, then apply the smallest fix.
 3. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup. Otherwise nothing remains.
+
+---
+
+## LATEST — 2026-12-23 (Kilo): prior assignment executed, GREEN, no source changes
+
+Full detail in the entry at line 4529 above. Summary:
+
+- Executed the prior assignment (commit/review the ma/bb fix + RSI doctest fix; fuzz the RSI `n-1` path; re-run checks). Working tree was clean at `03e917f`; source contains the ma/bb fix, RSI arbitrary-replacement tests, and doctest fix. Commits `6efc6a8`/`03e917f` are handoff-doc-only and are not project progress.
+- No source changes; only this handoff entry (uncommitted for review; repo rule: no commits without explicit approval).
+- Verified: focused **976 passed**; full default **16076 passed, 18 skipped, 191 deselected** (461.76s); slow/network **191 passed** (329.68s); ruff/mypy/black clean; RSI fuzz 500 trials + extended 20×1500 steps **0 mismatches**; the three MA/BB/RSI arbitrary-replacement regression tests pass.
+- Unresolved: none implementation-wise. Suite GREEN, workstream complete. No demonstrated problem exists; do not invent speculative changes.
+- Next task: accept green. Only if a regression is reported, reproduce with full default + slow/network + focused 976, then smallest fix + ruff/mypy/black. Optional contingent follow-up only with a concrete reproduced mismatch: fuzz other stateful strategies; the only remaining `n-1` branch (`examples.py:888`) is already fuzz-verified equivalent via `_rsi_last_two`. Do NOT regenerate `baseline.json`, commit without approval, or re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation. Do NOT count handoff-doc-only commits as progress.
