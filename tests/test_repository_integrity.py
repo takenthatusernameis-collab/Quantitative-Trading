@@ -4604,3 +4604,57 @@ def test_every_package_init_has_all() -> None:
         if not has_all:
             offenders.append(str(rel))
     assert not offenders, "package __init__.py missing __all__:\n" + "\n".join(sorted(offenders))
+
+
+_PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
+_REQUIREMENTS_PATH = REPO_ROOT / "requirements.txt"
+
+
+def _optional_extra_mentions(text: str, extra: str, package: str) -> bool:
+    """Return whether an optional-dependencies extra lists ``package``.
+
+    The scan is deliberately text based so the guard works on Python 3.10,
+    where :mod:`tomllib` is unavailable. It handles both quoted and bare TOML
+    keys and single- or multi-line arrays, and requires a version specifier so
+    a bare package name cannot accidentally satisfy the check.
+    """
+    section = re.search(r"^\[project\.optional-dependencies\]\s*$", text, re.MULTILINE)
+    if section is None:
+        return False
+    tail = text[section.end() :]
+    extra_match = re.search(rf'^\s*"?{re.escape(extra)}"?\s*=\s*\[', tail, re.MULTILINE)
+    if extra_match is None:
+        return False
+    array = tail[extra_match.end() :]
+    close = array.find("]")
+    if close == -1:
+        return False
+    return re.search(rf'"{re.escape(package)}[>=<~! ]', array[:close]) is not None
+
+
+def _requirements_mentions(text: str, package: str) -> bool:
+    """Return whether requirements.txt lists ``package`` with a version pin."""
+    return re.search(rf"^\s*{re.escape(package)}[>=<~! ]", text, re.MULTILINE) is not None
+
+
+def test_scipy_is_an_explicit_dev_dependency() -> None:
+    """SciPy must be declared in the dev extra and requirements.txt, not just transitively.
+
+    The default pytest invocation runs doctests for every module plus CLI tests
+    for the mean-variance and walk-forward optimizers, both of which import
+    SciPy. A minimal runtime-only install (``pip install -e .``) omits SciPy,
+    which previously failed 8 default-suite tests. Declaring SciPy explicitly
+    in both documented setup files keeps the default suite green even if a
+    transitive provider such as scikit-optimize is removed or pinned out.
+    """
+    pyproject = _PYPROJECT_PATH.read_text(encoding="utf-8")
+    requirements = _REQUIREMENTS_PATH.read_text(encoding="utf-8")
+
+    assert _optional_extra_mentions(pyproject, "dev", "scipy"), (
+        "pyproject.toml dev extra must declare scipy with a version specifier "
+        "so the default doctest/CLI suite has SciPy available"
+    )
+    assert _requirements_mentions(requirements, "scipy"), (
+        "requirements.txt must declare scipy so the documented install "
+        "provides it for the default suite"
+    )

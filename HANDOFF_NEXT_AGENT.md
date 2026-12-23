@@ -1,9 +1,16 @@
 ## CURRENT STATE — READ THIS FIRST (supersedes all older session blocks below)
 
-- Source base: current checkout `HEAD f940f34` (squashed import `61953c8` plus handoff-only commits `0c3065e`/`f940f34`). Working tree was clean before this header; this header is documentation-only and uncommitted. Do not use the old commit ids (`89eba99`, `968c7a2`, etc.) — they are not in this checkout's history.
+- Source base: this checkout is a single squashed import commit `08dcfb6` (2026-12-22); the older ids in this header (`f940f34`, `89eba99`, `7697e29`, etc.) do NOT exist in this history. Working tree had uncommitted session-141 changes at the time of writing (pyproject.toml, requirements.txt, tests/test_repository_integrity.py, this handoff); do not assume a clean tree or old commit ids.
 - The EMA drift recorded in older blocks is already resolved in source and tests: `examples/cli.py` resolves EMA periods as dedicated > shared > class default (12/26), and `tests/test_cli.py::test_ema_period_help_distinguishes_shared_and_dedicated_defaults` (line 291) plus the integrity guards at `tests/test_repository_integrity.py:1109-1155` lock it. Do not re-open that cleanup.
 - SuperTrend duplicate-timestamp and ADX duplicate-timestamp regressions are fixed and covered (`tests/test_strategy_supertrend.py:194`, `tests/test_strategy_adx.py:90`).
-- No source/logic change is warranted: the workstream is green and no demonstrated problem exists. Do not invent speculative changes.
+- No source logic change is warranted: the workstream is green and no demonstrated problem exists. Do not invent speculative changes. The one exception is the session 141 dependency declaration + guard documented in the addendum below; do not re-open it without the stated decision.
+
+### Session 141 update (read this before the older blocks)
+
+- **Uncommitted source/test change:** declared `scipy>=1.10.0` explicitly in the `dev` extra (`pyproject.toml`) and in `requirements.txt`, and added `tests/test_repository_integrity.py::test_scipy_is_an_explicit_dev_dependency` plus two small text-scan helpers. Reason: the default suite runs doctests and CLI tests for SciPy-backed modules, so a minimal runtime-only install (`pip install -e .`) previously failed 8 default-suite tests (4 mean-variance CLI, 2 walk-forward doctest, 3 mean-variance doctest) because SciPy was only transitive via scikit-optimize. The guard was negative-tested: it FAILS when scipy is removed from either file and PASSES when restored.
+- **Verified:** full default suite `16060 passed, 18 skipped, 191 deselected` in 478.48s (was 16059; +1 guard test), 0 failed; slow suite `183 passed, 16086 deselected` in 316.07s; `ruff`, `black --check`, and `mypy quant_trading tests` clean; focused previously-failing nodes 48 passed with the documented dev deps.
+- **Residual / decision needed (not a source regression):** `pip install -e .` (runtime only, no dev extras) still leaves those 8 tests failing because SciPy/scikit-optimize are optional by design. Evidence: clean venv with runtime-only install -> 8 failed, 40 passed; adding scikit-optimize+scipy -> 48 passed. Decision task: either promote SciPy (and the Bayesian/scikit-optimize path) to core dependencies so bare `pip install -e .` + default pytest is green, or document that the default suite requires dev extras and keep the optional design. The current fix keeps the optional design and makes the declaration explicit; do not promote without deciding this contract.
+- Environment note: this sandbox initially lacked dev deps (`hypothesis`, `scipy`, `scikit-optimize`, `matplotlib`), which caused collection errors / the 8 failures. After `pip install -r requirements.txt` the suite is green; that was environmental, not a source regression.
 
 ### Verified in this session (2026-12-22, Kilo)
 
@@ -4154,3 +4161,52 @@
 1. No implementation task is assigned (suite GREEN, workstream complete).
 2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: 15814 passed) plus the slow example smoke tests, then apply the smallest fix.
 3. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup. Otherwise nothing remains.
+
+---
+
+## Session 2026-12-23 (session 141) — bounded packaging fix: explicit SciPy dev dependency + guard
+
+### What changed (session 141 — this session)
+
+- `pyproject.toml`: added `"scipy>=1.10.0"` to `[project.optional-dependencies].dev` (one line).
+- `requirements.txt`: added `scipy>=1.10.0` under Development dependencies (one line).
+- `tests/test_repository_integrity.py`: added `test_scipy_is_an_explicit_dev_dependency` plus helpers `_optional_extra_mentions` and `_requirements_mentions`. The test asserts SciPy is declared with a version specifier in both the pyproject dev extra and requirements.txt. Rationale encoded in the docstring: the default pytest invocation runs doctests for every module and CLI tests for the mean-variance/walk-forward optimizers, both SciPy-backed; a minimal runtime-only install previously failed 8 default-suite tests, and relying on scikit-optimize as the only SciPy provider is fragile.
+- No library/source logic changes. Changes are uncommitted (no commit was made; the handoff convention forbids committing without approval).
+
+### Why (reproduced evidence)
+
+- Before the fix, in an env with runtime deps but no SciPy/scikit-optimize: `python3 -m pytest -q -m "not slow and not network"` -> 8 failed, 15724 passed, 345 skipped, 191 deselected. All 8 were SciPy/skopt-dependent (4 `TestMeanVarianceCli`, `walk_forward.WalkForwardOptimizer._create_optimizer` doctest, 3 `mean_variance.py` doctests).
+- `pip install -r requirements.txt` (the documented install, README:27) pulled scikit-optimize -> scipy and the full suite became green (16059 passed), but SciPy was implicit/transitive, not explicitly declared.
+- Minimal venv (`python3 -m venv` + `pip install -e . pytest`, runtime only): the 8 nodes -> 8 failed, 40 passed. Adding scipy alone fixed 7/8 but left 1 failing on missing scikit-optimize (`BayesianOptimizer requires scikit-optimize`); adding scikit-optimize too -> 48 passed. This confirms the residual minimal-install gap is the optional feature set, not a source bug.
+
+### What was actually verified
+
+- `python3 -m pytest -q -m "not slow and not network"` -> EXIT:0, **16060 passed, 18 skipped, 191 deselected** in 478.48s (baseline 16059 + 1 new guard test).
+- `python3 -m pytest -q -m slow` -> EXIT:0, **183 passed, 16086 deselected** in 316.07s.
+- `python3 -m pytest -q tests/test_repository_integrity.py` -> **59 passed** (before the guard/scipy install it was 55 passed + 3 skipped; the 3 skips were SciPy-dependent and resolved by the installed dev deps; +1 is the new test).
+- `python3 -m ruff check tests/test_repository_integrity.py` -> All checks passed; `python3 -m black --check` -> formatted; `python3 -m mypy quant_trading tests` -> Success: no issues in 184 source files.
+- Negative check (guard is real): temporarily removed `scipy` from requirements.txt and from the pyproject dev array; the new test failed in both cases; restored both and it passed. `git diff` shows only the intended additions (+1 pyproject, +1 requirements, +54 test file).
+- Clean-venv evidence: runtime-only install -> 8 failed/40 passed; runtime-only + scikit-optimize -> 48 passed for the previously failing nodes.
+
+### What remains unresolved
+
+- The residual minimal-install gap: `pip install -e .` alone (no dev extras) still fails the 8 SciPy/scikit-optimize-dependent default-suite tests by design. Decision task (below) — either promote SciPy/scikit-optimize to core dependencies or document that the default suite requires dev extras.
+- The sandbox initially missing dev deps is environmental; `pip install -r requirements.txt` restores green.
+
+### Precise next task
+
+1. Decide and implement the supported-install contract for SciPy/scikit-optimize: if bare `pip install -e .` + default `pytest` is a supported workflow, promote `scipy` (and the `bayesian`/scikit-optimize path) to core dependencies in pyproject/requirements and remove or keep the optional ImportError path as defense, then rerun the full default suite in a clean runtime-only venv (expect green). If not, add an explicit README/integrity statement that the default suite requires dev extras, keep the current declaration + guard, and stop. Do not make either change without this decision; the current optional-design fix is intact and verified.
+2. Otherwise accept the green state. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. Do not re-open SuperTrend/KAMA vectorization; do not touch lrc/ker/ema library logic absent a reproduced regression.
+
+### Approaches already failed / do not repeat
+
+- Treating the 8 failures as a source regression: they were missing optional dev deps, not logic. Do not "fix" them by editing mean_variance/walk_forward logic or doctests.
+- Regenerating `baseline.json`, adding CI/workflows, or committing without approval.
+- SuperTrend/KAMA vectorization without an exactly-equivalent formulation; CCI vectorization; per-module `--cov` (environmental numpy collection error).
+- Re-installing/overwriting the environment blindly: `pip install -r requirements.txt` is the documented recovery, but record evidence rather than assuming green.
+
+### Evidence/constraints
+
+- Actual checkout HEAD: `08dcfb6` (single squashed commit); older ids in this file do not exist. Working tree changes are uncommitted: `pyproject.toml` (+1), `requirements.txt` (+1), `tests/test_repository_integrity.py` (+54), `HANDOFF_NEXT_AGENT.md` (doc).
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, scipy 1.18.1, scikit-learn 1.10.0, hypothesis 6.177.3 after installing requirements.
+- Re-run: `python3 -m pytest -q -m "not slow and not network"`; slow: `python3 -m pytest -q -m slow`; integrity: `python3 -m pytest -q tests/test_repository_integrity.py`; lint: `python3 -m ruff check quant_trading tests benchmarks examples`; types: `python3 -m mypy quant_trading tests`.

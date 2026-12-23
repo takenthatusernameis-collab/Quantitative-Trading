@@ -12,6 +12,7 @@ hypothesis>=6.0.0
 black>=26.0.0,<27
 ruff>=0.1.0
 mypy>=1.0.0
+scipy>=1.10.0
 pandas-stubs>=2.3,<3
 types-requests>=2.31.0
 types-PyYAML>=6.0
