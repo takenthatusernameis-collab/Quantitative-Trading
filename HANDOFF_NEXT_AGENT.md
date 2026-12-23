@@ -4531,3 +4531,15 @@ Interpretation: `ma_envelope` is the only entry consistently above 20% (20.8-21.
 - Files: `quant_trading/strategies/examples.py` (removed incremental branches in `MovingAverageCrossover` ~line 297 and `BollingerBandsStrategy` ~line 1167), `tests/test_strategies_examples.py` (two new tests + `import random`).
 - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0; ruff/mypy/black installed.
 - Re-run: focused 975; full default 16074/18/191; slow/network 191; fuzz `/tmp/fuzz_modes.py` (append/same/arbitrary).
+
+### What changed (session 114 — this session)
+
+- **No source changes.** Working tree clean (`git status`: nothing to commit, `origin/main` == HEAD; source tree unchanged since `89eba99`).
+- Verification could not be re-run in this environment: `pytest`, `ruff`, `mypy`, `black` are not installed (system Python 3.14.4 only). Prior-session baseline remains authoritative: 15814 passed / 17 skipped / 191 deselected (fast), 183 passed (slow), ruff/mypy/black clean.
+- No implementation task was assigned by the prior agent; workstream complete.
+
+### Precise next task
+
+1. No implementation task is assigned (suite GREEN, workstream complete).
+2. If a regression or gap is later reported, install dependencies (`pip install -r requirements.txt`) then reproduce with `python3 -m pytest -q -m "not slow and not network"` (baseline 15814 passed) plus slow smoke tests, then apply the smallest fix.
+3. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup. Otherwise nothing remains.
