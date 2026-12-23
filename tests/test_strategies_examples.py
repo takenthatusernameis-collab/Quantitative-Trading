@@ -1,5 +1,6 @@
 """Tests for example trading strategies."""
 
+import random
 from typing import Any, cast
 
 import numpy as np
@@ -801,6 +802,40 @@ class TestMovingAverageCrossover:
         assert len(signals_full) >= 0
         assert isinstance(signals_inc, list)
 
+    def test_incremental_matches_full_after_arbitrary_replacement(self) -> None:
+        """Replacing history with length n-1 must not corrupt incremental sums.
+
+        The incremental path used to assume the new series was the previous
+        series plus one bar. Replacing the history with a different series of
+        length n-1 (or appending after such a replacement) left stale sums and
+        emitted wrong signals. Every result must equal a fresh cold start.
+        """
+        strategy = MovingAverageCrossover(fast_period=2, slow_period=3)
+        rng = random.Random(20261223)
+        closes = [rng.uniform(1.0, 100.0) for _ in range(6)]
+        for _ in range(300):
+            op = rng.random()
+            if op < 0.40:
+                closes.append(rng.uniform(1.0, 100.0))
+            elif op < 0.55 and len(closes) > 3:
+                closes.pop(0)
+            elif op < 0.80:
+                closes = [rng.uniform(1.0, 100.0) for _ in range(rng.randint(3, 12))]
+            else:
+                closes = closes[-rng.randint(1, min(5, len(closes))) :] + [
+                    rng.uniform(1.0, 100.0) for _ in range(rng.randint(0, 3))
+                ]
+            if len(closes) < 3:
+                continue
+            df = ohlcv_from_closes("AAA", closes)
+            expected = MovingAverageCrossover(fast_period=2, slow_period=3).generate_signals(
+                {"AAA": df}
+            )
+            actual = strategy.generate_signals({"AAA": df})
+            assert [(s.action, s.price, s.timestamp, s.metadata) for s in actual] == [
+                (s.action, s.price, s.timestamp, s.metadata) for s in expected
+            ]
+
     def test_generate_signals_skips_when_fast_ma_nan(self) -> None:
         """Skip when fast_ma is NaN."""
         strategy = MovingAverageCrossover(fast_period=2, slow_period=3)
@@ -1224,6 +1259,38 @@ class TestBollingerBandsStrategy:
             {"AAPL": ohlcv_from_closes("AAPL", [100.0, 101.0], high_factor=1.001, low_factor=0.999)}
         )
         assert signals == []
+
+    def test_incremental_matches_full_after_arbitrary_replacement(self) -> None:
+        """Replacing history with length n-1 must not corrupt band windows.
+
+        The incremental path used to assume the new series was the previous
+        series plus one bar. Replacing the history with a different series of
+        length n-1 (or appending after such a replacement) left stale sums and
+        emitted wrong bands/signals. Every result must equal a fresh cold start.
+        """
+        strategy = BollingerBandsStrategy(period=2, std_dev=2.0)
+        rng = random.Random(20261224)
+        closes = [rng.uniform(1.0, 100.0) for _ in range(6)]
+        for _ in range(300):
+            op = rng.random()
+            if op < 0.40:
+                closes.append(rng.uniform(1.0, 100.0))
+            elif op < 0.55 and len(closes) > 2:
+                closes.pop(0)
+            elif op < 0.80:
+                closes = [rng.uniform(1.0, 100.0) for _ in range(rng.randint(2, 12))]
+            else:
+                closes = closes[-rng.randint(1, min(5, len(closes))) :] + [
+                    rng.uniform(1.0, 100.0) for _ in range(rng.randint(0, 3))
+                ]
+            if len(closes) < 2:
+                continue
+            df = ohlcv_from_closes("AAA", closes)
+            expected = BollingerBandsStrategy(period=2, std_dev=2.0).generate_signals({"AAA": df})
+            actual = strategy.generate_signals({"AAA": df})
+            assert [(s.action, s.price, s.timestamp, s.metadata) for s in actual] == [
+                (s.action, s.price, s.timestamp, s.metadata) for s in expected
+            ]
 
     def test_generate_signals_band_touch(self) -> None:
         """Test generate_signals detects band touches."""

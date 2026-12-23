@@ -1,9 +1,10 @@
 ## CURRENT STATE — READ THIS FIRST (supersedes all older session blocks below)
 
-- Source base: `8741d07` (HEAD is `c8973ca`, a handoff-doc-only commit on top of `e237dbf`; `origin/main` == HEAD; working tree clean apart from this handoff entry). Both prior tasks are committed: (a) the `DEFAULT_NOISE_FLOOR_S` noise-floor fix wired into `benchmarks/strategy_benchmarks.py::compare_results` plus regression tests in `tests/test_strategy_benchmarks.py` (committed `b11a1d8`), and (b) the same-length O(period) fast path for `ma`/`bb` with equivalence/determinism tests in `quant_trading/strategies/examples.py`, `tests/test_helpers.py`, `tests/test_strategy_ma.py`, `tests/test_strategy_bb.py` (committed `8741d07`). No uncommitted source changes remain. Inspect `git status`/`git diff` rather than trusting older commit references.
+- Source base: `8741d07` (the last source commit). HEAD is `80715fb`, a handoff-doc-only commit; `origin/main` == `80715fb`. The working tree has uncommitted source + test changes from this session (the incremental-state fix and its regression tests); see the new bullet below and the appended session block. Both prior tasks are committed: (a) the `DEFAULT_NOISE_FLOOR_S` noise-floor fix wired into `benchmarks/strategy_benchmarks.py::compare_results` plus regression tests in `tests/test_strategy_benchmarks.py` (committed `b11a1d8`), and (b) the same-length O(period) fast path for `ma`/`bb` with equivalence/determinism tests in `quant_trading/strategies/examples.py`, `tests/test_helpers.py`, `tests/test_strategy_ma.py`, `tests/test_strategy_bb.py` (committed `8741d07`). Inspect `git status`/`git diff` rather than trusting older commit references.
 - The EMA drift recorded in older blocks is already resolved in source and tests: `examples/cli.py` resolves EMA periods as dedicated > shared > class default (12/26), and `tests/test_cli.py::test_ema_period_help_distinguishes_shared_and_dedicated_defaults` (line 291) plus the integrity guards at `tests/test_repository_integrity.py:1109-1155` lock it. Do not re-open that cleanup.
 - SuperTrend duplicate-timestamp and ADX duplicate-timestamp regressions are fixed and covered (`tests/test_strategy_supertrend.py:194`, `tests/test_strategy_adx.py:90`).
 - Two non-speculative changes are implemented and verified: (a) wired the already-present `DEFAULT_NOISE_FLOOR_S = 2e-6` into `benchmarks/strategy_benchmarks.py::compare_results` so sub-microsecond timing differences report OK instead of false regressions, with regression tests in `tests/test_strategy_benchmarks.py` (committed in `b11a1d8`); and (b) an exact-equivalence same-length fast path for `ma`/`bb` that recomputes only the last one/two windows instead of O(n) rolling on repeated full-data calls, using shared cold-start/fast helpers so repeated calls stay bitwise identical (fixes the determinism test). (b) is committed in `8741d07`; the working tree was clean at `979542a`. Do not invent speculative changes beyond these.
+- This session (2026-12-23) fixed a pre-existing incremental-state bug found by fuzzing the new fast path: `MovingAverageCrossover` and `BollingerBandsStrategy` treated any length-`n-1` input as the previous series plus one appended bar, so replacing history with a different series of length `n-1` corrupted rolling sums and emitted wrong moving averages/bands/signals. Removed the incremental `n-1` branches so both strategies always use the exact O(window) `_ma_last_two_windows`/`_bb_last_window` helpers (history-independent). Regression tests `test_incremental_matches_full_after_arbitrary_replacement` (one per strategy) fail on parent `b11a1d8` and pass on the fixed tree. Verified: focused 975 passed; full default 16074 passed/18 skipped/191 deselected; slow/network 191 passed; fuzz append/same/arbitrary 0 mismatches; ruff/mypy/black clean; regression tests fail on parent `b11a1d8` and pass on the fixed tree. See the appended session block.
 - Latest refresh (independent re-verification, 2026-12-23): full default `python3 -m pytest -q` -> EXIT:0, **16072 passed, 18 skipped, 191 deselected** in 668.50s; `-m "slow or network"` -> EXIT:0, **191 passed** in 474.59s; focused set -> **816 passed** in 28.26s; ruff/mypy/black clean. Benchmark: `ma` IMPROVEMENT ~24-27% and `bb` ~68-69% consistently across 3 comparator runs; `ma_envelope` is the only consistently >20% entry (20.8-21.1%, boundary), while `eom`/`dpo`/`force_index` appear intermittently (20.1-22.4%) and most strategies run 15-20% slower than the stale baseline, i.e. a machine/baseline shift, not a specific regression; `ema` is 19.9% (within threshold). See the LATEST REFRESH block at the end for full evidence. Do NOT regenerate `baseline.json` (machine-specific, non-durable).
 
 ### Verified in this session (2026-12-22, Kilo)
@@ -18,9 +19,10 @@
 
 ### Precise next task
 
-1. Both prior tasks are implemented, committed, and verified (HEAD `8741d07`, working tree clean). No implementation task remains: suite GREEN, workstream complete. Accept the green state and stop; do not invent speculative changes.
-2. Do NOT regenerate `baseline.json` (machine-specific, non-durable) and do NOT re-touch `ema`/`ma_envelope` without a consistent, reproduced regression: their ~20-23% deltas vs the stale baseline are borderline and flagged inconsistently across runs (one full comparator run exited 0). Do not re-touch lrc/ker or vectorize SuperTrend/KAMA/CCI without a reproduced regression and a concrete exactly-equivalent formulation; do not change the walk-forward zero-trade exit-0+warning behavior without explicit product approval.
-3. Otherwise accept the green state (full default suite passed; slow/network passed) and stop.
+1. The prior fast-path task is implemented and verified; this session additionally fixed a pre-existing incremental-state bug in `ma`/`bb` (length-`n-1` inputs that were not appends corrupted rolling sums) and added regression tests. The working tree has uncommitted source + test changes (`quant_trading/strategies/examples.py`, `tests/test_strategies_examples.py`); review and commit them only if explicitly authorized (repo rule: no commits without approval). Do not revert the fix.
+2. The slow/network suite is green (191 passed), so the work is complete. Optional follow-up only with a reproduced failure: the same length-`n-1` append assumption exists in `RSIStrategy`'s `_rsi_state` path (`quant_trading/strategies/examples.py:894`); a quick fuzz did not reproduce a signal difference, so it was not changed.
+3. Do NOT regenerate `baseline.json` (machine-specific, non-durable) and do NOT re-touch `ema`/`ma_envelope` without a consistent, reproduced regression: their ~20-23% deltas vs the stale baseline are borderline and flagged inconsistently across runs (one full comparator run exited 0). Do not re-touch lrc/ker or vectorize SuperTrend/KAMA/CCI without a reproduced regression and a concrete exactly-equivalent formulation; do not change the walk-forward zero-trade exit-0+warning behavior without explicit product approval.
+4. Do NOT re-add an incremental `n-1` path that assumes the input is the previous series plus one bar; that was the root cause of this session's bug. If an O(1) incremental path is desired, verify the append explicitly or use the history-independent helper.
 
 ### Approaches already failed / do not repeat
 
@@ -4478,3 +4480,54 @@ Interpretation: `ma_envelope` is the only entry consistently above 20% (20.8-21.
 - `python3 -m mypy quant_trading` -> Success: no issues in 44 source files.
 - `python3 -m black --check quant_trading examples` -> 121 files unchanged.
 - Green state confirmed; no implementation task remains, no source change needed. Accept green state and stop; do not invent speculative changes. Next task per handoff: none warranted; only act if a regression/gap is later reported (reproduce with full pytest, then smallest fix + rerun ruff/mypy/black).
+
+---
+
+## Session 2026-12-23 (Kilo) — fixed pre-existing incremental-state bug in ma/bb
+
+### What changed
+
+- `quant_trading/strategies/examples.py`: removed the `n - 1` incremental branches in `MovingAverageCrossover.generate_signals` (~line 297) and `BollingerBandsStrategy.generate_signals` (~line 1167). Both now always compute the current and previous windows with the exact, history-independent helpers `_ma_last_two_windows` / `_bb_last_window` (O(fast+slow) / O(period)). The removed branches assumed the length-`n-1` input was the previous series plus one appended bar; when a caller replaced history with a different series of length `n-1`, the running sums subtracted the wrong element, producing negative/incorrect moving averages and wrong signals (reproduced on parent `b11a1d8`).
+- `tests/test_strategies_examples.py`: added `test_incremental_matches_full_after_arbitrary_replacement` to `TestMovingAverageCrossover` and `TestBollingerBandsStrategy` (plus `import random`). Each replays a seeded sequence of appends/truncations/replacements (including length-`n-1` replacements) through a stateful strategy and compares every result to a fresh cold-start instance. Both tests fail on parent `b11a1d8` and pass on the fixed tree.
+
+### Evidence / root cause
+
+- Fuzz vs a fresh full-recompute reference: append-only 1600/1600 OK, same-length replay 1600/1600 OK, arbitrary replacements 428/428 OK after the fix (0 mismatches). Before the fix, arbitrary mode produced 10 mismatches for MA(2,3) etc., including wrong MAs and missing/extra signals; the identical mismatches appeared on parent `b11a1d8`, confirming they are pre-existing and not introduced by the `8741d07` fast path.
+- The `8741d07` fast path itself was clean for append-only and same-length replay; the bug was the untouched incremental `n-1` branch it left in place.
+- Regression tests on parent `b11a1d8`: 2 failed; on the fixed tree: 2 passed. The parent failures were last-bit differences in the incremental sums/signals, which the history-independent helper eliminates.
+
+### What was actually verified (this session)
+
+- Focused: `python3 -m pytest -q tests/test_strategies_examples.py tests/test_strategy_ma.py tests/test_strategy_bb.py tests/test_helpers.py tests/test_repository_integrity.py` -> EXIT:0, **975 passed** in 32.43s (includes the 2 new tests and the black/integrity guards).
+- Full default: `python3 -m pytest -q` -> EXIT:0, **16074 passed, 18 skipped, 191 deselected** in 705.89s (baseline 16072 + 2 new tests).
+- Slow/network: `python3 -m pytest -q -m "slow or network"` -> EXIT:0, **191 passed**, 16092 deselected in 512.99s.
+- Fuzz (post-fix, tolerance 1e-9): append 1600 checked/0 mismatches, same-length 1600/0, arbitrary 428/0 (MA + BB).
+- `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- `python3 -m mypy quant_trading` -> Success: no issues in 44 source files.
+- `python3 -m black --check quant_trading examples` -> 121 files unchanged; `black` reformatted the new test file (no semantic change).
+- Regression tests: 2 failed on parent `b11a1d8`, 2 passed on the fixed tree.
+
+### What remains unresolved / risks
+
+- The same length-`n-1` append assumption exists in `RSIStrategy`'s `_rsi_state` path (`quant_trading/strategies/examples.py:894`); a quick fuzz did not reproduce a signal difference, so it was not changed. If a follow-up fuzz reproduces a mismatch, apply the same history-independent helper/fallback treatment there.
+- The source fix and tests are uncommitted (repo rule: no commits without explicit approval). The next agent must inspect `git diff` and commit only if authorized.
+- The pre-existing benchmark comparator exit 1 / stale `baseline.json` issue is unchanged and out of scope; do not regenerate the baseline.
+
+### Approaches already failed / do not repeat
+
+- Do NOT re-add an incremental `n-1` path that assumes the input is the previous series plus one bar; it is the root cause of this bug. If an O(1) incremental path is desired, verify the append explicitly or use the history-independent helper.
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a reproduced regression and a concrete exactly-equivalent formulation.
+
+### Precise next task
+
+1. Review `git diff` for the uncommitted `ma`/`bb` incremental-state fix and the two regression tests; commit them only if the operator authorizes a commit (otherwise leave them uncommitted for the next agent).
+2. If a follow-up is desired, fuzz `RSIStrategy` (and any other strategy with an `n - 1` incremental branch, e.g. `quant_trading/strategies/examples.py:894`) against a fresh cold-start reference with arbitrary replacements; only change it if a concrete mismatch is reproduced, using the same history-independent helper approach.
+3. Re-run the focused set and, if source changes are made, the full default + slow/network suites before handing off.
+
+### Evidence/constraints
+
+- Source base: `8741d07`; HEAD `80715fb` (handoff-only); `origin/main` == HEAD; working tree has the uncommitted fix + tests (see `git status`/`git diff`).
+- Files: `quant_trading/strategies/examples.py` (removed incremental branches in `MovingAverageCrossover` ~line 297 and `BollingerBandsStrategy` ~line 1167), `tests/test_strategies_examples.py` (two new tests + `import random`).
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0; ruff/mypy/black installed.
+- Re-run: focused 975; full default 16074/18/191; slow/network 191; fuzz `/tmp/fuzz_modes.py` (append/same/arbitrary).

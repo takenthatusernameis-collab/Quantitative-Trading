@@ -292,46 +292,6 @@ class MovingAverageCrossover(Strategy):
                     "fast_current": fast_current,
                     "slow_current": slow_current,
                 }
-            elif (
-                state is not None
-                and state.get("n") == n - 1
-                and "fast_sum" in state
-                and "slow_sum" in state
-            ):
-                # Incremental update
-                # Remove oldest values leaving window if they exist
-                fast_old = (
-                    float(close.iloc[n - 1 - self.fast_period])
-                    if n - 1 - self.fast_period >= 0
-                    else None
-                )
-                slow_old = (
-                    float(close.iloc[n - 1 - self.slow_period])
-                    if n - 1 - self.slow_period >= 0
-                    else None
-                )
-                curr_close = float(close.iloc[-1])
-                fast_sum = state["fast_sum"]
-                slow_sum = state["slow_sum"]
-                if fast_old is not None and (n - 1) >= self.fast_period:  # had full window
-                    fast_sum = fast_sum - fast_old + curr_close
-                else:
-                    fast_sum = fast_sum + curr_close  # window still growing
-                if slow_old is not None and (n - 1) >= self.slow_period:
-                    slow_sum = slow_sum - slow_old + curr_close
-                else:
-                    slow_sum = slow_sum + curr_close
-                fast_current = fast_sum / self.fast_period if self.fast_period > 0 else curr_close
-                slow_current = slow_sum / self.slow_period if self.slow_period > 0 else curr_close
-                fast_prev = state.get("fast_current")
-                slow_prev = state.get("slow_current")
-                self._ma_state[symbol] = {
-                    "n": n,
-                    "fast_sum": fast_sum,
-                    "slow_sum": slow_sum,
-                    "fast_current": fast_current,
-                    "slow_current": slow_current,
-                }
             else:
                 fast_sum, slow_sum, fast_prev, slow_prev, fast_current, slow_current = (
                     self._ma_last_two_windows(close, n)
@@ -1164,42 +1124,6 @@ class BollingerBandsStrategy(Strategy):
                     "sum": s_sum,
                     "sumsq": s_sumsq,
                 }
-            elif state is not None and state.get("n") == n - 1:
-                last_closes = state["last_closes"]
-                s_sum = state["sum"]
-                s_sumsq = state["sumsq"]
-                curr_close = float(close.iloc[-1])
-                last_closes.append(curr_close)
-                s_sum += curr_close
-                s_sumsq += curr_close * curr_close
-                if len(last_closes) > self.period:
-                    old_val = last_closes.pop(0)
-                    s_sum -= old_val
-                    s_sumsq -= old_val * old_val
-                sma_val = s_sum / self.period
-                if self.period < 2:
-                    # A one-bar window has no dispersion (pandas rolling(1).std()
-                    # is NaN); keep bands NaN so the bar is skipped, matching
-                    # the full-recompute branch.
-                    std_val = float("nan")
-                else:
-                    var = (s_sumsq - (s_sum * s_sum) / self.period) / (self.period - 1)
-                    if var < 0:
-                        var = 0.0
-                    std_val = var**0.5
-                self._bb_state[symbol] = {
-                    "n": n,
-                    "last_closes": last_closes,
-                    "sum": s_sum,
-                    "sumsq": s_sumsq,
-                }
-                current_sma = sma_val
-                current_std = std_val
-                current_price = curr_close
-                upper_band_val = current_sma + (current_std * self.std_dev)
-                lower_band_val = current_sma - (current_std * self.std_dev)
-                current_upper = upper_band_val
-                current_lower = lower_band_val
             else:
                 current_sma, current_std, last_closes, s_sum, s_sumsq = self._bb_last_window(close)
                 current_price = float(close.iloc[-1])
