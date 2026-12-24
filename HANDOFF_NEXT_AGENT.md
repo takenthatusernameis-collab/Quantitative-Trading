@@ -5323,3 +5323,13 @@ This appended block is authoritative for current state; older blocks (including 
   3. Only if the orchestrator explicitly approves a direct-strategy input contract: implement a shared validation layer that mirrors `_prepare_market_data` for direct `generate_signals` calls, update the intentional missing-volume/non-numeric tests deliberately, and rerun the full suites; otherwise do not change that behavior.
   4. Re-run the clean-venv packaging test after any packaging/dependency change: `/tmp/kvenv_pkg_fix/bin/python -m pytest -q -m slow tests/test_packaging.py::TestWheelContents` (expect 1 passed) and `pytest -q tests/test_packaging.py` (expect 11 passed).
 - **Evidence/constraints:** HEAD `1237c7723c65ebfdafd6a7655a3d97f2018a84fb` == `origin/main`; working tree clean before this entry; this entry is the only uncommitted modification (not committed, per no-explicit-approval rule). Source identical to `4845cec`/`d4fec71`/`f922c3f`; `git diff 4845cec HEAD` is doc-only. Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy/black available. `/tmp/kvenv_pkg_fix` exists; `/tmp/fuzz_edges.py` is the broad fuzz harness (run with `PYTHONPATH=.`).
+
+### What changed (session 115 — this session)
+
+- **No source changes.** Working tree clean (`git status`: nothing to commit; `origin/main` == HEAD; source tree unchanged). Independently re-verified baseline: ruff clean, mypy clean, focused tests 772 passed.
+
+### Precise next task
+
+1. No implementation task is assigned (suite GREEN, workstream complete).
+2. If a regression or gap is later reported, reproduce first, then apply smallest fix.
+3. Optional: profile SuperTrend/KAMA for exactly-equivalent speedup only if a concrete formulation is proposed.
