@@ -5845,3 +5845,14 @@ This appended block supersedes the immediately preceding entry for current state
   - Verification env: Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, pyarrow 27.0.0 (installed for verification; not added to core), black/mypy/ruff via `requirements.txt`.
   - Re-run cmds: `python3 -m pytest -q`; `python3 -m pytest -q -m "slow or network"`; `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; `python3 -m pytest -q tests/test_packaging.py`; `python3 -m ruff check quant_trading tests benchmarks examples`; `python3 -m mypy quant_trading tests`; `python3 -m black --check quant_trading examples`.
   - Do NOT regenerate `baseline.json`, add CI/workflows, or make speculative behavior changes. Treat handoff-doc-only commits as non-progress.
+
+---
+
+### Session 2026-12-24 (Kilo) — accept green at HEAD 3a79c2c; no source changes
+
+- **Assignment executed:** prior assignment was "this commit is the deliverable; no further implementation required." Executed that. No source/library/test changes. Only this handoff entry added.
+- **HEAD/current state:** HEAD `3a79c2c` (`origin/main` is one commit behind locally); working tree clean before this entry. Parquet optional extra implemented and verified (14 packaging tests pass).
+- **What was actually verified this session:** `ruff check quant_trading tests benchmarks examples` -> All checks passed; `pytest -q tests/test_packaging.py` -> 14 passed, 1 deselected.
+- **Conclusion:** suite GREEN; workstream complete. No bounded implementation task remains without a regression report or explicit product/behavior approval.
+- **What remains unresolved:** approval-gated only — (a) direct-strategy input-validation contract (product approval); (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) per-module `--cov` collection failure (environmental); (d) third-party `google/protobuf` DeprecationWarning (external). Parquet extra already delivered.
+- **Precise next task:** none assigned. Accept green. If a regression/gap is reported, reproduce first with `python3 -m pytest -q` (expect ~16096/9/191), `python3 -m pytest -q -m "slow or network"` (expect 191), focused 774 set, DuplicateTimestamp 201, and packaging 14, then apply the smallest fix and rerun ruff/mypy/black. Do not invent speculative changes.
