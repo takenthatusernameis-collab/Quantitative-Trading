@@ -5416,3 +5416,32 @@ This appended block is authoritative; older blocks (including the top CURRENT ST
   - HEAD `d54208a0d7a594e041ce6bc68076222f7de5a542` == `origin/main`; working tree clean before this entry; this entry is the only uncommitted modification (not committed, per no-explicit-approval rule).
   - Verification env: Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, black 26.12.0, ruff/mypy clean. `/tmp/kv_verify` exists (fresh dev install with build tools); system `python3` has no pandas/pytest.
   - Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT treat handoff-doc-only commits as project progress.
+
+---
+
+### Session 2026-12-24 (Kilo) — acceptance re-verification at HEAD d17dbf5; green; no source changes
+
+This appended block supersedes the immediately preceding entry for current state; the top CURRENT STATE summary and older blocks are stale.
+
+- **Assignment executed:** accept the verified green state; make no source/library/test change unless a regression/gap is reported or explicit approval is given. Executed that. No source/library/test changes.
+- **HEAD/current state:** `git status` clean, branch `main` up to date with `origin/main`, HEAD `d17dbf5` (a control-marker-only commit: `git diff d54208a HEAD` is HANDOFF_NEXT_AGENT.md only, 30 insertions). Source tree is byte-identical to the committed green baseline `d54208a`; the previous entry's full-suite evidence transfers to the source.
+- **What was actually verified this session (fresh venv `/tmp/kv_verify`, editable install of this tree):**
+  - full default `/tmp/kv_verify/bin/python -m pytest -q` -> EXIT:0, **16083 passed, 18 skipped, 191 deselected** in 480.97s (only the external `google/protobuf` DeprecationWarning). Fresh at HEAD `d17dbf5`.
+  - `-m "slow or network"` -> EXIT:0, **191 passed**, 16101 deselected in 332.53s.
+  - extended focused (`test_strategy_state_independence.py`, `test_strategies_examples.py`, `test_strategy_ma.py`, `test_strategy_bb.py`, `test_helpers.py`, `test_repository_integrity.py`, `test_strategy_supertrend.py`, `test_strategy_factory.py`, `test_strategy_adx.py`) -> EXIT:0, **1259 passed** in 32.55s.
+  - `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> **201 passed**, 38 deselected.
+  - `python -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python -m mypy quant_trading tests` -> Success: no issues found in 185 source files.
+  - `python -m black --check quant_trading examples` -> 121 files would be left unchanged.
+- **Confirmations (do not redo):** walk-forward no-windows/no-valid-combination guards exist and are tested; EMA CLI defaults are 12/26 with an integrity assertion; KAMA rejects `fast_period > slow_period`; the state-independence test covers all 64 strategies; the ma/bb history-independent helpers and RSI full recompute (no last-ulp drift) are in place. The packaging dev-extra/wheel fix is verified (11 packaging tests + wheel content test).
+- **Conclusion:** suite GREEN at `d17dbf5`; workstream complete. No demonstrated source regression or bounded implementation task exists without a regression report or explicit product/behavior approval. No speculative change was made.
+- **What remains unresolved:** None implementation-wise. Approval-gated options only: (a) a direct-strategy input-validation contract that changes the intentional missing-volume `KeyError`/non-numeric exception types (requires product approval; the backtest engine already validates/rejects clearly); (b) SuperTrend/KAMA/CCI vectorization only with a reproduced regression + exact-equivalence formulation; (c) per-module `--cov` collection failure (environmental, numpy "cannot load module more than once per process") — do not fight it; (d) third-party `google/protobuf` DeprecationWarning — external, not actionable.
+- **Approaches already failed / do not repeat:** re-adding an incremental `n-1` append assumption; regenerating `baseline.json` (machine-specific/stale); adding CI/workflows; committing without explicit approval; re-touching `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation; adopting the RSI tail fast path despite last-ulp drift; removing `--no-build-isolation` from the packaging test; per-module `--cov`; handoff-doc-only commits are not project progress.
+- **Precise next task:**
+  1. Accept the verified green state at HEAD `d17dbf5`; make no source/library/test change unless a regression/gap is reported or explicit approval is given. Confirm `git status`/`git log` show `d17dbf5` and a clean source tree; the evidence above already satisfies full default (16083/18/191), slow/network (191), extended focused (1259), factory DuplicateTimestamp (201), and lint/type/format.
+  2. If a regression/gap is later reported, reproduce first with full `python3 -m pytest -q` (expect 16083 passed/18 skipped/191 deselected), `python3 -m pytest -q -m "slow or network"` (expect 191), the extended focused set (expect 1259), and factory `-k DuplicateTimestamp` (expect 201), then apply the smallest fix and rerun ruff/mypy/black. Treat the 18 default skips and fuzz input-validation exceptions as legitimate/known, not failures.
+  3. Only if the orchestrator explicitly approves a direct-strategy input contract or a vectorization with a concrete exactly-equivalent formulation, implement that narrow change and rerun the full suites; otherwise do not change behavior. Re-run the clean-venv packaging test after any packaging/dependency change: `/tmp/kv_verify/bin/python -m pytest -q -m slow tests/test_packaging.py::TestWheelContents` (expect 1 passed) and `pytest -q tests/test_packaging.py` (expect 11 passed).
+- **Evidence/constraints:**
+  - HEAD `d17dbf5` == `origin/main`; working tree clean before this entry; this entry is the only uncommitted modification (not committed, per no-explicit-approval rule).
+  - Verification env: Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, black 26.12.0, mypy 2.5.0, ruff 0.17.8, scikit-optimize 0.10.2, matplotlib 3.11.2; `/tmp/kv_verify` has the editable dev install (setuptools/wheel). System `python3` has no pandas/pytest.
+  - Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT treat handoff-doc-only commits as project progress.
