@@ -5765,3 +5765,10 @@ This appended block supersedes the immediately preceding entry for current state
   - HEAD `0fae1db` == `origin/main`; working tree clean before this entry; this entry is uncommitted (no commit without explicit approval). If committing follows the established kilo-autonomous pattern, commit this doc entry only and leave source untouched.
   - Verification env: Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, black 26.12.0, mypy 2.5.0, ruff 0.17.8.
   - Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT treat handoff-doc-only commits as project progress.
+
+### What changed (session 115 — this session)
+- **No source changes.** Working tree clean (`git status`: nothing to commit; HEAD `28bda44`; source tree unchanged). Independently re-verified baseline: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed** in 17.33s; ruff/mypy/black clean. No bounded implementation task remains; suite GREEN, workstream complete.
+
+### Precise next task
+1. No implementation task assigned (suite GREEN). If a regression or gap is later reported, reproduce first with `python3 -m pytest -q -m "not slow and not network"` plus slow example smoke tests, then apply smallest fix.
+2. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for exactly-equivalent speedup. Otherwise nothing remains.
