@@ -5109,3 +5109,32 @@ This appended block is authoritative for current state; older blocks (including 
   - Source base/content: single squashed import commit `707a13ba4f99ed6aa2c36fc1b6d69eaae00d9f45`; `origin/main` == HEAD; working tree clean except this uncommitted doc entry. The prior per-commit hashes in older handoff blocks are stale/nonexistent.
   - Verification env: Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, black 26.12.0, ruff/mypy clean. `/tmp/kvenv` (full dev install + setuptools/wheel) and `/tmp/kvenv_clean` (fresh dev install, build tools added manually for the passing rerun) exist. System `python3` has no pandas/pytest, so use `/tmp/kvenv/bin/python` or recreate the venv.
   - Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT re-add an incremental `n-1` append assumption or the RSI tail fast path. Do NOT treat control-marker-only commits as project progress.
+
+---
+
+### Session 2026-12-24 (Kilo) — implemented clean-venv packaging fix; full suite green; metadata uncommitted (no approval)
+
+This appended block is authoritative for current state; older blocks (including the top "CURRENT STATE" summary and the prior 2026-12-24 block committed as `b1ec049`) are superseded by this one.
+
+- **Assignment executed:** prior next-task #1 — add `setuptools>=61.0` and `wheel` to `[project.optional-dependencies].dev` in `pyproject.toml` and to the Development dependencies in `requirements.txt`, keeping them mirror-matched (`test_requirements_mirror_pyproject_core_and_dev` requires exact mapping equality), then verify in a fresh venv.
+- **What changed:** `pyproject.toml` dev list now includes `"setuptools>=61.0"` and `"wheel"`; `requirements.txt` Development dependencies now includes `setuptools>=61.0` and `wheel`. No source/library/test changes. The two metadata files plus this handoff entry are uncommitted (no explicit approval; prior convention).
+- **What was actually verified (clean venv `/tmp/kvenv_pkg_fix`):**
+  - Fresh venv initially lacked build tools: `/tmp/kvenv_pkg_fix/bin/python -c "import setuptools"` -> `ModuleNotFoundError` (reproduces the prior gap).
+  - `pip install -q -e ".[dev]"` -> INSTALL_OK; `import setuptools, wheel` -> setuptools 84.2.1, wheel 0.48.0, installed from the dev extra (not preinstalled).
+  - `pytest -q -m slow tests/test_packaging.py::TestWheelContents` -> EXIT:0, **1 passed** in 1.50s (previously failed with `pip._vendor.pyproject_hooks.BackendUnavailable: Cannot import 'setuptools.build_meta'` under `--no-build-isolation`).
+  - `pytest -q tests/test_packaging.py` -> EXIT:0, **11 passed** (requirements mirror included).
+  - Full default `pytest -q` -> EXIT:0, **16083 passed, 18 skipped, 191 deselected** in 715.22s (only external `google/protobuf` DeprecationWarning).
+  - `pytest -q -m "slow or network"` -> EXIT:0, **191 passed**, 16101 deselected in 500.12s.
+  - Extended focused set -> EXIT:0, **1259 passed** in 46.28s; factory `-k DuplicateTimestamp` -> **201 passed**, 38 deselected.
+  - `ruff check quant_trading tests benchmarks examples` -> All checks passed; `mypy quant_trading tests` -> no issues in 185 source files; `black --check quant_trading examples` -> 121 files unchanged.
+- **Conclusion:** clean-venv packaging gap closed; suite GREEN. No demonstrated source regression; workstream complete for the prior assignment. No bounded implementation task remains without a regression report or explicit product/behavior approval.
+- **What remains unresolved:** Only whether to commit the two metadata files (and this doc) — requires explicit approval. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without approval. Do NOT re-add an incremental `n-1` append assumption or the RSI tail fast path. Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation. Per-module `--cov` collection still fails environmentally (numpy "cannot load module more than once per process"); do not fight it.
+- **Approaches already failed / do not repeat:** re-adding an incremental `n-1` append assumption; regenerating `baseline.json`; adding CI/workflows; re-touching the listed strategies without a reproduced regression; per-module `--cov` (environmental); handoff-doc-only commits are not project progress. Removing `--no-build-isolation` from the packaging test was not needed and is not recommended (it would hide the environment gap instead of fixing the dev install).
+- **Precise next task:**
+  1. Accept the verified green state; the fix is in the working tree (`pyproject.toml`, `requirements.txt`). If the orchestrator approves committing, commit only these two metadata files (plus optionally this handoff doc) with a message like "Add build backend tools to dev dependencies"; otherwise leave them uncommitted and re-verify via the fresh-venv commands above.
+  2. If a regression/gap is later reported, reproduce first with full `pytest -q` (expect 16083/18/191), `-m "slow or network"` (expect 191), the extended focused set (expect 1259), and factory `-k DuplicateTimestamp` (expect 201), then apply the smallest fix and rerun ruff/mypy/black.
+  3. Re-run the clean-venv check if the packaging/test setup changes: recreate a venv, `pip install -e ".[dev]"`, then `pytest -q -m slow tests/test_packaging.py::TestWheelContents` (expect 1 passed).
+- **Evidence/constraints:**
+  - HEAD `b1ec049` (handoff-doc-only over the squashed source import `707a13b`); `origin/main` == HEAD. Working tree now has the two metadata modifications plus this uncommitted doc entry; `git status` shows `M pyproject.toml`, `M requirements.txt`, `M HANDOFF_NEXT_AGENT.md`.
+  - Fresh venv: `/tmp/kvenv_pkg_fix` (Python 3.14.4, project installed editable with dev extra).
+  - Do NOT treat handoff-doc-only commits as project progress.
