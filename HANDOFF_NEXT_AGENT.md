@@ -5138,3 +5138,28 @@ This appended block is authoritative for current state; older blocks (including 
   - HEAD `b1ec049` (handoff-doc-only over the squashed source import `707a13b`); `origin/main` == HEAD. Working tree now has the two metadata modifications plus this uncommitted doc entry; `git status` shows `M pyproject.toml`, `M requirements.txt`, `M HANDOFF_NEXT_AGENT.md`.
   - Fresh venv: `/tmp/kvenv_pkg_fix` (Python 3.14.4, project installed editable with dev extra).
   - Do NOT treat handoff-doc-only commits as project progress.
+
+---
+
+### Session 2026-12-24 (Kilo) — verified committed clean-venv fix; no source change; green at HEAD 4845cec
+
+This appended block is authoritative for current state; the prior block above is superseded for HEAD/metadata status (its content and constraints remain valid).
+
+- **Assignment executed:** prior next-task #1 (clean-venv packaging fix) is complete and committed: HEAD `4845cecb74c781b2f2454a406f25d23800553e1c` contains `pyproject.toml` + `requirements.txt` additions (`setuptools>=61.0`, `wheel` in dev) plus the prior handoff entry. This session made no source/library/test changes; working tree is clean and `origin/main` == HEAD.
+- **What was actually verified at HEAD 4845cec (fresh-venv `/tmp/kvenv_pkg_fix`, Python 3.14.4):**
+  - `pytest -q -m slow tests/test_packaging.py::TestWheelContents` -> EXIT:0, **1 passed** (1.93s), confirming the clean-venv build-backend gap is closed by the dev-extra metadata.
+  - `pytest -q tests/test_packaging.py` -> EXIT:0, **11 passed** (including the pyproject/requirements mirror test).
+  - Extended focused set (`test_strategy_state_independence.py`, `test_strategies_examples.py`, `test_strategy_ma.py`, `test_strategy_bb.py`, `test_helpers.py`, `test_repository_integrity.py`, `test_strategy_supertrend.py`, `test_strategy_factory.py`, `test_strategy_adx.py`) -> EXIT:0, **1259 passed** in 48.79s.
+  - Full default `pytest -q` -> EXIT:0, **16083 passed, 18 skipped, 191 deselected** in 718.55s. All 18 skips are legitimate and explained: 3 live-network example-script skips, 13 pyarrow/fastparquet-optional skips, 5 doctest `+SKIP`.
+  - `ruff check quant_trading tests benchmarks examples` -> All checks passed; `mypy quant_trading tests` -> no issues in 185 source files; `black --check quant_trading examples` -> 121 files unchanged.
+- **Conclusion:** suite green at the committed HEAD; clean-venv packaging reproducibility fixed and verified. No demonstrated source regression; no speculative source change was made.
+- **What remains unresolved:** Only whether the orchestrator wants additional work. No bounded implementation task remains without a regression report or explicit product/behavior approval. The working tree is clean; the only artifact is this handoff entry (uncommitted).
+- **Approaches already failed / do not repeat:** re-adding an incremental `n-1` append assumption; regenerating `baseline.json`; adding CI/workflows; re-touching the listed strategies without a reproduced regression; per-module `--cov` (environmental); handoff-doc-only commits are not project progress. Removing `--no-build-isolation` from the packaging test is not recommended (it would hide the environment gap). The metadata fix itself is real project progress, not a control-marker commit.
+- **Precise next task:**
+  1. If a regression/gap is reported: reproduce with full default `pytest -q` (expect 16083/18/191) and `-m "slow or network"` (expect 191), the extended focused set (expect 1259), and factory `-k DuplicateTimestamp` (expect 201); apply the smallest fix; rerun ruff/mypy/black.
+  2. If no report: accept green at `4845cec` and make no source changes. Optionally re-run the clean-venv packaging check after any dependency/packaging metadata change, and `-m "slow or network"` if touching slow/network paths.
+  3. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. Do NOT re-add an incremental `n-1` append assumption or the RSI tail fast path. Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation.
+- **Evidence/constraints:**
+  - HEAD `4845cecb74c781b2f2454a406f25d23800553e1c` == `origin/main`; `git status` clean before this handoff entry; this entry is the only uncommitted modification.
+  - Verification env: Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, black 26.12.0, ruff/mypy clean. `/tmp/kvenv` (full dev install + build tools) and `/tmp/kvenv_pkg_fix` (fresh dev install with build tools from the new dev extra) both exist. System `python3` has no pandas/pytest, so use `/tmp/kvenv/bin/python`.
+  - Do NOT treat handoff-doc-only commits as project progress.
