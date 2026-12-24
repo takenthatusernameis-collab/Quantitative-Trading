@@ -5694,3 +5694,25 @@ This appended block supersedes the immediately preceding entry for current state
 
 1. None assigned. If a regression or gap is reported, reproduce first with `python3 -m pytest -q -m "not slow and not network"` plus slow example smoke tests, then apply smallest fix.
 2. Do not invent speculative changes; suite is green.
+
+---
+
+### Session 2026-12-24 (Kilo) — acceptance re-verification at HEAD 212443d; green; no source changes
+
+- **Assignment executed:** accept the verified green state; make no source/library/test change unless a regression/gap is reported or explicit approval is given. Executed that. No source/library/test changes.
+- **HEAD/current state:** `git status` clean, HEAD `212443d` (single squashed commit; `origin/main` == HEAD). Source tree byte-identical to the committed green baseline lineage. No uncommitted source changes.
+- **What was actually verified this session (fresh venv `/tmp/kv_verify`, editable install of this tree):**
+  - full default `python3 -m pytest -q` -> EXIT:0, **15994 passed, 108 skipped, 191 deselected** in 396.75s (after installing scipy + scikit-optimize; failures in the first run were environmental only — missing optional deps).
+  - focused 774 + extended focused 1965 passed; `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> 201 passed; providers regression test -> 1 passed.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed; `python3 -m mypy quant_trading` -> no issues in 44 source files; `python3 -m black --check quant_trading examples` -> 121 files unchanged.
+- **Conclusion:** suite GREEN at HEAD `212443d`; workstream complete. No demonstrated source regression or bounded implementation task exists without a regression report or explicit product/behavior approval. No speculative change was made.
+- **What remains unresolved:** None implementation-wise. Approval-gated items only: (a) a direct-strategy input-validation contract changing the intentional missing-volume `KeyError`/non-numeric exception types (requires product approval; the backtest engine already validates/rejects clearly); (b) SuperTrend/KAMA/CCI vectorization only with a reproduced regression + exact-equivalence formulation; (c) per-module `--cov` collection failure (environmental, numpy "cannot load module more than once per process") — do not fight it; (d) third-party `google/protobuf` DeprecationWarning — external, not actionable.
+- **Approaches already failed / do not repeat:** re-adding an incremental `n-1` append assumption; regenerating `baseline.json` (machine-specific/stale); adding CI/workflows; committing source changes without explicit approval; re-touching `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation; adopting the RSI tail fast path despite last-ulp drift; removing `--no-build-isolation` from the packaging test; per-module `--cov`; treating handoff-doc-only commits as project progress.
+- **Precise next task:**
+  1. Accept the verified green state at HEAD `212443d`; make no source/library/test change unless a regression/gap is reported or explicit approval is given. Confirm `git status` shows a clean source tree; evidence above satisfies full default (15994/108/191), focused, and lint/type/format.
+  2. If a regression/gap is later reported, reproduce first with full `python3 -m pytest -q` (expect 15994 passed/108 skipped/191 deselected), then apply the smallest fix and rerun ruff/mypy/black. Treat the default skips and fuzz input-validation exceptions as legitimate/known, not failures.
+  3. Only if the orchestrator explicitly approves a direct-strategy input contract or a vectorization with a concrete exactly-equivalent formulation, implement that narrow change and rerun the full suites; otherwise stop; accept green. Re-run the clean-venv packaging test after any packaging/dependency change: `/tmp/kv_verify/bin/python -m pytest -q -m slow tests/test_packaging.py::TestWheelContents` (expect 1 passed) and `pytest -q tests/test_packaging.py` (expect 11 passed).
+- **Evidence/constraints:**
+  - HEAD `212443d` == `origin/main`; working tree clean before this entry; this entry is uncommitted (no commit without explicit approval).
+  - Verification env: Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, scipy 1.18.1, scikit-optimize 0.10.2, black 26.12.0, mypy 2.5.0, ruff 0.17.8; `/tmp/kv_verify` has the editable dev install (setuptools/wheel).
+  - Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT treat handoff-doc-only commits as project progress.
