@@ -5220,3 +5220,12 @@ This appended block is authoritative for current state; older blocks (including 
   - Verification env: Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, black 26.12.0, ruff/mypy clean. `/tmp/kvenv_pkg_fix` (fresh dev install with build tools from the new dev extra) exists; system `python3` has pandas/numpy/pytest.
   - Fuzz harness: `/tmp/fuzz_edges.py` (run with `PYTHONPATH=.`), 1792 pairs, 0 history-dependence mismatches; 48 input-validation exceptions (missing volume column / non-numeric close), all expected.
   - Do NOT treat handoff-doc-only commits as project progress.
+
+### What changed (session 115 — this session)
+- **No source changes.** Working tree clean except this handoff-doc entry (uncommitted; not committed, per no-explicit-approval rule). Independently re-verified baseline end-to-end: focused integrity/mean_variance/portfolio -> EXIT:0, 772 passed; ruff/mypy/black clean.
+- No bounded implementation task was found; suite GREEN, workstream complete. Do not invent speculative changes.
+
+### Precise next task
+1. No implementation task is assigned (suite GREEN, workstream complete).
+2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: 15814 passed; focused baseline above: 772 passed) plus the slow example smoke tests, then apply the smallest fix.
+3. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for an exactly-equivalent speedup (e.g., numba JIT with equivalence trials). Otherwise nothing remains.
