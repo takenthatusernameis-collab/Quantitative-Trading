@@ -1,3 +1,15 @@
+### What changed (session 115 — this session)
+
+- **No source changes.** Working tree clean; source tree unchanged since `89eba99`.
+- Independently re-verified baseline: focused 774 passed in 18.00s; ruff all checks passed. Suite green.
+
+### Precise next task
+
+1. No implementation task assigned (suite GREEN, workstream complete).
+2. If a regression or gap is reported, reproduce with `python3 -m pytest -q -m "not slow and not network"` plus slow smoke tests, then apply smallest fix.
+
+---
+
 ## CURRENT STATE — READ THIS FIRST (supersedes all older session blocks below)
 
 - Source base: `6b7d099` (initial import commit); current HEAD `69e3f2d`; the source is identical to `3d8da88` (which adds `tests/test_strategy_state_independence.py`), and `b62ed30`/`5ba8564`/`69e3f2d` are handoff-doc-only commits. The committed RSIStrategy `n-1` incremental-branch fix (`quant_trading/strategies/examples.py`, history-independent — "always compute full RSI; do not assume length n-1 input is an append", matching the `ma`/`bb` fix). `origin/main` tracks HEAD. The working tree was clean at the verified commit; this handoff entry is the only uncommitted file. The incremental-state fix for `ma`/`bb` (history-independent `_ma_last_two_windows`/`_bb_last_window` in both branches) and its regression tests are committed and present in this tree, with NO uncommitted source changes. (Commit hashes such as `b11a1d8`/`8741d07` quoted elsewhere do not exist in this tree's history; inspect `git status`/`git log`/`git diff` rather than trusting older commit references.) Both prior fixes remain in place: (a) the `DEFAULT_NOISE_FLOOR_S` noise-floor fix wired into `benchmarks/strategy_benchmarks.py::compare_results` with regression tests in `tests/test_strategy_benchmarks.py`, and (b) the same-length O(period) fast path for `ma`/`bb` with equivalence/determinism tests in `quant_trading/strategies/examples.py`, `tests/test_helpers.py`, `tests/test_strategy_ma.py`, `tests/test_strategy_bb.py`.
