@@ -5772,3 +5772,43 @@ This appended block supersedes the immediately preceding entry for current state
 ### Precise next task
 1. No implementation task assigned (suite GREEN). If a regression or gap is later reported, reproduce first with `python3 -m pytest -q -m "not slow and not network"` plus slow example smoke tests, then apply smallest fix.
 2. Optional bounded follow-up only if a concrete formulation is proposed: profile SuperTrend/KAMA for exactly-equivalent speedup. Otherwise nothing remains.
+
+---
+
+### Session 2026-12-24 (Kilo) — accept-green execution + pyarrow-enabled re-verification; green; no source changes
+
+This appended block supersedes the immediately preceding session-115 entry for current state. The file's top "CURRENT STATE" summary is stale (it quotes old HEADs such as 69e3f2d/14ca9e7); trust `git status`/`git log`/`git diff` and this entry.
+
+- **Assignment executed:** prior assignment was "accept the verified green state; make no source/library/test change unless a regression/gap is reported or explicit approval is given." Executed that for the production source: no library/source/test change. The only new artifact is this handoff entry (uncommitted, per the no-commit-without-approval rule). The prior commit `3c1588e` is handoff-doc-only (+7 lines) and is not project progress.
+
+- **HEAD/current state:** HEAD `3c1588e` == `origin/main`; working tree clean before this entry. Source tree byte-identical to the committed green baseline lineage (`git diff 35fd5e0 HEAD -- quant_trading tests benchmarks examples` empty).
+
+- **Verification performed this session (fresh):**
+  - Installed pyarrow 27.0.0 in the system env for verification ONLY (not a repo dependency change; `pyproject.toml`/`requirements.txt` untouched).
+  - Full default `python3 -m pytest -q -m "not slow and not network"` -> EXIT:0, **16093 passed, 9 skipped, 191 deselected** in ~490s (repeat run 16093/9/191 in ~428s). Only warning: external `google/protobuf` DeprecationWarning.
+  - Same command without pyarrow (prior baseline): 16084 passed, 18 skipped — exactly the 9 parquet tests flip from skip to pass when pyarrow is present.
+  - `python3 -m pytest -q -m "slow or network"` -> EXIT:0, **191 passed**, 16102 deselected (395s).
+  - Focused `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> **774 passed**.
+  - Extended focused (state-independence, strategies_examples, ma, bb, helpers, repository_integrity, supertrend, factory, adx) -> **1259 passed**.
+  - `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` -> **201 passed**, 38 deselected.
+  - `tests/test_file_provider.py` full -> **63 passed** (all 10 parquet tests now unskipped with pyarrow); `tests/test_backtest_report.py` full -> **186 passed**.
+  - `ruff check quant_trading tests benchmarks examples` -> All checks passed; `mypy quant_trading tests` -> no issues in 185 files; `black --check quant_trading examples` -> 121 files unchanged.
+  - Enumerated the 9 remaining skips with `-rs`: 4 example-script (`run_backtest.py` live-network; `run_mean_variance.py`/`run_risk_attribution.py` do not use `create_synthetic_provider`) + 5 intentional doctest `+SKIP` (network/API-key/internal parallel paths in `grid_search`/`random_search`/`polygon_provider`/`finnhub_provider`). All legitimate, not regressions.
+
+- **What remains unresolved (approval-gated only):**
+  - Packaging gap: parquet support is implemented (`quant_trading/data/file_provider.py:188` errors "Parquet support requires pyarrow or fastparquet. Install with: pip install pyarrow") but no `parquet` optional extra is declared and the README has no parquet install note, so clean environments skip the 9 parquet tests. Fixing = add `parquet = ["pyarrow>=..."]` to `[project.optional-dependencies]`, a README/requirements note, and a packaging assertion. This is a repo dependency change and is explicitly gated by the prior handoff's do-not-repeat ("do NOT treat the pyarrow install as a repo dependency change"), so it was NOT implemented here.
+  - Direct-strategy input-validation contract (intentional missing-volume `KeyError`/non-numeric exception types) — product approval.
+  - SuperTrend/KAMA/CCI vectorization only with a reproduced regression + exact-equivalence formulation.
+  - Per-module `--cov` collection failure (environmental, numpy); third-party `google/protobuf` warning (external).
+
+- **Precise next task:**
+  1. If the orchestrator approves a dependency-extra change, implement the single bounded task: add a `parquet` optional extra (`pyarrow>=15.0`) to `pyproject.toml`, add a README note under data/file formats (and, only if needed, a commented requirements line), and add a packaging test asserting the extra exists. Note: `test_requirements_mirror_pyproject_core_and_dev` pins only core+dev, so an extra-only addition should not break it — verify by running `pytest -q tests/test_packaging.py` (expect 11 passed). Do NOT add pyarrow to core `dependencies` or the core `requirements.txt` section. Then re-run full default (expect ~16093 passed / 9 skipped / 191 deselected with pyarrow; without pyarrow the parquet tests should still skip correctly), focused 774, slow/network 191, and ruff/mypy/black.
+  2. If approval is NOT given, accept green: no source change; confirm HEAD `3c1588e`, clean tree, and the evidence above; await a regression report.
+  3. If a regression/gap is reported, reproduce first with full default (expect 16093/9/191 with pyarrow), slow/network (191), focused 774, and DuplicateTimestamp (201), then apply the smallest fix and rerun ruff/mypy/black. Treat the 9 skips and fuzz input-validation exceptions as legitimate/known.
+
+- **Approaches already failed / do not repeat:** re-adding an incremental `n-1` append assumption; regenerating `baseline.json`; adding CI/workflows; committing source/doc without explicit approval; re-touching `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation; adopting the RSI tail fast path despite last-ulp drift; removing `--no-build-isolation` from the packaging test; per-module `--cov`; treating handoff-doc-only commits as project progress; implementing the `parquet` extra without explicit approval (it is a dependency change).
+
+- **Evidence/constraints:**
+  - HEAD `3c1588e` == `origin/main`; working tree clean before this entry; this entry is uncommitted (no commit without explicit approval).
+  - Verification env: Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, pyarrow 27.0.0 (verification only), matplotlib 3.11.2, black 26.12.0, mypy 2.5.0, ruff 0.17.8.
+  - Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT treat handoff-doc-only commits as project progress.
