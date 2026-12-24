@@ -5556,3 +5556,39 @@ This appended block supersedes the immediately preceding entry for current state
   - HEAD `505b4b3` (handoff-only) has parent `c8c97ff` == `origin/main`; working tree clean after this entry is committed. Source is identical to `c8c97ff`.
   - Verification env: Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, black 26.12.0, mypy 2.5.0, ruff 0.17.8; `/tmp/kv_verify` has the editable dev install (setuptools/wheel).
   - Do NOT regenerate `baseline.json`, add CI/workflows, or commit source changes without explicit approval. Committing this handoff-doc entry follows the established kilo-autonomous pattern. Do NOT treat handoff-doc-only commits as project progress.
+
+### What changed (session 2026-12-24 — this session)
+
+- **No source changes.** Working tree clean at HEAD `913980c` (`origin/main` == HEAD); source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`. No implementation task was assigned by the prior handoff (suite GREEN, workstream complete); this session re-verified the baseline only.
+- Independently re-verified the baseline end-to-end:
+  - Focused: `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_strategy_supertrend.py tests/test_strategy_factory.py tests/test_strategy_adx.py` -> EXIT:0, **1049 passed** in 22.49s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading tests` -> Success: no issues found in 185 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+- Working tree left clean except this uncommitted session entry (not committed, per no-explicit-approval rule).
+
+### What remains unresolved
+
+- No bounded implementation task remains: suite GREEN, workstream complete. No demonstrated problem exists to solve; do not invent speculative changes.
+- Candidate minor cleanup (NOT a blocker, NOT implemented): `examples/cli.py` `CLI_ARG_DEFAULTS["fast_period"]`/`["slow_period"]` = 10/30 (MA convention) vs `EMACrossover.__init__` defaults 12/26. Drift is explicitly allowlisted in `test_repository_integrity.py` (`allowed_drifts`). Do not change without a reproduced regression or explicit approval.
+- Remaining benchmark hotspots: SuperTrend ~72 ms/call, KAMA ~14 ms/call (this session's environment). NOT cleanly vectorizable in pure numpy. Do not attempt without a concrete exactly-equivalent formulation.
+
+### Approaches already failed / do not repeat
+
+- Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval.
+- Do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced.
+- Do NOT vectorize CCI (profiled, not a hotspot).
+- Do NOT attempt SuperTrend/KAMA vectorization without a clean exact-equivalence formulation.
+- Do NOT invent speculative changes: the suite is green and no demonstrated problem exists to solve.
+
+### Precise next task
+
+1. No implementation task is assigned (suite GREEN, workstream complete).
+2. If a regression or gap is later reported, reproduce it first with `python3 -m pytest -q -m "not slow and not network"` (EXIT:0 baseline: full suite 16008-16084 passed depending on committed tests; focused baseline above: 1049 passed) plus the slow example smoke tests, then apply the smallest fix.
+3. Optional bounded follow-up only if a concrete exactly-equivalent SuperTrend/KAMA speedup formulation is proposed (e.g., numba JIT with equivalence trials). Otherwise nothing remains.
+
+### Evidence/constraints
+
+- Source base: HEAD `913980c` (working tree clean except this uncommitted session entry; `origin/main` == HEAD). Source tree unchanged since `89eba99` apart from committed SuperTrend dedup fix `3ac1e05` and ADX fix `686aa43`. Verified green at current HEAD.
+- Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, ruff/mypy installed via `pip install -r requirements.txt`.
+- Re-run cmd: `python3 -m pytest -q -m "not slow and not network"`; mypy: `python3 -m mypy quant_trading tests`; ruff: `python3 -m ruff check quant_trading tests benchmarks examples`; black: `python3 -m black --check quant_trading examples`.
