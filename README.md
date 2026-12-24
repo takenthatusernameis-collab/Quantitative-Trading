@@ -422,6 +422,19 @@ $ quant-trading --offline --synthetic-seed -1 --symbols AAPL
 Error: invalid --synthetic-seed: the value must be between 0 and 4294967295 (got -1)
 ```
 
+### File data formats
+
+The file-backed data provider reads CSV and Parquet inputs. Parquet support is
+optional and requires an engine:
+
+```bash
+pip install "quant-trading[parquet]"
+```
+
+`pyarrow` is the recommended engine; `fastparquet` is also accepted. If neither
+is installed, reading a `.parquet` file raises a clear `ImportError` pointing at
+the extra instead of failing silently.
+
 ### Utility Commands
 
 ```bash

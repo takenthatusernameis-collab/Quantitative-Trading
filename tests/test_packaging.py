@@ -93,6 +93,44 @@ class TestRequirementsFile:
         assert from_requirements == declared
 
 
+class TestOptionalParquetExtra:
+    """Parquet support is optional; the extra must declare its engine cleanly.
+
+    ``FileDataProvider`` reads Parquet only when pyarrow/fastparquet is
+    installed, but the feature shipped with no install path, so clean
+    environments silently skip Parquet tests. Pin the extra so the documented
+    install command keeps working and the dependency cannot drift into core.
+    """
+
+    def test_parquet_extra_declares_pyarrow(self) -> None:
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        extras = pyproject["project"]["optional-dependencies"]
+        assert "parquet" in extras, "missing [parquet] extra"
+        specs = extras["parquet"]
+        assert isinstance(specs, list) and specs, "parquet extra must declare requirements"
+        assert any(
+            "pyarrow" in spec.lower() for spec in specs
+        ), "parquet extra must declare pyarrow; got: " + repr(specs)
+
+    def test_parquet_extra_is_not_core_or_dev(self) -> None:
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        extras = pyproject["project"]["optional-dependencies"]
+        core = pyproject["project"]["dependencies"]
+        dev = extras["dev"]
+        assert not any(
+            spec.lower().startswith("pyarrow") for spec in core
+        ), "pyarrow must stay optional, not a core dependency"
+        assert not any(
+            spec.lower().startswith("pyarrow") for spec in dev
+        ), "pyarrow must stay optional, not a dev dependency"
+
+    def test_readme_documents_parquet_extra(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        assert (
+            "quant-trading[parquet]" in readme
+        ), "README must document how to install the parquet extra"
+
+
 class TestCommittedConfigFile:
     """Committed ``config.yaml`` must mirror ``Config().to_dict()`` defaults.
 

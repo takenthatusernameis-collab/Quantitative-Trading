@@ -48,6 +48,9 @@ bayesian = [
 reporting = [
     "matplotlib>=3.7.0",
 ]
+parquet = [
+    "pyarrow>=15.0",
+]
 
 [project.scripts]
 quant-trading = "examples.cli:main"
