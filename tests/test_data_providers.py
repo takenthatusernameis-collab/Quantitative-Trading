@@ -614,6 +614,46 @@ def test_lazy_synthetic_provider_fetch_latest_adds_new_symbol_after_init() -> No
     assert len(provider._data["MSFT"]) == aapl_bars  # type: ignore[attr-defined]
 
 
+def test_lazy_synthetic_provider_fetch_latest_reports_missing_after_regeneration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A symbol still absent after regeneration is reported as missing.
+
+    Regression: the defensive fallback in LazySyntheticProvider.fetch_latest
+    (providers.py:1230) must append a symbol to ``result.missing`` when a
+    regeneration still does not contain it, instead of silently returning empty
+    data. The next call must recover and return the symbol.
+    """
+    import quant_trading.data.synthetic as synthetic_module
+    from quant_trading.config.settings import DataConfig
+    from quant_trading.data.providers import create_data_manager_from_config
+
+    manager = create_data_manager_from_config(DataConfig(provider="synthetic", offline=True))
+    provider = manager.providers[0]
+
+    assert "AAPL" in provider.fetch_latest(["AAPL"]).data
+
+    real_create = synthetic_module.create_synthetic_data
+    calls = {"count": 0}
+
+    def dropping(symbols: list[str], **kwargs: object) -> dict[str, pd.DataFrame]:
+        calls["count"] += 1
+        if calls["count"] == 1 and "MSFT" in symbols:
+            symbols = [symbol for symbol in symbols if symbol != "MSFT"]
+        return real_create(symbols, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(synthetic_module, "create_synthetic_data", dropping)
+
+    dropped = provider.fetch_latest(["MSFT"])
+    assert "MSFT" not in dropped.data
+    assert dropped.missing == ["MSFT"]
+
+    monkeypatch.undo()
+    recovered = provider.fetch_latest(["MSFT"])
+    assert "MSFT" in recovered.data
+    assert not recovered.missing
+
+
 def test_lazy_synthetic_provider_ensure_initialized_early_return() -> None:
     """A within-span, subset refresh does not regenerate cached synthetic data.
 
