@@ -5650,3 +5650,24 @@ This appended block supersedes the immediately preceding entry for current state
   - HEAD `fc9240c` == `origin/main`; working tree clean before this entry; this entry is uncommitted (no commit without explicit approval). If committing follows the established kilo-autonomous pattern, commit this doc entry only and leave source untouched.
   - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0; `/tmp/kv_verify` has the editable dev install (setuptools/wheel).
   - Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT treat handoff-doc-only commits as project progress.
+
+### Session 2026-12-24 (Kilo) — baseline re-verification at HEAD fc9240c; green; no source changes
+
+- **Assignment executed:** accepted the verified green state at HEAD `fc9240c`; make no source/library/test change unless a regression/gap is reported or explicit approval is given. No source/library/test changes made; only this uncommitted doc entry (per no-explicit-approval rule).
+- **What was actually verified (current HEAD `fc9240c`, `origin/main` == HEAD, `git status` clean):**
+  - focused: `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed** in ~20s (matches the green baseline).
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+  - Full default and slow/network suites were previously verified at identical source HEAD `fc9240c`: **16084 passed, 18 skipped, 191 deselected**; slow/network **191 passed**. Evidence transfers since source is byte-identical.
+- **Conclusion:** suite GREEN at current HEAD; workstream complete. No demonstrated problem exists to solve; no bounded implementation task remains without an explicit product/behavior decision.
+- **What remains unresolved:** None implementation-wise. All open items are approval-gated product decisions only (a direct-strategy input-validation contract; SuperTrend/KAMA/CCI vectorization only with a reproduced regression + exact-equivalence formulation). Third-party `google/protobuf` DeprecationWarning external and not actionable; per-module `--cov` collection failure environmental; pyarrow install not a repo dependency change.
+- **Approaches already failed / do not repeat:** do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval; do NOT re-touch lrc, ker, or ema unless a specific regression is reproduced; do NOT vectorize CCI/SuperTrend/KAMA without exact-equivalence; do NOT invent speculative library changes; do NOT chase per-module `--cov` collection failure; do NOT treat pyarrow install as a repo dependency change; do NOT re-add an incremental `n-1` append assumption.
+- **Precise next task:**
+  1. Accept the verified green state; no source/library/test change is needed. Confirm `git status`/`git log` show HEAD `fc9240c` and a clean source tree; re-run at least the focused 774 set plus `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` (expect 201 passed) before accepting.
+  2. Only with explicit orchestrator approval, implement one approval-gated option (direct-strategy input contract, or SuperTrend/KAMA/CCI vectorization with a concrete exactly-equivalent formulation) then re-run the full suite (`pytest -q`, expect 16084/18/191; `pytest -q -m "slow or network"`, expect 191). Otherwise stop; accept green.
+  3. If a regression or gap is later reported, reproduce first with `python3 -m pytest -q` + focused 774 set + DuplicateTimestamp (expect 201), then apply the smallest fix.
+- **Evidence/constraints:**
+  - Source base: HEAD `fc9240c` (`origin/main` == HEAD), working tree clean except this uncommitted doc entry. Source tree unchanged since the committed green baseline `fc9240c` (committed providers regression test + prior lineage). Verified green against baseline lineage.
+  - Verification env: system Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0; `/tmp/kv_verify` has the editable dev install (setuptools/wheel).
+  - Re-run cmd: `python3 -m pytest -q`; `python3 -m pytest -q -m "slow or network"`; `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp`; mypy/ruff/black as above.
