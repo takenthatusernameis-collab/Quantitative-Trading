@@ -131,6 +131,52 @@ class TestOptionalParquetExtra:
         ), "README must document how to install the parquet extra"
 
 
+class TestOptionalBayesianAndReportingExtras:
+    """Bayesian and reporting extras must declare their optional engines.
+
+    ``bayesian`` pulls in ``scikit-optimize`` and ``reporting`` pulls in
+    ``matplotlib``. Both are documented install paths and both are also part
+    of the ``dev`` extra, but the optional extras themselves must not silently
+    disappear or pull their engine into core dependencies. The built-wheel
+    test additionally asserts the generated ``Requires-Dist`` metadata.
+    """
+
+    def test_bayesian_extra_declares_scikit_optimize(self) -> None:
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        extras = pyproject["project"]["optional-dependencies"]
+        assert "bayesian" in extras, "missing [bayesian] extra"
+        specs = extras["bayesian"]
+        assert isinstance(specs, list) and specs, "bayesian extra must declare requirements"
+        assert any(
+            "scikit-optimize" in spec.lower() for spec in specs
+        ), "bayesian extra must declare scikit-optimize; got: " + repr(specs)
+
+    def test_reporting_extra_declares_matplotlib(self) -> None:
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        extras = pyproject["project"]["optional-dependencies"]
+        assert "reporting" in extras, "missing [reporting] extra"
+        specs = extras["reporting"]
+        assert isinstance(specs, list) and specs, "reporting extra must declare requirements"
+        assert any(
+            "matplotlib" in spec.lower() for spec in specs
+        ), "reporting extra must declare matplotlib; got: " + repr(specs)
+
+    def test_bayesian_and_reporting_engines_are_not_core(self) -> None:
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        core = pyproject["project"]["dependencies"]
+        assert not any(
+            spec.lower().startswith("scikit-optimize") for spec in core
+        ), "scikit-optimize must stay optional, not a core dependency"
+        assert not any(
+            spec.lower().startswith("matplotlib") for spec in core
+        ), "matplotlib must stay optional, not a core dependency"
+
+    def test_readme_documents_bayesian_and_reporting_extras(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        assert "quant-trading[bayesian]" in readme
+        assert "quant-trading[reporting]" in readme
+
+
 class TestCommittedConfigFile:
     """Committed ``config.yaml`` must mirror ``Config().to_dict()`` defaults.
 
@@ -257,3 +303,30 @@ class TestWheelContents:
             assert (
                 'extra == "parquet"' in pyarrow_requires[0]
             ), f"pyarrow must remain an optional parquet extra, got: {pyarrow_requires[0]!r}"
+            scikit_optimize_bayesian = [
+                req
+                for req in requires_dist
+                if req.lower().startswith("scikit-optimize") and 'extra == "bayesian"' in req
+            ]
+            assert len(scikit_optimize_bayesian) == 1, (
+                "expected exactly one scikit-optimize requirement in the bayesian "
+                f"extra, got: {scikit_optimize_bayesian!r}"
+            )
+            matplotlib_reporting = [
+                req
+                for req in requires_dist
+                if req.lower().startswith("matplotlib") and 'extra == "reporting"' in req
+            ]
+            assert len(matplotlib_reporting) == 1, (
+                "expected exactly one matplotlib requirement in the reporting "
+                f"extra, got: {matplotlib_reporting!r}"
+            )
+            for engine in ("scikit-optimize", "matplotlib"):
+                core_requires = [
+                    req
+                    for req in requires_dist
+                    if req.lower().startswith(engine) and "extra ==" not in req
+                ]
+                assert not core_requires, (
+                    f"{engine} must stay optional, not a core dependency: " f"{core_requires!r}"
+                )
