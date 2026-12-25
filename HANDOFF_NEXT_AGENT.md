@@ -1,3 +1,12 @@
+### CURRENT SESSION (2026-12-25, session 135) — READ THIS FIRST (supersedes every block below)
+
+- **Assignment executed:** accepted verified green state at HEAD `cfcf55b` (== `origin/main`; working tree clean). No source/library/test change. Re-verified focused 792 set, ruff, mypy.
+- **What was actually verified:** focused set `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py` -> 792 passed, 1 deselected (24.68s); ruff -> all checks passed; mypy -> no issues in 185 source files.
+- **What remains unresolved:** none implementation-wise. Approval-gated items only: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization with reproduced regression + exact equivalence; (c) per-module `--cov` collection failure (environmental); (d) third-party `google/protobuf` DeprecationWarning. Allowlisted `examples/cli.py` EMA drift untouched.
+- **Precise next task:** accept verified green state; no bounded implementation task remains without explicit product decision. Do not invent speculative changes. If a regression/gap is reported, reproduce first with focused 792 set, full default (~800s), slow/network (~530s), then apply smallest fix and rerun ruff/mypy/black. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation.
+
+---
+
 ### CURRENT SESSION (2026-12-25, session 134) — READ THIS FIRST (supersedes every block below)
 
 - **Assignment executed:** accepted the verified green state at HEAD `388480d` (== `origin/main`; HEAD `388480d` is the controller's commit of session 133's `HANDOFF_NEXT_AGENT.md`-only entry; working tree clean; source tree byte-identical to committed baseline `02b04d9`, `git diff 02b04d9 HEAD -- quant_trading benchmarks examples tests` empty). No source/library/test change. This entry is uncommitted (no commit approval).
