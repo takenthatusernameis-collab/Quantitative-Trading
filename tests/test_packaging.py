@@ -243,3 +243,17 @@ class TestWheelContents:
                 "utf-8"
             )
             assert "quant-trading = examples.cli:main" in entry_points
+            metadata = wheel.read(f"{name}-{version}.dist-info/METADATA").decode("utf-8")
+            requires_dist = [
+                line.split(":", 1)[1].strip()
+                for line in metadata.splitlines()
+                if line.startswith("Requires-Dist:")
+            ]
+            pyarrow_requires = [req for req in requires_dist if req.lower().startswith("pyarrow")]
+            assert len(pyarrow_requires) == 1, (
+                "expected exactly one pyarrow requirement in the wheel metadata, "
+                f"got: {pyarrow_requires!r}"
+            )
+            assert (
+                'extra == "parquet"' in pyarrow_requires[0]
+            ), f"pyarrow must remain an optional parquet extra, got: {pyarrow_requires[0]!r}"
