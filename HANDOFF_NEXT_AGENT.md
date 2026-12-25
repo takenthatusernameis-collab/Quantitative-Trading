@@ -1,4 +1,22 @@
-### CURRENT SESSION (2026-12-25, session 119) — READ THIS FIRST (supersedes every block below)
+### CURRENT SESSION (2026-12-25, session 120) — READ THIS FIRST (supersedes every block below)
+
+- **Assignment executed:** session 119's assignment ("accept the verified green state; no source/library/test change unless a regression/gap is reported or explicit approval is given") was already complete at HEAD `4c0e796`. This session re-verified the baseline end-to-end and appended this handoff entry. No source/library/test change.
+- **What was actually verified (fresh, current tree):**
+  - focused set `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py` -> EXIT:0, **792 passed, 1 deselected** in 26.95s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> all checks passed.
+  - `python3 -m mypy quant_trading tests` -> no issues in 185 source files.
+  - `python3 -m black --check quant_trading examples tests/test_packaging.py` -> 122 files unchanged.
+- **What remains unresolved:** none implementation-wise. Approval-gated items only: (a) direct-strategy input-validation contract changing intentional missing-volume `KeyError`/non-numeric exception types; (b) SuperTrend/KAMA/CCI vectorization only with a reproduced regression + exact-equivalence formulation; (c) per-module `--cov` collection failure (environmental, numpy); (d) third-party `google/protobuf` DeprecationWarning (external). Allowlisted `examples/cli.py` EMA 10/30 vs 12/26 drift untouched. Walk-forward guard verified fixed, not outstanding.
+- **Precise next task:**
+  1. Accept the verified green state; no bounded implementation task remains without explicit product decision. Do not invent speculative changes.
+  2. If a regression/gap is reported, reproduce first with the current-tree commands, then apply the smallest fix and rerun ruff/mypy/black.
+  3. Only with explicit product/behavior approval implement item (a) or (b); otherwise stop and accept green.
+- **Evidence/constraints:**
+  - HEAD `4c0e796` == `origin/main`; working tree clean; no uncommitted changes; source tree unchanged from committed baseline.
+  - Re-run cmds: focused 792 set, ruff, mypy, black (commands above). Full default `python3 -m pytest -q` (~800s) and slow/network suite available on demand.
+  - Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation.
+
+### CURRENT SESSION (2026-12-25, session 119) — superseded by session 120
 
 - **Assignment executed:** session 118's assignment ("accept the verified green state; no source/library/test change unless a regression/gap is reported or explicit approval is given") was already complete at HEAD `88cd2e0`. This session inspected the tree, corrected one stale handoff item, and closed one remaining test-coverage gap with a non-behavior-changing test-only change.
 - **Stale item corrected:** the walk-forward all-invalid-grid silent-success guard was listed as unresolved, but the current tree already has it at `examples/cli.py:3010` (`if not any(window.best_params ...)` -> stderr + `return 1`) and a regression test at `tests/test_cli.py:5721` (`test_walk_forward_with_an_all_invalid_grid_fails_loudly`). Fresh repro at HEAD `88cd2e0` with `--ma-fast-range 30,30,1 --ma-slow-range 2,2,1` exits 1 with the error and no output; a valid grid exits 0; a valid grid with short data and all-zero windows exits 0 with the existing warning. The guard is not outstanding.
