@@ -1,3 +1,16 @@
+### What changed (session 116 — this session)
+
+- **No source changes.** Working tree clean; HEAD `d5b7470`, `origin/main` == HEAD; source tree unchanged since last verified session.
+- Independently re-verified baseline: focused 774 passed in 18.00s; ruff/mypy/black all clean. Suite green.
+- No bounded implementation task remains; workstream complete. Open items are approval-gated product decisions only (EMA CLI default alignment, walk-forward all-invalid-grid guard).
+
+### Precise next task
+
+1. No implementation task assigned (suite GREEN, workstream complete).
+2. Accept green state; if a regression or gap is reported, reproduce with `python3 -m pytest -q -m "not slow and not network"` plus `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp` (expect 201 passed), then apply smallest fix.
+
+---
+
 ### What changed (session 115 — this session)
 
 - **No source changes.** Working tree clean; source tree unchanged since `89eba99`.
