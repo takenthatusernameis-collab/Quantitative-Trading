@@ -1,3 +1,17 @@
+### CURRENT SESSION (2026-12-25, session 140) — READ THIS FIRST (supersedes every block below)
+
+- **Assignment executed:** accepted the verified green state at HEAD `46256a4` (== `origin/main`; working tree clean). No source/library/test change. Independently re-verified with the focused 792 set, ruff, mypy, and black.
+- **What was actually verified (fresh, current tree):**
+  - `git status` clean; branch up to date with `origin/main`; HEAD `46256a4`.
+  - focused set `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py` -> EXIT:0, **792 passed, 1 deselected** in 20.65s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading tests` -> Success: no issues found in 185 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract (intentional missing-volume `KeyError`/non-numeric exception types; product approval); (b) SuperTrend/KAMA/CCI vectorization only with a reproduced regression + exact-equivalence formulation (CCI profiled as not a hotspot; do not attempt); (c) per-module `--cov` collection failure (environmental, numpy); (d) third-party `google/protobuf` DeprecationWarning (external). Allowlisted `examples/cli.py` EMA drift untouched.
+- **Precise next task:** accept the verified green state; no bounded implementation task remains without explicit product decision. Do not invent speculative changes. If a regression/gap is reported, reproduce first with the focused 792 set, full default (~490-800s, use >900s timeout), slow/network (~526s), then apply the smallest fix and rerun ruff/mypy/black plus focused/full suites when relevant. Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation. This session leaves only this uncommitted `HANDOFF_NEXT_AGENT.md` entry; commit it only with explicit controller approval (prior pattern: controller commits doc-only entries).
+
+---
+
 ### CURRENT SESSION (2026-12-25, session 139) — READ THIS FIRST (supersedes every block below)
 
 - **Assignment executed:** accepted the verified green state at HEAD `33d6c8a` (== `origin/main`; working tree clean). Source tree byte-identical to `0a92c73`/`5d28bbb`; the only change vs committed baseline `02b04d9` is the committed session-138 doc-only entry `33d6c8a`. No source/library/test change. Independently re-verified with the focused 792 set, ruff, mypy, and black.
