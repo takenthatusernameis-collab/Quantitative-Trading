@@ -107,6 +107,21 @@ class TestBollingerBandsStrategy:
 
         assert_signals_equivalent(strategy.generate_signals(data), expected)
 
+    def test_constant_large_offset_window_clamps_negative_variance(self) -> None:
+        """A constant window with a large offset has zero variance, not NaN.
+
+        The naive sum-of-squares variance can go negative from floating-point
+        cancellation at large offsets; the helper clamps it to zero.
+        """
+        strategy = BollingerBandsStrategy(period=5)
+        sma, std, last_closes, s_sum, s_sumsq = strategy._bb_last_window(pd.Series([1e12] * 10))
+
+        assert sma == pytest.approx(1e12)
+        assert std == 0.0
+        assert last_closes == [1e12] * 5
+        assert s_sum == pytest.approx(5e12)
+        assert s_sumsq == pytest.approx(5e24)
+
     def test_generate_signals_buy_touch(self) -> None:
         """Test generate_signals detects a touch of the lower Bollinger band (buy)."""
         # Five flat bars at 100 then a drop to 96 -> price touches lower band.

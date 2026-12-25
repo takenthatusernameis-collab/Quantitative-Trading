@@ -1386,9 +1386,13 @@ def test_run_raises_on_no_data() -> None:
         engine.run(["AAPL"], datetime.now(), datetime.now())
 
 
-def test_run_skips_dates_with_no_comparable_data() -> None:
-    """A NaT entry in the index yields an empty current_data slice, hitting the
-    defensive ``continue`` in the run loop."""
+def test_run_handles_nat_index_entries() -> None:
+    """NaT index entries are dropped before the loop; the run still completes.
+
+    ``_restrict_frames_to_range`` removes NaT rows, so this test does not reach
+    the loop's defensive ``if not current_data: continue``. It pins the actual
+    behavior: malformed NaT timestamps do not crash a run.
+    """
     symbols = ["AAPL"]
     mock_data = create_synthetic_data(symbols, days=10, end_date=datetime.now())
     df = mock_data["AAPL"].copy()
@@ -1409,6 +1413,9 @@ def test_run_skips_dates_with_no_comparable_data() -> None:
 
     assert isinstance(result, BacktestResult)
     assert len(result.equity_curve) > 0
+    # NaT timestamps are dropped by range restriction, not handed to the loop.
+    restricted = _restrict_frames_to_range(mock_data, start_date, end_date)
+    assert pd.NaT not in restricted["AAPL"].index
 
 
 def test_default_data_manager_creation_and_reset() -> None:
