@@ -1,6 +1,25 @@
-### CURRENT SESSION (2026-12-25, session 117) — READ THIS FIRST (supersedes every block below)
+### CURRENT SESSION (2026-12-25, session 118) — READ THIS FIRST (supersedes every block below)
 
-- **Assignment executed:** prior assignment was "accept the verified green state; no source/library/test change unless a regression/gap is reported or explicit approval is given." One bounded, non-behavior-changing test-coverage gap was found and fixed: the built-wheel METADATA for the `parquet` optional extra had only been manually verified, not asserted. `tests/test_packaging.py::TestWheelContents` now asserts the wheel contains exactly one `pyarrow` `Requires-Dist` with `extra == "parquet"` (so pyarrow cannot silently become a core dependency). No library/source/runtime behavior changed.
+- **Assignment executed:** session 117's assignment ("accept the verified green state; no source/library/test change unless a regression/gap is reported or explicit approval is given") is complete and committed. The bounded test-coverage gap (`tests/test_packaging.py::TestWheelContents` asserting exactly one `pyarrow` `Requires-Dist` with `extra == "parquet"` for the `parquet` optional extra wheel metadata) is now committed at HEAD `533d111`; `pyproject.toml`/README/source untouched. No library/source/runtime behavior changed. Working tree is clean (`git status`: nothing to commit; `origin/main` == HEAD). Source tree byte-identical to committed baseline.
+- **What changed:** none this session. Session 117's `tests/test_packaging.py` +14-line test delta is committed at HEAD `533d111`.
+- **What was actually verified (fresh, current tree at HEAD `533d111`):**
+  - `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py` -> EXIT:0, **774 passed** in 27.27s.
+  - `python3 -m pytest -q tests/test_packaging.py` -> EXIT:0, **14 passed**, 1 deselected.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading tests` -> Success: no issues found in 185 source files.
+- **Why this task:** no demonstrated problem exists to solve; suite is green. Per the no-explicit-approval rule, no speculative implementation changes are made.
+- **What remains unresolved:** none implementation-wise. Approval-gated items only (carried from session 117): (a) direct-strategy input-validation contract changing intentional missing-volume `KeyError`/non-numeric exception types (product approval); (b) SuperTrend/KAMA/CCI vectorization only with a reproduced regression + exact-equivalence formulation; (c) per-module `--cov` collection failure (environmental, numpy); (d) third-party `google/protobuf` DeprecationWarning (external). The allowlisted `examples/cli.py` EMA 10/30 vs 12/26 drift remains untouched.
+- **Precise next task:**
+  1. Accept the verified green state. Working tree is clean; no uncommitted changes. No source/library/test change unless a regression/gap is reported or explicit approval is given.
+  2. If a regression/gap is reported, reproduce first with the current-tree commands above (focused 774, packaging, DuplicateTimestamp 201), then apply the smallest fix and rerun ruff/mypy/black. Full default `python3 -m pytest -q` needs ~800s (>600s tool timeout).
+  3. Only with explicit product/behavior approval implement item (a) or (b); otherwise stop and accept green.
+- **Evidence/constraints:**
+  - HEAD `533d111` == `origin/main`; working tree clean; session 117's test-only delta committed.
+  - Verification env: Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, pyarrow 27.0.0 (verification only, optional extra), black/mypy/ruff per `requirements.txt`.
+  - Re-run cmds: `python3 -m pytest -q` (allow ~800s), `python3 -m pytest -q -m "slow or network"`, focused 774, `pytest -q tests/test_packaging.py`, `pytest -q -m slow tests/test_packaging.py::TestWheelContents`, `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp`, `python3 -m ruff check quant_trading tests benchmarks examples`, `python3 -m mypy quant_trading tests`, `python3 -m black --check quant_trading examples tests/test_packaging.py`.
+  - Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. Do NOT treat handoff-doc-only commits as project progress. Do NOT re-add an incremental `n-1` append assumption (root cause of a prior fixed bug).
+
+### CURRENT SESSION (2026-12-25, session 117) — superseded by session 118
 - **What changed:** `tests/test_packaging.py` only (+14 lines, inside the existing slow wheel-build test). `pyproject.toml`/README/source untouched. The change is intentionally uncommitted (no commit without explicit approval). `pyproject.toml` was temporarily mutated for the check and restored byte-for-byte (`git diff` shows no pyproject change).
 - **What was actually verified (fresh, current tree):**
   - `python3 -m pytest -q -m "slow or network"` -> EXIT:0, **191 passed**, 16105 deselected in 533.69s (includes the changed slow wheel test; only external `google/protobuf` DeprecationWarning).
