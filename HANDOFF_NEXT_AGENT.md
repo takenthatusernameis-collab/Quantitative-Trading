@@ -1,3 +1,19 @@
+### CURRENT SESSION (2026-12-25, session 137) — READ THIS FIRST (supersedes every block below)
+
+- **Assignment executed:** accepted the verified green state at HEAD `5d28bbb` (== `origin/main`; working tree clean at start). No source/library/test change. Independently re-verified with the focused 792 set, ruff, mypy, black, and the full default suite.
+- **What was actually verified (fresh, current tree):**
+  - `git status` clean; HEAD `5d28bbb` == `origin/main`. **Caveat:** clone is shallow (`.git/shallow`, `git rev-list --count HEAD` = 3), so the committed baseline `02b04d9` from older entries is not resolvable (`git cat-file -e 02b04d9` -> fatal: Not a valid object name; `git diff 02b04d9` -> bad revision). Source integrity here is established by clean HEAD/origin/main plus fully green suites, not by that old hash.
+  - focused set `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py` -> EXIT:0, **792 passed, 1 deselected** in 25.27s.
+  - full default `python3 -m pytest -q` -> EXIT:0, **16091 passed, 18 skipped, 191 deselected, 1 warning** in 454.06s; identical counts on a second run with `-rs` (454.06s).
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading tests` -> Success: no issues found in 185 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+  - Skip audit: all 18 skips are environmental/external, zero failures — 9 `test_file_provider.py` pyarrow/fastparquet-not-installed; 3 example-script skips (run_backtest needs live network; run_mean_variance/run_risk_attribution do not use create_synthetic_provider); 1 example network skip; 5 doctest +SKIP. The prior entries' 9 skips reflect a different installed dependency set; the delta is missing pyarrow/fastparquet, not a regression.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract (intentional missing-volume `KeyError`/non-numeric exception types; product approval); (b) SuperTrend/KAMA/CCI vectorization only with a reproduced regression + exact-equivalence formulation (CCI profiled as not a hotspot; do not attempt); (c) per-module `--cov` collection failure (environmental, numpy); (d) third-party `google/protobuf` DeprecationWarning (external). Allowlisted `examples/cli.py` EMA drift untouched.
+- **Precise next task:** accept the verified green state; no bounded implementation task remains without explicit product decision. Do not invent speculative changes. If a regression/gap is reported, reproduce first with the focused 792 set, full default (~490-800s, use >900s timeout), slow/network (~526s), then apply the smallest fix and rerun ruff/mypy/black plus focused/full suites when relevant. Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation. This session leaves only this uncommitted `HANDOFF_NEXT_AGENT.md` entry; commit it only with explicit controller approval (prior pattern: controller commits doc-only entries).
+
+---
+
 ### CURRENT SESSION (2026-12-25, session 136) — READ THIS FIRST (supersedes every block below)
 
 - **Assignment executed:** accepted verified green state at HEAD `555b736` (== `origin/main`; working tree clean). No source/library/test change. Re-verified focused 792 set, ruff, mypy, black.
