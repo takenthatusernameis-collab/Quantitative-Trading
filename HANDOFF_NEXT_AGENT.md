@@ -1,3 +1,19 @@
+### CURRENT SESSION (2026-12-25, session 136) — READ THIS FIRST (supersedes every block below)
+
+- **Assignment executed:** accepted verified green state at HEAD `555b736` (== `origin/main`; working tree clean). No source/library/test change. Re-verified focused 792 set, ruff, mypy, black.
+- **What was actually verified (fresh, current tree, independently re-run this session):**
+  - `git status` -> working tree clean; branch up to date with `origin/main`; HEAD `555b736` == `origin/main`.
+  - focused set `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py` -> EXIT:0, **792 passed, 1 deselected** in 25.56s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading tests` -> Success: no issues found in 185 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files left unchanged.
+  - Environment note: runtime deps (numpy, pandas, yfinance, PyYAML, requests) and dev tools (pytest, ruff, mypy, black) were installed into the user site for this verification; no repo files were modified.
+- **What remains unresolved:** none implementation-wise. Approval-gated items only: (a) direct-strategy input-validation contract changing intentional missing-volume `KeyError`/non-numeric exception types; (b) SuperTrend/KAMA/CCI vectorization with reproduced regression + exact equivalence; (c) per-module `--cov` collection failure (environmental); (d) third-party `google/protobuf` DeprecationWarning. Allowlisted `examples/cli.py` EMA drift untouched.
+- **Precise next task:** accept verified green state; no bounded implementation task remains without explicit product decision. Do not invent speculative changes. If a regression/gap is reported, reproduce first with the focused 792 set, `python3 -m pytest -q` (~800s, needs >600s tool timeout), `python3 -m pytest -q -m "slow or network"` (~530s), then apply smallest fix and rerun ruff/mypy/black. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation.
+- **Evidence/constraints:** HEAD `555b736` == `origin/main`; working tree clean apart from this uncommitted doc entry; source tree unchanged from committed baseline `02b04d9`. Re-run cmds: focused 792 set, ruff, mypy, black; full default and slow/network on demand. Do NOT treat handoff-doc-only commits as project progress.
+
+---
+
 ### CURRENT SESSION (2026-12-25, session 135) — READ THIS FIRST (supersedes every block below)
 
 - **Assignment executed:** accepted verified green state at HEAD `cfcf55b` (== `origin/main`; working tree clean). No source/library/test change. Re-verified focused 792 set, ruff, mypy.
