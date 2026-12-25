@@ -404,9 +404,7 @@ quant-trading --offline --synthetic-days 120 --synthetic-seed 7 --symbols AAPL -
 ```
 
 The `--synthetic-days` argument is checked before the run starts and must be at
-least 1. A value of 0 generates a single-row (or empty) series and silently
-yields an all-zero backtest, while a negative value crashes inside the data
-generator:
+least 1:
 
 ```bash
 $ quant-trading --offline --synthetic-days 0 --symbols AAPL
@@ -414,8 +412,7 @@ Error: invalid --synthetic-days: the value must be at least 1 (got 0)
 ```
 
 The `--synthetic-seed` argument is checked before the run starts and must be in
-the range ``[0, 2**32 - 1]`` (i.e. 0 to 4294967295). A negative seed or a seed
-above ``2**32 - 1`` crashes late inside ``np.random.seed`` with a traceback:
+the range ``[0, 2**32 - 1]`` (i.e. 0 to 4294967295):
 
 ```bash
 $ quant-trading --offline --synthetic-seed -1 --symbols AAPL
