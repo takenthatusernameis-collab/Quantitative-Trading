@@ -1,3 +1,16 @@
+### CURRENT SESSION (2026-12-25, session 124) — READ THIS FIRST (supersedes every block below)
+
+- **Assignment executed:** accepted the verified green state at HEAD `02b04d9` (== `origin/main`; working tree clean). Re-verified baseline end-to-end. No source/library/test change. Note: HEAD advanced from the session-123 cited `3c9c4c2` to `02b04d9` via 4 handoff-doc-only commits (`HANDOFF_NEXT_AGENT.md` append-only); source tree is unchanged from `3c9c4c2` (`git diff 3c9c4c2 HEAD -- quant_trading benchmarks examples` empty). Per standing rule, handoff-doc-only commits are not project progress.
+- **What was actually verified (fresh, current tree):**
+  - focused set `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py` -> EXIT:0, **792 passed, 1 deselected** in 27.45s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading tests` -> Success: no issues found in 185 source files.
+- **What remains unresolved:** none implementation-wise. Approval-gated items only: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization with reproduced regression + exact equivalence; (c) per-module `--cov` collection failure (environmental); (d) third-party `google/protobuf` DeprecationWarning. Allowlisted `examples/cli.py` EMA drift untouched.
+- **Precise next task:** accept verified green state; no bounded implementation task remains without explicit product decision. Do not invent speculative changes. If a regression/gap is reported, reproduce first, then apply smallest fix and rerun ruff/mypy/black.
+- **Evidence/constraints:** HEAD `02b04d9` == `origin/main`; working tree clean; source tree unchanged from committed baseline `3c9c4c2`. Re-run cmds: focused 792 set, ruff, mypy, black (commands above). Full default `python3 -m pytest -q` (~800s) and slow/network suite available on demand. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation.
+
+---
+
 ### CURRENT SESSION (2026-12-25, session 123) — READ THIS FIRST (supersedes every block below)
 
 - **Assignment executed:** accepted the verified green state at HEAD `3c9c4c2` (== `origin/main`; working tree clean). Re-verified baseline end-to-end. No source/library/test change.
