@@ -1,3 +1,14 @@
+### CURRENT SESSION (2026-12-25) — READ THIS FIRST (supersedes every block below)
+
+- **Assignment executed:** accepted the verified green state at HEAD `958331e` (== `origin/main` after `git fetch`; working tree clean at start). No source/library/test change; no speculative implementation without explicit product decision. No bounded implementation task remains without explicit product decision.
+- **What was actually verified (fresh, current tree):**
+  - `git fetch origin main` -> up to date; HEAD `958331e` == `origin/main`; `git status` clean.
+  - focused set (`tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py`) -> **782 passed, 10 skipped, 1 deselected** in 20.64s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> **All checks passed**.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) per-module `--cov` collection failure (environmental, numpy); (d) third-party `google/protobuf` DeprecationWarning (external). Allowlisted `examples/cli.py` EMA drift untouched. `engine.py:1837` remains defensive/unreachable after normalization.
+- **Precise next task:** accept the verified green state at HEAD `958331e`; no bounded implementation task remains without explicit product decision. If a regression/gap is reported, reproduce first, then apply the smallest fix and rerun ruff/mypy/black plus focused/full suites when relevant. Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation. Do NOT attempt to cover `engine.py:1837` via the public path. This session leaves only this uncommitted `HANDOFF_NEXT_AGENT.md` entry; commit it only with explicit controller approval.
+- **Evidence/constraints:** HEAD `958331e` == `origin/main`; working tree clean before this uncommitted entry.
+
 ### CURRENT SESSION (2026-12-25, session 172) — READ THIS FIRST (supersedes every block below)
 
 - **Assignment executed:** accepted the verified green state at HEAD `caaa51e` (== `origin/main` after `git fetch`; working tree clean at start; HEAD is session 171's `HANDOFF_NEXT_AGENT.md`-only commit). No source/library/test change; no speculative implementation without explicit product decision. No bounded implementation task remains without explicit product decision.
