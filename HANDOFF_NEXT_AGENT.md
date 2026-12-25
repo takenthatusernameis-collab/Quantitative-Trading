@@ -1,3 +1,12 @@
+### CURRENT SESSION (2026-12-25, session 155) — READ THIS FIRST (supersedes every block below)
+
+- **Assignment executed:** accepted the verified green state at HEAD `b0762070` (== `origin/main` after `git fetch`; working tree clean at start). No source/library/test change; no speculative implementation without explicit product decision. No bounded implementation task remains.
+- **What was actually verified (fresh, current tree):**
+  - `git fetch origin main` -> up to date; HEAD `b0762070` == `origin/main`; `git status` clean.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) per-module `--cov` collection failure (environmental, numpy); (d) third-party `google/protobuf` DeprecationWarning (external).
+- **Precise next task:** accept the verified green state at HEAD `b0762070`; no bounded implementation task remains without explicit product decision. If a regression/gap is reported, reproduce first, then apply the smallest fix. Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation.
+- **Evidence/constraints:** HEAD `b0762070` == `origin/main`; working tree clean before this uncommitted entry.
+
 ### CURRENT SESSION (2026-12-25, session 154) — READ THIS FIRST (supersedes every block below)
 
 - **Assignment executed:** accepted the verified green state at HEAD `29b002f2` (== `origin/main` after `git fetch`; working tree clean at start; `git diff 8282600e HEAD -- quant_trading benchmarks examples tests` empty). No source/library/test change; no speculative implementation without explicit product decision. `29b002f2` is a `HANDOFF_NEXT_AGENT.md`-only commit and is not project progress. No bounded implementation task remains without explicit product decision.
