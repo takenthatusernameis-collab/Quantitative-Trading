@@ -1,3 +1,28 @@
+### CURRENT SESSION (2026-12-25, session 128) — READ THIS FIRST (supersedes every block below)
+
+- **Assignment executed:** accepted the verified green state at HEAD `1c58b22` (== `origin/main`; working tree clean). This corrects the stale claim repeated in sessions 120-127 that an "allowlisted `examples/cli.py` EMA 10/30 vs 12/26 drift" remains: that drift is already fixed and locked. No source/library/test change; this handoff-doc entry is uncommitted (no commit approval).
+- **Stale item corrected (evidence):**
+  - `examples/cli.py` `CLI_ARG_DEFAULTS["ema_fast_period"/"ema_slow_period"]` are 12/26 (`examples/cli.py:287-288`), and `_resolve_ema_periods` returns `(12, 26)` when no period flags are supplied (`examples/cli.py:1596-1601`); `10/30` is only the intentional shared `--fast-period`/`--slow-period` override, used when both are supplied together.
+  - A dedicated passing test locks this: `tests/test_repository_integrity.py:1148 test_ema_cli_defaults_equal_strategy_class_defaults` (asserts CLI defaults == `EMACrossover` class defaults 12/26 and that `param_map["ema"]` maps to the dedicated flags). It passes (1 passed).
+  - `tests/test_cli.py` has 9 EMA tests passing, including partial-pair rejection (`test_create_ema_partial_*_pair_is_rejected`, ~lines 2068/2103, expecting `ValueError ... must be provided together`).
+  - The handoff's old reference to "`allowed_drifts`, lines 1124-1129" does not exist in the current tree; the actual guard is the two functions above. Treat any repeated "EMA 10/30 drift" note as stale.
+  - Minor doc-only note (not acted on, no approval/gap): the `--fast-period`/`--slow-period` help strings say the shared values are used for ema when the dedicated flags are "not supplied", which is ambiguous given partial pairs are rejected; optionally reword to state both shared flags must be supplied together. Not a functional gap; left untouched to honor the no-source-change assignment.
+- **What was actually verified (fresh, current tree):**
+  - focused set `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py` -> EXIT:0, **792 passed, 1 deselected** in 26.81s.
+  - full default `python3 -m pytest -q` -> EXIT:0, **16100 passed, 9 skipped, 191 deselected** in 748.25s (only external `google/protobuf` DeprecationWarning).
+  - `python3 -m pytest -q -m "slow or network"` -> EXIT:0, **191 passed** in 525.76s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading tests` -> Success: no issues found in 185 source files.
+  - `python3 -m black --check quant_trading examples tests` -> 262 files unchanged.
+  - EMA-specific: `pytest -q tests/test_cli.py -k ema` -> 9 passed; `pytest -q tests/test_repository_integrity.py -k ema` -> 1 passed.
+- **What remains unresolved:** none implementation-wise. Approval-gated items only: (a) direct-strategy input-validation contract changing intentional missing-volume `KeyError`/non-numeric exception types (product approval); (b) SuperTrend/KAMA/CCI vectorization only with a reproduced regression + exact-equivalence formulation (CCI profiled as not a hotspot; do not attempt); (c) per-module `--cov` collection failure (environmental, numpy); (d) third-party `google/protobuf` DeprecationWarning (external).
+- **Precise next task:**
+  1. Accept the verified green state at HEAD `1c58b22`; no bounded implementation task remains without explicit product/behavior decision. Do not invent speculative changes.
+  2. If a regression/gap is reported, reproduce first with the commands above, then apply the smallest fix and rerun ruff/mypy/black (plus the focused 792 set and full suite when relevant).
+  3. Only with explicit product/behavior approval implement item (a) or (b); otherwise stop and accept green.
+  4. Optional (docs only): reword the two shared-period help strings to state both must be supplied together; verify with `pytest -q tests/test_cli.py -k ema`.
+- **Evidence/constraints:** HEAD `1c58b22` == `origin/main`; working tree clean apart from this uncommitted doc entry; source tree unchanged from committed baseline `02b04d9` (`git diff 02b04d9 HEAD -- quant_trading benchmarks examples` empty). Re-run cmds: focused 792 set, full default (~800s; use >900s tool timeout), slow/network, ruff, mypy, black. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. Do NOT treat handoff-doc-only commits as project progress. Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation. Do NOT re-add an incremental `n-1` append assumption.
+
 ### CURRENT SESSION (2026-12-25, session 127) — READ THIS FIRST (supersedes every block below)
 
 - **Assignment executed:** accepted the verified green state at HEAD `4af244d` (source tree byte-identical to `02b04d9`; the 3 intervening commits `e947402`, `c24ccd4`, `4af244d` are `HANDOFF_NEXT_AGENT.md`-only; `git diff 02b04d9 HEAD -- quant_trading benchmarks examples` empty). Working tree clean. No source/library/test change.
