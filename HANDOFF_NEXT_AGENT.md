@@ -6250,13 +6250,15 @@ This appended block supersedes the immediately preceding entries for current sta
 - Re-run cmds: `python3 -m pytest -q`; `python3 -m pytest -q -m "slow or network"`; `python3 -m pytest -q -m "not slow and not network" tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py`; `pytest -q tests/test_strategy_factory.py -k DuplicateTimestamp`; `pytest -q tests/test_packaging.py`; `python3 -m ruff check quant_trading tests benchmarks examples`; `python3 -m mypy quant_trading`; `python3 -m black --check quant_trading examples`.
 - Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT treat handoff-doc-only commits as project progress. This entry is uncommitted; the controller may commit it doc-only if following the established pattern.
 
-### CURRENT SESSION (2026-12-25, session 124) — READ THIS FIRST (supersedes every block above)
+- **Evidence/constraints:** HEAD `3c9c4c2` == `origin/main`; working tree clean; source tree unchanged from committed baseline.
 
-- **Assignment executed:** accepted the verified green state at HEAD `3c9c4c2` (== `origin/main`; working tree clean). Re-verified baseline end-to-end. No source/library/test change.
+### CURRENT SESSION (2026-12-25, session 128) — READ THIS FIRST (supersedes every block above)
+
+- **Assignment executed:** accepted the verified green state at HEAD `4bf5413` (== `origin/main`; working tree clean; the HEAD commit `4bf5413` is the prior session's HANDOFF_NEXT_AGENT.md-only entry). Re-verified baseline end-to-end. No source/library/test change. Source tree byte-identical to committed baseline `02b04d9` (`git diff 02b04d9 HEAD -- quant_trading benchmarks examples tests` empty).
 - **What was actually verified (fresh, current tree):**
-  - focused set `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py` -> EXIT:0, **792 passed, 1 deselected** in 26.90s (774 + 18 packaging; reported 774 for the three focused files).
+  - focused set `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py` -> EXIT:0, **792 passed, 1 deselected** in 27.18s.
   - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
   - `python3 -m mypy quant_trading tests` -> Success: no issues found in 185 source files.
 - **What remains unresolved:** none implementation-wise. Approval-gated items only: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization with reproduced regression + exact equivalence; (c) per-module `--cov` collection failure (environmental); (d) third-party `google/protobuf` DeprecationWarning. Allowlisted `examples/cli.py` EMA drift untouched.
 - **Precise next task:** accept verified green state; no bounded implementation task remains without explicit product decision. Do not invent speculative changes. If a regression/gap is reported, reproduce first, then apply smallest fix and rerun ruff/mypy/black.
-- **Evidence/constraints:** HEAD `3c9c4c2` == `origin/main`; working tree clean; source tree unchanged from committed baseline.
+- **Evidence/constraints:** HEAD `4bf5413` == `origin/main`; working tree clean apart from this uncommitted doc entry; source tree unchanged from committed baseline `02b04d9`. Re-run cmds: focused 792 set, ruff, mypy, black. Full default `python3 -m pytest -q` (~800s) and slow/network suite available on demand. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation.
