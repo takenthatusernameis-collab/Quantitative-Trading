@@ -1,3 +1,16 @@
+### CURRENT SESSION (2026-12-25, session 127) — READ THIS FIRST (supersedes every block below)
+
+- **Assignment executed:** accepted the verified green state at HEAD `4af244d` (source tree byte-identical to `02b04d9`; the 3 intervening commits `e947402`, `c24ccd4`, `4af244d` are `HANDOFF_NEXT_AGENT.md`-only; `git diff 02b04d9 HEAD -- quant_trading benchmarks examples` empty). Working tree clean. No source/library/test change.
+- **What was actually verified (fresh, current tree):**
+  - focused set `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py` -> EXIT:0, **792 passed, 1 deselected** in 27.40s.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading tests` -> Success: no issues found in 185 source files.
+- **What remains unresolved:** none implementation-wise. Approval-gated items only: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization with reproduced regression + exact equivalence; (c) per-module `--cov` collection failure (environmental); (d) third-party `google/protobuf` DeprecationWarning.
+- **Precise next task:** accept verified green state; no bounded implementation task remains without explicit product decision. Do not invent speculative changes. If a regression/gap is reported, reproduce first, then apply smallest fix and rerun ruff/mypy/black. This handoff entry is uncommitted (no explicit commit approval); commit it only with explicit approval.
+- **Evidence/constraints:** HEAD `4af244d`; working tree clean apart from this uncommitted doc entry; source tree unchanged from committed baseline `02b04d9`. Re-run cmds: focused 792 set, ruff, mypy, black. Do NOT regenerate `baseline.json`, add CI/workflows, or commit without explicit approval. Do NOT re-touch `ema`/`ma_envelope`/`lrc`/`ker`/SuperTrend/KAMA/CCI without a consistent reproduced regression and exact-equivalence formulation.
+
+---
+
 ### CURRENT SESSION (2026-12-25, session 126) — READ THIS FIRST (supersedes every block below)
 
 - **Assignment executed:** accepted the verified green state at HEAD `02b04d9` (== `origin/main`; working tree clean). Re-verified baseline end-to-end. No source/library/test change.
