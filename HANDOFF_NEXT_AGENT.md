@@ -1,3 +1,15 @@
+### CURRENT SESSION (2026-12-26, session 279) — READ THIS FIRST (supersedes every block above)
+
+- **Assignment executed:** accepted verified green state at actual HEAD `f96fc4687a10d6c2edd004b9eaf9d44a08a1aa3b` (short `f96fc46`), the repository's initial/only import commit; working tree clean at start. `git rev-parse HEAD` -> `f96fc4687a10d6c2edd004b9eaf9d44a08a1aa3b`; `git status --porcelain` empty. No source/library/test change. NOTE: the previous top block named HEAD `8c26503122bdfcfaa7a3bac6f8efd271faa49813`; that object does not exist in this repo — always re-check `git rev-parse HEAD`.
+- **What was actually verified (fresh, current tree):**
+  - `git rev-parse HEAD` -> `f96fc4687a10d6c2edd004b9eaf9d44a08a1aa3b`; `git status --porcelain` empty.
+  - `python3 -c "import quant_trading"` -> OK.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - focused file set (`tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py`) -> **792 passed, 1 deselected in 28.50s**.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) CI not installing parquet extra — blocked by existing test `tests/test_packaging.py::test_parquet_extra_is_not_core_or_dev` unless that test and the product decision change; (d) external `google/protobuf` DeprecationWarning.
+- **Precise next task:** accept the verified green state at HEAD `f96fc46`; no bounded implementation task remains without explicit product/controller approval. Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation. Do NOT attempt to cover `engine.py:1837` via the public path; it is unreachable after normalization.
+- **Evidence/constraints:** HEAD `f96fc4687a10d6c2edd004b9eaf9d44a08a1aa3b` (initial import; source/tests/benchmarks/examples are the import baseline). Working tree clean before this uncommitted entry; commit it only with explicit controller approval. Verification env: Python 3.14.4, ruff 0.17.8. Re-run cmds: focused 792/1, ruff.
+
 ### CURRENT SESSION (2026-12-26) — READ THIS FIRST (supersedes every block above)
 
 - **Assignment executed:** accepted verified green state at actual HEAD `8c26503122bdfcfaa7a3bac6f8efd271faa49813` (short `8c26503`); working tree clean at start. `git rev-parse HEAD` -> `8c26503122bdfcfaa7a3bac6f8efd271faa49813`; `git status --porcelain` empty. No source/library/test change.
