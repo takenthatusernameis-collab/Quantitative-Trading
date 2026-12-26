@@ -1,3 +1,11 @@
+### CURRENT SESSION (2026-12-26, session 249) — READ THIS FIRST (supersedes every block above)
+
+- **Assignment executed:** accepted verified green state. Actual HEAD is `a4d5022722b0a9373ede2b1744f7dfbcaf192660`; working tree clean. No source/library/test change.
+- **What was actually verified (fresh, current tree):** `git rev-parse HEAD` -> `a4d5022722b0a9373ede2b1744f7dfbcaf192660`; `git status --porcelain` empty; `python3 -c "import quant_trading"` -> OK; `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization; (c) CI not installing parquet extra; (d) external google/protobuf DeprecationWarning.
+- **Precise next task:** accept verified green state at HEAD `a4d5022`; no bounded implementation task remains without explicit product decision. Do NOT regenerate baseline.json, add CI/workflows, or commit source/doc without explicit approval.
+- **Evidence/constraints:** HEAD `a4d5022722b0a9373ede2b1744f7dfbcaf192660`. Working tree clean before this uncommitted entry; commit it only with explicit controller approval.
+
 ### CURRENT SESSION (2026-12-26, session 248) — READ THIS FIRST (supersedes every block above)
 
 - **Assignment executed:** accepted verified green state. Actual HEAD is `d47c1e6c24fda94f0715894716b25568f1a782c2` (handoff-only commit on top of `8a3c163636dc8755e2e50bf72c8ca7068fbccd14`, itself on `e8b4d21`/`1a4fcec`/`c79477b`/`43c9628`); working tree clean; `git diff 1a4fcec HEAD --stat -- quant_trading tests benchmarks examples` empty. Source (`quant_trading`/`tests`/`benchmarks`/`examples`) byte-identical to `43c9628` baseline; only committed diffs since `43c9628` are HANDOFF entries. No source/library/test change. No bounded implementation task remains without explicit product decision — the repo is complete and green.
