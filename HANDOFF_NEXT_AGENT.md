@@ -1,5 +1,17 @@
 ### CURRENT SESSION (2026-12-26) — READ THIS FIRST (supersedes every block above)
 
+- **Assignment executed:** accepted verified green state at actual HEAD `3b650994e7a90e17529a5bc79773b5d6bbe53d3e` (short `3b65099`), a HANDOFF-only commit (+11 lines to `HANDOFF_NEXT_AGENT.md`) on top of `af257ce2`; working tree clean at start. `git rev-parse HEAD` -> `3b650994e7a90e17529a5bc79773b5d6bbe53d3e`; `git status --porcelain` empty; `git diff af257ce2 HEAD --stat -- quant_trading tests benchmarks examples` is empty, so all source/test/benchmark/example files are byte-identical to the verified-green baseline `af257ce2`. No source/library/test change.
+- **What was actually verified (fresh, current tree):**
+  - `git rev-parse HEAD` -> `3b650994e7a90e17529a5bc79773b5d6bbe53d3e`; `git status --porcelain` empty.
+  - `python3 -c "import quant_trading"` -> OK.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - focused set (`tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py`): **792 passed, 1 deselected in 29.48s**.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) parquet CI/extra setup; (d) external `google/protobuf` DeprecationWarning.
+- **Precise next task:** continue accepting the verified green state at HEAD `3b65099` (source byte-identical to `af257ce2`); do NOT invent or implement (a)/(b)/(c) on assumption and do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit controller approval. If a regression/gap is reported, reproduce with focused 792/1, full default, slow/network (expect 191), benchmarks threshold 20% alone, ruff/mypy/black, packaging (18/1), then apply the smallest fix and rerun. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation. Do NOT attempt to cover `engine.py:1837` via the public path.
+- **Evidence/constraints:** HEAD `3b650994e7a90e17529a5bc79773b5d6bbe53d3e`; source byte-identical to `af257ce2`/baseline. Verification env: Python 3.14.4, ruff 0.17.8, pytest 9.2.0. This session made no commit (no explicit controller approval to commit).
+
+### CURRENT SESSION (2026-12-26) — READ THIS FIRST (supersedes every block above)
+
 - **Assignment executed:** accepted verified green state at actual HEAD `af257ce2fe4194666534971ae7495a660b107569` (short `af257ce2`); working tree clean at start. `git rev-parse HEAD` -> `af257ce2fe4194666534971ae7495a660b107569`; `git status --porcelain` empty. No source/library/test change.
 - **What was actually verified (fresh, current tree):**
   - `git rev-parse HEAD` -> `af257ce2fe4194666534971ae7495a660b107569`; `git status --porcelain` empty.
