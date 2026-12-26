@@ -1,5 +1,23 @@
 ### CURRENT SESSION (2026-12-26) — READ THIS FIRST (supersedes every block above)
 
+- **Assignment executed:** accepted the verified green state at actual HEAD `af7f95ff14e7d56ebe3631658dd6dbf3bf1eafc9` (a HANDOFF-only commit, +8 lines to `HANDOFF_NEXT_AGENT.md`, on top of `5dc206ba084c15cd5dd7b03330b52661662ba5bb`). `git diff 5dc206ba HEAD --stat -- quant_trading tests benchmarks examples` is empty; all source/test/benchmark/example files are byte-identical to `5dc206ba`. No source/library/test change. No bounded implementation task remains without explicit product/controller approval.
+- **What was actually verified (fresh, current tree):**
+  - `git rev-parse HEAD` -> `af7f95ff14e7d56ebe3631658dd6dbf3bf1eafc9`; `git status --porcelain` empty before this entry; `git diff 5dc206ba HEAD --stat -- quant_trading tests benchmarks examples` empty.
+  - `python3 -c "import quant_trading"` -> OK.
+  - focused set (`tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py`) -> **792 passed, 1 deselected in 31.06s**.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading tests benchmarks examples` -> 264 files would be left unchanged.
+  - `python3 -m pytest tests/test_packaging.py -q` -> 18 passed, 1 deselected.
+  - full default WITH coverage -> **16092 passed, 18 skipped, 191 deselected, 1 warning in 750.33s**; TOTAL 14012 statements, 3 missed, 6 partial, 99%. Known misses only: `quant_trading/backtest/engine.py` line 1837 and `quant_trading/data/providers.py` defensive/unreachable.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) parquet CI/extra setup; (d) external `google/protobuf` DeprecationWarning.
+- **New environment finding:** full default WITH coverage takes ~750s (12.5 min) on this machine, so a 700000 ms bash timeout is NOT enough. Run it via background_process or raise the timeout >750s. Focused 792/1 completes in ~31s.
+- **Approaches already failed / do not repeat:** regenerate `baseline.json`; add CI/workflows; commit source/doc without explicit approval; re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation; treat handoff-doc-only commits or verification-only sessions as project progress; run full default w/ coverage under a 700s bash timeout (needs background/long timeout); attempt to cover `engine.py:1837` via the public path; trust the top handoff block's HEAD without checking — always verify `git rev-parse HEAD` and `git diff --stat` against the actual tree (top block may name `5dc206ba`; actual HEAD is `af7f95ff`, one HANDOFF-only commit ahead).
+- **Precise next task:** accept the verified green state at HEAD `af7f95ff`; no bounded implementation task remains without explicit product decision. If a regression/gap is reported, reproduce with focused 792/1 (~31s), changed files (expect 1178), full default WITH coverage (expect ~16092/18/191, ~750s — use background/long timeout), slow/network (expect 191), ruff/mypy/black, packaging (18/1), then apply the smallest fix and rerun. If the controller authorizes implementation, only (a) with an explicit product decision, or (b) with a reproduced regression and exact-equivalence formulation. Do NOT regenerate baseline.json, add CI/workflows, or commit source/doc without explicit approval. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation. Do NOT attempt to cover `engine.py:1837` via the public path. This session leaves only this uncommitted `HANDOFF_NEXT_AGENT.md` entry; commit it only with explicit controller approval.
+- **Evidence/constraints:** HEAD `af7f95ff` (source byte-identical to `5dc206ba` for `quant_trading`/`benchmarks`/`examples`/`tests`). Working tree clean before this uncommitted entry. Verification env: Python 3.14.4, pandas 3.1.2, numpy 2.5.5, pytest 9.2.0, black 26.12.0, mypy 2.5.0, ruff 0.17.8.
+
+### CURRENT SESSION (2026-12-26) — READ THIS FIRST (supersedes every block above)
+
 - **Assignment executed:** accepted verified green state at actual HEAD `5dc206ba084c15cd5dd7b03330b52661662ba5bb`; working tree clean. No source/library/test change.
 - **What was actually verified (fresh, current tree):** import OK; ruff all checks passed; HEAD `5dc206ba`.
 - **What remains unresolved:** approval-gated items unchanged (a)-(d).
