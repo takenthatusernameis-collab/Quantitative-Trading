@@ -1,5 +1,18 @@
 ### CURRENT SESSION (2026-12-26) — NEWEST (read this first; supersedes every block below)
 
+- **Assignment executed:** The precise next task (item (a) — direct-strategy input-validation contract) is controller-approval-gated; no approval was granted, so this session performed verification-only work and did NOT implement (a)/(b)/(c), did NOT modify `baseline.json`/harness, and did NOT commit anything. HEAD `e38e216` (handoff-only commit; source/library/test state identical to green `0b2cb49b`). Working tree clean at start; this handoff edit is uncommitted.
+- **What was actually verified (fresh, current tree HEAD `e38e216`):**
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - Focused suite (`tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py`): **782 passed, 10 skipped, 1 deselected in 26.40s**.
+- **What remains unresolved:** (a) direct-strategy input-validation contract — approval-gated; (b) SuperTrend/KAMA/CCI further vectorization only with reproduced regression + exact-equivalence formulation; (c) parquet CI/extra setup; (d) external `google/protobuf` DeprecationWarning (not project code).
+- **Precise next task:** ONLY with controller approval, implement item (a) — define the input-validation contract for direct strategy construction / `set_parameter` (invalid values must raise `ValueError` and leave state unchanged), add parametrized tests for each strategy's documented bounds, then run focused + full default suites. If approval is denied, accept the green state at `e38e216`, do NOT implement (a)-(c) on assumption, do NOT regenerate `baseline.json`, and re-run the committed-baseline gate + focused suite only if a regression is reported. Do NOT re-touch protected strategies, do NOT commit source/doc without explicit controller approval.
+- **Constraints/evidence:** HEAD `e38e216` (source/test state green). Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.x, mypy. Artifacts in `/tmp/bench/` (not repo). Do not attempt to cover `engine.py:1837` via the public path.
+
+---
+
+### CURRENT SESSION (2026-12-26) — NEWEST (read this first; supersedes every block below)
+
 - **Assignment executed:** Item (a) — direct-strategy input-validation contract — is controller-approval-gated; no approval was granted, so per the fallback I performed verification-only work and did NOT implement (a)/(b)/(c), did NOT modify `baseline.json`/harness, and did NOT commit anything. HEAD `528fa2a` (handoff-only commit; source/library/test state identical to green `0b2cb49b`). Working tree clean at start; this handoff edit is uncommitted.
 - **What was actually verified (fresh, current tree):**
   - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
