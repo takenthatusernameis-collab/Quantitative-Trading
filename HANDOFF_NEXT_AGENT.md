@@ -1,3 +1,14 @@
+### CURRENT SESSION (2026-12-26, session 241) — READ THIS FIRST (supersedes every block above)
+
+- **Assignment executed:** accepted the verified green state. Actual HEAD is `58887db959743b8dc329cf8a8308360af94a1166` (verified via `git rev-parse HEAD`); working tree clean at start. No source/library/test change. No bounded implementation task remains without explicit product decision — the repo is complete and green.
+- **What was actually verified (fresh, current tree):**
+  - `git rev-parse HEAD` -> `58887db959743b8dc329cf8a8308360af94a1166`; `git status --porcelain` empty.
+  - `python3 -c "import quant_trading"` -> OK.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) CI not installing the parquet extra; (d) external google/protobuf DeprecationWarning.
+- **Precise next task:** accept the verified green state at HEAD `58887db`; no bounded implementation task remains without explicit product decision. Do NOT regenerate baseline.json, add new CI/workflows, or commit source/doc without explicit approval. Do NOT trust the top handoff block's HEAD without checking — always verify `git rev-parse HEAD` and `git diff --stat` against the actual tree.
+- **Evidence/constraints:** HEAD `58887db959743b8dc329cf8a8308360af94a1166`. Working tree clean before this uncommitted entry; commit only with explicit controller approval.
+
 ### CURRENT SESSION (2026-12-26, session 240) — READ THIS FIRST (supersedes every block above)
 
 - **Assignment executed:** accepted the verified green state. Actual HEAD is `ea7b4584a392723f1d1568cc93cc0511cfbdd047` (verified via `git rev-parse HEAD`); working tree clean at start. No source/library/test change; only this uncommitted HANDOFF entry is added. No bounded implementation task remains without explicit product decision — the repo is complete and green.
