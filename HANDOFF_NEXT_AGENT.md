@@ -1,3 +1,14 @@
+### CURRENT SESSION (2026-12-26, session 283) — READ THIS FIRST (supersedes every block above)
+
+- **Assignment executed:** accepted verified green state at actual HEAD `e79d3486d015f1398fc7f6810ed3d3ea3bcb87cc` (short `e79d348`); working tree clean at start. `git rev-parse HEAD` -> `e79d3486d015f1398fc7f6810ed3d3ea3bcb87cc`; `git status --porcelain` empty. No source/library/test change.
+- **What was actually verified (fresh, current tree):**
+  - `git rev-parse HEAD` -> `e79d3486d015f1398fc7f6810ed3d3ea3bcb87cc`; `git status --porcelain` empty.
+  - `python3 -c "import quant_trading"` -> OK.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) parquet CI/extra setup; (d) external `google/protobuf` DeprecationWarning.
+- **Precise next task:** continue accepting the verified green state at HEAD `e79d348`; do NOT invent or implement (a)/(b)/(c) on assumption and do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit controller approval. If a regression/gap is reported, reproduce with focused 792/1, full default, slow/network (expect 191), benchmarks threshold 20% alone, ruff/mypy/black, packaging (18/1), then apply the smallest fix and rerun. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation. Do NOT attempt to cover `engine.py:1837` via the public path.
+- **Evidence/constraints:** HEAD `e79d3486d015f1398fc7f6810ed3d3ea3bcb87cc`; source unchanged. Verification env: Python 3.14.4, ruff 0.17.8. This session made no commit.
+
 ### CURRENT SESSION (2026-12-26, session 282) — READ THIS FIRST (supersedes every block above)
 
 - **Assignment executed:** accepted verified green state at actual HEAD `c685198cb07f4e517f0c348dede6bb962ecba291` (short `c685198`), a HANDOFF-only commit (+13 lines to `HANDOFF_NEXT_AGENT.md`) on top of `db391fffc0691f02bf3475b55c8ff0e8707c5f47` (`db391ff`); working tree clean at start (`git status --porcelain` empty). `git diff db391ff HEAD --stat -- quant_trading tests benchmarks examples` is empty, so all source/test/benchmark/example files are byte-identical to the import baseline `f96fc46`. No source/library/test change. NOTE: previous top block named HEAD `db391ff`; actual HEAD is `c685198` (one HANDOFF-only commit ahead) — always re-check `git rev-parse HEAD`.
