@@ -1,3 +1,14 @@
+### CURRENT SESSION (2026-12-26, session 278) — READ THIS FIRST (supersedes every block above)
+
+- **Assignment executed:** accepted verified green state at actual HEAD `7c4815a8570e52cdb9341b30cb0d26ad6c9ccb53` (short `7c4815a`); working tree clean at start. `git status --porcelain` empty. No source/library/test change.
+- **What was actually verified (fresh, current tree):**
+  - `git rev-parse HEAD` -> `7c4815a8570e52cdb9341b30cb0d26ad6c9ccb53`; `git status --porcelain` empty.
+  - `python3 -c "import quant_trading"` -> OK.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - focused file set (`tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py`) -> **792 passed, 1 deselected in 19.19s**.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) CI not installing parquet extra; (d) external `google/protobuf` DeprecationWarning.
+- **Precise next task:** accept the verified green state at HEAD `7c4815a`; no bounded implementation task remains without explicit product/controller approval. Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval.
+
 ### CURRENT SESSION (2026-12-26, session 277) — READ THIS FIRST (supersedes every block above)
 
 - **Assignment executed:** accepted the verified green state at actual HEAD `a8dc96f69aa60283546a0eaf7e675b0f542abaf7` (short `a8dc96f`), a HANDOFF-only commit (+11 lines) on top of `ae8decd`. The previous top block named `ae8decd`; the actual tree HEAD was `a8dc96f` — always re-check `git rev-parse HEAD` instead of trusting the top block. `git status --porcelain` was empty at start; `git diff a4d5022 HEAD --stat -- quant_trading tests benchmarks examples` was empty, i.e. all source/test/benchmark/example files are byte-identical to the initial import commit `a4d5022` and every commit since is HANDOFF-only. No source/library/test change.
