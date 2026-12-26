@@ -1,5 +1,13 @@
 ### CURRENT SESSION (2026-12-26) — READ THIS FIRST (supersedes every block above)
 
+- **Assignment executed:** accepted the verified green state at actual HEAD `cc27021561ad1f1feb62acae95c83bf5c34d9ac2`; working tree clean at start. `git rev-parse HEAD` -> `cc27021561ad1f1feb62acae95c83bf5c34d9ac2`; `git status --porcelain` empty. No source/library/test change.
+- **What was actually verified (fresh, current tree):** import OK; ruff all checks passed; HEAD `cc270215`.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) parquet CI/extra setup; (d) external `google/protobuf` DeprecationWarning.
+- **Precise next task:** accept the verified green state at HEAD `cc270215`; do NOT invent or implement (a)/(b)/(c) on assumption and do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit controller approval. If a regression/gap is reported, reproduce with focused 792/1, full default, slow/network (expect 191), benchmarks threshold 20% run alone, ruff/mypy/black, packaging (18/1), then apply the smallest fix and rerun. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation. Do NOT attempt to cover `engine.py:1837` via the public path.
+- **Evidence/constraints:** HEAD `cc27021561ad1f1feb62acae95c83bf5c34d9ac2`. Verification env: Python 3.14.4, ruff 0.17.8. This session made no commit (no explicit controller approval to commit).
+
+### PRIOR SESSION (2026-12-26)
+
 - **Assignment executed:** accepted the verified green state at actual HEAD `f07e3f24d0a50d305a744898d2787f1436ec976e` (a HANDOFF-only commit, +18 lines to `HANDOFF_NEXT_AGENT.md`, on top of `af7f95ff14e7d56ebe3631658dd6dbf3bf1eafc9`). `git diff af7f95ff HEAD --stat` shows only `HANDOFF_NEXT_AGENT.md` +18; `git diff f96fc46 HEAD --stat -- quant_trading tests benchmarks examples` is empty, so all source/test/benchmark/example files are byte-identical to the initial import commit `f96fc46`. No source/library/test change. No bounded implementation task remains without explicit product/controller approval.
 - **What was actually verified (fresh, current tree):**
   - `git rev-parse HEAD` -> `f07e3f24d0a50d305a744898d2787f1436ec976e`; `git status --porcelain` empty before this entry; `git diff af7f95ff HEAD --stat` -> only `HANDOFF_NEXT_AGENT.md` (+18); `git diff f96fc46 HEAD --stat -- quant_trading tests benchmarks examples` -> empty.
