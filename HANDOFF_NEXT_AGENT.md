@@ -1,3 +1,21 @@
+### CURRENT SESSION (2026-12-26) — READ THIS FIRST (newest block)
+
+- **Assignment executed:** verification-only path per fallback (no controller approval available). Fresh-baseline-in-temp benchmark protocol + full source-green re-check. No source/library/test/baseline/harness change. No commit.
+- **What was actually verified (HEAD `52daf15f`, source/test state = green `39f9a66d`):**
+  - `git diff 0b2cb49b HEAD` touches only `HANDOFF_NEXT_AGENT.md` (source/test state identical to green).
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading tests benchmarks examples` -> 264 files would be left unchanged.
+  - Focused suite (`tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py`): **792 passed, 1 deselected in 32.49s**.
+  - Fresh baseline regenerated to `/tmp/bench/fresh3.json` (`--days 252 --number 50 --repeat 5`).
+  - **Current vs fresh3 (same env/code):** mostly OK, but flagged `momentum` REGRESSION - 22.3% slower (0.1016ms -> 0.1242ms). Same code/env, absolute diff 20us > 2us noise floor -> spurious noise on a ~0.1ms strategy. Shows fresh-baseline-in-temp is itself noisy for fast strategies.
+  - **Committed baseline gate (`--baseline baseline.json --threshold 0.2`):** this run EXIT 0 "No regressions detected"; prior runs exited 1 on marginal keys (ema +18-22%, ma_envelope +19-21.9%, force_index, trix, etc.). Same committed baseline, different runs = flaky. Committed baseline reflects a much slower environment (supertrend committed 105.75ms vs fresh 4.22ms = 96% "improvement"; aroon 109ms vs 0.88ms). Conclusion: committed-baseline gate is stale/environmentally invalid, not a regression signal.
+- **What remains unresolved:** (1) benchmark gate validity — committed `baseline.json` stale/flaky AND fresh-baseline-in-temp noisy on fast strategies; refresh or a more robust protocol still approval-gated; (2) slow/network suite unverified (191 deselected: 183 slow + 8 network, collect-only confirmed); (3) approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI further vectorization only with reproduced regression + exact-equivalence formulation; (c) parquet CI/extra setup; (d) external `google/protobuf` DeprecationWarning (datetime.utcfromtimestamp, external, not project code).
+- **Precise next task (single, approval-gated):** Obtain controller approval for exactly ONE of: (i) regenerate `baseline.json` in current env (`python3 -m benchmarks.strategy_benchmarks --output baseline.json --days 252 --number 50 --repeat 5`) and rerun the 20% gate to a stable pass across 3 consecutive clean runs; or (ii) add a more robust comparison protocol (more repeats / relative noise floor to suppress fast-strategy noise) writing a fresh baseline to a temp file, WITHOUT committing the stale baseline. If approval is denied, do NOT modify `baseline.json`/harness; use fresh-baseline-in-temp as the benchmark check and document the committed-baseline gate as invalid. Keep accepting the green source state at `39f9a66d`.
+- **Constraints/evidence:** HEAD `52daf15f` (source/test state = green `39f9a66d`). Env: Python 3.14.4, ruff 0.17.8, pytest 9.2.0, black 26.x, mypy. Benchmark artifacts in `/tmp/bench/` (not repo). Do NOT re-touch protected strategies without a consistent reproduced regression + exact-equivalence formulation; do NOT implement (a)/(b)/(c) on assumption; do NOT commit source/doc without explicit controller approval; do NOT attempt to cover `engine.py:1837` (stop-exit ordering) via the public path.
+
+---
+
 ### CURRENT SESSION (2026-12-26, follow-on) — READ THIS FIRST (newest block)
 
 - **Assignment executed:** The prior assignment (benchmark-gate remediation) is controller-approval-gated and this session cannot grant approval, so per the prior handoff fallback I executed the ALLOWED verification-only path: fresh-baseline-in-temp benchmark protocol (option ii) plus a full source-green re-check. No source/library/test/baseline/harness change. No commit. Handoff updated here and left uncommitted (consistent with constraint: no commit without controller approval).
