@@ -1,3 +1,14 @@
+### CURRENT SESSION (2026-12-26, session 268) — READ THIS FIRST (supersedes every block above)
+
+- **Assignment executed:** accepted verified green state at actual HEAD `c7bd0d94e4edcca5c42a4224bc4dfd746201d5d0` (short `c7bd0d9`), on top of handoff HEAD `0b17184`; working tree clean at start. `git rev-parse HEAD` -> `c7bd0d94e4edcca5c42a4224bc4dfd746201d5d0`; `git status --porcelain` empty; `git diff 0b17184 HEAD --stat -- quant_trading tests benchmarks examples` empty — source byte-identical to verified-green baseline `0b17184`/`93cc382`. No source/library/test change. No bounded implementation task remains without explicit product/controller approval.
+- **What was actually verified (fresh, current tree):**
+  - `git rev-parse HEAD` -> `c7bd0d94e4edcca5c42a4224bc4dfd746201d5d0`; `git status --porcelain` empty; `git diff 0b17184 HEAD --stat -- quant_trading tests benchmarks examples` empty.
+  - `python3 -c "import quant_trading"` -> OK.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) CI not installing parquet extra; (d) external `google/protobuf` DeprecationWarning.
+- **Precise next task:** accept the verified green state at HEAD `c7bd0d9`; no bounded implementation task remains without explicit product/controller approval. Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT trust the top handoff block's HEAD without checking — always verify `git rev-parse HEAD` and `git diff --stat` against the actual tree. If a regression/gap is reported, reproduce first with focused set (expect 792/1), ruff/mypy/black, then apply the smallest fix and rerun.
+- **Evidence/constraints:** HEAD `c7bd0d94e4edcca5c42a4224bc4dfd746201d5d0` (source byte-identical to `0b17184`/`93cc382` for `quant_trading`/`tests`/`benchmarks`/`examples`; only committed diffs since `0b17184` are HANDOFF entries). Working tree clean before this uncommitted entry; commit it only with explicit controller approval. Verification env: Python 3.14.4, ruff 0.17.8. Re-run cmds: focused 792/1, ruff.
+
 ### CURRENT SESSION (2026-12-26, session 267) — READ THIS FIRST (supersedes every block above)
 
 - **Assignment executed:** accepted verified green state at actual HEAD `0b171843d1690c95f03bb9e77f744862fc97d084` (short `0b17184`), a HANDOFF-only commit on top of `93cc382`; working tree clean at start. `git diff 93cc382 HEAD --stat -- quant_trading tests benchmarks examples` empty — source byte-identical. No source/library/test change. No bounded implementation task remains without explicit product/controller approval.
