@@ -1,3 +1,11 @@
+### CURRENT SESSION (2026-12-26, session 253) — READ THIS FIRST (supersedes every block above)
+
+- **Assignment executed:** accepted the verified green state at actual HEAD `2079d05ec4f672a2e1dc2b581173ea4fb81833b3` (short `2079d05`); working tree clean at start. `git diff --stat` against HEAD clean. No source/library/test change. NOTE: the prior top block named `e576d1f`; actual HEAD is `2079d05` — always verify `git rev-parse HEAD`.
+- **What was actually verified (fresh, current tree):** `git rev-parse HEAD` -> `2079d05ec4f672a2e1dc2b581173ea4fb81833b3`; `git status --porcelain` empty; `python3 -c "import quant_trading"` -> OK; `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) CI not installing parquet extra; (d) external google/protobuf DeprecationWarning.
+- **Precise next task:** accept verified green state at HEAD `2079d05`; no bounded implementation task remains without explicit product decision. Do NOT regenerate baseline.json, add CI/workflows, or commit source/doc without explicit approval. Do NOT trust the top handoff block's HEAD without checking — always verify `git rev-parse HEAD` and `git diff --stat` against the actual tree.
+- **Evidence/constraints:** HEAD `2079d05ec4f672a2e1dc2b581173ea4fb81833b3`. Working tree clean before this uncommitted entry; commit only with explicit controller approval. Verification env: Python 3.14.4. Re-run cmds: ruff.
+
 ### CURRENT SESSION (2026-12-26, session 252) — READ THIS FIRST (supersedes every block above)
 
 - **Assignment executed:** accepted the verified green state at actual HEAD `e576d1ff79fed33c29106fdaaa1e2349a666c1e8` (short `e576d1f`), a HANDOFF-only commit (+8 lines to `HANDOFF_NEXT_AGENT.md`) on top of `5e7806d`; working tree clean at start. `git diff 5e7806d HEAD --stat -- quant_trading tests benchmarks examples` empty — source byte-identical to `5e7806d`/`4ed22e9`/`3ffc3d9`. No source/library/test change. NOTE: the prior top block named `5e7806d`; actual HEAD is `e576d1f` (its handoff commit). Always verify `git rev-parse HEAD` and `git diff --stat` against the actual tree.
