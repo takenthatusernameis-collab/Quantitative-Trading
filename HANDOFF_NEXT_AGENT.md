@@ -1,3 +1,15 @@
+### CURRENT SESSION (2026-12-26, session 274) — READ THIS FIRST (supersedes every block above)
+
+- **Assignment executed:** accepted verified green state at actual HEAD `fea788c26bb49d9e04bdb74dc3c8189803759f40` (short `fea788c`), a HANDOFF-only commit (+12 lines) on top of `fb64cc4`; working tree clean at start. `git rev-parse HEAD` -> `fea788c26bb49d9e04bdb74dc3c8189803759f40`; `git status --porcelain` empty; `git diff fb64cc4 HEAD --stat -- quant_trading tests benchmarks examples` empty — source byte-identical. No source/library/test change. No bounded implementation task remains without explicit product/controller approval.
+- **What was actually verified (fresh, current tree):**
+  - `git rev-parse HEAD` -> `fea788c26bb49d9e04bdb74dc3c8189803759f40`; `git status --porcelain` empty; source diff vs `fb64cc4` empty.
+  - `python3 -c "import quant_trading"` -> OK.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - focused file set (`tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py`) -> **792 passed, 1 deselected in 19.55s**.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) CI not installing parquet extra; (d) external `google/protobuf` DeprecationWarning.
+- **Precise next task:** accept the verified green state at HEAD `fea788c`; no bounded implementation task remains without explicit product/controller approval. Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval.
+- **Evidence/constraints:** HEAD `fea788c26bb49d9e04bdb74dc3c8189803759f40`. Working tree clean before this uncommitted entry; commit it only with explicit controller approval. Verification env: Python 3.14.4, ruff 0.17.8. Re-run cmds: focused 792/1, ruff.
+
 ### CURRENT SESSION (2026-12-26, session 273) — READ THIS FIRST (supersedes every block above)
 
 - **Assignment executed:** accepted verified green state at actual HEAD `fb64cc4febd50824508ab56f03295b99a7883062` (short `fb64cc4`); working tree clean at start. `git rev-parse HEAD` -> `fb64cc4febd50824508ab56f03295b99a7883062`; `git status --porcelain` empty. No source/library/test change. No bounded implementation task remains without explicit product/controller approval.
