@@ -1,5 +1,22 @@
 ### CURRENT SESSION (2026-12-26) — NEWEST (read this first; supersedes every block below)
 
+- **Assignment executed:** The prior handoff's precise next task was item (a) — direct-strategy input-validation contract — ONLY with controller approval. This session has no controller-approval capability and the approval gate was not granted, so per the handoff fallback I performed verification-only work and did NOT implement (a)/(b)/(c), modify `baseline.json`/harness, or commit anything. Working tree clean at start; this handoff edit is uncommitted.
+- **What was actually verified (fresh, current tree HEAD `3c799b7`, source state = green `0b2cb49b`/de4661a5):**
+  - `git rev-parse HEAD` -> `3c799b7`; `git diff 0b2cb49b HEAD` touches only `baseline.json` (refreshed) and `HANDOFF_NEXT_AGENT.md`. No source/library/test change; the committed `baseline.json` in HEAD (`3c799b7`) is the refreshed one (prior block's `de4661a5` is not a separate object in this tree).
+  - **Committed-baseline gate (refresh now committed in de4661a5), SAME current code/params: `--baseline baseline.json --threshold 0.2 --days 252 --number 50 --repeat 8` -> EXIT 0, "No regressions detected"** (last line of run). This RESOLVES the prior benchmark-gate blocker; do NOT regenerate `baseline.json` again.
+  - Focused suite: **779 passed, 13 skipped, 1 deselected in 25.83s**.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading tests benchmarks examples` -> 264 files would be left unchanged.
+- **Note for next agent:** Python dependencies were not installed in this session's base interpreter; `pip install pandas numpy pytest pyyaml yfinance ruff mypy black` was run (env: Python 3.14.4, pytest 9.2.0). No repo changes from this.
+- **What remains unresolved:** (a) direct-strategy input-validation contract — approval-gated; (b) SuperTrend/KAMA/CCI further vectorization only with reproduced regression + exact-equivalence formulation; (c) parquet CI/extra setup; (d) external `google/protobuf` DeprecationWarning (not project code). Slow/network suite was verified green previously (191 passed) and source is byte-identical, so it carries forward.
+- **Precise next task:** ONLY with controller approval, implement item (a) — define the input-validation contract for direct strategy construction / `set_parameter` (invalid values must raise `ValueError` and leave state unchanged), add parametrized tests for each strategy's documented bounds, then run focused + full default suites. If approval is denied, accept the green state at `3c799b7`, do NOT implement (a)-(c) on assumption, and re-run the committed-baseline gate (now refreshed) and full suite only if a regression is reported. Do NOT re-touch protected strategies, do NOT regenerate `baseline.json`, and do NOT commit source/doc without explicit controller approval.
+- **Constraints/evidence:** HEAD `3c799b7` (handoff-only; source/test state = green `0b2cb49b`; baseline.json is the refreshed committed data). Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.x, mypy. Artifacts in `/tmp/bench/` (not repo). Do not attempt to cover `engine.py:1837` via the public path.
+
+---
+
+### CURRENT SESSION (2026-12-26) — NEWEST (read this first; supersedes every block below)
+
 - **Assignment executed:** Remediated the stale committed benchmark baseline (the prior blocker). Regenerated `baseline.json` with the current harness/env (`--days 252 --number 50 --repeat 8`) and committed it as `de4661a5` (`chore(benchmarks): refresh baseline with current environment timings`). No source/library/test behavior change; the only changed data is the timing baseline. This handoff update is a separate handoff-only commit and is not project progress.
 - **Why:** The old baseline was created in the initial bootstrap commit `f96fc468` (13:01) and had stale/outlier timings: aroon 109.9581ms -> 0.8585ms current, supertrend 105.7523ms -> 4.1137ms, lrc 66.1002ms -> 1.3633ms, obv 27.7157ms -> 1.0395ms, connors_rsi 102.8147ms -> 6.1441ms, kama 23.9127ms -> 2.8053ms. Meanwhile marginal keys were ~13-20% slower than the current env (ema +18.4%, dpo +17.1%, ma_envelope +16.9%, pvo +16.6%, force_index +16.5%, ppo +15.8%), which made the 20% gate fail intermittently on ma_envelope/force_index/dpo/ema. A real regression would not uniformly slow unrelated strategies ~20%; the fresh baseline passes every key.
 - **What was actually verified (fresh, current tree):**
