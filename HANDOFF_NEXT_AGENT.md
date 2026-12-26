@@ -1,4 +1,16 @@
-### CURRENT SESSION (2026-12-26, session 287) — READ THIS FIRST (supersedes every block above)
+### CURRENT SESSION (2026-12-26, session 288) — READ THIS FIRST (supersedes every block above)
+
+- **Assignment executed:** accepted verified green state at actual HEAD `2723e67fda1bc18b433ae984db5c12f7b36494aa` (short `2723e67`); working tree clean at start (`git status --porcelain` empty). `git rev-parse HEAD` -> `2723e67fda1bc18b433ae984db5c12f7b36494aa`. No source/library/test change.
+- **What was actually verified (fresh, current tree):**
+  - `git rev-parse HEAD` -> `2723e67fda1bc18b433ae984db5c12f7b36494aa`; `git status --porcelain` empty.
+  - `python3 -c "import quant_trading"` -> OK.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - focused set (`tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py`): **792 passed, 1 deselected in 28.66s**.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) parquet CI/extra setup; (d) external `google/protobuf` DeprecationWarning.
+- **Precise next task:** continue accepting the verified green state at HEAD `2723e67`; do NOT invent or implement (a)/(b)/(c) on assumption and do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit controller approval. If a regression/gap is reported, reproduce with focused 792/1, full default, slow/network (expect 191), benchmarks threshold 20% alone, ruff/mypy/black, packaging (18/1), then apply the smallest fix and rerun. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation. Do NOT attempt to cover `engine.py:1837` via the public path.
+- **Evidence/constraints:** HEAD `2723e67fda1bc18b433ae984db5c12f7b36494aa`. Verification env: Python 3.14.4, ruff 0.17.8, pytest 9.2.0. This session made no commit (no explicit controller approval to commit).
+
+"
 
 - **Assignment executed:** accepted verified green state at actual HEAD `a769de43766428572e225522c539ecf0a6c7000f` (short `a769de4`); working tree clean at start (`git status --porcelain` empty). `git rev-parse HEAD` -> `a769de43766428572e225522c539ecf0a6c7000f`. No source/library/test change.
 - **What was actually verified (fresh, current tree):**
