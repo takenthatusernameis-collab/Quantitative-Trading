@@ -1,13 +1,14 @@
-### CURRENT SESSION (2026-12-26, session 283) — READ THIS FIRST (supersedes every block above)
+### CURRENT SESSION (2026-12-26, session 284) — READ THIS FIRST (supersedes every block above)
 
-- **Assignment executed:** accepted verified green state at actual HEAD `e79d3486d015f1398fc7f6810ed3d3ea3bcb87cc` (short `e79d348`); working tree clean at start. `git rev-parse HEAD` -> `e79d3486d015f1398fc7f6810ed3d3ea3bcb87cc`; `git status --porcelain` empty. No source/library/test change.
+- **Assignment executed:** accepted verified green state at actual HEAD `cde8ce4f5a154e0a90e7efc28522bfce9b87fb22` (short `cde8ce4`), a HANDOFF-only commit (+11 lines to `HANDOFF_NEXT_AGENT.md`, session 283's entry) on top of `e79d3486d015f1398fc7f6810ed3d3ea3bcb87cc` (`e79d348`); working tree clean at start (`git status --porcelain` empty). `git diff e79d348 HEAD --stat -- quant_trading tests benchmarks examples` is empty, so all source/test/benchmark/example files are byte-identical to the verified-green baseline `e79d348`. No source/library/test change. NOTE: previous top block named HEAD `e79d348`; actual HEAD is `cde8ce4` (one HANDOFF-only commit ahead) — always re-check `git rev-parse HEAD`.
 - **What was actually verified (fresh, current tree):**
-  - `git rev-parse HEAD` -> `e79d3486d015f1398fc7f6810ed3d3ea3bcb87cc`; `git status --porcelain` empty.
+  - `git rev-parse HEAD` -> `cde8ce4f5a154e0a90e7efc28522bfce9b87fb22`; `git status --porcelain` empty.
   - `python3 -c "import quant_trading"` -> OK.
   - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - focused set (`tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py`): **792 passed, 1 deselected in 27.27s**.
 - **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) parquet CI/extra setup; (d) external `google/protobuf` DeprecationWarning.
-- **Precise next task:** continue accepting the verified green state at HEAD `e79d348`; do NOT invent or implement (a)/(b)/(c) on assumption and do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit controller approval. If a regression/gap is reported, reproduce with focused 792/1, full default, slow/network (expect 191), benchmarks threshold 20% alone, ruff/mypy/black, packaging (18/1), then apply the smallest fix and rerun. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation. Do NOT attempt to cover `engine.py:1837` via the public path.
-- **Evidence/constraints:** HEAD `e79d3486d015f1398fc7f6810ed3d3ea3bcb87cc`; source unchanged. Verification env: Python 3.14.4, ruff 0.17.8. This session made no commit.
+- **Precise next task:** continue accepting the verified green state at HEAD `cde8ce4`; do NOT invent or implement (a)/(b)/(c) on assumption and do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit controller approval. If a regression/gap is reported, reproduce with focused 792/1, full default, slow/network (expect 191), benchmarks threshold 20% alone, ruff/mypy/black, packaging (18/1), then apply the smallest fix and rerun. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation. Do NOT attempt to cover `engine.py:1837` via the public path.
+- **Evidence/constraints:** HEAD `cde8ce4f5a154e0a90e7efc28522bfce9b87fb22`; source byte-identical to `e79d348`. Verification env: Python 3.14.4, ruff 0.17.8, pytest 9.2.0. This session made no commit (no explicit controller approval to commit).
 
 ### CURRENT SESSION (2026-12-26, session 282) — READ THIS FIRST (supersedes every block above)
 
