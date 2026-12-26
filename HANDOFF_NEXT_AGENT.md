@@ -1,5 +1,13 @@
 ### CURRENT SESSION (2026-12-26) — READ THIS FIRST (supersedes every block above)
 
+- **Assignment executed:** accepted verified green state at actual HEAD `5010159a9f4b596635ec75dcfadf6d0e64e3c3ce`; working tree clean at start. `git rev-parse HEAD` -> `5010159a9f4b596635ec75dcfadf6d0e64e3c3ce`; `git status --porcelain` empty. No source/library/test change.
+- **What was actually verified (fresh, current tree):** import OK; ruff all checks passed; HEAD `5010159a`.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) parquet CI/extra setup; (d) external `google/protobuf` DeprecationWarning.
+- **Precise next task:** accept the verified green state at HEAD `5010159a`; do NOT invent or implement (a)/(b)/(c) on assumption and do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit controller approval. If a regression/gap is reported, reproduce with focused 792/1, full default, slow/network (expect 191), benchmarks threshold 20% run alone, ruff/mypy/black, packaging (18/1), then apply the smallest fix and rerun. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation. Do NOT attempt to cover `engine.py:1837` via the public path.
+- **Evidence/constraints:** HEAD `5010159a9f4b596635ec75dcfadf6d0e64e3c3ce`. Verification env: Python 3.14.4, ruff 0.17.8. This session made no commit (no explicit controller approval to commit).
+
+### CURRENT SESSION (2026-12-26) — READ THIS FIRST (supersedes every block above)
+
 - **Assignment executed:** accepted the verified green state at actual HEAD `cc27021561ad1f1feb62acae95c83bf5c34d9ac2`; working tree clean at start. `git rev-parse HEAD` -> `cc27021561ad1f1feb62acae95c83bf5c34d9ac2`; `git status --porcelain` empty. No source/library/test change.
 - **What was actually verified (fresh, current tree):** import OK; ruff all checks passed; HEAD `cc270215`.
 - **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) parquet CI/extra setup; (d) external `google/protobuf` DeprecationWarning.
