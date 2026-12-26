@@ -1,6 +1,6 @@
 ### CURRENT SESSION (2026-12-26) — READ THIS FIRST (supersedes every block above)
 
-- **Assignment executed:** accepted verified green state at actual HEAD `3e16f8d6992c358b91722ed1a12cc8ee47b76f0c`; working tree clean at start (`git status --porcelain` empty). `git rev-parse HEAD` -> `3e16f8d6992c358b91722ed1a12cc8ee47b76f0c`. No source/library/test change.
+- **Assignment executed:** accepted verified green state at actual HEAD `0b284fcd212a7ae1afcaf62c1868616bd1559aa0` (commit atop `3e16f8d6` that trimmed this handoff); working tree clean at start. `git rev-parse HEAD` -> `0b284fcd212a7ae1afcaf62c1868616bd1559aa0`. No source/library/test change.
 - **What was actually verified (fresh, current tree):**
   - `git rev-parse HEAD` -> `3e16f8d6992c358b91722ed1a12cc8ee47b76f0c`; `git status --porcelain` empty.
   - `python3 -c "import quant_trading"` -> OK.
