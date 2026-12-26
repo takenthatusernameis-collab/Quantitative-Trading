@@ -288,6 +288,7 @@ class FileDataProvider(DataProvider):
             )
 
         self._reader = self._READERS[format]
+        self._format = format
         self._config = config or FileFormatConfig()
         self._name = name
         self._recursive = recursive
@@ -304,10 +305,15 @@ class FileDataProvider(DataProvider):
             each uppercased file stem to its path in ``self._file_index``.
         """
         pattern = "**/*" if self._recursive else "*"
+        # Only index files that match this provider's declared format. Without
+        # this filter, a mixed-format directory (e.g. AAPL.csv next to
+        # AAPL.parquet) would let the last glob win and a parquet provider
+        # silently read a CSV file (or vice versa), returning empty results.
+        expected_suffix = f".{self._format}"
         for path in self._data_dir.glob(pattern):
             if not path.is_file():
                 continue
-            if path.suffix.lower() not in (".csv", ".parquet"):
+            if path.suffix.lower() != expected_suffix:
                 continue
 
             if self._config.symbol_column:
