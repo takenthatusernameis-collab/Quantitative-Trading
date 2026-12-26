@@ -1,3 +1,16 @@
+### CURRENT SESSION (2026-12-26, session 240) — READ THIS FIRST (supersedes every block above)
+
+- **Assignment executed:** accepted the verified green state. Actual HEAD is `ea7b4584a392723f1d1568cc93cc0511cfbdd047` (verified via `git rev-parse HEAD`); working tree clean at start. No source/library/test change; only this uncommitted HANDOFF entry is added. No bounded implementation task remains without explicit product decision — the repo is complete and green.
+- **What was actually verified (fresh, current tree):**
+  - `git rev-parse HEAD` -> `ea7b4584a392723f1d1568cc93cc0511cfbdd047`; `git status --porcelain` empty.
+  - `python3 -c "import quant_trading"` -> OK.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m black --check quant_trading tests benchmarks examples` -> 264 files unchanged.
+  - focused set (`test_repository_integrity test_mean_variance test_portfolio test_packaging`) -> 792 passed, 1 deselected in 22.39s.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) CI not installing the parquet extra (coverage gap; workflow change requiring approval); (d) external google/protobuf DeprecationWarning.
+- **Precise next task:** accept the verified green state at HEAD `ea7b458`; no bounded implementation task remains without explicit product decision. If a regression/gap is reported, reproduce first with focused set (expect 792/1), changed files (expect 1178), full default, slow/network (expect 191), benchmarks threshold 20% (expect no regressions), ruff/mypy/black, packaging, then apply the smallest fix and rerun. Do NOT regenerate baseline.json, add new CI/workflows, or commit source/doc without explicit approval. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation. Do NOT attempt to cover engine.py:1837 via the public path; it is unreachable after normalization. Do NOT trust the top handoff block's HEAD without checking — always verify git rev-parse HEAD and git diff --stat against the actual tree.
+- **Evidence/constraints:** HEAD `ea7b4584a392723f1d1568cc93cc0511cfbdd047`. Working tree clean before this uncommitted entry; commit only with explicit controller approval.
+
 ### CURRENT SESSION (2026-12-26, session 239) — READ THIS FIRST (supersedes every block above)
 
 - **Assignment executed:** accepted the verified green state. Actual HEAD is `a6a26d96f6529815f89554b1c5cc74e93ce58c95` (HANDOFF-only commit on top of `49ca97d`, itself on `7ece6bd`). Working tree clean at start; `git rev-parse HEAD` confirmed. `git diff 3ffc3d9 HEAD --stat -- quant_trading tests benchmarks examples` empty; `git diff 49ca97d HEAD --stat` is only `HANDOFF_NEXT_AGENT.md` +17 lines. No source/library/test change. The prior assignment was to accept green; `a6a26d9` is a handoff-only commit, not project progress. No bounded implementation task remains without explicit product decision — the repo is complete and green.
