@@ -1,7 +1,18 @@
 ### CURRENT SESSION (2026-12-26) — READ THIS FIRST (supersedes every block above)
 
-- **Assignment executed:** accepted the verified green state at actual HEAD `0b2cb49b` (handoff-only commit; parent `9643bfc6`; source/library/test state identical to `9643bfc6`/`74583d95`/`e016565f`). Working tree clean at start. `git rev-parse HEAD` -> `0b2cb49b`. `git diff 9643bfc6 HEAD` and `git diff e016565f 9643bfc6` touch only `HANDOFF_NEXT_AGENT.md`; no source/library/test change. This is a control-marker/handoff-only commit and is not counted as project progress. This session made no commit (no explicit controller approval); the handoff update below is left uncommitted.
+- **Assignment executed:** HEAD advanced to `88f48a3a` (handoff-only commit touching only `HANDOFF_NEXT_AGENT.md`; parent `0b2cb49b`; source/library/test state identical to green `0b2cb49b`/`9643bfc6`). Working tree clean at start and after checks. No source/library/test change. No implementation work performed: the precise next task (benchmark gate remediation) requires controller approval that this session cannot grant, and per the constraints nothing was implemented on assumption, no protected strategies were re-touched, and nothing was committed. Left uncommitted.
 - **What was actually verified (fresh, current tree):**
+  - `git rev-parse HEAD` -> `88f48a3a`; `git diff 0b2cb49b HEAD` touches only `HANDOFF_NEXT_AGENT.md`.
+  - `git status --porcelain` empty.
+  - `python3 -c "import quant_trading"` -> OK.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - Full suite and type/format checks were already verified green at `0b2cb49b` (16092 passed, mypy/black/ruff clean); source state is byte-identical, so those results carry forward.
+- **What remains unresolved:** identical to prior session: (1) benchmark gate validity (stale committed `baseline.json`; approval-gated refresh); (2) slow/network suite unverified (191 deselected); (3) approval-gated items (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) parquet CI/extra setup; (d) external `google/protobuf` DeprecationWarning.
+- **Precise next task:** With controller approval, remediate the benchmark gate per prior handoff option (i) regenerate `baseline.json` and rerun to stable pass, or (ii) fresh-baseline-in-temp comparison protocol without committing the stale baseline. If approval denied, do not modify `baseline.json`/harness; use fresh-baseline-in-temp as the benchmark check and document the committed-baseline gate as invalid. Do not re-touch protected strategies without a reproduced regression + exact-equivalence formulation; do not implement (a)/(b)/(c) on assumption; do not commit source/doc without explicit controller approval.
+- **Evidence/constraints:** HEAD `88f48a3a` (source/test state = green `0b2cb49b`). Env: Python 3.14.4, ruff 0.17.8, pytest 9.2.0, black 26.x, mypy. Benchmark artifacts in `/tmp/bench/` (not repo). This session made no commit; HANDOFF_NEXT_AGENT.md update left uncommitted.
+
+---
+
   - `git rev-parse HEAD` -> `0b2cb49b`; `git status --porcelain` empty at start and after checks (only ignored build/cache artifacts).
   - `python3 -c "import quant_trading"` -> OK.
   - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
