@@ -1,3 +1,14 @@
+### CURRENT SESSION (2026-12-26, session 235) — READ THIS FIRST (supersedes every block below)
+
+- **Assignment executed:** accepted the verified green state at actual HEAD `c462ecc89541cf96a37a15c7df230d9e68e631cb` (control-marker-only commit on top of `545e1ca`; working tree clean at start; `git rev-parse HEAD` confirmed). `git diff 545e1ca HEAD --stat -- quant_trading tests benchmarks examples` empty (source byte-identical). No source/library/test change. No bounded implementation task remains without explicit product decision — the repo is complete and green.
+- **What was actually verified (fresh, current tree):**
+  - `git rev-parse HEAD` -> `c462ecc89541cf96a37a15c7df230d9e68e631cb`; `git status` clean.
+  - `python3 -c "import quant_trading"` -> **import OK**.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> **All checks passed**.
+- **What remains unresolved:** none implementation-wise. Approval-gated items unchanged: (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation; (c) per-module `--cov` collection failure (environmental, numpy); (d) external `google/protobuf` DeprecationWarning.
+- **Precise next task:** accept the verified green state at HEAD `c462ecc`; no bounded implementation task remains without explicit product decision. If a regression/gap is reported, reproduce first with focused set `tests/test_repository_integrity.py tests/test_mean_variance.py tests/test_portfolio.py tests/test_packaging.py` (expect 792 passed, 1 deselected), then apply the smallest fix and rerun. Do NOT regenerate `baseline.json`, add CI/workflows, or commit source/doc without explicit approval. Do NOT re-touch protected strategies without a consistent reproduced regression and exact-equivalence formulation.
+- **Evidence/constraints:** HEAD `c462ecc` (source byte-identical to `545e1ca` for `quant_trading`/`benchmarks`/`examples`/`tests`). Working tree clean before this uncommitted entry.
+
 ### CURRENT SESSION (2026-12-26, session 234) — READ THIS FIRST (supersedes every block below)
 
 - **Assignment executed:** accepted the verified green state at actual HEAD `545e1cab0e62a9c70ea51415cc9bfc07d1a55cab` (working tree clean at start; `git rev-parse HEAD` confirmed). Source unchanged; no source/library/test change. No bounded implementation task remains without explicit product decision — the repo is complete and green.
