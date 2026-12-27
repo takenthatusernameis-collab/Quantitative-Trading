@@ -1,3 +1,14 @@
+### CURRENT SESSION (2026-12-27, fifteenth follow-on) — READ THIS FIRST (newest; supersedes every block below)
+
+- **Assignment executed:** Verification-only path (no controller approval available). Accepted the green state at HEAD `43b9694` (handoff-only control commit touching only `HANDOFF_NEXT_AGENT.md`; project/source/test state = `2633018`). No source/library/test/baseline/harness change and no commit. Working tree clean at start; only this handoff edit is left uncommitted.
+- **What was actually verified (fresh, current tree HEAD `43b9694`, source = `2633018`):**
+  - Focused 7-file set (`repository_integrity`, `mean_variance`, `portfolio`, `packaging`, `strategy_input_validation`, `strategy_bbpct`, `strategy_bollinger_percentb`): **2982 passed, 1 deselected in 28.86s**.
+  - `ruff check quant_trading tests benchmarks examples` clean; `mypy quant_trading` clean (44 source files).
+  - `git status --porcelain` empty before this handoff edit; `git rev-parse HEAD` -> `43b9694`; `git diff 2633018 HEAD` touches only `HANDOFF_NEXT_AGENT.md` (control commit `43b9694`, parent `f71869a`).
+- **What remains unresolved:** (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation (approval-gated); (c) parquet CI/extra setup (approval-gated); (d) external `google/protobuf` DeprecationWarning (not project code); committed `baseline.json` staleness (approval-gated to refresh; fresh-baseline-in-temp is the valid check).
+- **Precise next task:** Accept the green state at `2633018`. Do NOT implement (b)/(c) or regenerate `baseline.json` without explicit controller approval. Re-run focused/full/slow/network only if a regression is reported. If approval for (b) is granted, implement (b) with a reproduced regression + exact-equivalence formulation and do NOT redo (a).
+- **Constraints/evidence:** HEAD `43b9694` (handoff-only; project state `2633018`). Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.x, mypy. Do not re-touch protected strategies; do NOT regenerate `baseline.json` or implement (b)/(c) on assumption; do NOT commit source/doc without explicit controller approval; do NOT attempt to cover `engine.py:1837` via the public path.
+
 ### CURRENT SESSION (2026-12-27, fourteenth follow-on) — READ THIS FIRST (newest; supersedes every block below)
 
 - **Assignment executed:** Verification-only path (no controller approval available). Accepted the green state at HEAD `f71869a` (handoff-only control commit touching only `HANDOFF_NEXT_AGENT.md`; project/source/test state = `2633018`, parent `74f91d6`). No source/library/test/baseline/harness change and no commit. Working tree clean at start; only this handoff edit is left uncommitted.
