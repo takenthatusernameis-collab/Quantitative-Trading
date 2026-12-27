@@ -1,3 +1,17 @@
+### CURRENT SESSION (2026-12-27, tenth follow-on) — READ THIS FIRST (newest; supersedes every block below)
+
+- **Assignment executed:** Verification-only path (no controller approval available). Accepted the green state at HEAD `5859c5c` (handoff-only; project/source/test state = `2633018`). No source/library/test/baseline/harness change and no commit. Working tree clean at start; only this handoff edit is left uncommitted. Commits `79b2da6`/`5859c5c` are handoff-only control markers, not project progress.
+- **What was actually verified (fresh, current tree HEAD `5859c5c`, source = `2633018`):**
+  - Focused 7-file set (`repository_integrity`, `mean_variance`, `portfolio`, `packaging`, `input_validation`, `bbpct`, `bollinger_percentb`): **2982 passed, 1 deselected in 29.62s**.
+  - Full default (`python3 -m pytest -q`): **18246 passed, 18 skipped, 191 deselected, 1 external `google/protobuf` DeprecationWarning, EXIT 0 in 734.53s**.
+  - `ruff check quant_trading tests benchmarks examples` clean; `black --check` 265 files unchanged; `mypy quant_trading` clean (44 source files).
+  - `git status --porcelain` empty before this handoff edit; `git rev-parse HEAD` -> `5859c5c`; `git diff 2633018 HEAD` touches only `HANDOFF_NEXT_AGENT.md`.
+- **What remains unresolved:** (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation (approval-gated); (c) parquet CI/extra setup (approval-gated); (d) external `google/protobuf` DeprecationWarning (not project code); committed `baseline.json` staleness (approval-gated to refresh; fresh-baseline-in-temp is the valid check). Slow/network carries forward (green 191 passed; source unchanged since; not re-run).
+- **Precise next task:** Accept the green state at `2633018`. Do NOT implement (b)/(c) or regenerate `baseline.json` without explicit controller approval. Re-run focused/full/slow/network only if a regression is reported (full default is now freshly green). If approval for (b) is granted, implement (b) with a reproduced regression + exact-equivalence formulation and do NOT redo (a).
+- **Constraints/evidence:** HEAD `5859c5c` (handoff-only; project state `2633018`). Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.x, mypy. Do not re-touch protected strategies; do NOT regenerate `baseline.json` or implement (b)/(c) on assumption; do NOT commit source/doc without explicit controller approval; do NOT attempt to cover `engine.py:1837` via the public path.
+
+---
+
 ### CURRENT SESSION (2026-12-27, ninth follow-on) — READ THIS FIRST (newest; supersedes every block below)
 
 - **Assignment executed:** Verification-only path (no controller approval available). Accepted the green state at HEAD `88cc385` (handoff-only; project/source/test state = `2633018`). No source/library/test/baseline/harness change and no commit. Working tree clean at start; only this handoff edit is left uncommitted.
