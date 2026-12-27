@@ -150,3 +150,266 @@ class TestStrategyDirectConstructionContract:
             RSIStrategy(period=np.float64(float("nan")))
         with pytest.raises(ValueError, match="invalid period"):
             RSIStrategy(period=np.int64(0))
+
+
+# ---------------------------------------------------------------------------
+# Documented bounds table (completion of item (a)).
+#
+# Encodes the per-strategy documented contract independently of the
+# implementation:
+#   * window/period parameters must be positive (<= 0 raises ValueError)
+#   * threshold parameters must fall within their documented ranges
+#   * ordered parameter pairs must respect their documented ordering
+# Each case asserts ValueError at construction and that ``set_parameter``
+# rolls both the attribute and the ``parameters`` dict back unchanged.
+# ---------------------------------------------------------------------------
+
+_STRATEGIES = list_strategies()
+
+
+def _period_bound_cases() -> list[tuple[str, type, str, int]]:
+    """Every window/period parameter with values 0 and -1 (both invalid)."""
+    cases: list[tuple[str, type, str, int]] = []
+    for key, cls, param_name, _default in INIT_PARAM_CASES:
+        if "period" in param_name:
+            for invalid in (0, -1):
+                cases.append((key, cls, param_name, invalid))
+    return cases
+
+
+PERIOD_BOUND_CASES = _period_bound_cases()
+
+
+def _period_case_id(case: tuple[str, type, str, int]) -> str:
+    key, _cls, param, invalid = case
+    return f"{key}.{param}={invalid}"
+
+
+# (registry key, parameter, invalid value, expected match fragment).
+# Values are chosen outside each parameter's documented range.
+DOCUMENTED_THRESHOLD_CASES: list[tuple[str, str, object, str]] = [
+    # (0, 100) thresholds
+    ("rsi", "oversold", 0, "invalid oversold"),
+    ("rsi", "oversold", 100, "invalid oversold"),
+    ("rsi", "overbought", 0, "invalid overbought"),
+    ("rsi", "overbought", 100, "invalid overbought"),
+    ("stoch", "oversold", 0, "invalid oversold"),
+    ("stoch", "oversold", 100, "invalid oversold"),
+    ("stoch", "overbought", 0, "invalid overbought"),
+    ("stoch", "overbought", 100, "invalid overbought"),
+    ("stochrsi", "oversold", 0, "invalid oversold"),
+    ("stochrsi", "oversold", 100, "invalid oversold"),
+    ("stochrsi", "overbought", 0, "invalid overbought"),
+    ("stochrsi", "overbought", 100, "invalid overbought"),
+    ("connors_rsi", "oversold", 0, "invalid oversold"),
+    ("connors_rsi", "oversold", 100, "invalid oversold"),
+    ("connors_rsi", "overbought", 0, "invalid overbought"),
+    ("connors_rsi", "overbought", 100, "invalid overbought"),
+    # [0, 1] thresholds
+    ("bbpct", "oversold", -0.1, "invalid oversold"),
+    ("bbpct", "oversold", 1.1, "invalid oversold"),
+    ("bbpct", "overbought", -0.1, "invalid overbought"),
+    ("bbpct", "overbought", 1.1, "invalid overbought"),
+    # (-100, 0) thresholds
+    ("williamsr", "overbought", -100.0, "invalid overbought"),
+    ("williamsr", "overbought", 0.0, "invalid overbought"),
+    ("williamsr", "oversold", -100.0, "invalid oversold"),
+    ("williamsr", "oversold", 0.0, "invalid oversold"),
+    # threshold ranges
+    ("chop", "low_threshold", -1.0, "invalid low_threshold"),
+    ("chop", "high_threshold", 101.0, "invalid high_threshold"),
+    ("bbw", "low_threshold", -1.0, "invalid low_threshold"),
+    ("bbw", "high_threshold", 0.0, "invalid high_threshold"),
+    ("ker", "entry_threshold", 0.0, "invalid entry_threshold"),
+    ("ker", "entry_threshold", 1.5, "invalid entry_threshold"),
+    ("ker", "exit_threshold", 0.0, "invalid exit_threshold"),
+    ("ker", "exit_threshold", 1.5, "invalid exit_threshold"),
+    ("momentum", "threshold", -1.0, "invalid threshold"),
+    ("adx", "threshold", 0.0, "invalid threshold"),
+    ("adx", "threshold", 100.0, "invalid threshold"),
+    ("cci", "threshold", 0.0, "invalid threshold"),
+    ("cci", "threshold", -1.0, "invalid threshold"),
+]
+
+
+def _threshold_case_id(case: tuple[str, str, object, str]) -> str:
+    key, param, invalid, _match = case
+    return f"{key}.{param}={invalid}"
+
+
+# (registry key, constructor kwargs, expected match fragment).
+DOCUMENTED_ORDERING_CONSTRUCTION_CASES: list[tuple[str, dict[str, object], str]] = [
+    # fast < slow
+    ("ma", {"fast_period": 30, "slow_period": 10}, "invalid fast_period"),
+    ("vwma", {"fast_period": 30, "slow_period": 10}, "invalid fast_period"),
+    ("ema", {"fast_period": 30, "slow_period": 10}, "invalid fast_period"),
+    ("macd", {"fast_period": 30, "slow_period": 10}, "invalid fast_period"),
+    ("macd_hist", {"fast_period": 30, "slow_period": 10}, "invalid fast_period"),
+    ("vol", {"fast_period": 13, "slow_period": 5}, "invalid fast_period"),
+    ("vpt", {"fast_period": 13, "slow_period": 5}, "invalid fast_period"),
+    ("klinger", {"fast_period": 200, "slow_period": 55}, "invalid fast_period"),
+    ("cho", {"fast_period": 10, "slow_period": 3}, "invalid fast_period"),
+    ("ppo", {"fast_period": 30, "slow_period": 10}, "invalid fast_period"),
+    ("pvo", {"fast_period": 30, "slow_period": 10}, "invalid fast_period"),
+    ("ao", {"short_period": 34, "long_period": 5}, "invalid short_period"),
+    # increasing triple
+    (
+        "ultimate_oscillator",
+        {"short_period": 14, "medium_period": 7, "long_period": 28},
+        "invalid periods",
+    ),
+    # oversold < overbought
+    ("rsi", {"oversold": 75, "overbought": 70}, "invalid oversold"),
+    ("bbpct", {"oversold": 0.5, "overbought": 0.5}, "invalid oversold"),
+    ("stoch", {"oversold": 80, "overbought": 20}, "invalid oversold"),
+    ("stochrsi", {"oversold": 80, "overbought": 20}, "invalid oversold"),
+    ("connors_rsi", {"oversold": 80, "overbought": 20}, "invalid oversold"),
+    ("williamsr", {"oversold": -20, "overbought": -80}, "invalid oversold"),
+    # step <= max_step / fast <= slow / low < high / exit < entry
+    ("sar", {"step": 0.3, "max_step": 0.2}, "invalid step"),
+    ("kama", {"fast_period": 30, "slow_period": 2}, "invalid fast_period"),
+    ("chop", {"low_threshold": 70, "high_threshold": 60}, "invalid low_threshold"),
+    ("bbw", {"low_threshold": 0.2, "high_threshold": 0.1}, "invalid low_threshold"),
+    ("ker", {"entry_threshold": 0.2, "exit_threshold": 0.5}, "invalid exit_threshold"),
+]
+
+
+def _ordering_construction_case_id(case: tuple[str, dict[str, object], str]) -> str:
+    key, _kwargs, _match = case
+    return f"{key}.ordering_constructor"
+
+
+# (registry key, parameter to set, invalid value, valid base kwargs, match).
+DOCUMENTED_ORDERING_SETPARAM_CASES: list[tuple[str, str, object, dict[str, object], str]] = [
+    # fast < slow
+    ("ma", "fast_period", 20, {"fast_period": 5, "slow_period": 20}, "invalid fast_period"),
+    ("vwma", "fast_period", 30, {"fast_period": 10, "slow_period": 30}, "invalid fast_period"),
+    ("ema", "fast_period", 26, {"fast_period": 12, "slow_period": 26}, "invalid fast_period"),
+    ("macd", "fast_period", 26, {"fast_period": 12, "slow_period": 26}, "invalid fast_period"),
+    ("macd_hist", "fast_period", 26, {"fast_period": 12, "slow_period": 26}, "invalid fast_period"),
+    ("vol", "fast_period", 13, {"fast_period": 5, "slow_period": 13}, "invalid fast_period"),
+    ("vpt", "fast_period", 13, {"fast_period": 5, "slow_period": 13}, "invalid fast_period"),
+    ("klinger", "fast_period", 200, {"fast_period": 55, "slow_period": 200}, "invalid fast_period"),
+    ("cho", "fast_period", 10, {"fast_period": 3, "slow_period": 10}, "invalid fast_period"),
+    ("ppo", "fast_period", 26, {"fast_period": 12, "slow_period": 26}, "invalid fast_period"),
+    ("pvo", "fast_period", 26, {"fast_period": 12, "slow_period": 26}, "invalid fast_period"),
+    ("ao", "short_period", 34, {"short_period": 5, "long_period": 34}, "invalid short_period"),
+    # increasing triple
+    (
+        "ultimate_oscillator",
+        "medium_period",
+        7,
+        {"short_period": 7, "medium_period": 14, "long_period": 28},
+        "invalid periods",
+    ),
+    # oversold < overbought
+    ("rsi", "oversold", 70, {}, "invalid oversold"),
+    ("bbpct", "oversold", 0.8, {}, "invalid oversold"),
+    ("stoch", "oversold", 80, {}, "invalid oversold"),
+    ("stochrsi", "oversold", 80, {}, "invalid oversold"),
+    ("connors_rsi", "oversold", 80, {}, "invalid oversold"),
+    ("williamsr", "oversold", -20.0, {}, "invalid oversold"),
+    # step <= max_step / fast <= slow / low < high / exit < entry
+    ("sar", "step", 0.3, {"step": 0.02, "max_step": 0.2}, "invalid step"),
+    ("kama", "fast_period", 40, {"fast_period": 2, "slow_period": 30}, "invalid fast_period"),
+    ("chop", "low_threshold", 61.8, {}, "invalid low_threshold"),
+    ("bbw", "low_threshold", 0.15, {}, "invalid low_threshold"),
+    (
+        "ker",
+        "exit_threshold",
+        0.3,
+        {"entry_threshold": 0.3, "exit_threshold": 0.15},
+        "invalid exit_threshold",
+    ),
+]
+
+
+def _ordering_setparam_case_id(case: tuple[str, str, object, dict[str, object], str]) -> str:
+    key, param, invalid, _base, _match = case
+    return f"{key}.{param}={invalid}_setparam"
+
+
+def _cls_for(key: str) -> type:
+    try:
+        return _STRATEGIES[key]
+    except KeyError as exc:
+        raise KeyError(f"registry key {key!r} is not registered") from exc
+
+
+class TestStrategyPeriodBounds:
+    """window/period parameters must be positive (<= 0 raises ValueError)."""
+
+    @pytest.mark.parametrize("case", PERIOD_BOUND_CASES, ids=_period_case_id)
+    def test_period_nonpositive_construction_raises(self, case: tuple[str, type, str, int]) -> None:
+        _key, cls, param, invalid = case
+        with pytest.raises(ValueError, match=f"invalid {param}"):
+            cls(**{param: invalid})
+
+    @pytest.mark.parametrize("case", PERIOD_BOUND_CASES, ids=_period_case_id)
+    def test_period_nonpositive_set_parameter_rolls_back(
+        self, case: tuple[str, type, str, int]
+    ) -> None:
+        _key, cls, param, invalid = case
+        strategy = cls()
+        old_attr = getattr(strategy, param)
+        old_param = strategy.parameters[param]
+        with pytest.raises(ValueError, match=f"invalid {param}"):
+            strategy.set_parameter(param, invalid)
+        assert getattr(strategy, param) == old_attr
+        assert strategy.parameters[param] == old_param
+
+
+class TestStrategyThresholdBounds:
+    """threshold parameters outside their documented ranges raise ValueError."""
+
+    @pytest.mark.parametrize("case", DOCUMENTED_THRESHOLD_CASES, ids=_threshold_case_id)
+    def test_threshold_out_of_range_construction_raises(
+        self, case: tuple[str, str, object, str]
+    ) -> None:
+        key, param, invalid, match = case
+        with pytest.raises(ValueError, match=match):
+            _cls_for(key)(**{param: invalid})
+
+    @pytest.mark.parametrize("case", DOCUMENTED_THRESHOLD_CASES, ids=_threshold_case_id)
+    def test_threshold_out_of_range_set_parameter_rolls_back(
+        self, case: tuple[str, str, object, str]
+    ) -> None:
+        key, param, invalid, match = case
+        cls = _cls_for(key)
+        strategy = cls()
+        old_attr = getattr(strategy, param)
+        old_param = strategy.parameters[param]
+        with pytest.raises(ValueError, match=match):
+            strategy.set_parameter(param, invalid)
+        assert getattr(strategy, param) == old_attr
+        assert strategy.parameters[param] == old_param
+
+
+class TestStrategyOrderingConstraints:
+    """documented parameter ordering constraints raise ValueError."""
+
+    @pytest.mark.parametrize(
+        "case", DOCUMENTED_ORDERING_CONSTRUCTION_CASES, ids=_ordering_construction_case_id
+    )
+    def test_ordering_violation_construction_raises(
+        self, case: tuple[str, dict[str, object], str]
+    ) -> None:
+        key, kwargs, match = case
+        with pytest.raises(ValueError, match=match):
+            _cls_for(key)(**kwargs)
+
+    @pytest.mark.parametrize(
+        "case", DOCUMENTED_ORDERING_SETPARAM_CASES, ids=_ordering_setparam_case_id
+    )
+    def test_ordering_violation_set_parameter_rolls_back(
+        self, case: tuple[str, str, object, dict[str, object], str]
+    ) -> None:
+        key, param, invalid, base_kwargs, match = case
+        cls = _cls_for(key)
+        strategy = cls(**base_kwargs)
+        old_attr = getattr(strategy, param)
+        old_param = strategy.parameters[param]
+        with pytest.raises(ValueError, match=match):
+            strategy.set_parameter(param, invalid)
+        assert getattr(strategy, param) == old_attr
+        assert strategy.parameters[param] == old_param
