@@ -413,3 +413,67 @@ class TestStrategyOrderingConstraints:
             strategy.set_parameter(param, invalid)
         assert getattr(strategy, param) == old_attr
         assert strategy.parameters[param] == old_param
+
+
+# ---------------------------------------------------------------------------
+# Positive-value parameter bounds (completion of item (a)).
+#
+# The remaining numeric constructor params that must be strictly positive but
+# are neither window/period nor ordering/threshold parameters: std_dev,
+# multiplier, atr_multiplier, num_std, percentage, step and max_step. Both 0
+# and -1 are invalid and must raise ValueError at construction and roll back
+# set_parameter unchanged.
+# ---------------------------------------------------------------------------
+
+POSITIVE_BOUND_PARAMS = {
+    "std_dev",
+    "multiplier",
+    "atr_multiplier",
+    "num_std",
+    "percentage",
+    "step",
+    "max_step",
+}
+
+
+def _positive_bound_cases() -> list[tuple[str, type, str, int]]:
+    """Every strategy's strictly positive param with values 0 and -1."""
+    cases: list[tuple[str, type, str, int]] = []
+    for key, cls, param_name, _default in INIT_PARAM_CASES:
+        if param_name in POSITIVE_BOUND_PARAMS:
+            for invalid in (0, -1):
+                cases.append((key, cls, param_name, invalid))
+    return cases
+
+
+POSITIVE_BOUND_CASES = _positive_bound_cases()
+
+
+def _positive_case_id(case: tuple[str, type, str, int]) -> str:
+    key, _cls, param, invalid = case
+    return f"{key}.{param}={invalid}"
+
+
+class TestStrategyPositiveBounds:
+    """strictly positive params reject 0/-1 at construction and on rollback."""
+
+    @pytest.mark.parametrize("case", POSITIVE_BOUND_CASES, ids=_positive_case_id)
+    def test_positive_param_nonpositive_construction_raises(
+        self, case: tuple[str, type, str, int]
+    ) -> None:
+        _key, cls, param, invalid = case
+        with pytest.raises(ValueError, match=f"invalid {param}"):
+            cls(**{param: invalid})
+
+    @pytest.mark.parametrize("case", POSITIVE_BOUND_CASES, ids=_positive_case_id)
+    def test_positive_param_nonpositive_set_parameter_rolls_back(
+        self, case: tuple[str, type, str, int]
+    ) -> None:
+        _key, cls, param, invalid = case
+        strategy = cls()
+        old_attr = getattr(strategy, param)
+        old_param = strategy.parameters[param]
+        with pytest.raises(ValueError, match=f"invalid {param}"):
+            strategy.set_parameter(param, invalid)
+        assert getattr(strategy, param) == old_attr
+        assert strategy.parameters[param] == old_param
