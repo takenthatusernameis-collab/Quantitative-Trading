@@ -1,3 +1,14 @@
+### CURRENT SESSION (2026-12-27, twentieth follow-on) — READ THIS FIRST (newest; supersedes every block below)
+
+- **Assignment executed:** Verification-only path (no controller approval available). Accepted the green state at HEAD `7a30475` (handoff-only control commit; source = `2633018`). No source/library/test/baseline/harness change. Working tree clean at start; only this handoff edit is left uncommitted.
+- **What was actually verified (fresh, current tree HEAD `7a30475`, source = `2633018`):**
+  - `ruff check quant_trading tests benchmarks examples` clean; `mypy quant_trading` clean (44 source files).
+- **What remains unresolved:** (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation (approval-gated); (c) parquet CI/extra setup (approval-gated); (d) external `google/protobuf` DeprecationWarning (not project code). Committed `baseline.json` staleness resolved (fresh gate pass).
+- **Precise next task:** No non-gated implementation task remains pending controller approval. Accept the green state at `2633018`. Re-run focused/full/slow/network/baseline-gate only if a regression is reported. If controller approval for (b) is granted, implement (b) with a reproduced regression + exact-equivalence formulation and do NOT redo (a). Otherwise report "no non-gated implementation task remains pending controller approval" rather than inventing work or burning further verification-only sessions.
+- **Constraints/evidence:** HEAD `7a30475` (handoff-only; source `2633018`); tree clean. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0. Do not re-touch protected strategies; do NOT implement (b)/(c) or regenerate `baseline.json` without explicit controller approval; do NOT commit source/doc without approval; do NOT attempt to cover `engine.py:1837` via the public path.
+
+---
+
 ### CURRENT SESSION (2026-12-27, nineteenth follow-on) — READ THIS FIRST (newest; supersedes every block below)
 
 - **Assignment executed:** Verification-only path (no controller approval available). Accepted the green state at HEAD `f77abce` (handoff-only commit; source = `2633018`). No source/library/test/baseline/harness change and no commit yet. Working tree clean at start.
