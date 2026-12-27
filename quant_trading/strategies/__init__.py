@@ -229,6 +229,7 @@ __all__ = [
     "HullMovingAverageStrategy",
     "IchimokuCloudStrategy",
     "KSTStrategy",
+    "KaufmanEfficiencyRatioStrategy",
     "KeltnerChannelStrategy",
     "KlingerOscillatorStrategy",
     "LinearRegressionChannelStrategy",

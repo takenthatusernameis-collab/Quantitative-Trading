@@ -1,3 +1,25 @@
+### CURRENT SESSION (2026-12-27, sixty-first follow-on — APPROVAL-FREE FIX: KaufmanEfficiencyRatioStrategy __all__ GAP) — READ THIS FIRST (newest; supersedes every block below)
+
+- **Assignment executed:** Identified and fixed a bounded, approval-free, high-value inconsistency: `KaufmanEfficiencyRatioStrategy` was imported in `quant_trading/strategies/__init__.py` but was missing from its `__all__` list. This meant `from quant_trading.strategies import *` did not export it, even though it was reachable via direct attribute access and was properly listed in `examples.py`'s own `__all__`. Added `"KaufmanEfficiencyRatioStrategy"` to the `__all__` list in `quant_trading/strategies/__init__.py` (alphabetically between `"KSTStrategy"` and `"KeltnerChannelStrategy"` per RUF022). This is not SuperTrend/KAMA vectorization (b), not parquet CI (c), not a baseline regeneration, and does not touch protected strategies.
+
+- **What changed (uncommitted):** `quant_trading/strategies/__init__.py` +1 line in `__all__`. `git diff --stat` = `quant_trading/strategies/__init__.py | 1 +`. No other source/test/baseline/harness change.
+
+- **What was actually verified (fresh, current tree):**
+  - `python3 -m ruff check quant_trading tests benchmarks examples`: All checks passed.
+  - `python3 -m mypy quant_trading`: Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading examples`: 121 files unchanged.
+  - `python3 -m pytest tests/test_repository_integrity.py -q`: 58 passed.
+  - `python3 -m pytest tests/test_strategy_cci.py tests/test_strategy_ker.py -q`: 77 passed.
+  - Import check: `from quant_trading.strategies import KaufmanEfficiencyRatioStrategy` succeeds; `KaufmanEfficiencyRatioStrategy in __all__` is `True`; all 83 `__all__` names resolve as module attributes.
+  - `git status --porcelain`: only the uncommitted `quant_trading/strategies/__init__.py` change.
+
+- **What remains unresolved:** (b) SuperTrend/KAMA vectorization approval-gated; (c) parquet CI/extra setup approval-gated; committed `baseline.json` stale/environment-drifted and not regenerated; external `google/protobuf` DeprecationWarning not project code. The `__all__` fix is uncommitted pending controller checkpoint/commit.
+
+- **Precise next task:** The controller should commit the one-line `__all__` fix (e.g. `fix(strategies): export KaufmanEfficiencyRatioStrategy from __all__`) if approved. Otherwise report "no non-gated implementation task remains pending controller approval." Do NOT implement (b)/(c), do NOT regenerate `baseline.json`, do NOT commit source/doc without explicit controller approval, do NOT re-touch protected strategies.
+
+- **Constraints/evidence:** HEAD `30475b9` (handoff-only; parent `2d8fcbf`); working tree has uncommitted `quant_trading/strategies/__init__.py` +1. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0. Handoff-only commits are not project progress.
+
+
 ### CURRENT SESSION (2026-12-27, sixtieth follow-on — GREEN; FUZZ EVIDENCE; NO NON-GATED TASK) — READ THIS FIRST (newest; supersedes every block above)
 
 - **Assignment executed:** Accept the green state at actual git HEAD `2d8fcbfa6eda965259768164c0a76fa6772ac394` (== `origin/main`), which contains the 59th block and the committed exotic-index CCI test (`67aee98`); source/project snapshot `33a0724`/`789f7ec`. The 59th block's "HEAD 801ccb7 / uncommitted doc edit" is stale: its block was committed as `2d8fcbf` and the tree is clean. Implemented/fixed nothing; made no commit (no controller approval).
