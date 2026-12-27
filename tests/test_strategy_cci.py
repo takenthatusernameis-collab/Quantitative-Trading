@@ -211,6 +211,31 @@ class TestCCIVectorizedEquivalence:
         short = pd.Series([1.0, 2.0, 3.0], name="price")
         assert CCIStrategy(period=10)._rolling_mean_absolute_deviation(short, 10).name == "price"
 
+    @pytest.mark.parametrize(
+        "values",
+        [
+            pd.Series([1, 2, pd.NA, 4, 5], dtype="Int64"),
+            pd.Series([1.0, 2.0, pd.NA, 4.0, 5.0], dtype="Float64"),
+            pd.Series([1, 2, None, 4, 5], dtype=object),
+            pd.Series([], dtype=float),
+            pd.Series([3.0]),
+            pd.Series(
+                [1.0, 2.0, 3.0],
+                index=pd.date_range("2020-01-01", periods=3),
+                name="price",
+            ),
+        ],
+    )
+    @pytest.mark.parametrize("window", [1, 2, 3, 10])
+    def test_matches_reference_on_extension_and_empty_inputs(
+        self, values: pd.Series, window: int
+    ) -> None:
+        actual = CCIStrategy(period=window)._rolling_mean_absolute_deviation(values, window)
+        expected = values.rolling(window=window).apply(
+            lambda x: (np.abs(x - x.mean())).mean(), raw=True
+        )
+        pd.testing.assert_series_equal(actual, expected, check_exact=True)
+
     def test_signals_match_on_deterministic_multi_symbol_data(self) -> None:
         data = {}
         for symbol, seed in (("AAPL", 1), ("MSFT", 2), ("GOOG", 3)):
