@@ -1,3 +1,15 @@
+### CURRENT SESSION (2026-12-27, twenty-sixth follow-on) — READ THIS FIRST (newest; supersedes every block below)
+
+- **Assignment executed:** Verification-only path (no controller approval available). Confirmed tree state: working tree clean, actual git HEAD `11bceef`; `git diff 719dfe6 HEAD` touches only `HANDOFF_NEXT_AGENT.md`, so project/source/test/baseline state remains `719dfe6` — byte-identical to the last verified green state. No source/library/test/baseline/harness change; no commit.
+- **What was actually verified (fresh, current tree HEAD `11bceef`, project state `719dfe6`):**
+  - Focused 7-file set (`repository_integrity`, `mean_variance`, `portfolio`, `packaging`, `strategy_input_validation`, `strategy_bbpct`, `strategy_bollinger_percentb`): **2982 passed, 1 deselected in 20.54s**. Green state at `719dfe6` re-confirmed on unchanged source.
+  - Prior full/default/slow/network/baseline-gate results carry forward unchanged (source identical): full default 18255 passed/9 skipped/191 deselected EXIT 0; slow/network 191 passed EXIT 0; ruff/mypy/black clean; committed baseline gate no regressions.
+- **What remains unresolved:** (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation (approval-gated); (c) parquet CI/extra setup (approval-gated); (d) external `google/protobuf` DeprecationWarning from system protobuf via yfinance (not project code, out of scope).
+- **Precise next task:** **No non-gated implementation task remains pending controller approval.** Accept the green state at project/source HEAD `719dfe6` (actual git HEAD `11bceef`, handoff-only). Do NOT implement (b)/(c) or regenerate `baseline.json` without explicit controller approval; do NOT commit source/doc without explicit controller approval; do NOT attempt to cover `engine.py:1837` via the public path. Re-run focused/full/slow/network/baseline only if a regression is reported. Otherwise report "no non-gated implementation task remains pending controller approval" rather than inventing work or burning further verification-only sessions.
+- **Constraints/evidence:** HEAD `11bceef` (handoff-only; project state `719dfe6`); `git diff 719dfe6 HEAD` touches only `HANDOFF_NEXT_AGENT.md`. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0. Fresh evidence this session: focused 7-file run 2982 passed/1 deselected/20.54s; prior artifacts `/tmp/full_current3.log`, `/tmp/slow_network_current3.log`, `/tmp/bench/fresh_current.json`.
+
+---
+
 ### CURRENT SESSION (2026-12-27, twenty-fifth follow-on) — READ THIS FIRST (newest; supersedes every block below)
 
 - **Assignment executed:** Verification-only path (no controller approval available). Accepted the green state at actual repo HEAD `9611d1f` (handoff-only; parent `0d29304`; project/source/test state identical to `719dfe6`). No source/library/test/baseline/harness change; no commit. Working tree clean at start; only this handoff edit is left uncommitted (per the no-commit-without-approval constraint).
