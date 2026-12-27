@@ -2,6 +2,7 @@
 
 from typing import cast
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -151,6 +152,79 @@ class TestCCIStrategy:
         )
         with pytest.raises(KeyError):
             strategy.generate_signals({"AAPL": df})
+
+
+class TestCCIVectorizedEquivalence:
+    """The vectorized rolling MAD must match the per-window reference exactly."""
+
+    @staticmethod
+    def _reference_cci(
+        high: pd.Series,
+        low: pd.Series,
+        close: pd.Series,
+        period: int,
+    ) -> pd.Series:
+        typical = (high + low + close) / 3.0
+        sma = typical.rolling(window=period).mean()
+        mean_dev = typical.rolling(window=period).apply(
+            lambda x: (np.abs(x - x.mean())).mean(), raw=True
+        )
+        return (typical - sma) / (0.015 * mean_dev)
+
+    @pytest.mark.parametrize("period", [2, 3, 5, 10, 14, 20, 50, 200])
+    def test_matches_reference_bit_exactly(self, period: int) -> None:
+        rng = np.random.default_rng(period)
+        closes = 100.0 + np.cumsum(rng.standard_normal(400))
+        high = pd.Series(closes * 1.01)
+        low = pd.Series(closes * 0.99)
+        close = pd.Series(closes)
+
+        actual = CCIStrategy(period=period)._calculate_cci(high, low, close)
+        expected = self._reference_cci(high, low, close, period)
+
+        pd.testing.assert_series_equal(actual, expected, check_exact=True)
+
+    def test_matches_reference_with_nan_and_constant_windows(self) -> None:
+        closes = pd.Series(
+            [100.0, 100.0, 100.0, 100.0, 101.0, 102.0, float("nan"), 104.0, 105.0, 106.0]
+        )
+        high = closes * 1.01
+        low = closes * 0.99
+
+        for period in (1, 2, 5, 10):
+            strategy = CCIStrategy(period=period)
+            actual = strategy._calculate_cci(high, low, closes)
+            expected = self._reference_cci(high, low, closes, period)
+            pd.testing.assert_series_equal(actual, expected, check_exact=True)
+
+    def test_signals_match_on_deterministic_multi_symbol_data(self) -> None:
+        data = {}
+        for symbol, seed in (("AAPL", 1), ("MSFT", 2), ("GOOG", 3)):
+            local_rng = np.random.default_rng(seed)
+            closes = 100.0 + np.cumsum(local_rng.standard_normal(300))
+            data[symbol] = create_cci_data(symbol, closes.tolist(), high_mult=1.005, low_mult=0.995)
+
+        strategy = CCIStrategy(period=20, threshold=50.0)
+        actual = strategy.generate_signals(data)
+
+        expected = []
+        for symbol, frame in data.items():
+            cci = self._reference_cci(frame["high"], frame["low"], frame["close"], 20)
+            last_cci = cci.iloc[-1]
+            price = frame["close"].iloc[-1]
+            if pd.isna(last_cci) or pd.isna(price):
+                continue
+            if last_cci > 50.0:
+                strength = min(1.0, (last_cci - 50.0) / 100.0)
+                expected.append((symbol, "buy", max(0.0, strength)))
+            elif last_cci < -50.0:
+                strength = min(1.0, (-last_cci - 50.0) / 100.0)
+                expected.append((symbol, "sell", max(0.0, strength)))
+
+        assert len(actual) == len(expected)
+        for signal, (symbol, action, strength) in zip(actual, expected):
+            assert (signal.symbol, signal.action) == (symbol, action)
+            assert signal.strength == pytest.approx(strength)
 
 
 if __name__ == "__main__":

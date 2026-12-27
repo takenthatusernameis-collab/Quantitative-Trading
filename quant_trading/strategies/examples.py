@@ -4660,12 +4660,51 @@ class CCIStrategy(Strategy):
             "the value must be positive",
         )
 
+    def _rolling_mean_absolute_deviation(self, values: pd.Series, window: int) -> pd.Series:
+        """Compute the rolling mean absolute deviation without per-window calls.
+
+        Equivalent to ``values.rolling(window).apply(
+        lambda x: (np.abs(x - x.mean())).mean(), raw=True)`` but evaluates all
+        windows in bounded chunks with :func:`numpy.lib.stride_tricks.sliding_window_view`.
+        The per-window operations (mean, absolute deviation, mean) are unchanged,
+        so the result is bit-identical to the ``rolling.apply`` form.
+
+        Args:
+            values: Series of values whose rolling mean absolute deviation is
+                computed.
+            window: Number of observations in each rolling window.
+
+        Returns:
+            Series of rolling mean absolute deviations aligned with ``values``.
+            The first ``window - 1`` entries are ``NaN``.
+
+        Examples:
+            >>> import pandas as pd
+            >>> from quant_trading.strategies.examples import CCIStrategy
+            >>> values = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0])
+            >>> CCIStrategy(period=3)._rolling_mean_absolute_deviation(values, 3).tolist()
+            [nan, nan, 0.6666666666666666, 0.6666666666666666, 0.6666666666666666]
+        """
+        values_array = values.to_numpy(dtype=float, copy=False)
+        count = values_array.size
+        result = np.full(count, np.nan, dtype=float)
+        if count < window:
+            return pd.Series(result, index=values.index)
+
+        chunk = max(1, min(8192, 1_000_000 // max(window, 1)))
+        for start in range(0, count - window + 1, chunk):
+            end = min(start + chunk, count - window + 1)
+            windows = sliding_window_view(values_array[start : end + window - 1], window)
+            means = windows.mean(axis=1)
+            result[start + window - 1 : end + window - 1] = np.abs(windows - means[:, None]).mean(
+                axis=1
+            )
+        return pd.Series(result, index=values.index)
+
     def _calculate_cci(self, high: pd.Series, low: pd.Series, close: pd.Series) -> pd.Series:
         typical = (high + low + close) / 3.0
         sma = typical.rolling(window=self.period).mean()
-        mean_dev = typical.rolling(window=self.period).apply(
-            lambda x: (np.abs(x - x.mean())).mean(), raw=True
-        )
+        mean_dev = self._rolling_mean_absolute_deviation(typical, self.period)
         cci = (typical - sma) / (0.015 * mean_dev)
         return cci
 
