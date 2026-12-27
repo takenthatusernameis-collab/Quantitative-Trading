@@ -100,3 +100,43 @@ def test_offline_example_uses_aligned_deterministic_synthetic_window(script: Pat
             "pass the example's fixed end_date so provider data and the "
             "backtest window stay aligned"
         )
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        EXAMPLES_DIR / "run_mean_variance.py",
+        EXAMPLES_DIR / "run_risk_attribution.py",
+    ],
+    ids=["run_mean_variance.py", "run_risk_attribution.py"],
+)
+def test_documented_seeded_example_is_deterministic(script: Path) -> None:
+    """Re-running a seeded example twice produces identical output.
+
+    These two examples do not use ``create_synthetic_provider``, so the
+    aligned-window test above skips them. They still document deterministic
+    output (``run_mean_variance.py`` seeds its random covariance matrix, and
+    ``run_risk_attribution.py`` seeds its factor-model returns). This test
+    locks that property in by executing each twice and comparing the full
+    stdout/stderr and exit status.
+    """
+    outputs: list[tuple[str, str]] = []
+    for _ in range(2):
+        completed = subprocess.run(
+            [sys.executable, str(script)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            cwd=Path(__file__).resolve().parent.parent,
+        )
+        assert completed.returncode == 0, (
+            f"{script.name} exited with code {completed.returncode}\n"
+            f"STDOUT:\n{completed.stdout}\nSTDERR:\n{completed.stderr}"
+        )
+        assert (
+            "Traceback" not in completed.stdout + completed.stderr
+        ), f"{script.name} produced a traceback:\n{completed.stdout}\n{completed.stderr}"
+        outputs.append((completed.stdout, completed.stderr))
+
+    assert outputs[0] == outputs[1], f"{script.name} produced different output on repeated runs"
