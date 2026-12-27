@@ -54,35 +54,35 @@ class TestBollingerPercentBStrategy:
             BollingerPercentBStrategy(std_dev=-2.0)
         with pytest.raises(
             ValueError,
-            match="invalid oversold: the value must be in \\[0, 1\\) and below overbought in \\(0, 1\\]",
+            match="invalid oversold: the value must be below overbought in \\(0, 1\\]",
         ):
             BollingerPercentBStrategy(oversold=0.8, overbought=0.2)
         with pytest.raises(
             ValueError,
-            match="invalid oversold: the value must be in \\[0, 1\\) and below overbought in \\(0, 1\\]",
+            match="invalid oversold: the value must be in \\[0, 1\\]",
         ):
             BollingerPercentBStrategy(oversold=-0.1, overbought=0.8)
         with pytest.raises(
             ValueError,
-            match="invalid oversold: the value must be in \\[0, 1\\) and below overbought in \\(0, 1\\]",
+            match="invalid overbought: the value must be in \\[0, 1\\]",
         ):
             BollingerPercentBStrategy(oversold=0.2, overbought=1.5)
 
     def test_validate_parameters_rejects_bool_non_numeric_non_finite(self) -> None:
-        """Test that booleans, non-numeric and non-finite values are rejected for period and std_dev."""
+        """Test that booleans, non-numeric and non-finite values are rejected for all numeric params."""
         for bad in (True, False, "5", None, float("nan"), float("inf")):
             with pytest.raises(ValueError):
                 BollingerPercentBStrategy(period=bad)  # type: ignore[arg-type]
         for bad in (True, False, "2.0", None, float("nan"), float("inf")):
             with pytest.raises(ValueError):
                 BollingerPercentBStrategy(std_dev=bad)  # type: ignore[arg-type]
-        # oversold/overbought use range validation; non-numeric raises TypeError,
-        # booleans are accepted as 0/1 if they satisfy ordering constraints.
-        for bad in ("0.2", None):
-            with pytest.raises(TypeError):
+        # oversold/overbought use range validation; booleans, non-numeric and
+        # non-finite values all raise ValueError.
+        for bad in (True, False, "0.2", None):
+            with pytest.raises(ValueError):
                 BollingerPercentBStrategy(oversold=bad)  # type: ignore[arg-type]
-        for bad in ("0.8", None):
-            with pytest.raises(TypeError):
+        for bad in (True, False, "0.8", None):
+            with pytest.raises(ValueError):
                 BollingerPercentBStrategy(overbought=bad)  # type: ignore[arg-type]
         for bad in (float("nan"), float("inf"), float("-inf")):
             with pytest.raises(ValueError):
