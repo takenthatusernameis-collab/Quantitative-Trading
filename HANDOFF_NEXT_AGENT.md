@@ -1,3 +1,16 @@
+### CURRENT SESSION (2026-12-27, nineteenth follow-on) — READ THIS FIRST (newest; supersedes every block below)
+
+- **Assignment executed:** Verification-only path (no controller approval available). Accepted the green state at HEAD `f77abce` (handoff-only commit; source = `2633018`). No source/library/test/baseline/harness change and no commit yet. Working tree clean at start.
+- **What was actually verified (fresh, current tree HEAD `f77abce`, source `2633018`):**
+  - Focused 7-file set (`repository_integrity`, `mean_variance`, `portfolio`, `packaging`, `strategy_input_validation`, `strategy_bbpct`, `strategy_bollinger_percentb`): **2982 passed, 1 deselected in 29.86s**.
+  - `ruff check quant_trading tests benchmarks examples` clean; `mypy quant_trading` clean (44 source files); `black --check` 265 files unchanged.
+  - **New this session:** committed-baseline performance gate, fresh run `python -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2` -> **no regressions detected (threshold 20%) in 33.1s**.
+- **What remains unresolved:** (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation (approval-gated); (c) parquet CI/extra setup (approval-gated); (d) external `google/protobuf` DeprecationWarning (not project code). **The "committed baseline.json staleness" item is now RESOLVED by the fresh gate pass:** the committed baseline is current enough to pass the 20% gate, so refresh is unnecessary unless a regression appears. The verification-only loop is stalled pending controller approval and yields no project progress.
+- **Precise next task:** If controller approval for (b) is granted, implement (b) with a reproduced regression + exact-equivalence formulation (same deterministic synthetic inputs; compare signals/trades/PnL old-vs-new and benchmark parity) and do NOT redo (a). Otherwise do exactly ONE verification pass (focused 7-file + ruff/mypy/black + baseline gate) and then explicitly report "no non-gated implementation task remains pending controller approval"; do not burn further sessions on verification-only passes.
+- **Constraints/evidence:** HEAD `f77abce` (handoff-only; source `2633018`); tree clean. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0. Do not re-touch protected strategies; do NOT implement (b)/(c) or regenerate baseline.json without explicit controller approval; do NOT commit source/doc without approval; do NOT attempt to cover `engine.py:1837` via the public path. Full default carries forward green (18246 passed, 18 skipped, 191 deselected, EXIT 0 at source `2633018`, last run 734.53s; source unchanged since, so not re-run per the handoff's regression-gated rule).
+
+---
+
 ### CURRENT SESSION (2026-12-27, eighteenth follow-on) — READ THIS FIRST (newest; supersedes every block below)
 
 - **Assignment executed:** Verification-only path (no controller approval available). Accepted the green state at HEAD `606b70a` (handoff-only control commit; source = `2633018`). No source/library/test/baseline/harness change. Working tree clean at start; only this handoff edit is left uncommitted.
