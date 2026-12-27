@@ -1187,10 +1187,20 @@ class BollingerPercentBStrategy(Strategy):
             lambda v: v > 0,
             "the value must be positive",
         )
-        if not (0.0 <= self.oversold < self.overbought <= 1.0):
-            raise ValueError(
-                "invalid oversold: the value must be in [0, 1) and below overbought in (0, 1]"
-            )
+        _validate_init_param(
+            self.oversold,
+            "oversold",
+            lambda v: 0.0 <= v <= 1.0,
+            "the value must be in [0, 1]",
+        )
+        _validate_init_param(
+            self.overbought,
+            "overbought",
+            lambda v: 0.0 <= v <= 1.0,
+            "the value must be in [0, 1]",
+        )
+        if not self.oversold < self.overbought:
+            raise ValueError("invalid oversold: the value must be below overbought in (0, 1]")
 
     def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
         """Generate buy/sell signals from %B threshold crossovers.
