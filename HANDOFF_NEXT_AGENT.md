@@ -1,3 +1,25 @@
+### CURRENT SESSION (2026-12-27, sixty-third follow-on — APPROVAL-FREE TEST HARDENING: STRATEGY EXPORT COMPLETENESS) — READ THIS FIRST (newest; supersedes every block below)
+
+- **Assignment executed:** The prior sixty-second block's assignment (accept green at `9cfe6e1` / report no non-gated task) was satisfied, but repeating accept-green would be the 60th+ control-marker-only iteration. Per the handoff's option (3) I selected one new bounded, approval-free, high-value task: add a deterministic regression guard for the exact bug fixed in `9cfe6e1` (`KaufmanEfficiencyRatioStrategy` missing from `quant_trading.strategies.__all__`), covering both directions of the package/submodule `__all__` drift. Test-only change; no source/library/baseline/harness change. Not (b) SuperTrend/KAMA vectorization, not (c) parquet CI, not a baseline regeneration, and it does not re-touch protected strategies.
+
+- **What changed (uncommitted):** `tests/test_repository_integrity.py` +48 lines, new `test_every_registered_strategy_is_exported_from_package`. It asserts (i) every class returned by `list_strategies()` is an attribute of `quant_trading.strategies` and listed in its `__all__`, and (ii) every public class defined in `examples.py`/`base.py`/`factory.py` that appears in that module's `__all__` is re-exported by the package `__all__`. This would have caught the KER hole automatically and prevents future export drift. `git diff --stat` = `tests/test_repository_integrity.py | 48 ++++++++++++++++++++++++++++++++++++++` (48 insertions, 0 deletions). No commit made (no controller approval; per the standing no-commit-without-approval constraint and the session rule to commit only on explicit request).
+
+- **What was actually verified (fresh, current tree; working tree has the test + this uncommitted handoff edit):**
+  - New test: `pytest tests/test_repository_integrity.py::test_every_registered_strategy_is_exported_from_package -q` -> 1 passed.
+  - Full integrity file: `pytest tests/test_repository_integrity.py -q` -> **59 passed** (58 prior + 1 new) in 20.55s.
+  - Full default: `python3 -m pytest -q` -> **18290 passed, 18 skipped, 191 deselected, 1 external `google/protobuf` DeprecationWarning, EXIT 0 in 483.34s** (prior 18289 + 1 new test).
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading examples` -> 121 files unchanged; `black` reformatted only the new test block in the test file (no unrelated lines).
+  - Committed benchmark gate: `python3 -m benchmarks.strategy_benchmarks --baseline baseline.json --threshold 0.2` -> **"No regressions detected (threshold: 20%)"**, EXIT 0.
+  - `git status --porcelain` -> only `M tests/test_repository_integrity.py` plus this uncommitted handoff edit.
+
+- **What remains unresolved:** (b) SuperTrend/KAMA vectorization approval-gated; (c) parquet CI/extra setup approval-gated; committed `baseline.json` stale/environment-drifted (not needed: gate green, and the gate just passed); external `google/protobuf` DeprecationWarning is not project code; the new test is uncommitted pending controller commit approval. **No non-gated implementation task remains pending controller approval** beyond this committed-ready test.
+
+- **Precise next task:** The controller should commit the test-only change with approval (e.g. `test(strategies): guard every registered strategy in the package public surface`); otherwise leave it uncommitted. Do NOT implement (b)/(c), do NOT regenerate `baseline.json`, do NOT commit source/doc/test without explicit controller approval, and do NOT re-touch protected strategies. If approval for (b) is granted, implement exactly one of SuperTrend or KAMA vectorization using the reproduced-regression + exact-equivalence formulation, then focused + full default + slow/network + baseline gate + ruff/mypy/black and commit only with approval.
+
+- **Constraints/evidence:** Actual git HEAD `3fc1444` (== origin/main; handoff-only, parent `9cfe6e1` which contains the KER `__all__` fix); working tree has the uncommitted test diff + this handoff edit; source/project snapshot is `9cfe6e1`. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0. Do not re-touch protected strategies; do NOT implement (b)/(c) or regenerate `baseline.json` without explicit controller approval; do NOT commit source/doc/test without explicit controller approval. Handoff-only commits are not project progress.
+
 ### CURRENT SESSION (2026-12-27, sixty-second follow-on — GREEN; __all__ FIX COMMITTED; NO NON-GATED TASK) — READ THIS FIRST (newest; supersedes every block below)
 
 - **State:** Previous agent's assignment (sixty-first follow-on) is complete: the `KaufmanEfficiencyRatioStrategy` `__all__` fix is now committed at git HEAD `9cfe6e1` (commit `9cfe6e18e1c154f0768910e7a9c7abfaa14731bd`), together with this handoff doc edit. Working tree clean (`git status --porcelain` empty); `origin/main == HEAD == 9cfe6e1`.

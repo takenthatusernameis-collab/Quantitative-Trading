@@ -964,6 +964,54 @@ def test_strategies_init_all_exports_exist() -> None:
     assert not missing, "strategies.__all__ names missing from module: " + ", ".join(missing)
 
 
+def test_every_registered_strategy_is_exported_from_package() -> None:
+    """Every registered strategy class must be part of the package public surface.
+
+    Regression guard for a missing ``__all__`` entry: ``KaufmanEfficiencyRatioStrategy``
+    was reachable as an attribute but absent from ``quant_trading.strategies.__all__``,
+    so ``from quant_trading.strategies import *`` silently dropped it while the
+    factory still registered it. A registered strategy that is missing here is a
+    public-surface hole: direct imports work, wildcard imports and generated docs
+    do not.
+
+    The test also checks the reverse direction: every public class advertised by
+    the strategy submodules in their own ``__all__`` must be re-exported by the
+    package, so the two lists cannot drift apart.
+    """
+    from quant_trading import strategies
+    from quant_trading.strategies import base, examples, factory
+    from quant_trading.strategies.factory import list_strategies
+
+    package_all = set(strategies.__all__)
+
+    missing_registered = sorted(
+        f"{key} -> {cls.__name__}"
+        for key, cls in list_strategies().items()
+        if cls.__name__ not in package_all or not hasattr(strategies, cls.__name__)
+    )
+    assert (
+        not missing_registered
+    ), "registered strategies missing from quant_trading.strategies public surface: " + ", ".join(
+        missing_registered
+    )
+
+    missing_submodule: list[str] = []
+    for module in (examples, base, factory):
+        for name in getattr(module, "__all__", []):
+            obj = getattr(module, name, None)
+            if (
+                isinstance(obj, type)
+                and obj.__module__ == module.__name__
+                and name not in package_all
+            ):
+                missing_submodule.append(f"{module.__name__}.{name}")
+    assert (
+        not missing_submodule
+    ), "public strategy classes missing from quant_trading.strategies.__all__: " + ", ".join(
+        missing_submodule
+    )
+
+
 def test_all_package_all_exports_resolve() -> None:
     """Every name in every package's __all__ must be bound to a module attribute.
 
