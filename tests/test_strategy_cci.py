@@ -236,6 +236,32 @@ class TestCCIVectorizedEquivalence:
         )
         pd.testing.assert_series_equal(actual, expected, check_exact=True)
 
+    @pytest.mark.parametrize(
+        "index",
+        [
+            pytest.param(pd.Index([0, 0, 1, 1, 2, 2, 3, 3]), id="duplicate-labels"),
+            pytest.param(pd.Index([5, 3, 1, 4, 2, 0, 7, 6]), id="non-monotonic"),
+            pytest.param(
+                pd.MultiIndex.from_tuples([(i, i % 3) for i in range(12)]),
+                id="multi-index",
+            ),
+            pytest.param(
+                pd.date_range("2020-01-01", periods=12, tz="UTC"),
+                id="tz-aware-datetime",
+            ),
+            pytest.param(pd.Index(range(12), name="timestamp"), id="named-index"),
+        ],
+    )
+    def test_matches_reference_on_exotic_indexes(self, index: pd.Index) -> None:
+        rng = np.random.default_rng(7)
+        values = pd.Series(rng.standard_normal(len(index)) * 10 + 100, index=index)
+        for window in (1, 2, 5, 100):
+            actual = CCIStrategy(period=window)._rolling_mean_absolute_deviation(values, window)
+            expected = values.rolling(window=window).apply(
+                lambda x: (np.abs(x - x.mean())).mean(), raw=True
+            )
+            pd.testing.assert_series_equal(actual, expected, check_exact=True)
+
     def test_signals_match_on_deterministic_multi_symbol_data(self) -> None:
         data = {}
         for symbol, seed in (("AAPL", 1), ("MSFT", 2), ("GOOG", 3)):
