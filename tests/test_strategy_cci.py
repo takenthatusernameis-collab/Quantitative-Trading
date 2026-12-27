@@ -197,6 +197,20 @@ class TestCCIVectorizedEquivalence:
             expected = self._reference_cci(high, low, closes, period)
             pd.testing.assert_series_equal(actual, expected, check_exact=True)
 
+    def test_preserves_input_series_name(self) -> None:
+        rng = np.random.default_rng(11)
+        closes = 100.0 + np.cumsum(rng.standard_normal(120))
+        high = pd.Series(closes * 1.01, name="price")
+        low = pd.Series(closes * 0.99, name="price")
+        close = pd.Series(closes, name="price")
+
+        actual = CCIStrategy(period=14)._calculate_cci(high, low, close)
+        expected = self._reference_cci(high, low, close, 14)
+        pd.testing.assert_series_equal(actual, expected, check_exact=True)
+
+        short = pd.Series([1.0, 2.0, 3.0], name="price")
+        assert CCIStrategy(period=10)._rolling_mean_absolute_deviation(short, 10).name == "price"
+
     def test_signals_match_on_deterministic_multi_symbol_data(self) -> None:
         data = {}
         for symbol, seed in (("AAPL", 1), ("MSFT", 2), ("GOOG", 3)):

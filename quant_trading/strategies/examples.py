@@ -4689,7 +4689,7 @@ class CCIStrategy(Strategy):
         count = values_array.size
         result = np.full(count, np.nan, dtype=float)
         if count < window:
-            return pd.Series(result, index=values.index)
+            return pd.Series(result, index=values.index, name=values.name)
 
         chunk = max(1, min(8192, 1_000_000 // max(window, 1)))
         for start in range(0, count - window + 1, chunk):
@@ -4699,7 +4699,7 @@ class CCIStrategy(Strategy):
             result[start + window - 1 : end + window - 1] = np.abs(windows - means[:, None]).mean(
                 axis=1
             )
-        return pd.Series(result, index=values.index)
+        return pd.Series(result, index=values.index, name=values.name)
 
     def _calculate_cci(self, high: pd.Series, low: pd.Series, close: pd.Series) -> pd.Series:
         typical = (high + low + close) / 3.0
