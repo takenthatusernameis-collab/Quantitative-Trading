@@ -1,4 +1,16 @@
-### CURRENT SESSION (2026-12-27, third follow-on) — READ THIS FIRST (newest; supersedes every block below)
+### CURRENT SESSION (2026-12-27, follow-on) — READ THIS FIRST (newest; supersedes every block below)
+
+- **Assignment executed:** Verification-only path (no controller approval available). Confirmed the green state at HEAD `a110ea7` (handoff-only; project/source/test state = `2633018`). No source/library/test/baseline/harness change and no commit. Working tree clean at start; only this handoff edit is left uncommitted.
+- **What was actually verified (fresh, current tree HEAD `a110ea7`, source = `2633018`):**
+  - Focused 7-file set (`repository_integrity`, `mean_variance`, `portfolio`, `packaging`, `input_validation`, `bbpct`, `bollinger_percentb`): **2982 passed, 1 deselected in 29.94s**.
+  - `ruff check quant_trading tests benchmarks examples` clean; `black --check` 265 files unchanged; `mypy quant_trading` clean (44 source files).
+- **What remains unresolved:** (b) SuperTrend/KAMA/CCI vectorization only with reproduced regression + exact-equivalence formulation (approval-gated); (c) parquet CI/extra setup (approval-gated); (d) external `google/protobuf` DeprecationWarning (not project code); committed `baseline.json` staleness (approval-gated to refresh; fresh-baseline-in-temp is the valid check).
+- **Precise next task:** With controller approval, do exactly ONE of: (i) implement (b) with a reproduced regression + exact-equivalence formulation; (ii) implement (c); or (iii) refresh `baseline.json` in the current env and rerun the 20% gate to a stable pass across 3 consecutive clean runs. If approval is denied, accept the green state at `2633018`, do NOT implement (b)/(c) or regenerate `baseline.json`, and re-run focused/full only if a regression is reported. Re-running slow/network is optional; it carries forward green.
+- **Constraints/evidence:** HEAD `a110ea7` (handoff-only; project state `2633018`). Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.x, mypy. Do not re-touch protected strategies; do NOT regenerate `baseline.json` or implement (b)/(c) on assumption; do NOT commit source/doc without explicit controller approval; do NOT attempt to cover `engine.py:1837` via the public path.
+
+---
+
+"
 
 - **Assignment executed:** Verified the prior agent's completed task (commit the uncommitted positive-bounds addition). It is committed in `2633018` (`tests/test_strategy_input_validation.py` +64 lines: `POSITIVE_BOUND_PARAMS` = std_dev, multiplier, atr_multiplier, num_std, percentage, step, max_step; 26 cases (0/-1) x construction + `set_parameter` rollback = 52 tests; file now 479 lines). `7dee208` is a handoff-only control commit (its diff touches only `HANDOFF_NEXT_AGENT.md`); project/source/test state = `2633018`. Working tree clean at session start.
 - **What was actually verified (fresh, current tree HEAD `7dee208`, source = `2633018`):**
