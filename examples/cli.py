@@ -3133,13 +3133,9 @@ def run_walk_forward(
     # requested. The last window's params are the most current calibration and
     # the natural choice for continuing the walk-forward series.
     if args.output_strategy_config:
-        last_params = None
-        for window in reversed(result.windows):
-            if window.best_params:
-                last_params = dict(window.best_params)
-                break
-        if last_params is None:
-            last_params = {}
+        last_params = next(
+            dict(window.best_params) for window in reversed(result.windows) if window.best_params
+        )
         _save_strategy_config(args.output_strategy_config, strategy_cls, last_params)
 
     # Generate HTML report for the combined test result if requested

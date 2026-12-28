@@ -1833,9 +1833,6 @@ class BacktestEngine:
                 if current_date >= df.index[0]
             }
 
-            if not current_data:
-                continue
-
             # Generate and process signals from all strategies
             for strategy in self.strategies.values():
                 for signal in strategy.generate_signals(current_data):

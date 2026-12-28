@@ -5760,6 +5760,45 @@ class TestUserErrorReporting:
         assert "Traceback" not in output
         assert not output_path.exists()
 
+    def test_walk_forward_all_invalid_grid_with_output_strategy_config_fails_loudly(
+        self, capsys: CaptureFixture[Any], tmp_path: Path
+    ) -> None:
+        """An all-invalid walk-forward grid writes no strategy config.
+
+        The all-invalid guard must also short-circuit
+        ``--output-strategy-config``; otherwise the unreachable fallback would
+        persist an empty parameter set and exit 0.
+        """
+        config_path = tmp_path / "wf_strategy.yaml"
+        result, output = self._run(
+            [
+                "--walk-forward",
+                "--strategy",
+                "ma",
+                "--ma-fast-range",
+                "30,30,1",
+                "--ma-slow-range",
+                "2,2,1",
+                "--offline",
+                "--symbols",
+                "AAPL",
+                "--days",
+                "60",
+                "--wf-windows",
+                "2",
+                "--wf-train-size",
+                "0.5",
+                "--output-strategy-config",
+                str(config_path),
+            ],
+            capsys,
+        )
+        assert result == 1
+        assert "no valid parameter combination was found" in output
+        assert "MovingAverageCrossover" in output
+        assert "Traceback" not in output
+        assert not config_path.exists()
+
     def test_walk_forward_with_no_windows_reports_data_sufficiency(
         self, capsys: CaptureFixture[Any], tmp_path: Path
     ) -> None:
