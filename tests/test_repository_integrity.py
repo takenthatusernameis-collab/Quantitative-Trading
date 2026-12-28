@@ -1012,6 +1012,41 @@ def test_every_registered_strategy_is_exported_from_package() -> None:
     )
 
 
+def test_data_and_backtest_subpackage_exports_reexported_by_package() -> None:
+    """Every public name a data/backtest submodule advertises is re-exported by its package.
+
+    ``quant_trading.data`` and ``quant_trading.backtest`` are not curated facades:
+    they import from their submodules and should re-export every name those
+    submodules list in their own ``__all__``. A name missing here is a silent
+    export hole (``from quant_trading.data import *`` drops it while the
+    submodule advertises it). The curated facades (``quant_trading`` itself,
+    ``risk``, ``optimization``) deliberately re-export only a subset and are
+    intentionally out of scope.
+    """
+    for pkg_name in ("quant_trading.data", "quant_trading.backtest"):
+        pkg = importlib.import_module(pkg_name)
+        pkg_all = set(getattr(pkg, "__all__", []) or [])
+        init = REPO_ROOT / "quant_trading" / pkg_name.split(".")[-1] / "__init__.py"
+        tree = _parse(init)
+        failures: list[str] = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom) or node.level != 1 or not node.module:
+                continue
+            submodule = importlib.import_module(pkg_name + "." + node.module)
+            sub_all = getattr(submodule, "__all__", None)
+            if sub_all is None:
+                continue
+            for name in sub_all:
+                obj = getattr(submodule, name, None)
+                if obj is None:
+                    continue
+                if getattr(obj, "__module__", "") == submodule.__name__ and name not in pkg_all:
+                    failures.append(f"{pkg_name}.{node.module}.{name}")
+        assert not failures, f"{pkg_name} does not re-export submodule public names: " + ", ".join(
+            sorted(failures)
+        )
+
+
 def test_all_package_all_exports_resolve() -> None:
     """Every name in every package's __all__ must be bound to a module attribute.
 

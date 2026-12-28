@@ -1,3 +1,20 @@
+### CURRENT SESSION (2026-12-28, approval-free export-hole fix + regression guard; GREEN; UNCOMMITTED)
+
+- **Assignment executed:** Option (3) of the standing handoff — a new bounded, approval-free, high-value task from the codebase. Fixed silent export holes in two non-curated packages whose `__init__` imports most but not all of a submodule's public `__all__` names:
+  - `quant_trading/data/__init__.py`: now re-exports `CSVReader`, `FileReader`, `ParquetReader` (declared public in `quant_trading/data/file_provider.py::__all__` but missing from the package `__all__`).
+  - `quant_trading/backtest/__init__.py`: now re-exports `get_default_data_manager`, `reset_default_data_manager` (engine), `Regime`, `RegimeDetector`, `RegimeResult`, `RegimeSegment`, `detect_regimes` (analysis), `calculate_backtest_metrics` (metrics), `MATPLOTLIB_AVAILABLE`, `generate_comparison_report` (report).
+  - Added `tests/test_repository_integrity.py::test_data_and_backtest_subpackage_exports_reexported_by_package` regression guard covering the reverse `__all__` direction for `data` and `backtest` (curated facades `quant_trading`/`risk`/`optimization` intentionally out of scope).
+- **What changed (uncommitted):** `quant_trading/data/__init__.py` (+9/-1), `quant_trading/backtest/__init__.py` (+27/-3), `tests/test_repository_integrity.py` (+35). No source/test committed; working tree has these 3 modified files only. Not (b)/(c), not a baseline regeneration, not protected strategies.
+- **What was actually verified (current tree):**
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m black --check quant_trading tests benchmarks examples` -> 265 files unchanged.
+  - `python3 -m pytest tests/test_repository_integrity.py -q` -> **60 passed** (59 + new test).
+  - `python3 -m pytest tests/test_data_providers.py tests/test_file_provider.py tests/test_core_only_imports.py tests/test_backtest_engine.py tests/test_backtest_metrics.py -q` -> **2100 passed, 9 skipped**.
+- **What remains unresolved:** The change is uncommitted pending explicit controller commit approval. Standing gated items unchanged: (b) SuperTrend/KAMA vectorization, (c) parquet CI, `baseline.json` stale but gate green.
+- **Precise next task:** Controller to grant explicit commit approval for the 3-file uncommitted change (e.g. `fix(exports): re-export public submodule names from data and backtest packages`), OR identify a new bounded approval-free task, OR approve (b). Without approval, leave the green state and changes uncommitted; do NOT commit, do NOT implement (b)/(c), do NOT regenerate `baseline.json`.
+- **Constraints/evidence:** HEAD `983e324` (`== origin/main`); working tree has uncommitted 3-file change (`git diff --stat` = data/__init__.py 12, backtest/__init__.py 34, test_repository_integrity.py 35). Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0.
+
 ### CURRENT SESSION (2026-12-28, green verification at HEAD 78b8ac3 / source 973aefc; NO NON-GATED TASK; NO SOURCE CHANGE) — READ THIS FIRST (newest; supersedes every block below)
 
 - **Assignment executed:** Inspected actual repo state: git HEAD `78b8ac3` (`== origin/main`, clean working tree; two doc-only handoff commits ahead of `973aefc`: `1632cf4` +15 lines, `78b8ac3` +8 lines on `HANDOFF_NEXT_AGENT.md`). Source/library/test/baseline are byte-identical to green source `973aefc` (`git diff 973aefc..HEAD` touches only `HANDOFF_NEXT_AGENT.md`). No source/library/test/baseline/harness change made; no commit made (no controller approval). Handoff-only commits are not project progress. This block corrects the staleness in the prior top block, which claimed `973aefc == origin/main`/HEAD while actual HEAD advanced via doc-only commits to `78b8ac3 == origin/main`.

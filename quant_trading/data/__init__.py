@@ -1,6 +1,13 @@
 """Data module for fetching and processing market data."""
 
-from .file_provider import FileDataProvider, FileFormatConfig, create_file_provider
+from .file_provider import (
+    CSVReader,
+    FileDataProvider,
+    FileFormatConfig,
+    FileReader,
+    ParquetReader,
+    create_file_provider,
+)
 from .finnhub_provider import FinnhubProvider, create_finnhub_provider
 from .polygon_provider import PolygonProvider, create_polygon_provider
 from .providers import (
@@ -21,13 +28,16 @@ from .yfinance_provider import (
 
 __all__ = [
     "AlphaVantageProvider",
+    "CSVReader",
     "DataManager",
     "DataProvider",
     "FetchResult",
     "FileDataProvider",
     "FileFormatConfig",
+    "FileReader",
     "FinnhubProvider",
     "MarketData",
+    "ParquetReader",
     "PolygonProvider",
     "SyntheticDataProvider",
     "TiingoProvider",
