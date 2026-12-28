@@ -1834,13 +1834,16 @@ request's result is keyed by its stable request key.
 ```python
 from quant_trading.data import (
     AlphaVantageProvider,
+    CSVReader,
     DataManager,
     DataProvider,
     FetchResult,
     FileDataProvider,
     FileFormatConfig,
+    FileReader,
     FinnhubProvider,
     MarketData,
+    ParquetReader,
     PolygonProvider,
     SyntheticDataProvider,
     TiingoProvider,
