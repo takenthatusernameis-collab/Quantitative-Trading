@@ -1,4 +1,32 @@
-### CURRENT SESSION (2026-12-28, verification of c47ba59 exposed + fixed README sync regression; FULL SUITE GREEN; COMMITTED d344529) — READ THIS FIRST (newest; supersedes every block below)
+### CURRENT SESSION (2026-12-28, independent verification; NO NON-GATED TASK; NO SOURCE CHANGE) — READ THIS FIRST (newest; supersedes every block below)
+
+- **Assignment executed:** Inspected the repository for a bounded, approval-free, high-value task per the standing handoff's option (3). Confirmed the repository is in a clean, green state at HEAD `25e672d` (`== origin/main`, clean working tree). No source/library/test/baseline/harness change made; no commit made (no controller approval). Handoff-only commits are not project progress.
+- **What was actually verified (fresh, current tree HEAD `25e672d`):**
+  - `git rev-parse HEAD origin/main` -> both `25e672df3747927445205d0076345a6bbe2708e1`; `git status --porcelain` empty before this edit.
+  - `python3 -m pytest tests/test_repository_integrity.py -q` -> **60 passed in 42.02s**.
+  - `python3 -m ruff check quant_trading tests benchmarks examples` -> All checks passed.
+  - `python3 -m mypy quant_trading` -> Success: no issues found in 44 source files.
+  - `python3 -m mypy quant_trading/ examples/` -> Success: no issues found in 121 source files.
+  - `python3 -m black --check quant_trading tests benchmarks examples` -> 265 files unchanged.
+  - Systematic `__all__` consistency scan across all 44 non-init modules in `quant_trading/`: every `__all__` name resolves to a module attribute; no missing or dangling entries.
+  - Systematic `__all__` consistency scan across all 8 non-curated packages (`data`, `backtest`, `strategies`, `portfolio`, `regime`, `monte_carlo`, `config`, `utils`): every submodule `__all__` name is re-exported by its parent package and vice versa.
+  - No TODO/FIXME/XXX/HACK comments in `quant_trading/`, `examples/`, or `tests/`.
+  - CLI smoke: `--list-strategies`, `--list-providers`, `--list-objectives`, `--list-strategy-params`, `--init-config`, `--validate-config` all exit 0 with expected output.
+  - `examples/__init__.py` is an empty package marker (no `__all__` required).
+- **What was actually searched (no bounded task found):**
+  - No export holes: `test_data_and_backtest_subpackage_exports_reexported_by_package` and `test_package_reexports_are_listed_in_defining_module_all` pass.
+  - No `__all__` drift: `test_all_package_all_exports_resolve`, `test_no_duplicate_all_entries` pass.
+  - No strategy registry/CLI coverage gaps: `test_registered_strategies_have_documented_cli_coverage` passes (44 strategies intentionally config-file-only, documented in `_STRATEGIES_WITHOUT_DEDICATED_CLI_FLAGS`).
+  - No README import drift: `test_readme_quant_trading_imports_exist` passes.
+  - No type annotation drift: `test_generate_signals_overrides_return_list_signal` and `test_validate_parameters_overrides_annotated_none` pass.
+  - No missing provider wiring: `test_data_providers_all_wired_into_cli` and `test_cli_providers_constructible_from_config` pass.
+  - Coverage is 99% (12682 statements, 1 missed, 4426 branches, 2 partial) per prior session evidence; only `engine.py:1837` and `providers.py:1125->exit` are uncovered, both explicitly not to be covered via the public path.
+  - Committed `baseline.json` gate is green when run alone (per prior session).
+- **What remains unresolved (gated, unchanged):** (b) SuperTrend/KAMA vectorization approval-gated; (c) parquet CI/extra setup approval-gated; committed `baseline.json` stale/environment-drifted but gate green when run alone; external `google/protobuf` DeprecationWarning is not project code. **No non-gated implementation task remains pending controller approval.**
+- **Precise next task:** **No non-gated implementation task remains pending controller approval.** Accept the green state at HEAD `25e672d` (`== origin/main`, clean). Do NOT implement (b)/(c), do NOT regenerate `baseline.json`, do NOT commit source/doc/test without explicit controller approval, do NOT re-touch protected strategies, and do NOT start another verification-only session unless a regression is reported. The controller must grant ONE of: (1) explicit approval to implement exactly one of SuperTrend or KAMA vectorization using the reproduced-regression + exact-equivalence formulation (same deterministic synthetic inputs; compare signals/trades/PnL old-vs-new and benchmark parity), then focused + full default + slow/network + baseline gate (run alone) + ruff/mypy/black and commit only with approval; (2) explicit commit permission for a bounded non-handoff change; or (3) a new bounded, approval-free, high-value task identified from the codebase. Without one, report "no non-gated implementation task remains pending controller approval" rather than inventing work.
+- **Constraints/evidence:** HEAD `25e672d` (`== origin/main`); working tree clean except this uncommitted handoff edit (`git diff --stat` = HANDOFF_NEXT_AGENT.md only). Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0. Do not re-touch protected strategies; do NOT implement (b)/(c) or regenerate `baseline.json` without explicit controller approval; do NOT commit source/doc/test without explicit controller approval. Handoff-only commits are not project progress.
+
+"
 
 - **Assignment executed:** Verified the previous agent's export-hole fix (`c47ba59`) at actual HEAD `2d69799` (`== origin/main`). Full default suite then FAILED one test: `tests/test_readme.py::TestReadmeDataImports::test_data_imports_match_data_all` — `c47ba59` added `CSVReader`/`FileReader`/`ParquetReader` to `quant_trading.data.__all__` but did not sync the README import block (the c47ba59 block's focused checks did not include the full suite). Fixed by adding those three names to the README `from quant_trading.data import (...)` block in alphabetical order, and committed as `d344529` ("docs: sync quant_trading.data README imports with __all__"). This is a documentation-only fix directly required by the already-approved `c47ba59` export change, with direct precedent (`b865b91`). No source/library/test/baseline/harness change.
 - **What changed:** `README.md` +3 (the three data exports) committed at `d344529`; only this uncommitted handoff-doc edit remains. HEAD `d344529`, `origin/main` `2d69799` (2 commits ahead: `2d69799` handoff doc, `d344529` README doc). Source/library/test/baseline unchanged since `c47ba59`.
