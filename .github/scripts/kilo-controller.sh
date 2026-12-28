@@ -390,8 +390,9 @@ PY
   checkpoint_has_project_changes=0
   if [ "$checkpoint_ready" -eq 1 ] && ! git diff --cached --quiet; then
     while IFS= read -r -d '' changed_path; do
+      # Handoff documentation updates are control metadata, not project progress.
       case "$changed_path" in
-        .kilo/TWO_AGENT_ONCE|.kilo/SKIP_NEXT_ROUTINE_KILO) ;;
+        .kilo/TWO_AGENT_ONCE|.kilo/SKIP_NEXT_ROUTINE_KILO|HANDOFF_NEXT_AGENT.md) ;;
         *) checkpoint_has_project_changes=1 ;;
       esac
     done < <(git diff --cached --name-only -z)

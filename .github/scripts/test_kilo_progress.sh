@@ -43,4 +43,12 @@ write_progress "nonfatal-state-failure" "logging still works" 2>/dev/null
 grep -Fq 'phase=nonfatal-state-failure' "$KILO_PROGRESS_LOG"
 grep -Fq 'state_written=0' "$KILO_PROGRESS_LOG"
 
+# The controller must treat handoff documentation as control metadata, not
+# project progress, alongside the .kilo lifecycle markers.
+exclusion_line="$(grep -F '.kilo/TWO_AGENT_ONCE|.kilo/SKIP_NEXT_ROUTINE_KILO' .github/scripts/kilo-controller.sh | head -n1 || true)"
+if [ -z "$exclusion_line" ] || ! printf '%s\n' "$exclusion_line" | grep -Fq 'HANDOFF_NEXT_AGENT.md'; then
+  echo "ERROR: controller must exclude HANDOFF_NEXT_AGENT.md from project progress" >&2
+  exit 1
+fi
+
 echo "Kilo progress helper smoke test and non-fatal state-write test: OK"
