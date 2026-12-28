@@ -26,3 +26,9 @@
 - **Conclusion:** No code change required; `python_files = ["test_*.py"]` does not exclude module doctests because `--doctest-modules` collects them directly.
 - **Verified:** cli doctests pass.
 - **Next candidate:** none specified; gated items (a)/(b)/(c) remain blocked pending controller approval.
+
+### CURRENT SESSION (2026-12-28, formatting doctest verification)
+
+- **Task executed:** Verified doctests in `quant_trading/utils/formatting.py` (7 items) pass under `--doctest-modules`; ruff clean.
+- **Result:** No code change required.
+- **Next candidate:** none specified; gated items (a)/(b)/(c) remain blocked pending controller approval.
