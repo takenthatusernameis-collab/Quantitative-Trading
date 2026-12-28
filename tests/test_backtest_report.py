@@ -1329,7 +1329,7 @@ def test_drawdown_series_non_positive_peak() -> None:
     equity = pd.Series([0.0, 0.0, -10.0, -5.0])
     result = _drawdown_series(equity)
     assert (result == 0.0).all()
-    assert np.isfinite(result).all()
+    assert np.isfinite(result).all()  # type: ignore[call-overload]
 
 
 def test_drawdown_series_inf_and_nan_are_finite() -> None:
@@ -1338,7 +1338,7 @@ def test_drawdown_series_inf_and_nan_are_finite() -> None:
 
     equity = pd.Series([100.0, np.inf, 50.0, np.nan, 200.0])
     result = _drawdown_series(equity)
-    assert np.isfinite(result).all()
+    assert np.isfinite(result).all()  # type: ignore[call-overload]
 
 
 def test_finite_series_empty() -> None:

@@ -673,7 +673,7 @@ def calculate_beta(returns: pd.Series, market_returns: pd.Series) -> float:
         1.46
 
     """
-    if np.isinf(returns).any() or np.isinf(market_returns).any():
+    if np.isinf(returns).any() or np.isinf(market_returns).any():  # type: ignore[call-overload]
         return 0.0
     if len(returns) < 2 or len(market_returns) < 2:
         return 0.0
@@ -897,7 +897,7 @@ def calculate_information_ratio(
 
     """
     periods_per_year = _validate_periods_per_year(periods_per_year)
-    if np.isinf(returns).any() or np.isinf(benchmark_returns).any():
+    if np.isinf(returns).any() or np.isinf(benchmark_returns).any():  # type: ignore[call-overload]
         return 0.0
     aligned = _align_series(returns, benchmark_returns)
     if len(aligned) < 2:

@@ -404,7 +404,7 @@ def create_2d_sensitivity_heatmap(
     for i in range(len(pivot.index)):
         for j in range(len(pivot.columns)):
             val = pivot.iloc[i, j]
-            if not np.isnan(val):
+            if not np.isnan(val):  # type: ignore[arg-type]
                 text_color = (
                     "white"
                     if abs(cast(float, val)) > (np.nanmax(np.abs(pivot.values)) * 0.5)
