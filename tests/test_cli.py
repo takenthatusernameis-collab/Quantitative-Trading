@@ -25,6 +25,7 @@ from examples.cli import (
     _resolve_ema_periods,
     _save_json_output,
     _validate_strategy_parameter_ordering,
+    _write_report,
     create_config,
     create_strategy,
     init_config,
@@ -11411,3 +11412,42 @@ if __name__ == "__main__":
     import pytest
 
     pytest.main([__file__, "-v"])
+
+
+class TestWriteReport:
+    def test_success_returns_true(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        from unittest.mock import patch
+
+        result = object()
+        out = tmp_path / "report.html"
+        with patch("examples.cli.generate_html_report") as mock_gen:
+            assert _write_report(result, str(out)) is True
+        mock_gen.assert_called_once()
+        captured = capsys.readouterr()
+        assert "HTML report saved" in captured.out
+
+    def test_import_error_returns_false(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from unittest.mock import patch
+
+        result = object()
+        out = tmp_path / "report.html"
+        with patch("examples.cli.generate_html_report", side_effect=ImportError("no matplotlib")):
+            assert _write_report(result, str(out)) is False
+        captured = capsys.readouterr()
+        assert "Error:" in captured.out
+
+    def test_os_error_returns_false(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from unittest.mock import patch
+
+        result = object()
+        out = tmp_path / "report.html"
+        with patch(
+            "examples.cli.generate_html_report", side_effect=OSError(13, "Permission denied")
+        ):
+            assert _write_report(result, str(out)) is False
+        captured = capsys.readouterr()
+        assert "Error:" in captured.out
