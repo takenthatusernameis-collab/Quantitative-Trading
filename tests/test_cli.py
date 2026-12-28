@@ -8194,12 +8194,17 @@ class TestRunWalkForwardOutputBranches:
             "combined_test_sharpe": 1.0,
         }
         mock_result.combined_test_result = None
-        mock_result.windows = []
+        mock_result.windows = [
+            MagicMock(
+                best_params={"fast_period": 5, "slow_period": 20},
+                test_result=None,
+            )
+        ]
         mock_result.to_dict.return_value = {}
 
         mock_wf_opt.return_value.run.return_value = mock_result
 
-        with patch("examples.cli._save_json_output", return_value=False):
+        with patch("examples.cli._save_json_output", return_value=False) as mock_save_json_output:
             args = Namespace(
                 strategy="ma",
                 symbols=["AAPL"],
@@ -8262,6 +8267,8 @@ class TestRunWalkForwardOutputBranches:
 
             result = run_walk_forward(args, config, start_date, end_date)
             assert result == 1
+            mock_save_json_output.assert_called_once()
+            assert mock_save_json_output.call_args.args[0] == str(tmp_path / "wf.json")
 
     @patch("examples.cli.WalkForwardOptimizer")
     @patch("examples.cli.get_strategy")
