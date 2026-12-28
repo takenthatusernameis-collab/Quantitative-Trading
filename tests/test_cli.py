@@ -22,7 +22,9 @@ from examples.cli import (
     _print_monte_carlo_analysis,
     _print_regime_analysis,
     _print_trade_analysis,
+    _resolve_ema_periods,
     _save_json_output,
+    _validate_strategy_parameter_ordering,
     create_config,
     create_strategy,
     init_config,
@@ -11311,6 +11313,98 @@ class TestMeanVarianceCli:
             result = main()
         assert result == 0
         mock_mv.assert_called_once()
+
+
+class TestValidateStrategyParameterOrdering:
+    """Tests for ``_validate_strategy_parameter_ordering`` (examples/cli.py:1542)."""
+
+    def test_kama_fast_above_slow_raises(self) -> None:
+        with pytest.raises(ValueError, match="fast_period"):
+            _validate_strategy_parameter_ordering("kama", {"fast_period": 30, "slow_period": 2})
+
+    def test_kama_fast_equals_slow_is_ok(self) -> None:
+        _validate_strategy_parameter_ordering("kama", {"fast_period": 10, "slow_period": 10})
+
+    def test_kama_fast_below_slow_is_ok(self) -> None:
+        _validate_strategy_parameter_ordering("kama", {"fast_period": 2, "slow_period": 30})
+
+    def test_kama_missing_periods_is_ok(self) -> None:
+        _validate_strategy_parameter_ordering("kama", {})
+        _validate_strategy_parameter_ordering("kama", {"fast_period": 5})
+        _validate_strategy_parameter_ordering("kama", {"slow_period": 30})
+
+    def test_kama_non_int_periods_is_ok(self) -> None:
+        _validate_strategy_parameter_ordering(
+            "kama", {"fast_period": "fast", "slow_period": "slow"}
+        )
+        _validate_strategy_parameter_ordering("kama", {"fast_period": 2.5, "slow_period": 30.0})
+
+    def test_non_kama_strategy_is_ok(self) -> None:
+        _validate_strategy_parameter_ordering("ma", {"fast_period": 30, "slow_period": 2})
+        _validate_strategy_parameter_ordering("rsi", {"period": 14})
+        _validate_strategy_parameter_ordering("bb", {"period": 20, "std_dev": 2.0})
+
+    def test_none_strategy_type_is_ok(self) -> None:
+        _validate_strategy_parameter_ordering(None, {"fast_period": 999, "slow_period": 1})
+
+
+class TestResolveEmaPeriods:
+    """Tests for ``_resolve_ema_periods`` (examples/cli.py:1567)."""
+
+    def test_defaults_to_class_defaults(self) -> None:
+        assert _resolve_ema_periods(Namespace()) == (12, 26)
+
+    def test_dedicated_both_required(self) -> None:
+        with pytest.raises(ValueError, match="must be provided together"):
+            _resolve_ema_periods(Namespace(_explicit_ema_fast_period=True, ema_fast_period=5))
+        with pytest.raises(ValueError, match="must be provided together"):
+            _resolve_ema_periods(Namespace(_explicit_ema_slow_period=True, ema_slow_period=20))
+
+    def test_dedicated_both_returns_values(self) -> None:
+        args = Namespace(
+            _explicit_ema_fast_period=True,
+            _explicit_ema_slow_period=True,
+            ema_fast_period=8,
+            ema_slow_period=21,
+        )
+        assert _resolve_ema_periods(args) == (8, 21)
+
+    def test_shared_both_required(self) -> None:
+        with pytest.raises(ValueError, match="must be provided together"):
+            _resolve_ema_periods(Namespace(_explicit_fast_period=True, fast_period=5))
+        with pytest.raises(ValueError, match="must be provided together"):
+            _resolve_ema_periods(Namespace(_explicit_slow_period=True, slow_period=20))
+
+    def test_shared_both_returns_values(self) -> None:
+        args = Namespace(
+            _explicit_fast_period=True,
+            _explicit_slow_period=True,
+            fast_period=10,
+            slow_period=30,
+        )
+        assert _resolve_ema_periods(args) == (10, 30)
+
+    def test_dedicated_takes_precedence_over_shared(self) -> None:
+        args = Namespace(
+            _explicit_ema_fast_period=True,
+            _explicit_ema_slow_period=True,
+            _explicit_fast_period=True,
+            _explicit_slow_period=True,
+            ema_fast_period=5,
+            ema_slow_period=15,
+            fast_period=10,
+            slow_period=30,
+        )
+        assert _resolve_ema_periods(args) == (5, 15)
+
+    def test_shared_takes_precedence_over_defaults(self) -> None:
+        args = Namespace(
+            _explicit_fast_period=True,
+            _explicit_slow_period=True,
+            fast_period=10,
+            slow_period=30,
+        )
+        assert _resolve_ema_periods(args) == (10, 30)
 
 
 if __name__ == "__main__":
