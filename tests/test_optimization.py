@@ -6501,3 +6501,29 @@ class TestOptimizationResultDurationSecondsCoercion:
     def test_unset_times_return_none(self) -> None:
         result = OptimizationResult(best_params={}, best_score=1.0)
         assert result.duration_seconds is None
+
+
+def test_optimization_facade_re_exports_walk_forward_types() -> None:
+    """The public optimization facade exposes the walk-forward result types.
+
+    ``WalkForwardOptimizer.run`` returns a ``WalkForwardResult`` and each
+    window is a ``WalkForwardWindow``. Consumers importing the facade (as the
+    CLI and examples do) must be able to import those public types from the
+    same module rather than reaching into the submodule path.
+    """
+    from quant_trading import optimization
+    from quant_trading.optimization import WalkForwardResult as FacadeResult
+    from quant_trading.optimization import WalkForwardWindow as FacadeWindow
+    from quant_trading.optimization.walk_forward import (
+        WalkForwardResult as SubmoduleResult,
+    )
+    from quant_trading.optimization.walk_forward import (
+        WalkForwardWindow as SubmoduleWindow,
+    )
+
+    assert optimization.WalkForwardResult is SubmoduleResult
+    assert optimization.WalkForwardWindow is SubmoduleWindow
+    assert FacadeResult is SubmoduleResult
+    assert FacadeWindow is SubmoduleWindow
+    for name in ("WalkForwardOptimizer", "WalkForwardResult", "WalkForwardWindow"):
+        assert name in optimization.__all__

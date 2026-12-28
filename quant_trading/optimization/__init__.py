@@ -37,7 +37,7 @@ from .sensitivity import (
     generate_sensitivity_report_html,
     prepare_sensitivity_data,
 )
-from .walk_forward import WalkForwardOptimizer
+from .walk_forward import WalkForwardOptimizer, WalkForwardResult, WalkForwardWindow
 
 __all__ = [
     "BaseOptimizer",
@@ -51,6 +51,8 @@ __all__ = [
     "RandomSearch",
     "SensitivityConfig",
     "WalkForwardOptimizer",
+    "WalkForwardResult",
+    "WalkForwardWindow",
     "create_1d_sensitivity_plot",
     "create_2d_sensitivity_heatmap",
     "create_parameter_interaction_heatmap",
