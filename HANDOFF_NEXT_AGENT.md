@@ -18,3 +18,11 @@
 - **Approaches already failed / not repeated:** 50+ inspection-only "no task" sessions; re-running the identical full suite without a new hypothesis; implementing (a)/(b)/(c) without approval (prohibited).
 - **Precise next task:** Add tests for `_latest_only` edge cases already covered in `tests/test_coverage_gaps.py` are done; next bounded candidate: verify `examples/cli.py` doctests are collected/run under `--doctest-modules` (cli.py has doctests but `python_files = ["test_*.py"]` may exclude it from doctest collection — confirm whether cli.py doctests execute). If they don't run, either add cli.py to a test module or move doctests into a test file. Gated items (a)/(b)/(c) remain blocked pending controller approval.
 - **Constraints/evidence:** HEAD `072978118842385222147d3143407e925271d760` == `origin/main`; working tree has uncommitted `tests/test_cli.py` only. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0. Do not re-touch protected strategies; do NOT implement (a)/(b)/(c) or regenerate `baseline.json` without explicit controller approval; do NOT commit source/doc/test without explicit controller approval.
+
+### CURRENT SESSION (2026-12-28, doctest collection verification)
+
+- **Task executed:** Verify whether `examples/cli.py` doctests are collected/run under `--doctest-modules`.
+- **Finding:** They ARE collected and run. `python -m pytest --collect-only --doctest-modules examples/cli.py` collects 16 doctest items (including `_resolve_ema_periods` and `_validate_strategy_parameter_ordering`). Full run: 15 passed, 1 skipped, 0 failures.
+- **Conclusion:** No code change required; `python_files = ["test_*.py"]` does not exclude module doctests because `--doctest-modules` collects them directly.
+- **Verified:** cli doctests pass.
+- **Next candidate:** none specified; gated items (a)/(b)/(c) remain blocked pending controller approval.
