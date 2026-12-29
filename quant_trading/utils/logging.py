@@ -39,6 +39,14 @@ def setup_logger(
         True
         >>> clear_loggers("quant_trading.doctest.file")
         >>> os.remove(path)
+        >>> import tempfile, os
+        >>> nested = os.path.join(tempfile.gettempdir(), "quant_trading_doctest_nested", "sub", "app.log")
+        >>> fl2 = setup_logger("quant_trading.doctest.nested", log_file=nested)
+        >>> len(fl2.handlers) == 2
+        True
+        >>> clear_loggers("quant_trading.doctest.nested")
+        >>> import shutil
+        >>> shutil.rmtree(os.path.join(tempfile.gettempdir(), "quant_trading_doctest_nested"), ignore_errors=True)
 
     """
     logger = logging.getLogger(name)
