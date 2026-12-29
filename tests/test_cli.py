@@ -2557,6 +2557,144 @@ class TestCreateConfig:
         assert config.data.synthetic_days == 500
         assert config.data.synthetic_seed == 123
 
+    def test_create_config_api_key_from_env_var_alphavantage(
+        self, monkeypatch: MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("ALPHAVANTAGE_API_KEY", raising=False)
+        monkeypatch.setenv("ALPHAVANTAGE_API_KEY", "ENV_AV_KEY")
+        args = argparse.Namespace(
+            config=None,
+            offline=False,
+            provider="alphavantage",
+            cache_dir=None,
+            synthetic_days=None,
+            synthetic_seed=None,
+            alphavantage_key=None,
+            risk_free_rate=None,
+        )
+        config = create_config(args)
+        assert config.data.alphavantage_api_key == "ENV_AV_KEY"
+
+    def test_create_config_api_key_from_env_var_tiingo(self, monkeypatch: MonkeyPatch) -> None:
+        monkeypatch.delenv("TIINGO_API_KEY", raising=False)
+        monkeypatch.setenv("TIINGO_API_KEY", "ENV_TIINGO_KEY")
+        args = argparse.Namespace(
+            config=None,
+            offline=False,
+            provider="tiingo",
+            cache_dir=None,
+            synthetic_days=None,
+            synthetic_seed=None,
+            tiingo_key=None,
+            risk_free_rate=None,
+        )
+        config = create_config(args)
+        assert config.data.tiingo_api_key == "ENV_TIINGO_KEY"
+
+    def test_create_config_api_key_from_env_var_polygon(self, monkeypatch: MonkeyPatch) -> None:
+        monkeypatch.delenv("POLYGON_API_KEY", raising=False)
+        monkeypatch.setenv("POLYGON_API_KEY", "ENV_POLYGON_KEY")
+        args = argparse.Namespace(
+            config=None,
+            offline=False,
+            provider="polygon",
+            cache_dir=None,
+            synthetic_days=None,
+            synthetic_seed=None,
+            polygon_key=None,
+            risk_free_rate=None,
+        )
+        config = create_config(args)
+        assert config.data.polygon_api_key == "ENV_POLYGON_KEY"
+
+    def test_create_config_api_key_from_env_var_finnhub(self, monkeypatch: MonkeyPatch) -> None:
+        monkeypatch.delenv("FINNHUB_API_KEY", raising=False)
+        monkeypatch.setenv("FINNHUB_API_KEY", "ENV_FINNHUB_KEY")
+        args = argparse.Namespace(
+            config=None,
+            offline=False,
+            provider="finnhub",
+            cache_dir=None,
+            synthetic_days=None,
+            synthetic_seed=None,
+            finnhub_key=None,
+            risk_free_rate=None,
+        )
+        config = create_config(args)
+        assert config.data.finnhub_api_key == "ENV_FINNHUB_KEY"
+
+    def test_create_config_explicit_key_beats_env_var(self, monkeypatch: MonkeyPatch) -> None:
+        monkeypatch.setenv("ALPHAVANTAGE_API_KEY", "ENV_AV_KEY")
+        args = argparse.Namespace(
+            config=None,
+            offline=False,
+            provider="alphavantage",
+            cache_dir=None,
+            synthetic_days=None,
+            synthetic_seed=None,
+            alphavantage_key="FLAG_AV_KEY",
+            risk_free_rate=None,
+        )
+        config = create_config(args)
+        assert config.data.alphavantage_api_key == "FLAG_AV_KEY"
+
+    def test_create_config_empty_env_var_is_unset(self, monkeypatch: MonkeyPatch) -> None:
+        monkeypatch.setenv("ALPHAVANTAGE_API_KEY", "")
+        args = argparse.Namespace(
+            config=None,
+            offline=False,
+            provider="alphavantage",
+            cache_dir=None,
+            synthetic_days=None,
+            synthetic_seed=None,
+            alphavantage_key=None,
+            risk_free_rate=None,
+        )
+        config = create_config(args)
+        assert config.data.alphavantage_api_key is None
+
+    def test_create_config_tiingo_key_explicit(self) -> None:
+        args = argparse.Namespace(
+            config=None,
+            offline=False,
+            provider="tiingo",
+            cache_dir=None,
+            synthetic_days=None,
+            synthetic_seed=None,
+            tiingo_key="FLAG_TIINGO_KEY",
+            risk_free_rate=None,
+        )
+        config = create_config(args)
+        assert config.data.tiingo_api_key == "FLAG_TIINGO_KEY"
+
+    def test_create_config_polygon_key_explicit(self) -> None:
+        args = argparse.Namespace(
+            config=None,
+            offline=False,
+            provider="polygon",
+            cache_dir=None,
+            synthetic_days=None,
+            synthetic_seed=None,
+            polygon_key="FLAG_POLYGON_KEY",
+            risk_free_rate=None,
+        )
+        config = create_config(args)
+        assert config.data.polygon_api_key == "FLAG_POLYGON_KEY"
+
+    def test_create_config_finnhub_key_explicit(self) -> None:
+        args = argparse.Namespace(
+            config=None,
+            offline=False,
+            provider="finnhub",
+            cache_dir=None,
+            synthetic_days=None,
+            synthetic_seed=None,
+            finnhub_key="FLAG_FINNHUB_KEY",
+            risk_free_rate=None,
+        )
+        config = create_config(args)
+        assert config.data.finnhub_api_key == "FLAG_FINNHUB_KEY"
+
     def test_create_param_grid_ichimoku(self) -> None:
         from examples.cli import create_param_grid
         from quant_trading.optimization import ParameterGrid
