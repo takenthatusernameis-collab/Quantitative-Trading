@@ -58,3 +58,8 @@
 - **Approaches already failed / not repeated:** 50+ inspection-only "no task" sessions; re-running the identical full suite without a new hypothesis; implementing (a)/(b)/(c) without approval (prohibited).
 - **Precise next task:** No further bounded, approval-free, high-value candidate identified in this session. The suite is fully green (18,319 passed + all doctests + benchmarks entry point locked). Next session should either await controller approval for gated items (a)/(b)/(c) or identify a new deterministic blocker. Do NOT implement (a)/(b)/(c) or regenerate ``baseline.json`` without explicit controller approval; do NOT commit without explicit controller approval.
 - **Constraints/evidence:** HEAD ``8565a0b``; working tree has uncommitted ``tests/test_strategy_benchmarks.py`` only. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0. Do not re-touch protected strategies.
+
+### CURRENT SESSION (2026-12-29, logging/formatting doctest verification)
+- **Task executed:** Verified `quant_trading/utils/logging.py` (3 doctests) and `quant_trading/utils/formatting.py` (7 doctests) under `--doctest-modules`; all pass. ruff/black/mypy clean on both files.
+- **Result:** No code change required; coverage gaps already exercised by existing doctests.
+- **Next candidate:** none specified; gated items (a)/(b)/(c) remain blocked pending controller approval.
