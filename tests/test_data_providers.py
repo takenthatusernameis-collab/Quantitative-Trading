@@ -1005,6 +1005,46 @@ def test_data_manager_fetch_no_cache() -> None:
     assert len(manager._cache) == 0
 
 
+def test_data_manager_fetch_reversed_window_returns_empty_success() -> None:
+    """Characterization: a start > end window returns empty data but is_success.
+
+    The provider filters to the inverted window and reports an empty frame for a
+    known symbol without setting ``errors`` or ``missing``. This pins the current
+    contract so any deliberate change (e.g. raising ``ValueError``) is observed.
+    """
+    data = create_synthetic_data(["AAPL"], days=10)
+    provider = CountingProvider(data, name="counting")
+    manager = DataManager([provider])
+
+    start = datetime(2024, 1, 2)
+    end = datetime(2023, 12, 24)
+    result = manager.fetch(["AAPL"], start=start, end=end)
+
+    assert result.is_success is True
+    assert result.errors == {}
+    assert result.missing == []
+    assert "AAPL" in result.data
+    assert result.data["AAPL"].data.empty
+
+
+def test_data_manager_fetch_many_reversed_window_returns_empty_success() -> None:
+    """Characterization: fetch_many on a reversed window also returns empty success."""
+    data = create_synthetic_data(["AAPL"], days=10)
+    provider = CountingProvider(data, name="counting")
+    manager = DataManager([provider])
+
+    start = datetime(2024, 1, 2)
+    end = datetime(2023, 12, 24)
+    results = manager.fetch_many([{"symbols": ["AAPL"], "start": start, "end": end}])
+
+    result = next(iter(results.values()))
+    assert result.is_success is True
+    assert result.errors == {}
+    assert result.missing == []
+    assert "AAPL" in result.data
+    assert result.data["AAPL"].data.empty
+
+
 # ---------------------------------------------------------------------------
 # Resilience: DataManager edge cases
 # ---------------------------------------------------------------------------
