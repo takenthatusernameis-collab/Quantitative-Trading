@@ -1005,12 +1005,12 @@ def test_data_manager_fetch_no_cache() -> None:
     assert len(manager._cache) == 0
 
 
-def test_data_manager_fetch_reversed_window_returns_empty_success() -> None:
-    """Characterization: a start > end window returns empty data but is_success.
+def test_data_manager_fetch_reversed_window_raises() -> None:
+    """A start > end window is rejected instead of silently returning empty data.
 
-    The provider filters to the inverted window and reports an empty frame for a
-    known symbol without setting ``errors`` or ``missing``. This pins the current
-    contract so any deliberate change (e.g. raising ``ValueError``) is observed.
+    This mirrors BacktestEngine.run (which swaps reversed bounds) and the CLI
+    (which rejects non-positive --days without an explicit start); a silent
+    empty success would hide a caller error.
     """
     data = create_synthetic_data(["AAPL"], days=10)
     provider = CountingProvider(data, name="counting")
@@ -1018,31 +1018,56 @@ def test_data_manager_fetch_reversed_window_returns_empty_success() -> None:
 
     start = datetime(2024, 1, 2)
     end = datetime(2023, 12, 24)
-    result = manager.fetch(["AAPL"], start=start, end=end)
+    with pytest.raises(ValueError, match="start must be before or equal to end"):
+        manager.fetch(["AAPL"], start=start, end=end)
 
-    assert result.is_success is True
-    assert result.errors == {}
-    assert result.missing == []
-    assert "AAPL" in result.data
-    assert result.data["AAPL"].data.empty
+    assert provider.fetch_calls == 0
 
 
-def test_data_manager_fetch_many_reversed_window_returns_empty_success() -> None:
-    """Characterization: fetch_many on a reversed window also returns empty success."""
+def test_data_manager_fetch_many_reversed_window_raises() -> None:
+    """fetch_many rejects a reversed request instead of returning an empty success."""
     data = create_synthetic_data(["AAPL"], days=10)
     provider = CountingProvider(data, name="counting")
     manager = DataManager([provider])
 
     start = datetime(2024, 1, 2)
     end = datetime(2023, 12, 24)
-    results = manager.fetch_many([{"symbols": ["AAPL"], "start": start, "end": end}])
+    with pytest.raises(ValueError, match="start must be before or equal to end"):
+        manager.fetch_many([{"symbols": ["AAPL"], "start": start, "end": end}])
 
-    result = next(iter(results.values()))
-    assert result.is_success is True
-    assert result.errors == {}
-    assert result.missing == []
-    assert "AAPL" in result.data
-    assert result.data["AAPL"].data.empty
+    assert provider.fetch_calls == 0
+
+
+def test_data_manager_fetch_many_rejects_reversed_request_before_partial_results() -> None:
+    """A reversed request anywhere in a batch rejects the whole batch atomically."""
+    data = create_synthetic_data(["AAPL"], days=10)
+    provider = CountingProvider(data, name="counting")
+    manager = DataManager([provider])
+
+    end = datetime.now()
+    start = end - timedelta(days=5)
+    with pytest.raises(ValueError, match="start must be before or equal to end"):
+        manager.fetch_many(
+            [
+                {"symbols": ["AAPL"], "start": start, "end": end},
+                {"symbols": ["AAPL"], "start": end, "end": start},
+            ]
+        )
+
+    assert provider.fetch_calls == 0
+
+
+def test_data_manager_fetch_start_equals_end_returns_single_bar() -> None:
+    """start == end is a valid one-bar window and must not be rejected."""
+    data = create_synthetic_data(["AAPL"], days=10)
+    provider = CountingProvider(data, name="counting")
+    manager = DataManager([provider])
+
+    day = data["AAPL"].index[3]
+    result = manager.fetch(["AAPL"], start=day, end=day)
+
+    assert result.is_success
+    assert result.data["AAPL"].data.index.equals(pd.DatetimeIndex([day]))
 
 
 # ---------------------------------------------------------------------------

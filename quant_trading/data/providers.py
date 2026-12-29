@@ -770,7 +770,7 @@ class DataManager:
 
         Raises:
             ValueError: If no provider matches ``provider_name`` and no
-                providers are registered.
+                providers are registered, or if ``start`` is after ``end``.
 
         Examples:
             >>> from quant_trading.data.providers import DataManager
@@ -792,6 +792,9 @@ class DataManager:
 
         if not provider:
             raise ValueError("No data provider available")
+
+        if start is not None and end is not None and start > end:
+            raise ValueError(f"start must be before or equal to end (got start={start}, end={end})")
 
         req_key = provider._request_key(symbols, start, end, interval)
         cache_key = f"{provider.name}:{req_key}"
@@ -912,7 +915,8 @@ class DataManager:
 
         Raises:
             ValueError: If no provider matches ``provider_name`` and no
-                providers are registered.
+                providers are registered, or if any request has ``start``
+                after ``end``.
 
         Examples:
             >>> from quant_trading.config.settings import DataConfig
@@ -934,6 +938,15 @@ class DataManager:
 
         if not provider:
             raise ValueError("No data provider available")
+
+        for request in requests:
+            start = request.get("start")
+            end = request.get("end")
+            if start is not None and end is not None and start > end:
+                raise ValueError(
+                    "start must be before or equal to end for every request "
+                    f"(symbols={request.get('symbols')!r}, start={start}, end={end})"
+                )
 
         results: dict[str, FetchResult] = {}
         pending: list[tuple[dict[str, Any], str, str]] = []
