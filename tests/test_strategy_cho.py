@@ -285,7 +285,7 @@ class TestChaikinOscillatorStrategy:
         assert len(adl) == 10
         assert adl.iloc[0] == 1000.0
         assert adl.iloc[-1] == 10000.0
-        assert all(np.isfinite(adl))
+        assert all(np.isfinite(adl.to_numpy()))
 
     def test_calculate_adl_distribution(self) -> None:
         """Test ADL with distribution (close near low)."""
@@ -335,7 +335,7 @@ class TestChaikinOscillatorStrategy:
         )
         cho = strategy._calculate_cho(df)
         assert len(cho) == 10
-        assert all(np.isfinite(cho) | cho.isna())
+        assert all(np.isfinite(cho.to_numpy()) | cho.isna().to_numpy())
 
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is calculated correctly (bounded 0-1)."""

@@ -34,7 +34,7 @@ class TestMarginalVaR:
         mvar = calculate_marginal_var(returns, weights, confidence=0.95)
         assert len(mvar) == 2
         assert mvar.index.tolist() == ["A", "B"]
-        assert np.isfinite(mvar.values).all()
+        assert np.isfinite(mvar.to_numpy()).all()
 
     def test_marginal_var_single_asset(self) -> None:
         np.random.seed(42)
@@ -134,7 +134,7 @@ class TestComponentVaR:
         cvar = calculate_component_var(returns, weights, confidence=0.95)
         assert len(cvar) == 2
         assert cvar.index.tolist() == ["A", "B"]
-        assert np.isfinite(cvar.values).all()
+        assert np.isfinite(cvar.to_numpy()).all()
 
     def test_component_var_sums_to_portfolio_cvar(self) -> None:
         np.random.seed(42)
@@ -148,7 +148,7 @@ class TestComponentVaR:
         weights = pd.Series([0.4, 0.3, 0.3], index=["A", "B", "C"])
         cvar = calculate_component_var(returns, weights, confidence=0.95)
 
-        portfolio_returns = pd.Series(returns.values @ weights.values)
+        portfolio_returns = pd.Series(returns.to_numpy() @ weights.to_numpy())
         portfolio_cvar = calculate_cvar(portfolio_returns, 0.95)
 
         # The component VaRs are negative losses and their sum equals the
@@ -201,7 +201,7 @@ class TestComponentVaR:
 
         assert (cvar <= 0).all(), "component VaR must be a negative loss"
 
-        portfolio_returns = pd.Series(returns.values @ weights.values)
+        portfolio_returns = pd.Series(returns.to_numpy() @ weights.to_numpy())
         portfolio_var = calculate_var(portfolio_returns, 0.95)
         portfolio_cvar = calculate_cvar(portfolio_returns, 0.95)
 
@@ -241,7 +241,7 @@ class TestVolatilityContributions:
         contrib = calculate_volatility_contributions(returns, weights, annualize=False)
         assert len(contrib) == 2
         assert contrib.index.tolist() == ["A", "B"]
-        assert np.isfinite(contrib.values).all()
+        assert np.isfinite(contrib.to_numpy()).all()
 
     def test_vol_contrib_sums_to_portfolio_vol(self) -> None:
         np.random.seed(42)
@@ -255,7 +255,7 @@ class TestVolatilityContributions:
         weights = pd.Series([0.4, 0.3, 0.3], index=["A", "B", "C"])
         contrib = calculate_volatility_contributions(returns, weights, annualize=False)
 
-        portfolio_returns = pd.Series(returns.values @ weights.values)
+        portfolio_returns = pd.Series(returns.to_numpy() @ weights.to_numpy())
         portfolio_vol = calculate_volatility(portfolio_returns, annualize=False)
 
         assert abs(contrib.sum() - portfolio_vol) < 1e-6
@@ -270,7 +270,7 @@ class TestVolatilityContributions:
         )
         weights = pd.Series([0.5, 0.5], index=["A", "B"])
         contrib = calculate_volatility_contributions(returns, weights, annualize=True)
-        assert np.isfinite(contrib.values).all()
+        assert np.isfinite(contrib.to_numpy()).all()
 
     def test_vol_contrib_insufficient_data(self) -> None:
         returns = pd.DataFrame({"A": [0.01], "B": [0.02]})
@@ -678,7 +678,7 @@ class TestRiskAttributionIntegration:
         weights = pd.Series([0.5, 0.5], index=["A", "B"])
         contrib = calculate_volatility_contributions(returns, weights, annualize=False)
         assert contrib.sum() > 0
-        assert np.isfinite(contrib.values).all()
+        assert np.isfinite(contrib.to_numpy()).all()
 
     def test_erc_with_different_volatilities(self) -> None:
         np.random.seed(42)
@@ -723,16 +723,16 @@ class TestNonFiniteAllocationInputs:
         contributions = calculate_volatility_contributions(
             self.RETURNS, self.WEIGHTS, annualize=False
         )
-        assert np.isfinite(contributions).all()
+        assert np.isfinite(contributions.to_numpy()).all()
 
     def test_equal_risk_contribution_weights_ignore_non_finite_rows(self) -> None:
         weights = calculate_equal_risk_contribution_weights(self.RETURNS, annualize=False)
-        assert np.isfinite(weights).all()
+        assert np.isfinite(weights.to_numpy()).all()
         assert weights.sum() == pytest.approx(1.0)
 
     def test_risk_budget_weights_ignore_non_finite_rows(self) -> None:
         weights = calculate_risk_budget_weights(self.RETURNS, self.WEIGHTS, annualize=False)
-        assert np.isfinite(weights).all()
+        assert np.isfinite(weights.to_numpy()).all()
         assert weights.sum() == pytest.approx(1.0)
 
 

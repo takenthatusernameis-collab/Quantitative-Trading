@@ -91,7 +91,7 @@ class TestCalculateReturns:
         """
         prices = pd.Series([1.0, 0.0, 2.0])
         res = calculate_returns(prices)
-        assert np.isfinite(res).all()
+        assert np.isfinite(res.to_numpy()).all()
         assert len(res) == 1
         assert res.iloc[0] == pytest.approx(-1.0)
 
@@ -1607,7 +1607,7 @@ class TestEqualRiskContributionWeights:
     def test_erc_weights_are_finite(self) -> None:
         returns = self._make_returns()
         weights = calculate_equal_risk_contribution_weights(returns)
-        assert np.isfinite(weights.values).all()
+        assert np.isfinite(weights.to_numpy()).all()
 
     def test_erc_equal_risk_contributions(self) -> None:
         """Each asset should contribute equally to portfolio volatility."""
@@ -1715,7 +1715,7 @@ class TestEqualRiskContributionWeights:
             }
         )
         weights = calculate_equal_risk_contribution_weights(returns, max_iter=10, long_only=True)
-        assert np.isfinite(weights.values).all()
+        assert np.isfinite(weights.to_numpy()).all()
         # With long_only, weights should be non-negative
         assert (weights >= 0).all()
 
@@ -1727,7 +1727,7 @@ class TestEqualRiskContributionWeights:
         # Use very small max_iter to ensure loop completes without converging
         weights = calculate_equal_risk_contribution_weights(returns, max_iter=2, tol=1e-12)
         assert weights.sum() == pytest.approx(1.0)
-        assert np.isfinite(weights.values).all()
+        assert np.isfinite(weights.to_numpy()).all()
 
 
 class TestRiskBudgetWeights:
@@ -1846,7 +1846,7 @@ class TestRiskBudgetWeights:
         budget = pd.Series([0.5, 0.5], index=["A", "B"])
         weights = calculate_risk_budget_weights(returns, budget, max_iter=1000)
         # With zero variance, weight_sum becomes 0, loop breaks
-        assert np.isfinite(weights.values).all()
+        assert np.isfinite(weights.to_numpy()).all()
 
     def test_risk_budget_convergence_break(self) -> None:
         """Convergence should break the loop (line 1363)."""
@@ -1857,7 +1857,7 @@ class TestRiskBudgetWeights:
         weights = calculate_risk_budget_weights(returns, budget, max_iter=1000, tol=1e-8)
         # Should converge before max_iter
         assert weights.sum() == pytest.approx(1.0)
-        assert np.isfinite(weights.values).all()
+        assert np.isfinite(weights.to_numpy()).all()
 
     def test_risk_budget_zero_weight_sum_long_only(self) -> None:
         """Zero weight sum with long_only should break early (line 1358).
@@ -1874,7 +1874,7 @@ class TestRiskBudgetWeights:
         )
         budget = pd.Series([0.33, 0.33, 0.34], index=["A", "B", "C"])
         weights = calculate_risk_budget_weights(returns, budget, max_iter=10, long_only=True)
-        assert np.isfinite(weights.values).all()
+        assert np.isfinite(weights.to_numpy()).all()
         assert (weights >= 0).all()
 
     def test_risk_budget_loop_completion_no_early_break(self) -> None:
@@ -1886,7 +1886,7 @@ class TestRiskBudgetWeights:
         # Use very small max_iter to ensure loop completes without converging
         weights = calculate_risk_budget_weights(returns, budget, max_iter=2, tol=1e-12)
         assert weights.sum() == pytest.approx(1.0)
-        assert np.isfinite(weights.values).all()
+        assert np.isfinite(weights.to_numpy()).all()
 
 
 class TestMarginalAndComponentVaR:
@@ -1912,7 +1912,7 @@ class TestMarginalAndComponentVaR:
 
         assert len(mvar) == 4
         assert list(mvar.index) == list(returns.columns)
-        assert np.isfinite(mvar.values).all()
+        assert np.isfinite(mvar.to_numpy()).all()
 
     def test_component_var_shape_and_index(self) -> None:
         returns = self._make_returns(n_assets=4)
@@ -1921,7 +1921,7 @@ class TestMarginalAndComponentVaR:
 
         assert len(cvar) == 4
         assert list(cvar.index) == list(returns.columns)
-        assert np.isfinite(cvar.values).all()
+        assert np.isfinite(cvar.to_numpy()).all()
 
     def test_component_var_sum_equals_cvar(self) -> None:
         """Sum of component VaRs should equal portfolio CVaR (Expected Shortfall)."""
@@ -1929,7 +1929,7 @@ class TestMarginalAndComponentVaR:
         weights = pd.Series([0.5, 0.3, 0.2], index=returns.columns)
 
         cvar = calculate_component_var(returns, weights, confidence=0.95)
-        portfolio_returns = returns.values @ weights.values
+        portfolio_returns = returns.to_numpy() @ weights.to_numpy()
         portfolio_cvar = calculate_cvar(pd.Series(portfolio_returns), confidence=0.95)
 
         assert cvar.sum() == pytest.approx(portfolio_cvar, rel=1e-2)
@@ -1941,7 +1941,7 @@ class TestMarginalAndComponentVaR:
         mvar = calculate_marginal_var(returns, weights, confidence=0.95)
 
         assert len(mvar) == 3
-        assert np.isfinite(mvar.values).all()
+        assert np.isfinite(mvar.to_numpy()).all()
 
     def test_component_var_with_weights_array(self) -> None:
         """Should accept weights as numpy array."""
@@ -1950,7 +1950,7 @@ class TestMarginalAndComponentVaR:
         cvar = calculate_component_var(returns, weights, confidence=0.95)
 
         assert len(cvar) == 3
-        assert np.isfinite(cvar.values).all()
+        assert np.isfinite(cvar.to_numpy()).all()
 
     def test_invalid_weights_sum(self) -> None:
         """Weights that don't sum to 1 should raise ValueError."""
@@ -2011,7 +2011,7 @@ class TestVolatilityContributions:
         weights = pd.Series([0.4, 0.3, 0.2, 0.1], index=returns.columns)
 
         contrib = calculate_volatility_contributions(returns, weights, annualize=False)
-        portfolio_returns = returns.values @ weights.values
+        portfolio_returns = returns.to_numpy() @ weights.to_numpy()
         portfolio_vol = calculate_volatility(pd.Series(portfolio_returns), annualize=False)
 
         assert contrib.sum() == pytest.approx(portfolio_vol, rel=1e-6)
@@ -2023,7 +2023,7 @@ class TestVolatilityContributions:
         contrib = calculate_volatility_contributions(returns, weights, annualize=False)
 
         assert len(contrib) == 3
-        assert np.isfinite(contrib.values).all()
+        assert np.isfinite(contrib.to_numpy()).all()
 
     def test_contributions_single_asset(self) -> None:
         """Single asset contribution should equal its volatility."""

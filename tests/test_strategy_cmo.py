@@ -208,7 +208,7 @@ class TestChandeMomentumOscillatorStrategy:
         # First 4 values are NaN (need 5 periods), then CMO = 100 (all up moves)
         assert cmo.iloc[0] != cmo.iloc[0]  # NaN check
         assert cmo.iloc[-1] == pytest.approx(100.0)
-        assert all(np.isfinite(cmo) | cmo.isna())
+        assert all(np.isfinite(cmo.to_numpy()) | cmo.isna().to_numpy())
 
     def test_calculate_cmo_all_down(self) -> None:
         """Test CMO with all down moves (CMO = -100)."""
