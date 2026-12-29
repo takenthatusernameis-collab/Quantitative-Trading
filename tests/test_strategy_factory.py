@@ -188,6 +188,25 @@ class TestStrategyRegistry:
         assert registry.primary_keys() == ["ma"]
         assert registry.keys() == ["ma", "moving_average"]
 
+    def test_aliases_for_unknown_key_returns_empty(self) -> None:
+        registry = StrategyRegistry()
+        assert registry.aliases_for("nope") == []
+
+    def test_aliases_for_registered_key_without_aliases_returns_empty(self) -> None:
+        registry = StrategyRegistry()
+        registry.register("dummy", DummyStrategy)
+        assert registry.aliases_for("dummy") == []
+
+    def test_aliases_for_returns_sorted_aliases(self) -> None:
+        registry = StrategyRegistry()
+        registry.register("dummy", DummyStrategy, aliases=["zeta", "alpha"])
+        assert registry.aliases_for("dummy") == ["alpha", "zeta"]
+
+    def test_aliases_for_accepts_alias_and_resolves_to_primary(self) -> None:
+        registry = StrategyRegistry()
+        registry.register("dummy", DummyStrategy, aliases=["d"])
+        assert registry.aliases_for("d") == ["d"]
+
 
 class TestGlobalRegistry:
     """Tests for the module-level global registry functions."""
