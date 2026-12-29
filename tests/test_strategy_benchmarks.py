@@ -9,6 +9,8 @@ No production code is modified; changes are confined to this single test file.
 """
 
 import json
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -36,6 +38,8 @@ from quant_trading.strategies.factory import create_strategy, get_registry
 # Tiny CI scale: few bars, a single timed repetition, a small symbol set.
 CI_DAYS = 20
 CI_SYMBOLS = ("AAPL", "MSFT")
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class TestBenchmarkHarness:
@@ -332,6 +336,75 @@ class TestBenchmarkHarness:
                 ]
             )
             assert exit_code == 1
+
+    def test_main_entry_point_runs_as_module(self) -> None:
+        """The documented ``python -m benchmarks.strategy_benchmarks`` entry point
+        runs end-to-end and exits 0 (locks the ``__main__``/``sys.argv`` shim)."""
+        completed = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "benchmarks.strategy_benchmarks",
+                "--days",
+                str(CI_DAYS),
+                "--number",
+                "1",
+                "--repeat",
+                "1",
+                "--key",
+                "rsi",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            cwd=str(ROOT),
+        )
+        output = completed.stdout + completed.stderr
+        assert completed.returncode == 0, (
+            f"entry point exited {completed.returncode}\n"
+            f"STDOUT:\n{completed.stdout}\nSTDERR:\n{completed.stderr}"
+        )
+        assert "Traceback" not in output, f"entry point produced a traceback:\n{output}"
+        assert "rsi" in completed.stdout
+
+    def test_main_entry_point_baseline_regression_exits_one(self) -> None:
+        """The ``python -m`` entry point propagates a regression exit code 1."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = Path(tmpdir) / "base.json"
+            save_results(
+                [BenchmarkResult("rsi", "RSI", 1, 1, 1e-12, 1e-12, 1e-12, 0)],
+                base,
+            )
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "benchmarks.strategy_benchmarks",
+                    "--days",
+                    str(CI_DAYS),
+                    "--number",
+                    "1",
+                    "--repeat",
+                    "1",
+                    "--key",
+                    "rsi",
+                    "--baseline",
+                    str(base),
+                    "--threshold",
+                    "0.2",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=300,
+                cwd=str(ROOT),
+            )
+            output = completed.stdout + completed.stderr
+            assert (
+                completed.returncode == 1
+            ), f"expected exit 1, got {completed.returncode}\n{output}"
+            assert "Traceback" not in output
 
 
 class TestCommittedBaseline:

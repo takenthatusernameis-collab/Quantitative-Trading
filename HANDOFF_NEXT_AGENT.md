@@ -32,3 +32,17 @@
 - **Task executed:** Verified doctests in `quant_trading/utils/formatting.py` (7 items) pass under `--doctest-modules`; ruff clean.
 - **Result:** No code change required.
 - **Next candidate:** none specified; gated items (a)/(b)/(c) remain blocked pending controller approval.
+
+### CURRENT SESSION (2026-12-29, benchmark entry-point subprocess lock)
+
+- **Task executed:** Locked the documented ``python -m benchmarks.strategy_benchmarks`` user workflow as a real subprocess test (previously only ``main()`` was exercised directly). Added two tests to ``tests/test_strategy_benchmarks.py``: ``test_main_entry_point_runs_as_module`` (exit 0, output contains "rsi", no traceback) and ``test_main_entry_point_baseline_regression_exits_one`` (exit 1 when a regression is detected against an impossibly-fast baseline).
+- **What changed:** ``tests/test_strategy_benchmarks.py`` — added ``subprocess``/``sys`` imports, ``ROOT`` constant, and the two entry-point tests (25 passed, up from 23). Black formatting applied.
+- **What was actually verified:**
+  - New tests: 2/2 passed.
+  - Full ``tests/test_strategy_benchmarks.py``: 25/25 passed.
+  - ``ruff check`` -> All checks passed; ``mypy`` -> Success: no issues found in 1 source file; ``black --check`` -> formatted.
+  - Baseline suite unchanged: 18,319 passed, 18 skipped, 191 deselected (default ``-m "not slow and not network"``).
+- **What remains unresolved:** gated items (unchanged, require controller approval): (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization; (c) parquet CI/extra setup. Committed ``baseline.json`` stale/environment-drifted but gate green when run alone — do NOT regenerate without approval.
+- **Approaches already failed / not repeated:** 50+ inspection-only "no task" sessions; re-running the identical full suite without a new hypothesis; implementing (a)/(b)/(c) without approval (prohibited).
+- **Precise next task:** No further bounded, approval-free, high-value candidate identified in this session. The suite is fully green (18,319 passed + all doctests + benchmarks entry point locked). Next session should either await controller approval for gated items (a)/(b)/(c) or identify a new deterministic blocker. Do NOT implement (a)/(b)/(c) or regenerate ``baseline.json`` without explicit controller approval; do NOT commit without explicit controller approval.
+- **Constraints/evidence:** HEAD ``8565a0b``; working tree has uncommitted ``tests/test_strategy_benchmarks.py`` only. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0. Do not re-touch protected strategies.
