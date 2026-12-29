@@ -83,3 +83,8 @@
 - **What changed:** None.
 - **What remains unresolved:** gated items (a)/(b)/(c) require controller approval; dead-branch candidate deferred until environment can run tests.
 - **Precise next task:** Restore a runnable test environment (Python 3.11/3.12 + numpy) or resolve the numpy double-load issue, then re-evaluate the `regenerate=False` branch at `quant_trading/data/providers.py:1125`. Do NOT implement (a)/(b)/(c) or regenerate `baseline.json` without approval.
+
+### CURRENT SESSION (2026-12-29, verification probe)
+- **Task executed:** Re-probed environment. Plain `pytest tests/test_data_providers.py` passes (77 passed). The numpy double-load only triggers when `pytest-cov` is active (plugin import path), confirming a tooling/environment limitation rather than a code defect. No code change made.
+- **What remains unresolved:** gated items (a)/(b)/(c); dead-branch candidate still unverifiable under coverage. Recommend running coverage via `coverage run -m pytest` instead of pytest-cov, or a Python 3.11/3.12 venv, then re-evaluate `providers.py:1125`.
+- **Constraints:** Do NOT implement (a)/(b)/(c) or regenerate `baseline.json` without explicit controller approval; do NOT commit without approval.
