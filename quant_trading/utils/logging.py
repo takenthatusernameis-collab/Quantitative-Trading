@@ -31,6 +31,14 @@ def setup_logger(
         'quant_trading.doctest.logger'
         >>> setup_logger("quant_trading.doctest.logger") is logger
         True
+        >>> import tempfile, os
+        >>> fd, path = tempfile.mkstemp()
+        >>> os.close(fd)
+        >>> fl = setup_logger("quant_trading.doctest.file", log_file=path)
+        >>> len(fl.handlers) == 2
+        True
+        >>> clear_loggers("quant_trading.doctest.file")
+        >>> os.remove(path)
 
     """
     logger = logging.getLogger(name)
@@ -96,6 +104,9 @@ def clear_loggers(*names: str) -> None:
         >>> clear_loggers("quant_trading.doctest.clear")
         >>> len(logging.getLogger("quant_trading.doctest.clear").handlers)
         0
+        >>> clear_loggers()
+        >>> isinstance(logging.getLogger("").handlers, list)
+        True
 
     """
     if not names:
