@@ -9268,6 +9268,21 @@ class TestKSTStrategy:
         assert pd.isna(df["close"].iloc[-1]) is False
         assert strategy.generate_signals({"AAPL": df}) == []
 
+    def test_generate_signals_skips_when_kst_nan_at_final_bar(self) -> None:
+        """A NaN history that pads forward leaves the KST/signal NaN on the
+        final bar, hitting the NaN ``continue`` at examples.py:9436.
+
+        All closes except the last are NaN; forward-fill cannot backfill the
+        leading NaNs, so every ROC/KST/signal value is NaN while the last
+        close itself is valid (passes the examples.py:9422 guard).
+        """
+        strategy = KSTStrategy(signal_period=9)
+        closes = [float("nan")] * 53 + [100.0]
+        df = ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)
+        assert len(df) >= 30 + 15 + strategy.signal_period
+        assert pd.isna(df["close"].iloc[-1]) is False
+        assert strategy.generate_signals({"AAPL": df}) == []
+
 
 class TestKaufmanEfficiencyRatioStrategy:
     """Tests for KaufmanEfficiencyRatioStrategy."""

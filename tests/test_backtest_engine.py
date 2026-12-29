@@ -5536,6 +5536,25 @@ class TestBacktestWindowTrimming:
         with pytest.raises(ValueError, match="No market data within the requested date range"):
             engine.run(["AAPL"], pd.Timestamp("2030-01-01"), pd.Timestamp("2030-02-01"), "1d")
 
+    def test_run_swaps_start_and_end_when_end_defaults_before_start(self) -> None:
+        """The post-fetch swap normalizes the window when ``end`` is None and
+        defaults to the max index that falls before ``start`` (engine.py:1806).
+
+        ``_FrameDataProvider`` does not filter by window, so fetch returns the
+        full frame; defaulting ``end = max(index)`` then leaves ``start > end``
+        and the swap at engine.py:1807 runs.
+        """
+        frame = self._frame()
+        engine = BacktestEngine(
+            config=BacktestConfig(initial_capital=100000.0),
+            data_manager=DataManager([_FrameDataProvider({"AAPL": frame})]),
+        )
+        engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
+        start = frame.index.max() + timedelta(days=5)
+        result = engine.run(["AAPL"], start, cast("datetime", None), "1d")
+        assert result.equity_curve.iloc[0] == pytest.approx(100000.0)
+        assert len(result.equity_curve) >= 1
+
 
 class TestBacktestDataNormalization:
     """The engine normalizes provider frames before generating signals."""
