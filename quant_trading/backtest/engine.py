@@ -1480,7 +1480,7 @@ def _prepare_market_data(
         # A frame that had rows but none with a finite close is omitted from
         # ``cleaned``; the final check then raises the "finite close" error.
         close = pd.to_numeric(normalized["close"], errors="coerce")
-        normalized = normalized.loc[np.isfinite(close)]  # type: ignore[assignment, call-overload]
+        normalized = normalized.loc[np.isfinite(close)]
         if not normalized.empty:
             cleaned[symbol] = normalized
     if not cleaned:

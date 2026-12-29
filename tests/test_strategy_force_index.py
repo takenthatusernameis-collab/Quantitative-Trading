@@ -217,7 +217,7 @@ class TestForceIndexStrategy:
         )
         fi = strategy._calculate_force_index(df)
         # All changes are zero -> FI = 0 -> EMA = 0
-        assert all(np.isnan(fi) | (fi == 0))  # type: ignore[call-overload]
+        assert all(np.isnan(fi) | (fi == 0))
 
     def test_generate_signals_strength_calculation(self) -> None:
         """Test that signal strength is calculated correctly (bounded 0-1)."""

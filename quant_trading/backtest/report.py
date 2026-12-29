@@ -591,7 +591,7 @@ def _create_monthly_returns_heatmap(
     for i in range(len(pivot.index)):
         for j in range(12):
             val = pivot.iloc[i, j]
-            if not np.isnan(val):  # type: ignore[arg-type]
+            if not np.isnan(val):
                 text_color = (
                     "white" if abs(cast(float, val)) > (pivot.max().max() * 0.5) else colors["fg"]
                 )
@@ -1555,7 +1555,7 @@ def _create_comparison_monthly_returns_heatmap(
         for row_idx in range(len(pivot.index)):
             for col_idx in range(12):
                 val = pivot.iloc[row_idx, col_idx]
-                if not np.isnan(val):  # type: ignore[arg-type]
+                if not np.isnan(val):
                     text_color = (
                         "white"
                         if abs(cast(float, val)) > (pivot.max().max() * 0.5)
