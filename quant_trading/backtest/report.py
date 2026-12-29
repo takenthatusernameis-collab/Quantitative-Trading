@@ -591,14 +591,13 @@ def _create_monthly_returns_heatmap(
     for i in range(len(pivot.index)):
         for j in range(12):
             val = pivot.iloc[i, j]
-            if not np.isnan(val):
-                text_color = (
-                    "white" if abs(cast(float, val)) > (pivot.max().max() * 0.5) else colors["fg"]
-                )
+            if not pd.isna(val):
+                value = cast(float, val)
+                text_color = "white" if abs(value) > (pivot.max().max() * 0.5) else colors["fg"]
                 ax.text(
                     j,
                     i,
-                    f"{val:.1f}%",
+                    f"{value:.1f}%",
                     ha="center",
                     va="center",
                     color=text_color,
@@ -1555,16 +1554,13 @@ def _create_comparison_monthly_returns_heatmap(
         for row_idx in range(len(pivot.index)):
             for col_idx in range(12):
                 val = pivot.iloc[row_idx, col_idx]
-                if not np.isnan(val):
-                    text_color = (
-                        "white"
-                        if abs(cast(float, val)) > (pivot.max().max() * 0.5)
-                        else colors["fg"]
-                    )
+                if not pd.isna(val):
+                    value = cast(float, val)
+                    text_color = "white" if abs(value) > (pivot.max().max() * 0.5) else colors["fg"]
                     ax.text(
                         col_idx,
                         row_idx,
-                        f"{val:.1f}%",
+                        f"{value:.1f}%",
                         ha="center",
                         va="center",
                         color=text_color,
