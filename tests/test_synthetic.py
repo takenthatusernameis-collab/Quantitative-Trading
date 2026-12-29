@@ -245,3 +245,39 @@ def test_create_synthetic_provider_rejects_invalid_days() -> None:
     except ValueError:
         return
     raise AssertionError("days=0 did not raise ValueError")
+
+
+def test_synthetic_provider_fetch_accepts_any_interval() -> None:
+    """fetch accepts interval strings and returns unchanged daily data.
+
+    Synthetic data is daily only; ``interval`` is accepted for API compatibility
+    but ignored (synthetic.SyntheticDataProvider.fetch documents this). No
+    interval triggers resampling, an error, or a missing symbol, and the
+    returned frames are identical to the default ``1d`` fetch.
+    """
+    provider = create_synthetic_provider(["AAPL", "MSFT"], days=20, seed=3)
+    baseline = provider.fetch(["AAPL", "MSFT"])
+    intervals = ("1d", "1h", "5m", "15m", "1wk", "monthly_adjusted", "quote", "fx_daily")
+    for interval in intervals:
+        result = provider.fetch(["AAPL", "MSFT"], interval=interval)
+        assert result.is_success
+        assert not result.missing
+        assert not result.errors
+        assert set(result.data) == {"AAPL", "MSFT"}
+        for symbol in ("AAPL", "MSFT"):
+            pd.testing.assert_frame_equal(result.data[symbol].data, baseline.data[symbol].data)
+
+
+def test_synthetic_provider_fetch_interval_with_window() -> None:
+    """start/end filtering still applies when an interval is supplied."""
+    data = create_synthetic_data(["AAPL"], days=30, seed=11, end_date=datetime(2026, 2, 1))
+    provider = SyntheticDataProvider(data)
+    start = datetime(2026, 1, 10)
+    end = datetime(2026, 1, 20)
+    result = provider.fetch(["AAPL"], start=start, end=end, interval="1h")
+
+    assert result.is_success
+    assert not result.missing
+    df = result.data["AAPL"].data
+    assert df.index.min() >= pd.Timestamp(start)
+    assert df.index.max() <= pd.Timestamp(end)
