@@ -1116,31 +1116,24 @@ def create_data_manager_from_config(config: "DataConfig") -> DataManager:
                     ):
                         return
 
-                regenerate = (
-                    not self._initialized
-                    or set(symbols) != set(self._symbols or [])
-                    or self._end_gen != end_gen
-                    or self._days_gen != days_gen
+                if self._initialized:
+                    existing_symbols = list(self._symbols or [])
+                    regenerate_symbols = existing_symbols + [
+                        symbol for symbol in symbols if symbol not in set(existing_symbols)
+                    ]
+                else:
+                    regenerate_symbols = list(symbols)
+                data = create_synthetic_data(
+                    symbols=regenerate_symbols,
+                    days=days_gen,
+                    seed=self._config.synthetic_seed,
+                    end_date=end_gen,
                 )
-                if regenerate:
-                    if self._initialized:
-                        existing_symbols = list(self._symbols or [])
-                        regenerate_symbols = existing_symbols + [
-                            symbol for symbol in symbols if symbol not in set(existing_symbols)
-                        ]
-                    else:
-                        regenerate_symbols = list(symbols)
-                    data = create_synthetic_data(
-                        symbols=regenerate_symbols,
-                        days=days_gen,
-                        seed=self._config.synthetic_seed,
-                        end_date=end_gen,
-                    )
-                    self._data = data
-                    self._symbols = regenerate_symbols
-                    self._initialized = True
-                    self._end_gen = end_gen
-                    self._days_gen = days_gen
+                self._data = data
+                self._symbols = regenerate_symbols
+                self._initialized = True
+                self._end_gen = end_gen
+                self._days_gen = days_gen
 
             def fetch(
                 self,
