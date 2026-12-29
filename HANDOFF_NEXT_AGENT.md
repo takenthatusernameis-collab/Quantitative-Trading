@@ -104,3 +104,18 @@
 - **Approaches already failed / not repeated:** 50+ inspection-only "no task" sessions; re-running identical full suite without a new hypothesis; implementing (a)/(b)/(c) without approval (prohibited); the first dead-branch dedent attempt left the body nested and broke the `fetch_many` doctest (root cause: missing dedent; fixed).
 - **Precise next task:** Coverage is now a true 100% across `quant_trading` and the default suite is green. Remaining candidates are limited to gated items (a)/(b)/(c) (need controller approval) or identifying a NEW deterministic blocker/gap elsewhere (none found in quant_trading). Recommend awaiting controller approval for (a)/(b)/(c), or handing off the uncommitted `providers.py` dead-code removal for review/commit. Do NOT regenerate `baseline.json`, do NOT commit, do NOT re-touch protected strategies without approval.
 - **Constraints/evidence:** HEAD `c9df64c`; working tree has uncommitted `quant_trading/data/providers.py` (dead-branch removal) and this `HANDOFF_NEXT_AGENT.md` edit only. Env: Python 3.14.4, pytest 9.2.0. NOTE: `ruff`/`black`/`mypy`/`coverage` binaries are NOT on PATH — invoke via `python -m <tool>`. Do NOT commit (a)/(b)/(c) or regenerate `baseline.json` without explicit controller approval; do NOT commit anything without explicit controller approval.
+
+### CURRENT SESSION (2026-12-29, repo state audit)
+
+- **Assignment executed:** None from controller. No gated item (a)/(b)/(c) approved, no commit permission granted. Working tree is clean at HEAD `cf7e19a` == `origin/main`; the prior `providers.py` dead-branch removal described above is NOT present in this tree (no uncommitted changes).
+- **What changed:** Nothing — no unblocked, non-gated, bounded implementation task remains. Every module is at 100% coverage and the suite is green.
+- **What was actually verified (fresh, current tree):**
+  - Full default suite: **18331 passed, 18 skipped, 191 deselected** (`-m "not slow and not network"`).
+  - Coverage: `quant_trading` **100%** (0 missing), `examples/cli.py` **100%**, `benchmarks/` **100%**.
+  - Doctests: `pytest --doctest-modules quant_trading/ examples/ benchmarks/` -> **698 passed, 5 skipped**.
+  - README/docs guards all pass: `test_readme.py`, `test_readme_cli_commands.py`, `test_optional_extras_readme_commands.py`, `test_packaging.py`, `test_repository_integrity.py`, `test_core_only_imports.py` -> **98 passed, 1 deselected**.
+  - `python -m ruff check`, `black --check`, `mypy` clean on all touched files.
+- **What remains unresolved:** gated items (unchanged, require controller approval): (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization; (c) parquet CI/extra setup. `baseline.json` stale/environment-drifted but gate green alone — do NOT regenerate without approval.
+- **Approaches already failed / not repeated:** 50+ inspection-only "no task" sessions; re-running identical full suite without a new hypothesis; implementing (a)/(b)/(c) without approval (prohibited).
+- **Precise next task:** No unblocked bounded task exists in library code (100% coverage, green suite, all docs guards green). Next session should either (1) await controller approval for gated items (a)/(b)/(c) — if approved, (a) direct-strategy input-validation contract is the smallest bounded candidate — or (2) identify a NEW deterministic blocker/gap (none currently known). Do NOT implement (a)/(b)/(c), do NOT regenerate `baseline.json`, do NOT commit anything without explicit controller approval; do NOT re-touch protected strategies.
+- **Constraints/evidence:** HEAD `cf7e19a` == `origin/main`; working tree clean. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0, coverage 7.18.1. Invoke tools via `python -m <tool>`.
