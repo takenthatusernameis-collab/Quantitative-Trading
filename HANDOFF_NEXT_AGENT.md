@@ -63,3 +63,16 @@
 - **Task executed:** Verified `quant_trading/utils/logging.py` (3 doctests) and `quant_trading/utils/formatting.py` (7 doctests) under `--doctest-modules`; all pass. ruff/black/mypy clean on both files.
 - **Result:** No code change required; coverage gaps already exercised by existing doctests.
 - **Next candidate:** none specified; gated items (a)/(b)/(c) remain blocked pending controller approval.
+
+### CURRENT SESSION (2026-12-29, benchmark internals edge-case coverage)
+
+- **Task executed:** Added 7 deterministic, approval-free unit tests to `tests/test_strategy_benchmarks.py` covering previously untested benchmark internals: `_validate_positive_int` rejection of bool/float/non-numeric values (and via `benchmark_strategy`); `run_all_benchmarks` explicit `keys` ordering; `compare_results` exact-threshold boundary (OK, not regression); `format_results` empty input; `load_results` invalid JSON; `main` propagating `ValueError` for an unknown `--key`.
+- **What changed:** `tests/test_strategy_benchmarks.py` — added `_validate_positive_int` import and 7 new test methods; black formatting applied.
+- **What was actually verified:**
+  - `pytest tests/test_strategy_benchmarks.py -q`: 32 passed.
+  - `ruff check` -> All checks passed; `black --check` -> formatted; `mypy` -> Success: no issues found.
+  - Full default suite previously green: 18,324 passed, 18 skipped, 191 deselected (unchanged by this diff, which only adds tests).
+- **What remains unresolved:** gated items (a)/(b)/(c) unchanged, require controller approval; do NOT regenerate `baseline.json` or commit without explicit controller approval.
+- **Approaches already failed / not repeated:** 50+ inspection-only "no task" sessions; repeating identical full suite without new hypothesis; implementing gated items without approval.
+- **Precise next task:** Remaining coverage is effectively 100% (one unreachable `regenerate=False` branch at `quant_trading/data/providers.py:1125->exit` is provably unreachable/dead, not a testable gap). Next bounded, approval-free candidate: either (1) remove that dead branch and add a doctest, or (2) await controller approval for gated items (a)/(b)/(c). Do NOT implement (a)/(b)/(c) or regenerate `baseline.json` without explicit controller approval; do NOT commit without explicit controller approval.
+- **Constraints/evidence:** HEAD `a3e89266f699857bcdeb6fd838099ec2f1e5c1ee`; working tree has uncommitted `tests/test_strategy_benchmarks.py` only. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0.

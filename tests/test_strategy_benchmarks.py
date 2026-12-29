@@ -24,6 +24,7 @@ from benchmarks.strategy_benchmarks import (
     DEFAULT_REPEAT,
     DEFAULT_SYMBOLS,
     BenchmarkResult,
+    _validate_positive_int,
     benchmark_strategy,
     build_benchmark_data,
     compare_results,
@@ -405,6 +406,68 @@ class TestBenchmarkHarness:
                 completed.returncode == 1
             ), f"expected exit 1, got {completed.returncode}\n{output}"
             assert "Traceback" not in output
+
+    def test_validate_positive_int_rejects_bool_float_and_non_int(self) -> None:
+        """_validate_positive_int rejects bools, floats, and non-numeric values."""
+        for bad in (True, False, 1.5, 0.0, "3", None, ["1"]):
+            with pytest.raises(ValueError, match="must be an integer of at least 1"):
+                _validate_positive_int("number", bad)  # type: ignore[arg-type]
+
+    def test_benchmark_strategy_rejects_bool_number_and_repeat(self) -> None:
+        """Bool number/repeat are rejected even though bool is an int subclass."""
+        data = build_benchmark_data(days=CI_DAYS, symbols=CI_SYMBOLS, seed=42)
+        with pytest.raises(ValueError, match="must be an integer of at least 1"):
+            benchmark_strategy("rsi", data, number=True)
+        with pytest.raises(ValueError, match="must be an integer of at least 1"):
+            benchmark_strategy("rsi", data, repeat=False)
+
+    def test_run_all_benchmarks_respects_explicit_keys(self) -> None:
+        """run_all_benchmarks returns one result per explicit key, in order."""
+        results = run_all_benchmarks(
+            days=CI_DAYS, symbols=CI_SYMBOLS, number=1, repeat=1, keys=("rsi", "macd")
+        )
+        assert [result.key for result in results] == ["rsi", "macd"]
+        assert len(results) == 2
+
+    def test_compare_results_at_exact_threshold_is_ok(self) -> None:
+        """Exactly threshold slower is OK (the regression check is strictly greater)."""
+        baseline = [BenchmarkResult("rsi", "RSI", 1, 1, 0.001, 0.001, 0.001, 0)]
+        current = [BenchmarkResult("rsi", "RSI", 1, 1, 0.0012, 0.0012, 0.0012, 0)]
+        has_regression, messages = compare_results(current, baseline, threshold=0.2)
+        assert has_regression is False
+        assert any("OK" in m for m in messages)
+
+    def test_format_results_empty_input_renders_header_only(self) -> None:
+        """format_results with no results renders the header and separator only."""
+        table = format_results([])
+        lines = table.splitlines()
+        assert lines[0].startswith("key")
+        assert all(c == "-" for c in lines[1])
+        assert len(lines) == 2
+
+    def test_load_results_rejects_invalid_json(self) -> None:
+        """load_results raises ValueError for malformed JSON."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "bad.json"
+            path.write_text("{not valid json")
+            with pytest.raises(ValueError):
+                load_results(path)
+
+    def test_main_exits_nonzero_for_unknown_key(self) -> None:
+        """main() propagates ValueError when an unknown --key is requested."""
+        with pytest.raises(ValueError, match="Unknown strategy"):
+            main(
+                [
+                    "--days",
+                    str(CI_DAYS),
+                    "--number",
+                    "1",
+                    "--repeat",
+                    "1",
+                    "--key",
+                    "no_such_strategy",
+                ]
+            )
 
 
 class TestCommittedBaseline:
