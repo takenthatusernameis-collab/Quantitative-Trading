@@ -1707,70 +1707,72 @@ class BacktestEngine:
     def run(
         self,
         symbols: list[str],
-        start: datetime,
-        end: datetime,
+        start: datetime | None,
+        end: datetime | None,
         interval: str = "1d",
         benchmark: str | None = None,
     ) -> BacktestResult:
         """Run backtest for given symbols and date range.
 
-                Only bars whose timestamps fall within the inclusive
-                ``[start, end]`` window are processed; bars a provider returns
-                outside that window are ignored, so the equity curve and trades
-                always cover the requested range.
+        Only bars whose timestamps fall within the inclusive
+        ``[start, end]`` window are processed; bars a provider returns
+        outside that window are ignored, so the equity curve and trades
+        always cover the requested range.
 
-                The bar loop generates the signals of the registered strategies,
-                executes them, marks the portfolio to the bar's close and then
-                refreshes the risk manager. When ``enable_stop_exits`` is set, a
-                position whose bar close hit its stop loss, its take profit or its
-                trailing stop is closed at that close before the bar is closed out.
+        The bar loop generates the signals of the registered strategies,
+        executes them, marks the portfolio to the bar's close and then
+        refreshes the risk manager. When ``enable_stop_exits`` is set, a
+        position whose bar close hit its stop loss, its take profit or its
+        trailing stop is closed at that close before the bar is closed out.
 
-                When ``benchmark`` names a symbol, its close series is fetched
-                over the same range and interval, aligned to the equity curve and
-                passed to the metrics as ``market_returns``. The market-relative
-                metrics (beta, alpha, Treynor and information ratio) are then
-                populated; without a benchmark they stay at their ``0.0`` default.
-                A benchmark that cannot be fetched leaves them at ``0.0`` instead
-                of failing the run.
+        When ``benchmark`` names a symbol, its close series is fetched
+        over the same range and interval, aligned to the equity curve and
+        passed to the metrics as ``market_returns``. The market-relative
+        metrics (beta, alpha, Treynor and information ratio) are then
+        populated; without a benchmark they stay at their ``0.0`` default.
+        A benchmark that cannot be fetched leaves them at ``0.0`` instead
+        of failing the run.
 
-                Args:
-                    symbols: List of symbols to trade.
-                    start: Backtest start date.
-                    end: Backtest end date.
-        interval: Data interval. Defaults to the configured value, or to "1d"
-                    when nothing is configured.
-        benchmark: Optional benchmark symbol whose returns the backtest is
-                    compared against (for example ``"SPY"``). When omitted the
-                    market-relative metrics stay at their defaults.
+        Args:
+            symbols: List of symbols to trade.
+            start: Backtest start date. When None, the earliest bar in
+                the fetched data is used.
+            end: Backtest end date. When None, the latest bar in the
+                fetched data is used.
+            interval: Data interval. Defaults to the configured value, or
+                to "1d" when nothing is configured.
+            benchmark: Optional benchmark symbol whose returns the backtest
+                is compared against (for example ``"SPY"``). When omitted
+                the market-relative metrics stay at their defaults.
 
-                Returns:
-                    BacktestResult containing equity curve, trades, metrics, and metadata.
+        Returns:
+            BacktestResult containing equity curve, trades, metrics, and metadata.
 
-                Raises:
-                    ValueError: If no data_manager is configured, no data
-                        retrieved, no bar has a finite close price, or no bar
-                        falls within the requested date range.
-                    RuntimeError: If data fetch errors occur.
+        Raises:
+            ValueError: If no data_manager is configured, no data
+                retrieved, no bar has a finite close price, or no bar
+                falls within the requested date range.
+            RuntimeError: If data fetch errors occur.
 
-                Examples:
-                    >>> from datetime import datetime, timedelta
-                    >>> from quant_trading.backtest.engine import BacktestEngine
-                    >>> from quant_trading.config.settings import BacktestConfig
-                    >>> from quant_trading.data.providers import DataManager
-                    >>> from quant_trading.data.synthetic import create_synthetic_provider
-                    >>> from quant_trading.strategies.examples import MovingAverageCrossover
-                    >>> symbols = ["AAPL"]
-                    >>> end = datetime(2023, 12, 31)
-                    >>> start = end - timedelta(days=100)
-                    >>> provider = create_synthetic_provider(symbols, days=100, seed=42, end_date=end)
-                    >>> data_manager = DataManager([provider])
-                    >>> engine = BacktestEngine(config=BacktestConfig(initial_capital=100000.0), data_manager=data_manager)
-                    >>> engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
-                    >>> result = engine.run(symbols, start, end)
-                    >>> result.initial_capital
-                    100000.0
-                    >>> result.num_trades >= 0
-                    True
+        Examples:
+            >>> from datetime import datetime, timedelta
+            >>> from quant_trading.backtest.engine import BacktestEngine
+            >>> from quant_trading.config.settings import BacktestConfig
+            >>> from quant_trading.data.providers import DataManager
+            >>> from quant_trading.data.synthetic import create_synthetic_provider
+            >>> from quant_trading.strategies.examples import MovingAverageCrossover
+            >>> symbols = ["AAPL"]
+            >>> end = datetime(2023, 12, 31)
+            >>> start = end - timedelta(days=100)
+            >>> provider = create_synthetic_provider(symbols, days=100, seed=42, end_date=end)
+            >>> data_manager = DataManager([provider])
+            >>> engine = BacktestEngine(config=BacktestConfig(initial_capital=100000.0), data_manager=data_manager)
+            >>> engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
+            >>> result = engine.run(symbols, start, end)
+            >>> result.initial_capital
+            100000.0
+            >>> result.num_trades >= 0
+            True
 
         """
         if self.data_manager is None:

@@ -5551,7 +5551,7 @@ class TestBacktestWindowTrimming:
         )
         engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
         start = frame.index.max() + timedelta(days=5)
-        result = engine.run(["AAPL"], start, cast("datetime", None), "1d")
+        result = engine.run(["AAPL"], start, None, "1d")
         assert result.equity_curve.iloc[0] == pytest.approx(100000.0)
         assert len(result.equity_curve) >= 1
 
