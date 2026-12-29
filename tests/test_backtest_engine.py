@@ -32,7 +32,7 @@ from quant_trading.config.settings import (
     RiskConfig,
 )
 from quant_trading.data.providers import DataManager, DataProvider, FetchResult, MarketData
-from quant_trading.data.synthetic import create_synthetic_data
+from quant_trading.data.synthetic import create_synthetic_data, create_synthetic_provider
 from quant_trading.portfolio.portfolio import Holding
 from quant_trading.risk.manager import RiskManager
 from quant_trading.risk.metrics import (
@@ -5511,6 +5511,20 @@ class TestBacktestWindowTrimming:
         result = engine.run(["AAPL"], frame.index.max(), frame.index.min(), "1d")
         assert result.equity_curve.iloc[0] == pytest.approx(100000.0)
         assert len(result.equity_curve) == len(frame) + 1
+
+    def test_run_swaps_reversed_start_and_end_with_filtering_provider(self) -> None:
+        """A provider that filters by window still receives the normalized range."""
+        end = datetime(2024, 12, 31)
+        start = end - timedelta(days=40)
+        provider = create_synthetic_provider(["AAPL"], days=100, seed=42, end_date=end)
+        engine = BacktestEngine(
+            config=BacktestConfig(initial_capital=100000.0),
+            data_manager=DataManager([provider]),
+        )
+        engine.add_strategy(MovingAverageCrossover(fast_period=5, slow_period=20))
+        result = engine.run(["AAPL"], end, start, "1d")
+        assert result.equity_curve.iloc[0] == pytest.approx(100000.0)
+        assert len(result.equity_curve) > 1
 
     def test_run_raises_when_requested_range_has_no_data(self) -> None:
         frame = self._frame()

@@ -1779,6 +1779,9 @@ class BacktestEngine:
                 "to BacktestEngine or use run_backtest() with a data_manager parameter."
             )
 
+        if start is not None and end is not None and start > end:
+            start, end = end, start
+
         fetch_result = self.data_manager.fetch(
             symbols=symbols,
             start=start,
