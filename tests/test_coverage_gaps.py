@@ -2678,3 +2678,38 @@ class TestProvidersLatestOnlyMissingAppend:
         )
         latest = _latest_only(result)
         assert latest.missing == ["AAPL"]
+
+
+class TestLoggingCoverageGaps:
+    def test_setup_logger_with_log_file(self, tmp_path) -> None:
+        """setup_logger creates parent dir and file handler (logging.py:49-52)."""
+        log_file = tmp_path / "sub" / "test.log"
+        logger = setup_logger("quant_trading.doctest.logfile", log_file=str(log_file))
+        assert any(isinstance(h, logging.FileHandler) for h in logger.handlers)
+        assert log_file.parent.exists()
+        clear_loggers("quant_trading.doctest.logfile")
+
+    def test_clear_loggers_no_names_clears_root(self) -> None:
+        """clear_loggers() with no args uses root logger name "" (logging.py:102)."""
+        root = logging.getLogger()
+        root.addHandler(logging.NullHandler())
+        clear_loggers()
+        assert len(logging.getLogger().handlers) == 0
+        # restore nothing needed
+
+    def test_clear_loggers_handler_close_raises(self) -> None:
+        """clear_loggers swallows OSError/ValueError from handler.close() (logging.py:109-110)."""
+
+        class _BadHandler(logging.Handler):
+            def emit(self, record) -> None:  # pragma: no cover
+                pass
+
+            def close(self) -> None:
+                raise ValueError("boom")
+
+        logger = setup_logger("quant_trading.doctest.badclose")
+        bad = _BadHandler()
+        logger.addHandler(bad)
+        # should not raise
+        clear_loggers("quant_trading.doctest.badclose")
+        assert len(logging.getLogger("quant_trading.doctest.badclose").handlers) == 0
