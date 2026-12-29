@@ -3597,6 +3597,43 @@ class TestCalmarRatioNonPositivePeak:
         assert metrics.calmar_ratio == pytest.approx(expected)
 
 
+class _WindowFilteringProvider(DataProvider):
+    """Serve fixed frames while honoring the requested window."""
+
+    def __init__(self, frames: dict[str, pd.DataFrame]) -> None:
+        self._frames = frames
+
+    @property
+    def name(self) -> str:
+        return "filtered-frame"
+
+    def fetch(
+        self,
+        symbols: list[str],
+        start: datetime | None = None,
+        end: datetime | None = None,
+        interval: str = "1d",
+    ) -> FetchResult:
+        data: dict[str, MarketData] = {}
+        for symbol in symbols:
+            frame = self._frames[symbol]
+            mask = pd.Series(True, index=frame.index)
+            if start is not None:
+                mask &= frame.index >= start
+            if end is not None:
+                mask &= frame.index <= end
+            data[symbol] = MarketData(
+                symbol=symbol,
+                data=frame.loc[mask],
+                source="filtered-frame",
+                fetched_at=datetime.now(),
+            )
+        return FetchResult(data=data)
+
+    def fetch_latest(self, symbols: list[str]) -> FetchResult:
+        return self.fetch(symbols)
+
+
 class TestBenchmarkRelativeMetrics:
     """The engine wires a benchmark's returns into the market-relative metrics.
 
@@ -3775,6 +3812,42 @@ class TestBenchmarkRelativeMetrics:
         assert result.metrics.information_ratio == pytest.approx(
             calculate_information_ratio(aligned_returns, benchmark_returns)
         )
+
+    def test_reversed_window_populates_benchmark_metrics_with_filtering_provider(self) -> None:
+        """Reversed bounds are normalized before the main *and* benchmark fetches.
+
+        A provider that honors the window drops bars outside it. If the engine
+        did not swap the bounds before fetching, both fetches would return empty
+        frames and the run would fail; if only the main fetch were normalized,
+        the benchmark fetch would return nothing and the market-relative metrics
+        would stay zero. The reversed run must match the forward run.
+        """
+        data = {
+            "TEST": _price_frame([50.0 * 1.10**i for i in range(30)]),
+            "BENCH": _price_frame([100.0 * 1.105**i for i in range(30)]),
+        }
+        index = data["TEST"].index
+        start = index[0].to_pydatetime() - timedelta(days=1)
+        end = index[-1].to_pydatetime()
+
+        def run(reverse: bool) -> BacktestResult:
+            engine = BacktestEngine(
+                config=BacktestConfig(initial_capital=100000.0),
+                data_manager=DataManager([_WindowFilteringProvider(data)]),
+            )
+            engine.add_strategy(ScriptedSignalStrategy([("buy", 1.0)], ["TEST"]))
+            if reverse:
+                return engine.run(["TEST"], end, start, "1d", benchmark="BENCH")
+            return engine.run(["TEST"], start, end, "1d", benchmark="BENCH")
+
+        forward = run(False)
+        reversed_result = run(True)
+
+        assert forward.metrics.beta != 0.0
+        assert reversed_result.final_value == pytest.approx(forward.final_value)
+        assert reversed_result.metrics.beta == pytest.approx(forward.metrics.beta)
+        assert len(reversed_result.trades) == len(forward.trades)
+        assert len(reversed_result.equity_curve) == len(forward.equity_curve)
 
 
 class TestBacktestResultSerialization:
