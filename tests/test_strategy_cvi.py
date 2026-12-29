@@ -187,7 +187,7 @@ class TestChaikinVolatilityStrategy:
         signals = strategy.generate_signals({"AAPL": flat})
         for signal in signals:
             assert np.isfinite(signal.strength)
-            assert np.isfinite(signal.price)  # type: ignore[arg-type]
+            assert np.isfinite(signal.price)
             assert np.isfinite(signal.metadata["cvi"])
 
     def test_calculate_cvi_matches_manual_formula(self) -> None:
