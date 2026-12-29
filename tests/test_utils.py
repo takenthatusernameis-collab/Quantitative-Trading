@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable
+from fractions import Fraction
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,6 +19,7 @@ from quant_trading.utils import (
     get_logger,
     setup_logger,
 )
+from quant_trading.utils.formatting import _finite
 
 
 def test_format_currency() -> None:
@@ -161,6 +163,13 @@ def test_format_helpers_reject_bool() -> None:
     for func, expected in _SANITIZED_FORMATTERS:
         assert func(True) == expected
         assert func(False) == expected
+
+
+def test_finite_handles_oversized_fraction() -> None:
+    """An oversized Fraction that makes math.isfinite raise OverflowError returns default."""
+    assert _finite(Fraction(10**400, 1)) == 0.0
+    assert _finite(Fraction(10**400, 1), default=3.0) == 3.0
+    assert _finite(Fraction(-(10**400), 1)) == 0.0
 
 
 def test_setup_logger_console_only(tmp_path: Path) -> None:

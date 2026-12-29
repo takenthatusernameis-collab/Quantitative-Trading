@@ -1,5 +1,7 @@
 """Tests for parameter sensitivity analysis."""
 
+from fractions import Fraction
+
 import pytest
 
 from quant_trading.optimization.sensitivity import (
@@ -66,6 +68,12 @@ class TestFinite:
         assert _finite([1, 2]) == 0.0
         assert _finite({"a": 1}) == 0.0
         assert _finite(object()) == 0.0
+
+    def test_finite_handles_oversized_fraction(self):
+        """An oversized Fraction that makes math.isfinite raise OverflowError returns default."""
+        assert _finite(Fraction(10**400, 1)) == 0.0
+        assert _finite(Fraction(10**400, 1), default=3.0) == 3.0
+        assert _finite(Fraction(-(10**400), 1)) == 0.0
 
 
 class TestPrepareSensitivityData:
