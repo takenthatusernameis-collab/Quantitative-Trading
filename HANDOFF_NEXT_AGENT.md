@@ -33,6 +33,18 @@
 - **Result:** No code change required.
 - **Next candidate:** none specified; gated items (a)/(b)/(c) remain blocked pending controller approval.
 
+### CURRENT SESSION (2026-12-29, walk_forward.py anchored TypeError coverage)
+
+- **Task executed:** Cover the previously-uncovered `walk_forward.py:393-395` branch (`WalkForwardResult.from_dict` raising `TypeError` when `anchored` is a non-bool).
+- **What changed:** `quant_trading/optimization/walk_forward.py` — added a doctest example invoking `WalkForwardResult.from_dict({"anchored": "no"})` expecting `TypeError: anchored must be a bool, got str`.
+- **What was actually verified:**
+  - `pytest --doctest-modules quant_trading/optimization/walk_forward.py`: 16 passed (exercises the new line).
+  - Full `quant_trading` doctests: 670 passed, 3 skipped.
+  - `ruff check`, `black --check`, `mypy` on the file: all clean.
+- **What remains unresolved:** gated items (unchanged, require controller approval): (a) direct-strategy input-validation contract; (b) SuperTrend/KAMA/CCI vectorization; (c) parquet CI/extra setup. Do NOT regenerate `baseline.json` without approval. Do NOT commit without explicit controller approval.
+- **Precise next task:** Reduce deterministic coverage gaps without network/slow tests — e.g. `quant_trading/utils/logging.py` (7 missing lines: 49-52, 102, 109-110) or `quant_trading/utils/formatting.py` (13 missing). Follow the `tests/test_coverage_gaps.py` pattern; run ruff/black/mypy; do not commit without explicit controller approval.
+- **Constraints/evidence:** HEAD `21c8b14`; working tree has uncommitted `quant_trading/optimization/walk_forward.py` only. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0.
+
 ### CURRENT SESSION (2026-12-29, benchmark entry-point subprocess lock)
 
 - **Task executed:** Locked the documented ``python -m benchmarks.strategy_benchmarks`` user workflow as a real subprocess test (previously only ``main()`` was exercised directly). Added two tests to ``tests/test_strategy_benchmarks.py``: ``test_main_entry_point_runs_as_module`` (exit 0, output contains "rsi", no traceback) and ``test_main_entry_point_baseline_regression_exits_one`` (exit 1 when a regression is detected against an impossibly-fast baseline).

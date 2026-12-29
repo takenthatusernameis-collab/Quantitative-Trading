@@ -362,6 +362,10 @@ class WalkForwardResult:
             True
             >>> r2.anchored
             True
+            >>> WalkForwardResult.from_dict({"anchored": "no"})
+            Traceback (most recent call last):
+            ...
+            TypeError: anchored must be a bool, got str
             >>> r3 = WalkForwardResult.from_dict({"windows": [w]})
             >>> len(r3.windows)
             1
