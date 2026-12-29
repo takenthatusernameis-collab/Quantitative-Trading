@@ -3530,6 +3530,9 @@ def _run_cli() -> int:
     else:
         start_date = end_date - timedelta(days=args.days)
 
+    if start_date > end_date:
+        start_date, end_date = end_date, start_date
+
     # Create config
     config = create_config(args)
 

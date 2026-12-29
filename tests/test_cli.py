@@ -1472,6 +1472,31 @@ class TestInitConfig:
             assert result == 0
             mock_wf.assert_called_once()
 
+    def test_main_swaps_reversed_start_end_for_walk_forward(self) -> None:
+        """A reversed --start/--end window is normalized before dispatch."""
+        with patch("examples.cli.run_walk_forward") as mock_wf:
+            mock_wf.return_value = 0
+            args = [
+                "--walk-forward",
+                "--offline",
+                "--strategy",
+                "ma",
+                "--start",
+                "2024-12-31",
+                "--end",
+                "2024-01-01",
+                "--wf-windows",
+                "2",
+            ]
+            with patch("sys.argv", ["cli.py"] + args):
+                from examples.cli import main
+
+                result = main()
+            assert result == 0
+            mock_wf.assert_called_once()
+            passed_start, passed_end = mock_wf.call_args.args[2], mock_wf.call_args.args[3]
+            assert passed_start <= passed_end
+
     def test_create_config_with_yaml(self) -> None:
         import tempfile
         from argparse import Namespace

@@ -1068,6 +1068,9 @@ class WalkForwardOptimizer:
         overlap. A period is therefore evaluated out-of-sample at most once,
         and it is counted at most once in the combined out-of-sample result.
 
+        If ``start`` is after ``end``, the bounds are swapped so the period is
+        evaluated in chronological order, matching ``BacktestEngine.run``.
+
         Returns:
             List of :class:`WalkForwardWindow` objects, one per valid window.
             Windows whose test span degenerates to zero length are skipped.
@@ -1140,9 +1143,27 @@ class WalkForwardOptimizer:
         >>> degenerate._generate_windows()
         []
 
+        Reversed bounds are normalized to chronological order:
+        >>> reversed_opt = WalkForwardOptimizer(
+        ...     strategy_cls=None,
+        ...     param_grid=ParameterGrid(),
+        ...     objective=maximize_sharpe,
+        ...     start=datetime(2024, 1, 11),
+        ...     end=datetime(2024, 1, 1),
+        ...     n_windows=2,
+        ...     train_size=0.5,
+        ...     anchored=True,
+        ... )
+        >>> [(w.train_start.date().isoformat(), w.test_end.date().isoformat())
+        ...  for w in reversed_opt._generate_windows()]
+        [('2024-01-01', '2024-01-06'), ('2024-01-01', '2024-01-11')]
+
         """
         if self.start is None or self.end is None:
             raise ValueError("start and end dates must be provided")
+
+        if self.start > self.end:
+            self.start, self.end = self.end, self.start
 
         total_days = (self.end - self.start).days
         window_days = total_days // self.n_windows

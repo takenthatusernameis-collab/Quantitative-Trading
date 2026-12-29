@@ -1,15 +1,19 @@
 """Tests for WalkForwardOptimizer validation and WalkForwardResult.from_dict."""
 
+from datetime import datetime
 from typing import Any, cast
 
 import pytest
 
+from quant_trading.data.providers import DataManager
+from quant_trading.data.synthetic import create_synthetic_provider
 from quant_trading.optimization.base import (
     ParameterGrid,
     ParameterSpace,
     maximize_sharpe,
 )
 from quant_trading.optimization.walk_forward import WalkForwardOptimizer, WalkForwardResult
+from quant_trading.strategies.examples import MovingAverageCrossover
 
 
 def _minimal_kwargs() -> dict[str, Any]:
@@ -196,3 +200,66 @@ class TestWalkForwardResultFromDictAnchored:
         assert result.windows == []
         assert result.combined_test_result is None
         assert result.anchored is False
+
+
+class TestWalkForwardReversedBounds:
+    """Reversed start/end bounds are normalized to chronological order."""
+
+    def test_generate_windows_matches_normal_bounds(self) -> None:
+        normal = WalkForwardOptimizer(
+            strategy_cls=cast(Any, None),
+            param_grid=ParameterGrid(),
+            objective=maximize_sharpe,
+            start=datetime(2024, 1, 1),
+            end=datetime(2024, 1, 11),
+            n_windows=2,
+            train_size=0.5,
+            anchored=True,
+        )
+        reversed_bounds = WalkForwardOptimizer(
+            strategy_cls=cast(Any, None),
+            param_grid=ParameterGrid(),
+            objective=maximize_sharpe,
+            start=datetime(2024, 1, 11),
+            end=datetime(2024, 1, 1),
+            n_windows=2,
+            train_size=0.5,
+            anchored=True,
+        )
+
+        def windows(
+            optimizer: WalkForwardOptimizer,
+        ) -> list[tuple[datetime, datetime, datetime, datetime]]:
+            return [
+                (w.train_start, w.train_end, w.test_start, w.test_end)
+                for w in optimizer._generate_windows()
+            ]
+
+        assert windows(reversed_bounds) == windows(normal)
+
+    def test_run_with_reversed_bounds_produces_windows(self) -> None:
+        provider = create_synthetic_provider(
+            ["AAPL"], days=120, seed=42, end_date=datetime(2024, 4, 30)
+        )
+        data_manager = DataManager([provider])
+        grid = (
+            ParameterGrid()
+            .add(ParameterSpace("fast_period", values=[5], param_type=int))
+            .add(ParameterSpace("slow_period", values=[20], param_type=int))
+        )
+        optimizer = WalkForwardOptimizer(
+            strategy_cls=MovingAverageCrossover,
+            param_grid=grid,
+            objective=maximize_sharpe,
+            symbols=["AAPL"],
+            start=datetime(2024, 4, 30),
+            end=datetime(2024, 1, 1),
+            n_windows=2,
+            train_size=0.5,
+            data_manager=data_manager,
+        )
+
+        result = optimizer.run()
+
+        assert len(result.windows) == 2
+        assert result.combined_test_result is not None
