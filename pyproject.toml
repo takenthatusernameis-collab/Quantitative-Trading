@@ -91,6 +91,7 @@ target-version = "py310"
 
 [tool.mypy]
 python_version = "3.10"
+exclude = ["build"]
 warn_return_any = true
 warn_unused_configs = true
 warn_unused_ignores = true
