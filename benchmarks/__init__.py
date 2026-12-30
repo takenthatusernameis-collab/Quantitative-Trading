@@ -18,12 +18,16 @@ a tiny scale so the plumbing is verified by CI without slowing the suite down.
 """
 
 __all__ = [
+    "DEFAULT_SYMBOLS",
     "BenchmarkResult",
     "benchmark_strategy",
     "build_benchmark_data",
+    "compare_results",
     "format_results",
+    "load_results",
     "main",
     "run_all_benchmarks",
+    "save_results",
 ]
 
 
@@ -33,21 +37,29 @@ def __getattr__(name: str):
     importing the submodule before ``runpy`` executes it as ``__main__``."""
     if name in __all__:
         from .strategy_benchmarks import (
+            DEFAULT_SYMBOLS,
             BenchmarkResult,
             benchmark_strategy,
             build_benchmark_data,
+            compare_results,
             format_results,
+            load_results,
             main,
             run_all_benchmarks,
+            save_results,
         )
 
         return {
+            "DEFAULT_SYMBOLS": DEFAULT_SYMBOLS,
             "BenchmarkResult": BenchmarkResult,
             "benchmark_strategy": benchmark_strategy,
             "build_benchmark_data": build_benchmark_data,
+            "compare_results": compare_results,
             "format_results": format_results,
+            "load_results": load_results,
             "main": main,
             "run_all_benchmarks": run_all_benchmarks,
+            "save_results": save_results,
         }[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 

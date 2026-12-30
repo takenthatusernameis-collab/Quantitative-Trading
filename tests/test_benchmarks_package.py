@@ -20,11 +20,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_public_api_matches_harness_symbols() -> None:
-    """Every public name resolves to the same object as in the harness module."""
+    """The package API exactly mirrors the harness and every name resolves."""
     harness = importlib.import_module("benchmarks.strategy_benchmarks")
     assert benchmarks.__all__
+    assert set(benchmarks.__all__) == set(harness.__all__)
     assert len(set(benchmarks.__all__)) == len(benchmarks.__all__)
-    for name in benchmarks.__all__:
+    for name in harness.__all__:
         assert name in dir(harness), name
         assert getattr(benchmarks, name) is getattr(harness, name), name
 
@@ -38,7 +39,8 @@ def test_unknown_attribute_raises_attribute_error() -> None:
 
 def test_public_api_is_listed_by_dir() -> None:
     """``dir()`` exposes the lazily re-exported public benchmark symbols."""
-    assert set(benchmarks.__all__) <= set(dir(benchmarks))
+    harness = importlib.import_module("benchmarks.strategy_benchmarks")
+    assert set(harness.__all__) <= set(dir(benchmarks))
     assert "definitely_not_a_benchmark_symbol" not in dir(benchmarks)
 
 
