@@ -5,7 +5,7 @@ import pickle
 import time
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import pytest
@@ -329,6 +329,51 @@ def test_tiingo_provider_fetch_cache_hit(mock_get: MagicMock) -> None:
 
         mock_get.assert_not_called()
         assert isinstance(result, FetchResult)
+
+
+@patch("quant_trading.data.tiingo_provider.requests.get")
+def test_tiingo_provider_fetch_cache_hit_merges_cached_result(mock_get: MagicMock) -> None:
+    """fetch() merges cached data, errors, and missing symbols into the result."""
+    import tempfile
+
+    index = pd.DatetimeIndex(["2024-01-01", "2024-01-02"], name="timestamp")
+    frame = pd.DataFrame(
+        {
+            "open": [100.0, 101.0],
+            "high": [102.0, 103.0],
+            "low": [99.0, 100.5],
+            "close": [101.0, 102.0],
+            "volume": [1000, 2000],
+        },
+        index=index,
+    )
+    cached_result = FetchResult(
+        data={
+            "AAPL": MarketData(
+                symbol="AAPL",
+                data=frame,
+                source="tiingo",
+                fetched_at=datetime(2024, 1, 3),
+            )
+        },
+        errors={"BAD": RuntimeError("cached hard error")},
+        missing=["MISS"],
+    )
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        provider = TiingoProvider(api_key="test", cache_dir=tmpdir)
+        cache_path = provider._get_cache_path("AAPL", "1d", None, None)
+        provider._save_cache(cache_path, cached_result)
+
+        result = provider.fetch(["AAPL"])
+
+        mock_get.assert_not_called()
+        assert list(result.data) == ["AAPL"]
+        assert float(result.data["AAPL"].data["close"].iloc[-1]) == 102.0
+        assert isinstance(result.errors["BAD"], RuntimeError)
+        assert result.missing == ["MISS"]
+        assert result.has_errors
+        assert result.has_missing
 
 
 @patch("quant_trading.data.tiingo_provider.requests.get")
