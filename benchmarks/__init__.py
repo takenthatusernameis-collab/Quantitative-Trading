@@ -17,15 +17,6 @@ The accompanying ``tests/test_strategy_benchmarks.py`` exercises the harness at
 a tiny scale so the plumbing is verified by CI without slowing the suite down.
 """
 
-from .strategy_benchmarks import (
-    BenchmarkResult,
-    benchmark_strategy,
-    build_benchmark_data,
-    format_results,
-    main,
-    run_all_benchmarks,
-)
-
 __all__ = [
     "BenchmarkResult",
     "benchmark_strategy",
@@ -34,3 +25,28 @@ __all__ = [
     "main",
     "run_all_benchmarks",
 ]
+
+
+def __getattr__(name: str):
+    """Lazily import benchmark symbols so ``python -m benchmarks.strategy_benchmarks``
+    does not trigger a ``RuntimeWarning`` from the package ``__init__`` eagerly
+    importing the submodule before ``runpy`` executes it as ``__main__``."""
+    if name in __all__:
+        from .strategy_benchmarks import (
+            BenchmarkResult,
+            benchmark_strategy,
+            build_benchmark_data,
+            format_results,
+            main,
+            run_all_benchmarks,
+        )
+
+        return {
+            "BenchmarkResult": BenchmarkResult,
+            "benchmark_strategy": benchmark_strategy,
+            "build_benchmark_data": build_benchmark_data,
+            "format_results": format_results,
+            "main": main,
+            "run_all_benchmarks": run_all_benchmarks,
+        }[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
