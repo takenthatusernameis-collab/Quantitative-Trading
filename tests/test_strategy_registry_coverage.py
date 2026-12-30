@@ -17,12 +17,16 @@ class would go unnoticed.
 """
 
 import ast
+import math
 import re
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from quant_trading.backtest import BacktestEngine
+from quant_trading.config import BacktestConfig
+from quant_trading.data import DataManager, SyntheticDataProvider
 from quant_trading.data.synthetic import create_synthetic_data
 from quant_trading.strategies.base import Signal
 from quant_trading.strategies.factory import (
@@ -105,6 +109,31 @@ def test_every_registered_strategy_is_constructible_and_runnable() -> None:
             assert signal.symbol in ("AAPL", "MSFT")
             assert signal.action in ("buy", "sell", "hold", "short")
             assert 0.0 <= signal.strength <= 1.0
+
+
+def test_every_registered_strategy_runs_end_to_end_through_backtest_engine() -> None:
+    """Each registered strategy survives a full backtest execution.
+
+    ``test_every_registered_strategy_is_constructible_and_runnable`` stops at
+    signal generation. This test pushes every registered strategy through the
+    real pipeline (signals -> orders -> fills -> risk -> metrics) on synthetic
+    data so a wiring or numerical regression in the engine, trade execution, or
+    metrics path is caught for the whole registry in one place.
+    """
+    data = _synthetic_data()
+    frame = next(iter(data.values()))
+    start = frame.index[0].to_pydatetime()
+    end = frame.index[-1].to_pydatetime()
+    data_manager = DataManager([SyntheticDataProvider(data)])
+    for key in get_registry().primary_keys():
+        engine = BacktestEngine(BacktestConfig(), data_manager)
+        engine.add_strategy(create_strategy(key))
+        result = engine.run(["AAPL"], start, end)
+        assert result is not None, f"strategy {key!r} returned no result"
+        assert (
+            math.isfinite(result.final_value) and result.final_value > 0
+        ), f"strategy {key!r} produced a non-finite or non-positive final value"
+        assert len(result.equity_curve) > 0, f"strategy {key!r} produced an empty equity curve"
 
 
 def test_primary_keys_match_list_strategies() -> None:
