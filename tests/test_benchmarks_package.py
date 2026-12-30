@@ -36,6 +36,12 @@ def test_unknown_attribute_raises_attribute_error() -> None:
         getattr(benchmarks, missing)
 
 
+def test_public_api_is_listed_by_dir() -> None:
+    """``dir()`` exposes the lazily re-exported public benchmark symbols."""
+    assert set(benchmarks.__all__) <= set(dir(benchmarks))
+    assert "definitely_not_a_benchmark_symbol" not in dir(benchmarks)
+
+
 def test_package_import_and_public_api_are_runtime_warning_free() -> None:
     """A fresh interpreter can import the package and resolve every public name."""
     code = (

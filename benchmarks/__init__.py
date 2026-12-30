@@ -50,3 +50,12 @@ def __getattr__(name: str):
             "run_all_benchmarks": run_all_benchmarks,
         }[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    """Include the lazily re-exported public names in module discovery.
+
+    Without this, ``dir(benchmarks)`` and IDE/help tooling would not show the
+    public API even though ``getattr`` resolves it through ``__getattr__``.
+    """
+    return sorted(set(__all__) | {name for name in globals() if not name.startswith("_")})
