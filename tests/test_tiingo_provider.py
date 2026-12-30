@@ -315,6 +315,23 @@ def test_tiingo_provider_save_cache_no_cache_dir() -> None:
 
 
 @patch("quant_trading.data.tiingo_provider.requests.get")
+def test_tiingo_provider_fetch_cache_hit(mock_get: MagicMock) -> None:
+    """fetch() reuses a cached result instead of hitting the network."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        provider = TiingoProvider(api_key="test", cache_dir=tmpdir)
+        cached_result = FetchResult()
+        cache_path = provider._get_cache_path("AAPL", "1d", None, None)
+        provider._save_cache(cache_path, cached_result)
+
+        result = provider.fetch(["AAPL"])
+
+        mock_get.assert_not_called()
+        assert isinstance(result, FetchResult)
+
+
+@patch("quant_trading.data.tiingo_provider.requests.get")
 def test_tiingo_provider_fetch_stock_prices_success(mock_get) -> None:
     """_fetch_stock_prices returns data on successful response."""
     mock_get.return_value = FakeResponse(STOCK_PRICE_RESPONSE)
