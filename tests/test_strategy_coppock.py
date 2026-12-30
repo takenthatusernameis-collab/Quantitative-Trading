@@ -24,7 +24,7 @@ def create_flat_then_jump_data(symbol: str, days: int = 30, jump_to: float = 200
         },
         index=dates,
     )
-    return df  # type: ignore[no-any-return]
+    return df
 
 
 def create_flat_then_drop_data(symbol: str, days: int = 30, drop_to: float = 50.0) -> pd.DataFrame:
@@ -42,7 +42,7 @@ def create_flat_then_drop_data(symbol: str, days: int = 30, drop_to: float = 50.
         },
         index=dates,
     )
-    return df  # type: ignore[no-any-return]
+    return df
 
 
 def create_steady_rise_data(symbol: str, days: int = 40) -> pd.DataFrame:
@@ -59,7 +59,7 @@ def create_steady_rise_data(symbol: str, days: int = 40) -> pd.DataFrame:
         },
         index=dates,
     )
-    return df  # type: ignore[no-any-return]
+    return df
 
 
 class TestCoppockCurveStrategy:

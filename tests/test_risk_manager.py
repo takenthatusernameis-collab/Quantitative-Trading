@@ -1978,7 +1978,7 @@ class TestRiskAttributionIntegration:
             "AAPL": rng.normal(0.001, 0.02, n),
             "MSFT": rng.normal(0.001, 0.015, n),
         }
-        return pd.DataFrame(data)  # type: ignore[no-any-return]
+        return pd.DataFrame(data)
 
     def test_calculate_risk_attribution_with_returns_frame(self) -> None:
         rm = self._rm_with_positions()

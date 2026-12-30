@@ -34,7 +34,7 @@ def create_adl_bullish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
         },
         index=dates,
     )
-    return df  # type: ignore[no-any-return]
+    return df
 
 
 def create_adl_bearish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
@@ -62,7 +62,7 @@ def create_adl_bearish_data(symbol: str, periods: int = 80) -> pd.DataFrame:
         },
         index=dates,
     )
-    return df  # type: ignore[no-any-return]
+    return df
 
 
 class TestAccumulationDistributionStrategy:

@@ -353,7 +353,7 @@ class TestStrategyBase:
 
 def _ohlcv_frame() -> pd.DataFrame:
     dates = pd.date_range("2023-01-01", periods=80, freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": [100.0 + i * 0.5 for i in range(len(dates))],
             "high": [101.0 + i * 0.5 for i in range(len(dates))],
@@ -371,7 +371,7 @@ def _frame_with_duplicate(position: str) -> pd.DataFrame:
     if position == "start":
         return pd.concat([dup_row, frame])
     if position == "middle":
-        return pd.concat([frame.iloc[:40], dup_row, frame.iloc[40:]])  # type: ignore[no-any-return]
+        return pd.concat([frame.iloc[:40], dup_row, frame.iloc[40:]])
     return pd.concat([frame, dup_row])
 
 
@@ -406,7 +406,7 @@ def _signal_frame(seed: int, periods: int = 240) -> pd.DataFrame:
     high = np.maximum(open_, close) + rng.uniform(0.0, 1.5, periods)
     low = np.minimum(open_, close) - rng.uniform(0.0, 1.5, periods)
     dates = pd.date_range("2023-01-01", periods=periods, freq="D")
-    return pd.DataFrame(  # type: ignore[no-any-return]
+    return pd.DataFrame(
         {
             "open": open_,
             "high": high,
@@ -423,7 +423,7 @@ def _frame_with_identical_duplicate(frame: pd.DataFrame, position: str) -> pd.Da
         return pd.concat([frame.iloc[[0]], frame])
     if position == "middle":
         split = len(frame) // 2
-        return pd.concat([frame.iloc[:split], frame.iloc[[split]], frame.iloc[split:]])  # type: ignore[no-any-return]
+        return pd.concat([frame.iloc[:split], frame.iloc[[split]], frame.iloc[split:]])
     return pd.concat([frame, frame.iloc[[-1]]])
 
 
