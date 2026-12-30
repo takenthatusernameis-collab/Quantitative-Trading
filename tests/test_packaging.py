@@ -1,6 +1,7 @@
 """Packaging and distribution metadata tests."""
 
 import importlib
+import os
 import subprocess
 import sys
 import zipfile
@@ -277,14 +278,15 @@ class TestSupportedPythonMatrix:
 class TestWheelContents:
     """The built wheel must ship everything the console script needs.
 
-    Automates the handoff confirmation that the wheel (not the editable
-    install) contains ``examples/`` (the entry point depends on it) and
-    ``quant_trading/py.typed``, and that the CLI runs from outside the
-    source tree. Marked slow because it builds a wheel via ``pip``.
+    Builds the wheel, asserts its contents (including ``examples/`` and
+    ``quant_trading/py.typed``), installs it into a throwaway target
+    directory, and runs the console entry point from outside the source
+    tree so a broken install or entry point fails here rather than for a
+    user. Marked slow because it builds and installs a wheel via ``pip``.
     """
 
     @pytest.mark.slow
-    def test_built_wheel_ships_cli_and_typing_marker(self, tmp_path: Path) -> None:
+    def test_built_wheel_installs_and_runs_cli_outside_source_tree(self, tmp_path: Path) -> None:
         pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         name = pyproject["project"]["name"].replace("-", "_")
         version = pyproject["project"]["version"]
@@ -361,3 +363,87 @@ class TestWheelContents:
                 assert not core_requires, (
                     f"{engine} must stay optional, not a core dependency: " f"{core_requires!r}"
                 )
+
+        install_dir = tmp_path / "installed"
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--no-deps",
+                "--quiet",
+                "--target",
+                str(install_dir),
+                str(wheel_path),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+        env = dict(os.environ)
+        existing_pythonpath = env.get("PYTHONPATH")
+        env["PYTHONPATH"] = (
+            str(install_dir)
+            if not existing_pythonpath
+            else str(install_dir) + os.pathsep + existing_pythonpath
+        )
+
+        version_proc = subprocess.run(
+            [sys.executable, "-m", "examples.cli", "--version"],
+            check=False,
+            cwd=str(tmp_path),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert version_proc.returncode == 0, (
+            "installed wheel CLI failed:\n"
+            f"STDOUT:\n{version_proc.stdout}\n"
+            f"STDERR:\n{version_proc.stderr}"
+        )
+        assert f"quant-trading {version}" in version_proc.stdout
+
+        import_path_proc = subprocess.run(
+            [sys.executable, "-c", "import quant_trading; print(quant_trading.__file__)"],
+            check=False,
+            cwd=str(tmp_path),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert import_path_proc.returncode == 0, import_path_proc.stderr
+        installed_path = Path(import_path_proc.stdout.strip()).resolve()
+        assert install_dir.resolve() in installed_path.parents, (
+            "installed wheel CLI imported from outside the wheel: " f"{installed_path}"
+        )
+
+        backtest_proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "examples.cli",
+                "--offline",
+                "--symbols",
+                "AAPL",
+                "--days",
+                "120",
+                "--strategy",
+                "ma",
+            ],
+            check=False,
+            cwd=str(tmp_path),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        assert backtest_proc.returncode == 0, (
+            "installed wheel CLI backtest failed:\n"
+            f"STDOUT:\n{backtest_proc.stdout}\n"
+            f"STDERR:\n{backtest_proc.stderr}"
+        )
+        assert "Total Trades:" in backtest_proc.stdout
