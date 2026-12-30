@@ -243,6 +243,37 @@ class TestPackageExports:
         assert strategy.parameters["slow_period"] == 20
 
 
+class TestSupportedPythonMatrix:
+    """The declared Python support range must be consistent and minimal.
+
+    ``requires-python`` and the trove classifiers are the contract users and
+    installers rely on. Drift (for example a lower bound above the code's actual
+    grammar, or a 3.10 classifier that no longer matches ``requires-python``)
+    would mislead installs. The 3.10 grammar guard in
+    ``test_repository_integrity.py`` complements this by checking the source
+    itself.
+    """
+
+    def test_requires_python_and_classifiers_are_consistent(self) -> None:
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        requires_python = pyproject["project"]["requires-python"]
+        assert (
+            ">=3.10" in requires_python
+        ), f"requires-python must admit 3.10, got: {requires_python!r}"
+        assert (
+            "<3.10" not in requires_python
+        ), f"requires-python must exclude pre-3.10, got: {requires_python!r}"
+
+        classifiers = pyproject["project"]["classifiers"]
+        python_classifiers = [
+            c for c in classifiers if c.startswith("Programming Language :: Python :: 3.")
+        ]
+        for version in ("3.10", "3.11", "3.12"):
+            assert (
+                f"Programming Language :: Python :: {version}" in python_classifiers
+            ), f"missing Python {version} classifier; got: {python_classifiers!r}"
+
+
 class TestWheelContents:
     """The built wheel must ship everything the console script needs.
 

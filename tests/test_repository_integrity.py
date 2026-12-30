@@ -76,6 +76,39 @@ def test_all_source_files_parse() -> None:
         _parse(path)
 
 
+def test_all_source_files_parse_under_minimum_supported_python() -> None:
+    """Every file must be parseable by the minimum supported Python grammar.
+
+    ``pyproject.toml`` declares ``requires-python = ">=3.10"`` with classifiers
+    for 3.10-3.12, but the suite runs on a single newer interpreter. Syntax
+    introduced after 3.10 (PEP 695 type parameters, ``except*``, and so on)
+    would silently raise the real compatibility floor without failing on the
+    interpreter in the test environment. Parsing every file with the 3.10
+    grammar catches that regression before it ships, without needing an older
+    interpreter.
+    """
+    files: list[Path] = []
+    for directory in ("quant_trading", "examples", "benchmarks", "tests"):
+        files.extend(sorted((REPO_ROOT / directory).rglob("*.py")))
+
+    offenders: list[str] = []
+    for path in files:
+        try:
+            ast.parse(
+                path.read_text(encoding="utf-8"),
+                filename=str(path),
+                feature_version=(3, 10),
+            )
+        except SyntaxError as exc:
+            offenders.append(f"{path.relative_to(REPO_ROOT)}:{exc.lineno}: {exc.msg}")
+
+    assert (
+        not offenders
+    ), "source requires newer syntax than the minimum supported Python 3.10:\n" + "\n".join(
+        offenders
+    )
+
+
 def test_no_duplicate_module_level_definitions() -> None:
     """No module may define the same top-level function or class twice.
 
