@@ -1383,7 +1383,7 @@ def _coerce_numeric_ohlcv(symbol: str, frame: pd.DataFrame) -> pd.DataFrame:
         [1.5, 2.5]
 
     """
-    result = frame.copy()
+    result: pd.DataFrame = frame.copy()
     for column in _OHLCV_NUMERIC_COLUMNS:
         if column not in result.columns:
             continue

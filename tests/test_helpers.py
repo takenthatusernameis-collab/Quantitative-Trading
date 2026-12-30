@@ -8,10 +8,12 @@ fixed start date so the data they produce is deterministic across runs.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import cast
 
 import numpy as np
 import pandas as pd
 import pytest
+from numpy.typing import NDArray
 
 from quant_trading.strategies.base import Signal
 
@@ -38,11 +40,14 @@ def close_only(
     freq: str = "D",
 ) -> pd.DataFrame:
     """Build a close-only frame from a close-price series."""
-    values = np.asarray(closes, dtype=float)
+    values: NDArray[np.float64] = np.asarray(closes, dtype=float)
     dates = _make_dates(len(values), start=start, end=end, freq=freq)
-    return pd.DataFrame(
-        {"close": values},
-        index=dates,
+    return cast(
+        pd.DataFrame,
+        pd.DataFrame(
+            {"close": values},
+            index=dates,
+        ),
     )
 
 
@@ -89,22 +94,25 @@ def ohlcv_from_closes(
     By default creates high/low with small fixed percentage wicks around close.
     Open equals close by default (open_factor=1.0).
     """
-    values = np.asarray(closes, dtype=float)
+    values: NDArray[np.float64] = np.asarray(closes, dtype=float)
     days = len(values)
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(
-        {
-            "open": values * open_factor,
-            "high": values * high_factor,
-            "low": values * low_factor,
-            "close": values,
-            "volume": (
-                np.asarray(volume, dtype=float)
-                if not isinstance(volume, (int, float, np.integer, np.floating))
-                else np.full(days, volume)
-            ),
-        },
-        index=dates,
+    return cast(
+        pd.DataFrame,
+        pd.DataFrame(
+            {
+                "open": values * open_factor,
+                "high": values * high_factor,
+                "low": values * low_factor,
+                "close": values,
+                "volume": (
+                    np.asarray(volume, dtype=float)
+                    if not isinstance(volume, (int, float, np.integer, np.floating))
+                    else np.full(days, volume)
+                ),
+            },
+            index=dates,
+        ),
     )
 
 
@@ -126,22 +134,25 @@ def ohlcv_from_closes_absolute(
     additive offsets for high/low (e.g., high = close + high_offset).
     Open equals close by default (open_factor=1.0).
     """
-    values = np.asarray(closes, dtype=float)
+    values: NDArray[np.float64] = np.asarray(closes, dtype=float)
     days = len(values)
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(
-        {
-            "open": values * open_factor,
-            "high": values + high_offset,
-            "low": values - low_offset,
-            "close": values,
-            "volume": (
-                np.asarray(volume, dtype=float)
-                if not isinstance(volume, (int, float, np.integer, np.floating))
-                else np.full(days, volume)
-            ),
-        },
-        index=dates,
+    return cast(
+        pd.DataFrame,
+        pd.DataFrame(
+            {
+                "open": values * open_factor,
+                "high": values + high_offset,
+                "low": values - low_offset,
+                "close": values,
+                "volume": (
+                    np.asarray(volume, dtype=float)
+                    if not isinstance(volume, (int, float, np.integer, np.floating))
+                    else np.full(days, volume)
+                ),
+            },
+            index=dates,
+        ),
     )
 
 
@@ -157,19 +168,23 @@ def flat_data(
 ) -> pd.DataFrame:
     """Create flat price data (no variation)."""
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(
-        {
-            "open": np.full(days, price),
-            "high": np.full(days, price),
-            "low": np.full(days, price),
-            "close": np.full(days, price),
-            "volume": (
-                np.asarray(volume, dtype=float)
-                if not isinstance(volume, (int, float, np.integer, np.floating))
-                else np.full(days, volume)
-            ),
-        },
-        index=dates,
+    fill: NDArray[np.float64] = np.full(days, price)
+    return cast(
+        pd.DataFrame,
+        pd.DataFrame(
+            {
+                "open": fill,
+                "high": fill,
+                "low": fill,
+                "close": fill,
+                "volume": (
+                    np.asarray(volume, dtype=float)
+                    if not isinstance(volume, (int, float, np.integer, np.floating))
+                    else np.full(days, volume)
+                ),
+            },
+            index=dates,
+        ),
     )
 
 
@@ -191,20 +206,23 @@ def ohlcv_with_volume(
     add multiplicative wicks (e.g., high_factor=1.01 means high=close*1.01).
     Open equals close by default (open_factor=1.0).
     """
-    close_vals = np.asarray(closes, dtype=float)
-    vol_vals = np.asarray(volumes, dtype=float)
+    close_vals: NDArray[np.float64] = np.asarray(closes, dtype=float)
+    vol_vals: NDArray[np.float64] = np.asarray(volumes, dtype=float)
     assert len(close_vals) == len(vol_vals), "closes and volumes must have same length"
     days = len(close_vals)
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(
-        {
-            "open": close_vals * open_factor,
-            "high": close_vals * high_factor,
-            "low": close_vals * low_factor,
-            "close": close_vals,
-            "volume": vol_vals,
-        },
-        index=dates,
+    return cast(
+        pd.DataFrame,
+        pd.DataFrame(
+            {
+                "open": close_vals * open_factor,
+                "high": close_vals * high_factor,
+                "low": close_vals * low_factor,
+                "close": close_vals,
+                "volume": vol_vals,
+            },
+            index=dates,
+        ),
     )
 
 
@@ -226,20 +244,23 @@ def ohlcv_with_volume_absolute(
     (e.g., high_offset=1.0 means high=close+1.0).
     Open equals close by default (open_factor=1.0).
     """
-    close_vals = np.asarray(closes, dtype=float)
-    vol_vals = np.asarray(volumes, dtype=float)
+    close_vals: NDArray[np.float64] = np.asarray(closes, dtype=float)
+    vol_vals: NDArray[np.float64] = np.asarray(volumes, dtype=float)
     assert len(close_vals) == len(vol_vals), "closes and volumes must have same length"
     days = len(close_vals)
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(
-        {
-            "open": close_vals * open_factor,
-            "high": close_vals + high_offset,
-            "low": close_vals - low_offset,
-            "close": close_vals,
-            "volume": vol_vals,
-        },
-        index=dates,
+    return cast(
+        pd.DataFrame,
+        pd.DataFrame(
+            {
+                "open": close_vals * open_factor,
+                "high": close_vals + high_offset,
+                "low": close_vals - low_offset,
+                "close": close_vals,
+                "volume": vol_vals,
+            },
+            index=dates,
+        ),
     )
 
 
@@ -259,9 +280,9 @@ def hlcv_from_data(
 
     Useful for indicators that only need high/low/close (e.g., Vortex, CVI).
     """
-    high_vals = np.asarray(high, dtype=float)
-    low_vals = np.asarray(low, dtype=float)
-    close_vals = np.asarray(close, dtype=float)
+    high_vals: NDArray[np.float64] = np.asarray(high, dtype=float)
+    low_vals: NDArray[np.float64] = np.asarray(low, dtype=float)
+    close_vals: NDArray[np.float64] = np.asarray(close, dtype=float)
     days = len(close_vals)
     assert len(high_vals) == days and len(low_vals) == days, "high/low/close must have same length"
     dates = _make_dates(days, start=start, end=end, freq=freq)
@@ -272,12 +293,12 @@ def hlcv_from_data(
         "close": close_vals,
     }
     if volumes is not None:
-        vol_vals = np.asarray(volumes, dtype=float)
+        vol_vals: NDArray[np.float64] = np.asarray(volumes, dtype=float)
         assert len(vol_vals) == days, "volumes must have same length as close"
         data["volume"] = vol_vals
     else:
         data["volume"] = np.full(days, volume)
-    return pd.DataFrame(data, index=dates)
+    return cast(pd.DataFrame, pd.DataFrame(data, index=dates))
 
 
 def hlc_from_data(
@@ -291,20 +312,23 @@ def hlc_from_data(
     freq: str = "D",
 ) -> pd.DataFrame:
     """Build a frame with only high, low, close (open=close, no volume)."""
-    high_vals = np.asarray(high, dtype=float)
-    low_vals = np.asarray(low, dtype=float)
-    close_vals = np.asarray(close, dtype=float)
+    high_vals: NDArray[np.float64] = np.asarray(high, dtype=float)
+    low_vals: NDArray[np.float64] = np.asarray(low, dtype=float)
+    close_vals: NDArray[np.float64] = np.asarray(close, dtype=float)
     days = len(close_vals)
     assert len(high_vals) == days and len(low_vals) == days, "high/low/close must have same length"
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(
-        {
-            "open": close_vals,
-            "high": high_vals,
-            "low": low_vals,
-            "close": close_vals,
-        },
-        index=dates,
+    return cast(
+        pd.DataFrame,
+        pd.DataFrame(
+            {
+                "open": close_vals,
+                "high": high_vals,
+                "low": low_vals,
+                "close": close_vals,
+            },
+            index=dates,
+        ),
     )
 
 
@@ -318,20 +342,23 @@ def close_volume_from_data(
     freq: str = "D",
 ) -> pd.DataFrame:
     """Build a frame with only close and volume (open=close, high=low=close)."""
-    close_vals = np.asarray(close, dtype=float)
-    vol_vals = np.asarray(volume, dtype=float)
+    close_vals: NDArray[np.float64] = np.asarray(close, dtype=float)
+    vol_vals: NDArray[np.float64] = np.asarray(volume, dtype=float)
     days = len(close_vals)
     assert len(vol_vals) == days, "close and volume must have same length"
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(
-        {
-            "open": close_vals,
-            "high": close_vals,
-            "low": close_vals,
-            "close": close_vals,
-            "volume": vol_vals,
-        },
-        index=dates,
+    return cast(
+        pd.DataFrame,
+        pd.DataFrame(
+            {
+                "open": close_vals,
+                "high": close_vals,
+                "low": close_vals,
+                "close": close_vals,
+                "volume": vol_vals,
+            },
+            index=dates,
+        ),
     )
 
 
@@ -348,26 +375,29 @@ def ohlc_from_data(
     volume: float | Sequence[float] | np.ndarray = 1_000_000.0,
 ) -> pd.DataFrame:
     """Build a frame with open, high, low, close and optional volume."""
-    open_vals = np.asarray(open_, dtype=float)
-    high_vals = np.asarray(high, dtype=float)
-    low_vals = np.asarray(low, dtype=float)
-    close_vals = np.asarray(close, dtype=float)
+    open_vals: NDArray[np.float64] = np.asarray(open_, dtype=float)
+    high_vals: NDArray[np.float64] = np.asarray(high, dtype=float)
+    low_vals: NDArray[np.float64] = np.asarray(low, dtype=float)
+    close_vals: NDArray[np.float64] = np.asarray(close, dtype=float)
     days = len(close_vals)
     assert (
         len(open_vals) == days and len(high_vals) == days and len(low_vals) == days
     ), "all series must have same length"
     dates = _make_dates(days, start=start, end=end, freq=freq)
-    return pd.DataFrame(
-        {
-            "open": open_vals,
-            "high": high_vals,
-            "low": low_vals,
-            "close": close_vals,
-            "volume": (
-                np.asarray(volume, dtype=float)
-                if not isinstance(volume, (int, float, np.integer, np.floating))
-                else np.full(days, volume)
-            ),
-        },
-        index=dates,
+    return cast(
+        pd.DataFrame,
+        pd.DataFrame(
+            {
+                "open": open_vals,
+                "high": high_vals,
+                "low": low_vals,
+                "close": close_vals,
+                "volume": (
+                    np.asarray(volume, dtype=float)
+                    if not isinstance(volume, (int, float, np.integer, np.floating))
+                    else np.full(days, volume)
+                ),
+            },
+            index=dates,
+        ),
     )

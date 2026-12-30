@@ -7,6 +7,7 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 from numpy.lib.stride_tricks import sliding_window_view
+from numpy.typing import NDArray
 
 from .base import Signal, Strategy
 
@@ -4687,7 +4688,7 @@ class CCIStrategy(Strategy):
         """
         values_array = values.to_numpy(dtype=float, copy=False)
         count = values_array.size
-        result = np.full(count, np.nan, dtype=float)
+        result: NDArray[np.float64] = np.full(count, np.nan, dtype=float)
         if count < window:
             return pd.Series(result, index=values.index, name=values.name)
 
@@ -6683,7 +6684,8 @@ class HullMovingAverageStrategy(Strategy):
         numer = np.convolve(kernel, values, mode="full")[:n]
         length = np.minimum(np.arange(1, n + 1), period)
         denom = length * period - length * (length - 1) / 2.0
-        return pd.Series(numer / denom, index=series.index)
+        wma_values: NDArray[np.float64] = numer / denom
+        return pd.Series(wma_values, index=series.index)
 
     def _hull_moving_average(self, close: pd.Series) -> pd.Series:
         """Calculate the Hull Moving Average of ``close``.
@@ -10222,7 +10224,8 @@ class CoppockCurveStrategy(Strategy):
         numer = np.convolve(kernel, values, mode="full")[:n]
         length = np.minimum(np.arange(1, n + 1), period)
         denom = length * period - length * (length - 1) / 2.0
-        return pd.Series(numer / denom, index=series.index)
+        wma_values: NDArray[np.float64] = numer / denom
+        return pd.Series(wma_values, index=series.index)
 
     def _rate_of_change(self, close: pd.Series, period: int) -> pd.Series:
         prev = close.shift(period)
@@ -10406,7 +10409,7 @@ class KAMA(Strategy):
         close_values = close.to_numpy(dtype=float, copy=False)
         sc_values = sc.to_numpy(dtype=float, copy=False)
         count = len(close_values)
-        kama_values = np.full(count, np.nan, dtype=float)
+        kama_values: NDArray[np.float64] = np.full(count, np.nan, dtype=float)
         if count > period:
             kama_values[period] = close_values[period]
             for i in range(period + 1, count):
@@ -11011,7 +11014,7 @@ class ConnorsRSIStrategy(Strategy):
         is_group_start[1:] = sign[1:] != sign[:-1]
         group_start_idx = np.maximum.accumulate(np.where(is_group_start, np.arange(n), -1))
         position = np.arange(n) - group_start_idx + 1
-        streak = (sign * position).astype(float)
+        streak: NDArray[np.float64] = (sign * position).astype(float)
         streak[sign == 0] = 0.0
         streak[0] = 0.0
         return pd.Series(streak, index=close.index)
@@ -11029,7 +11032,7 @@ class ConnorsRSIStrategy(Strategy):
         """
         returns = close.pct_change().to_numpy(dtype=float)
         n = len(returns)
-        percent_rank = np.full(n, np.nan, dtype=float)
+        percent_rank: NDArray[np.float64] = np.full(n, np.nan, dtype=float)
         if n > period:
             # Row k of the sliding window is returns[k : k + period], which is
             # exactly the lookback window for i = k + period; the "current"
@@ -11441,7 +11444,7 @@ class KaufmanEfficiencyRatioStrategy(Strategy):
         close = df["close"]
         values = close.to_numpy(dtype="float64", na_value=np.nan, copy=False)
         n = len(values)
-        out = np.full(n, np.nan, dtype="float64")
+        out: NDArray[np.float64] = np.full(n, np.nan, dtype="float64")
         if n <= self.period:
             return pd.Series(out, index=close.index)
         net = np.full(n, np.nan, dtype="float64")
@@ -11462,7 +11465,7 @@ class KaufmanEfficiencyRatioStrategy(Strategy):
         segment[window_has_nan] = np.nan
         segment[~np.isfinite(raw_path)] = np.nan
         path[self.period :] = segment
-        ker = np.full(n, np.nan, dtype="float64")
+        ker: NDArray[np.float64] = np.full(n, np.nan, dtype="float64")
         valid = ~np.isnan(path) & ~np.isnan(net) & (path != 0)
         ker[valid] = net[valid] / path[valid]
         ker[path == 0] = 0.0
