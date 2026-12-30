@@ -594,10 +594,12 @@ class TiingoProvider(DataProvider):
             and symbols that returned no data.
 
         Examples:
+            >>> import tempfile
             >>> from quant_trading.data.tiingo_provider import TiingoProvider
-            >>> provider = TiingoProvider(api_key="demo")
-            >>> result = provider.fetch(["AAPL"])
-            >>> result.is_success or result.has_errors or result.has_missing
+            >>> with tempfile.TemporaryDirectory() as cache_dir:
+            ...     provider = TiingoProvider(api_key="demo", cache_dir=cache_dir)
+            ...     result = provider.fetch(["AAPL"])
+            ...     result.is_success or result.has_errors or result.has_missing
             True
         """
         frequency = self.INTERVAL_MAP.get(interval, "daily")

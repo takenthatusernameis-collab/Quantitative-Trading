@@ -4,6 +4,7 @@ import os
 import pickle
 import time
 from datetime import datetime
+from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
@@ -122,6 +123,18 @@ FOREX_PRICE_RESPONSE = [
 ]
 
 EMPTY_RESPONSE: list[dict] = []
+
+
+@pytest.fixture(autouse=True)
+def _isolate_default_tiingo_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give tests using the default cache a private directory per test.
+
+    The default ``cache_dir`` is the relative ``./data/cache``.  Sharing it
+    across tests (and across interpreter/dependency versions) lets a pickle
+    written by one environment fail to unpickle in another, so the fetch
+    tests must not depend on repository-local cache state.
+    """
+    monkeypatch.chdir(tmp_path)
 
 
 def test_tiingo_provider_init() -> None:
