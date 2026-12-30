@@ -118,7 +118,10 @@ def test_every_registered_strategy_runs_end_to_end_through_backtest_engine() -> 
     signal generation. This test pushes every registered strategy through the
     real pipeline (signals -> orders -> fills -> risk -> metrics) on synthetic
     data so a wiring or numerical regression in the engine, trade execution, or
-    metrics path is caught for the whole registry in one place.
+    metrics path is caught for the whole registry in one place. For strategies
+    that emit actionable signals it additionally requires at least one executed
+    trade, so a wiring regression that produced signals but never converted them
+    into orders is caught instead of silently passing.
     """
     data = _synthetic_data()
     frame = next(iter(data.values()))
@@ -126,14 +129,25 @@ def test_every_registered_strategy_runs_end_to_end_through_backtest_engine() -> 
     end = frame.index[-1].to_pydatetime()
     data_manager = DataManager([SyntheticDataProvider(data)])
     for key in get_registry().primary_keys():
+        strategy = create_strategy(key)
+        actionable = [
+            signal
+            for signal in strategy.generate_signals(data)
+            if signal.symbol == "AAPL" and signal.action != "hold"
+        ]
         engine = BacktestEngine(BacktestConfig(), data_manager)
-        engine.add_strategy(create_strategy(key))
+        engine.add_strategy(strategy)
         result = engine.run(["AAPL"], start, end)
         assert result is not None, f"strategy {key!r} returned no result"
         assert (
             math.isfinite(result.final_value) and result.final_value > 0
         ), f"strategy {key!r} produced a non-finite or non-positive final value"
         assert len(result.equity_curve) > 0, f"strategy {key!r} produced an empty equity curve"
+        if actionable:
+            assert result.trades is not None and len(result.trades) > 0, (
+                f"strategy {key!r} emitted {len(actionable)} actionable AAPL signal(s) "
+                f"but executed no trades"
+            )
 
 
 def test_primary_keys_match_list_strategies() -> None:
