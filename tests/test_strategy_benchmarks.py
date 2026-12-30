@@ -5,7 +5,10 @@ the benchmark plumbing is verified by the test suite without slowing CI down.
 The heavy, production-scale timing runs live in ``benchmarks/`` and are run
 manually as a module (``python -m benchmarks.strategy_benchmarks``).
 
-No production code is modified; changes are confined to this single test file.
+The package re-exports the harness symbols lazily so the documented module
+workflow does not emit a ``RuntimeWarning``; see
+``tests/test_benchmarks_package.py`` for that regression and the package API
+contract.
 """
 
 import json
