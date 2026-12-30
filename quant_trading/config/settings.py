@@ -70,6 +70,8 @@ def _finite(value: Any, default: float = 0.0) -> float:
         0.0
         >>> _finite("3.14")
         3.14
+        >>> _finite(10**10000)
+        0.0
     """
     # Explicitly reject bool since bool is a subclass of int but we don't want
     # True/False to be treated as 1.0/0.0
