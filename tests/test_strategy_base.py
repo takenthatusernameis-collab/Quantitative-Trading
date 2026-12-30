@@ -7,6 +7,7 @@ from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from fractions import Fraction
 from types import MappingProxyType
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -77,8 +78,8 @@ class TestPositionPlainTypeCoercion:
         """numpy/Fraction inputs are stored as plain floats, market value derived."""
         position = Position(
             symbol="AAPL",
-            quantity=np.int64(2),
-            avg_price=np.float32(100.0),
+            quantity=cast(float, np.int64(2)),
+            avg_price=cast(float, np.float32(100.0)),
             current_price=Fraction(150, 1),  # type: ignore[arg-type]
             unrealized_pnl=np.float64(1000.0),
             realized_pnl=Fraction(500, 1),  # type: ignore[arg-type]
@@ -116,8 +117,8 @@ class TestPositionPlainTypeCoercion:
         """to_dict of a numpy-typed position dumps to JSON and round-trips."""
         position = Position(
             symbol="AAPL",
-            quantity=np.int64(100),
-            avg_price=np.float32(150.0),
+            quantity=cast(float, np.int64(100)),
+            avg_price=cast(float, np.float32(150.0)),
             current_price=Fraction(160, 1),  # type: ignore[arg-type]
             unrealized_pnl=1000.0,
             realized_pnl=500.0,
@@ -461,7 +462,7 @@ class TestSignalPlainTypeCoercion:
         signal = Signal(
             symbol="AAPL",
             action="buy",
-            strength=np.int64(2),
+            strength=cast(float, np.int64(2)),
             price=Fraction(150, 1),  # type: ignore[arg-type]
         )
         self._assert_plain_floats(signal)
@@ -480,8 +481,8 @@ class TestSignalPlainTypeCoercion:
         signal = Signal(
             symbol="AAPL",
             action="buy",
-            strength=np.float32(0.75),
-            price=np.int64(150),
+            strength=cast(float, np.float32(0.75)),
+            price=cast(float, np.int64(150)),
         )
         payload = json.dumps(signal.to_dict())
         restored = Signal.from_dict(json.loads(payload))

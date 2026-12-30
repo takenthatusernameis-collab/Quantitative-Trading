@@ -5,7 +5,7 @@ import math
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from fractions import Fraction
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -106,7 +106,7 @@ class TestRebalanceActionPlainTypeCoercion:
         action = RebalanceAction(
             symbol="AAPL",
             action="buy",
-            quantity=np.int64(10),
+            quantity=cast(float, np.int64(10)),
             reason="target_allocation",
             timestamp=timestamp,
         )
@@ -364,7 +364,7 @@ class TestRebalanceActionPostMutationCoercion:
         action = RebalanceAction(
             symbol="AAPL", action="sell", quantity=50.0, reason="target_allocation"
         )
-        action.quantity = np.int64(30)
+        action.quantity = cast(float, np.int64(30))
         executions = rebalancer.execute_actions([action], prices={"AAPL": 150.0})
         assert len(executions) == 1
         exec_ = executions[0]
@@ -899,8 +899,8 @@ class TestGenerateRebalanceActions:
         portfolio = _empty_portfolio()
         rebalancer = Rebalancer(portfolio, target_allocation={})
         signal = Signal(symbol="GOOGL", action="buy", strength=1.0, price=100.0)
-        signal.strength = np.float32(0.5)
-        signal.price = np.int64(100)
+        signal.strength = cast(float, np.float32(0.5))
+        signal.price = cast(float, np.int64(100))
         actions = rebalancer.generate_rebalance_actions(signals=[signal])
         assert len(actions) == 1
         assert actions[0].quantity == pytest.approx(25.0)

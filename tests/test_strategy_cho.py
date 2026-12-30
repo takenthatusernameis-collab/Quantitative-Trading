@@ -33,7 +33,7 @@ def create_cho_data(
     else:
         low = np.asarray(lows, dtype=float)
     if volumes is None:
-        volume = np.full(len(close), 1_000_000.0)
+        volume: np.ndarray = np.full(len(close), 1_000_000.0)
     else:
         volume = np.asarray(volumes, dtype=float)
 

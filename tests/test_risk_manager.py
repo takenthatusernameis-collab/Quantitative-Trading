@@ -2771,7 +2771,7 @@ class TestSanitizePositionPostMutationCoercion:
         rm = RiskManager()
         rm.sync_position("AAPL", Position("AAPL", 100.0, 150.0, 160.0))
         pos = self._make()
-        pos.quantity = np.int64(-50)
+        pos.quantity = cast(float, np.int64(-50))
         rm.sync_position("AAPL", pos)
         stored = rm.positions["AAPL"]
         assert stored.quantity == -50.0

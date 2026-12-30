@@ -1347,21 +1347,21 @@ class TestLimitsPlainTypeCoercion:
 
     def test_all_fields_plain_and_json_round_trip(self) -> None:
         position = PositionLimit(
-            max_size=np.int64(1),
-            max_value=np.float32(10000.0),
+            max_size=cast(float, np.int64(1)),
+            max_value=cast(float, np.float32(10000.0)),
             stop_loss_pct=Fraction(1, 20),  # type: ignore[arg-type]
-            take_profit_pct=np.float32(0.25),
+            take_profit_pct=cast(float, np.float32(0.25)),
         )
         for field_name, field_value in position.to_dict().items():
             assert type(field_value) is float, field_name
         assert PositionLimit.from_dict(json.loads(json.dumps(position.to_dict()))) == position
 
         portfolio = PortfolioLimit(
-            max_positions=np.int64(5),
-            max_position_size=np.float32(0.5),
+            max_positions=cast(int, np.int64(5)),
+            max_position_size=cast(float, np.float32(0.5)),
             max_portfolio_risk=Fraction(1, 50),  # type: ignore[arg-type]
-            max_drawdown=np.float32(0.25),
-            max_leverage=np.int64(2),
+            max_drawdown=cast(float, np.float32(0.25)),
+            max_leverage=cast(float, np.int64(2)),
             stop_loss_pct=Fraction(1, 20),  # type: ignore[arg-type]
         )
         for field_name, field_value in portfolio.to_dict().items():

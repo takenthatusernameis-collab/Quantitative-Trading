@@ -10,6 +10,7 @@ pandas requires an integer rolling window.
 
 import inspect
 from fractions import Fraction
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -228,12 +229,12 @@ class TestNumpyScalarParameters:
 
     def test_numpy_fractional_period_rejected(self) -> None:
         with pytest.raises(ValueError, match="invalid period: the value must be an integer"):
-            RSIStrategy(period=np.float32(14.5))
+            RSIStrategy(period=cast(int, np.float32(14.5)))
 
     def test_numpy_integer_float_parameter_accepted(self) -> None:
-        strategy = RSIStrategy(oversold=np.int64(25))
+        strategy = RSIStrategy(oversold=cast(float, np.int64(25)))
         assert strategy.oversold == 25
-        strategy = RSIStrategy(oversold=np.float32(25.0))
+        strategy = RSIStrategy(oversold=cast(float, np.float32(25.0)))
         assert strategy.oversold == 25
 
     def test_numpy_bool_period_rejected(self) -> None:

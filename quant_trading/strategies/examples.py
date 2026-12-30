@@ -9822,7 +9822,7 @@ class LinearRegressionChannelStrategy(Strategy):
         window_sums = np.where(complete, cumulative[right_edges] - cumulative[starts], np.nan)
         means = window_sums / self.period
 
-        weighted_sums = np.full(n, np.nan)
+        weighted_sums: np.ndarray = np.full(n, np.nan)
         weighted_sums[self.period - 1 :] = np.correlate(filled, x, mode="valid")
         weighted_sums = np.where(complete, weighted_sums, np.nan)
         covariances = weighted_sums - self.period * x_mean * means

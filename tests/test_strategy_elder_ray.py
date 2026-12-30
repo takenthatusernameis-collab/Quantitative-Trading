@@ -34,7 +34,7 @@ def create_elder_ray_data(
     else:
         low = np.asarray(lows, dtype=float)
     if volumes is None:
-        volume = np.full(len(close), 1000.0)
+        volume: np.ndarray = np.full(len(close), 1000.0)
     else:
         volume = np.asarray(volumes, dtype=float)
 

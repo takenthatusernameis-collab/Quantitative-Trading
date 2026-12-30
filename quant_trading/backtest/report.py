@@ -16,7 +16,7 @@ from dataclasses import dataclass, fields
 from datetime import datetime
 from html import escape as _html_escape
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pandas as pd
@@ -32,6 +32,10 @@ try:
     MATPLOTLIB_AVAILABLE = True
 except ImportError:
     MATPLOTLIB_AVAILABLE = False
+
+
+if TYPE_CHECKING:
+    from matplotlib.spines import Spine
 
 
 def _finite(value: Any, default: float = 0.0) -> float:
@@ -610,7 +614,7 @@ def _create_monthly_returns_heatmap(
     # Add colorbar
     cbar = fig.colorbar(im, ax=ax, shrink=0.8)
     cbar.ax.tick_params(colors=colors["fg"])
-    cbar.outline.set_edgecolor(colors["grid"])
+    cast("Spine", cbar.outline).set_edgecolor(colors["grid"])
 
     for spine in ax.spines.values():
         spine.set_color(colors["grid"])
@@ -1582,7 +1586,7 @@ def _create_comparison_monthly_returns_heatmap(
 
     cbar = fig.colorbar(im, ax=axes, shrink=0.6)
     cbar.ax.tick_params(colors=colors["fg"])
-    cbar.outline.set_edgecolor(colors["grid"])
+    cast("Spine", cbar.outline).set_edgecolor(colors["grid"])
 
     return _fig_to_base64(fig, dpi)
 

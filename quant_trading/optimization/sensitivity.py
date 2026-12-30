@@ -616,7 +616,7 @@ def create_parameter_interaction_heatmap(
 
     # Mask NaN values
     mask = np.isnan(interaction_matrix)
-    plot_matrix = np.ma.masked_array(interaction_matrix, mask=mask)
+    plot_matrix: np.ndarray = np.ma.masked_array(interaction_matrix, mask=mask)
 
     im = ax.imshow(
         plot_matrix,

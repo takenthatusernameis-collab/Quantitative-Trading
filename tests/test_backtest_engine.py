@@ -1663,8 +1663,8 @@ def test_process_signal_post_mutation_finite_numpy_trades_like_plain() -> None:
     )
     mutated_engine = BacktestEngine(config=config)
     mutated = Signal(symbol="AAPL", action="buy", strength=0.5, price=150.0)
-    mutated.strength = np.float32(0.5)
-    mutated.price = np.int64(150)
+    mutated.strength = cast(float, np.float32(0.5))
+    mutated.price = cast(float, np.int64(150))
     mutated_trades: list[Trade] = []
     mutated_engine._process_signal(mutated, mutated_trades, datetime.now())
     assert len(mutated_trades) == 1

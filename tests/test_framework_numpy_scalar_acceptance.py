@@ -11,6 +11,7 @@ return a ``float``.
 
 import json
 from fractions import Fraction
+from typing import cast
 
 import numpy as np
 import pytest
@@ -74,7 +75,7 @@ class TestPeriodsPerYearValidators:
         """Numpy integer scalars are accepted and returned as ``int``."""
         for func in PERIODS_PER_YEAR_FUNCS:
             for value in PERIODS_PER_YEAR_NUMPY_INT:
-                result = func(value)
+                result = func(cast(float, value))
                 assert result == 252
                 assert isinstance(result, int)
 
@@ -82,7 +83,7 @@ class TestPeriodsPerYearValidators:
         """Integral numpy floats are accepted and coerced to ``int``."""
         for func in PERIODS_PER_YEAR_FUNCS:
             for value in PERIODS_PER_YEAR_NUMPY_FLOAT:
-                result = func(value)
+                result = func(cast(float, value))
                 assert result == 252
                 assert isinstance(result, int)
 
@@ -91,7 +92,7 @@ class TestPeriodsPerYearValidators:
         for func in PERIODS_PER_YEAR_FUNCS:
             for value in PERIODS_PER_YEAR_FRACTIONAL:
                 with pytest.raises(ValueError, match="must be an integer"):
-                    func(value)
+                    func(cast(float, value))
 
     def test_rejects_bool_str_and_none(self) -> None:
         """Python bool, strings and ``None`` keep their existing rejection."""
@@ -107,7 +108,7 @@ class TestConfidenceValidators:
     def test_metrics_accepts_numpy_floats(self) -> None:
         """Numpy floats in (0, 1) are accepted and returned as ``float``."""
         for value in (np.float64(0.9), np.float32(0.9), np.float16(0.9)):
-            result = _metrics_confidence(value)
+            result = _metrics_confidence(cast(float, value))
             assert isinstance(result, float)
             assert result == pytest.approx(float(value))
 
@@ -120,7 +121,7 @@ class TestConfidenceValidators:
     def test_manager_accepts_numpy_floats(self) -> None:
         """Numpy floats in (0, 1) pass the manager confidence check."""
         for value in (np.float64(0.9), np.float32(0.9), np.float16(0.9)):
-            _manager_confidence(value)
+            _manager_confidence(cast(float, value))
 
     def test_manager_rejects_invalid(self) -> None:
         """Bool and out-of-range numbers are rejected by the manager check."""
@@ -135,7 +136,7 @@ class TestRiskFreeRateValidator:
     def test_accepts_numpy_scalars(self) -> None:
         """Numpy scalars are accepted and returned as ``float``."""
         for value in (np.float64(-0.01), np.float32(-0.01)):
-            result = _metrics_risk_free_rate(value)
+            result = _metrics_risk_free_rate(cast(float, value))
             assert isinstance(result, float)
             assert result == pytest.approx(-0.01)
 
@@ -303,7 +304,7 @@ class TestPercentileValidator:
     def test_accepts_numpy_scalars(self) -> None:
         """Numpy floats are accepted and returned as ``float``."""
         for value in (np.float64(0.9), np.float32(0.9), np.float16(0.9)):
-            result = _validate_percentile(value)
+            result = _validate_percentile(cast(float, value))
             assert isinstance(result, float)
             assert result == pytest.approx(float(value))
 
@@ -319,7 +320,7 @@ class TestSyntheticValidators:
 
     def test_days_accepts_numpy_int(self) -> None:
         """Numpy integer scalars pass the day check."""
-        _validate_synthetic_days(np.int64(10))
+        _validate_synthetic_days(cast(int, np.int64(10)))
 
     def test_days_rejects_non_integral(self) -> None:
         """Floats (even integral), strings and ``None`` raise ValueError."""
@@ -329,31 +330,31 @@ class TestSyntheticValidators:
 
     def test_seed_accepts_numpy_int(self) -> None:
         """Numpy integer scalars in range pass the seed check."""
-        _validate_synthetic_seed(np.int64(42))
-        _validate_synthetic_seed(np.uint64(7))
+        _validate_synthetic_seed(cast(int, np.int64(42)))
+        _validate_synthetic_seed(cast(int, np.uint64(7)))
 
     def test_seed_rejects_out_of_range(self) -> None:
         """Seeds outside [0, 2**32 - 1] raise ValueError."""
         with pytest.raises(ValueError, match="between 0 and 4294967295"):
-            _validate_synthetic_seed(np.int64(2**32))
+            _validate_synthetic_seed(cast(int, np.int64(2**32)))
 
 
 class TestPortfolioLimitMaxPositions:
     """``max_positions`` is an int-typed parameter and is coerced."""
 
     def test_numpy_int_is_coerced_to_int(self) -> None:
-        limit = PortfolioLimit(max_positions=np.int64(5))
+        limit = PortfolioLimit(max_positions=cast(int, np.int64(5)))
         assert limit.max_positions == 5
         assert isinstance(limit.max_positions, int)
 
     def test_integral_numpy_float_is_coerced_to_int(self) -> None:
-        limit = PortfolioLimit(max_positions=np.float64(5.0))
+        limit = PortfolioLimit(max_positions=cast(int, np.float64(5.0)))
         assert limit.max_positions == 5
         assert isinstance(limit.max_positions, int)
 
     def test_fractional_numpy_float_is_rejected(self) -> None:
         with pytest.raises(ValueError, match="must be an integer"):
-            PortfolioLimit(max_positions=np.float64(5.5))
+            PortfolioLimit(max_positions=cast(int, np.float64(5.5)))
 
 
 class TestInitParamValidation:
@@ -374,45 +375,47 @@ class TestConfigConstructorNumpyScalars:
 
     def test_backtest_config_periods_per_year_numpy_scalars(self) -> None:
         """``BacktestConfig`` accepts numpy ints and integral numpy floats."""
-        cfg = BacktestConfig(periods_per_year=np.int64(252))
+        cfg = BacktestConfig(periods_per_year=cast(int, np.int64(252)))
         assert cfg.periods_per_year == 252
         assert isinstance(cfg.periods_per_year, int)
-        cfg = BacktestConfig(periods_per_year=np.float64(252.0))
+        cfg = BacktestConfig(periods_per_year=cast(int, np.float64(252.0)))
         assert cfg.periods_per_year == 252
         assert isinstance(cfg.periods_per_year, int)
         with pytest.raises(ValueError, match="must be an integer"):
-            BacktestConfig(periods_per_year=np.float64(252.5))
+            BacktestConfig(periods_per_year=cast(int, np.float64(252.5)))
 
     def test_config_backtest_config_periods_per_year_numpy_scalars(self) -> None:
         """The config.settings BacktestConfig behaves the same."""
-        cfg = ConfigBacktestConfig(periods_per_year=np.int64(252))
+        cfg = ConfigBacktestConfig(periods_per_year=cast(int, np.int64(252)))
         assert cfg.periods_per_year == 252
         assert isinstance(cfg.periods_per_year, int)
         with pytest.raises(ValueError, match="must be an integer"):
-            ConfigBacktestConfig(periods_per_year=np.float64(252.5))
+            ConfigBacktestConfig(periods_per_year=cast(int, np.float64(252.5)))
 
     def test_regime_detector_periods_per_year_numpy_scalars(self) -> None:
         """``RegimeDetector`` accepts numpy ints and integral numpy floats."""
-        detector = RegimeDetector(periods_per_year=np.int64(252))
+        detector = RegimeDetector(periods_per_year=cast(int, np.int64(252)))
         assert detector.periods_per_year == 252
         assert isinstance(detector.periods_per_year, int)
-        detector = RegimeDetector(periods_per_year=np.float64(252.0))
+        detector = RegimeDetector(periods_per_year=cast(int, np.float64(252.0)))
         assert isinstance(detector.periods_per_year, int)
         with pytest.raises(ValueError, match="must be an integer"):
-            RegimeDetector(periods_per_year=np.float64(252.5))
+            RegimeDetector(periods_per_year=cast(int, np.float64(252.5)))
 
     def test_monte_carlo_simulator_numpy_int_params(self) -> None:
         """``MonteCarloSimulator`` coerces integer-typed numpy params to ``int``."""
-        sim = MonteCarloSimulator(n_simulations=np.int64(100), periods_per_year=np.int64(252))
+        sim = MonteCarloSimulator(
+            n_simulations=cast(int, np.int64(100)), periods_per_year=cast(int, np.int64(252))
+        )
         assert sim.n_simulations == 100
         assert isinstance(sim.n_simulations, int)
         assert sim.periods_per_year == 252
         assert isinstance(sim.periods_per_year, int)
-        sim = MonteCarloSimulator(n_simulations=np.float64(50.0))
+        sim = MonteCarloSimulator(n_simulations=cast(int, np.float64(50.0)))
         assert sim.n_simulations == 50
         assert isinstance(sim.n_simulations, int)
         with pytest.raises(ValueError, match="must be an integer"):
-            MonteCarloSimulator(n_simulations=np.float64(50.5))
+            MonteCarloSimulator(n_simulations=cast(int, np.float64(50.5)))
 
 
 class TestBacktestMetricsPlainTypeCoercion:
@@ -420,10 +423,10 @@ class TestBacktestMetricsPlainTypeCoercion:
 
     def test_numpy_and_fraction_fields_coerced(self) -> None:
         metrics = BacktestMetrics(
-            sharpe_ratio=np.int64(2),
-            total_return=np.float32(1000.0),
+            sharpe_ratio=cast(float, np.int64(2)),
+            total_return=cast(float, np.float32(1000.0)),
             win_rate=Fraction(1, 2),  # type: ignore[arg-type]
-            num_trades=np.uint64(3),
+            num_trades=cast(int, np.uint64(3)),
         )
         assert type(metrics.sharpe_ratio) is float
         assert type(metrics.total_return) is float

@@ -14,6 +14,7 @@ dict unchanged.
 """
 
 import inspect
+from typing import cast
 
 import numpy as np
 import pytest
@@ -147,9 +148,9 @@ class TestStrategyDirectConstructionContract:
 
     def test_numpy_scalar_invalid_rejected(self) -> None:
         with pytest.raises(ValueError, match="invalid period"):
-            RSIStrategy(period=np.float64(float("nan")))
+            RSIStrategy(period=cast(int, np.float64(float("nan"))))
         with pytest.raises(ValueError, match="invalid period"):
-            RSIStrategy(period=np.int64(0))
+            RSIStrategy(period=cast(int, np.int64(0)))
 
 
 # ---------------------------------------------------------------------------

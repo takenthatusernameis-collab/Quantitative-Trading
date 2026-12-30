@@ -1157,13 +1157,13 @@ class TestMonteCarloParallelExecution:
         par_returns = [m.total_return_pct for m in par.simulations]
 
         # Means should be close (within 20% relative difference)
-        seq_mean = np.mean(seq_returns)
-        par_mean = np.mean(par_returns)
+        seq_mean = float(np.mean(seq_returns))
+        par_mean = float(np.mean(par_returns))
         assert abs(seq_mean - par_mean) / max(abs(seq_mean), 1e-10) < 0.2
 
         # Standard deviations should be close
-        seq_std = np.std(seq_returns)
-        par_std = np.std(par_returns)
+        seq_std = float(np.std(seq_returns))
+        par_std = float(np.std(par_returns))
         assert abs(seq_std - par_std) / max(abs(seq_std), 1e-10) < 0.2
 
 
@@ -1622,12 +1622,12 @@ class TestMonteCarloSimulatorPlainTypeCoercion:
         )
 
         sim = MonteCarloSimulator(
-            n_simulations=np.int64(10),
-            confidence_level=np.float32(0.95),
+            n_simulations=cast(int, np.int64(10)),
+            confidence_level=cast(float, np.float32(0.95)),
             random_state=42,
-            periods_per_year=np.int64(252),
-            risk_free_rate=np.float32(0.02),
-            n_jobs=np.int64(1),
+            periods_per_year=cast(int, np.int64(252)),
+            risk_free_rate=cast(float, np.float32(0.02)),
+            n_jobs=cast(int, np.int64(1)),
         )
         mc = sim.run(result, method="bootstrap")
 

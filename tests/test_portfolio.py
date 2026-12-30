@@ -4,6 +4,7 @@ import json
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from fractions import Fraction
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -1022,8 +1023,8 @@ class TestHoldingPlainTypeCoercion:
         """numpy/Fraction inputs are stored as plain floats, market value derived."""
         holding = Holding(
             symbol="AAPL",
-            quantity=np.int64(2),
-            avg_cost=np.float32(100.0),
+            quantity=cast(float, np.int64(2)),
+            avg_cost=cast(float, np.float32(100.0)),
             current_price=Fraction(150, 1),  # type: ignore[arg-type]
         )
         self._assert_all_plain_float(holding)
@@ -1043,8 +1044,8 @@ class TestHoldingPlainTypeCoercion:
         """to_dict of a numpy-typed holding dumps to JSON and round-trips."""
         holding = Holding(
             symbol="AAPL",
-            quantity=np.int64(100),
-            avg_cost=np.float32(100.0),
+            quantity=cast(float, np.int64(100)),
+            avg_cost=cast(float, np.float32(100.0)),
             current_price=Fraction(150, 1),  # type: ignore[arg-type]
         )
         payload = json.dumps(holding.to_dict())
@@ -1227,9 +1228,9 @@ class TestHoldingPlainTypeCoercion:
         """Unrealized PnL/PnL% from coerced fields are plain floats."""
         holding = Holding(
             symbol="AAPL",
-            quantity=np.int64(100),
-            avg_cost=np.float32(100.0),
-            current_price=np.float32(150.0),
+            quantity=cast(float, np.int64(100)),
+            avg_cost=cast(float, np.float32(100.0)),
+            current_price=cast(float, np.float32(150.0)),
         )
         assert type(holding.unrealized_pnl) is float
         assert holding.unrealized_pnl == 5000.0
@@ -1333,7 +1334,7 @@ class TestHoldingUnrealizedPnlMutationCoercion:
     def test_mutated_short_keeps_mirror_invariant(self) -> None:
         """A short mutated to np.int64 keeps the mirror-image invariant."""
         holding = Holding(symbol="AAPL", quantity=-100, avg_cost=100.0, current_price=150.0)
-        holding.quantity = np.int64(-100)
+        holding.quantity = cast(float, np.int64(-100))
         assert type(holding.unrealized_pnl) is float
         assert holding.unrealized_pnl == -5000.0
         assert holding.unrealized_pnl_pct == pytest.approx(-0.5)
@@ -1373,9 +1374,9 @@ class TestPortfolioPlainTypeCoercion:
     def test_constructor_coerces_numpy_and_fraction_fields(self) -> None:
         """numpy/Fraction cash and capital are stored as plain floats."""
         portfolio = Portfolio(
-            cash=np.int64(100000),
+            cash=cast(float, np.int64(100000)),
             initial_capital=Fraction(100000, 1),  # type: ignore[arg-type]
-            total_value=np.float32(100000.0),
+            total_value=cast(float, np.float32(100000.0)),
         )
         self._assert_portfolio_plain(portfolio)
         assert portfolio.cash == 100000.0
@@ -1396,11 +1397,11 @@ class TestPortfolioPlainTypeCoercion:
         """A derived total value includes holding market value as plain float."""
         holding = Holding(
             symbol="AAPL",
-            quantity=np.int64(100),
-            avg_cost=np.int64(100),
+            quantity=cast(float, np.int64(100)),
+            avg_cost=cast(float, np.int64(100)),
             current_price=Fraction(150, 1),  # type: ignore[arg-type]
         )
-        portfolio = Portfolio(cash=np.int64(1000), holdings={"AAPL": holding})
+        portfolio = Portfolio(cash=cast(float, np.int64(1000)), holdings={"AAPL": holding})
         self._assert_portfolio_plain(portfolio)
         assert portfolio.total_value == 16000.0
 
@@ -1457,7 +1458,7 @@ class TestPortfolioPlainTypeCoercion:
     def test_json_serializable_and_round_trip(self) -> None:
         """to_dict of a numpy-typed portfolio dumps to JSON and round-trips."""
         portfolio = Portfolio(cash=np.int64(100000), initial_capital=Fraction(100000, 1))  # type: ignore[arg-type]
-        portfolio.add_holding("AAPL", np.int64(100), np.float32(100.0))
+        portfolio.add_holding("AAPL", cast(float, np.int64(100)), cast(float, np.float32(100.0)))
         self._assert_portfolio_plain(portfolio)
         self._assert_holding_plain(portfolio.holdings["AAPL"])
         payload = json.dumps(portfolio.to_dict())
@@ -1482,8 +1483,8 @@ class TestPortfolioPlainTypeCoercion:
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
         portfolio.add_holding(
             "AAPL",
-            np.int64(100),
-            np.float32(100.0),
+            cast(float, np.int64(100)),
+            cast(float, np.float32(100.0)),
             commission=Fraction(1, 1000),  # type: ignore[arg-type]
             slippage=np.float64(0.0005),
         )
@@ -1514,7 +1515,7 @@ class TestPortfolioPlainTypeCoercion:
         """Adding to a long coerces quantity/avg_cost/cash/total to plain floats."""
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
         portfolio.add_holding("AAPL", 100, 100.0)
-        portfolio.add_holding("AAPL", np.int64(50), np.float32(120.0))
+        portfolio.add_holding("AAPL", cast(float, np.int64(50)), cast(float, np.float32(120.0)))
         self._assert_portfolio_plain(portfolio)
         holding = portfolio.holdings["AAPL"]
         self._assert_holding_plain(holding)
@@ -1555,7 +1556,7 @@ class TestPortfolioPlainTypeCoercion:
         """Buying back a short via add_holding coerces to plain floats."""
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
         portfolio.add_holding("AAPL", -100, 100.0)
-        portfolio.add_holding("AAPL", np.int64(40), np.float32(90.0))
+        portfolio.add_holding("AAPL", cast(float, np.int64(40)), cast(float, np.float32(90.0)))
         self._assert_portfolio_plain(portfolio)
         holding = portfolio.holdings["AAPL"]
         self._assert_holding_plain(holding)
@@ -1649,7 +1650,9 @@ class TestPortfolioPlainTypeCoercion:
         """A capped full removal deletes the holding with a plain cash effect."""
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
         portfolio.add_holding("AAPL", 100, 100.0)
-        effect = portfolio.remove_holding("AAPL", np.int64(1000), np.float32(110.0))
+        effect = portfolio.remove_holding(
+            "AAPL", cast(float, np.int64(1000)), cast(float, np.float32(110.0))
+        )
         self._assert_portfolio_plain(portfolio)
         assert type(effect) is float
         assert effect == 11000.0
@@ -2273,7 +2276,7 @@ class TestToDictPostMutationCoercion:
         portfolio = self._portfolio()
         portfolio.last_rebalance = datetime(2024, 1, 15, 9, 30)
         bad = np.int64(5)
-        portfolio.cash = bad
+        portfolio.cash = cast(float, bad)
         data = portfolio.to_dict()
         assert portfolio.cash is bad
         assert data["cash"] == 5.0
