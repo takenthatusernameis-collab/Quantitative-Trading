@@ -37,7 +37,7 @@ def create_cho_data(
     else:
         volume = np.asarray(volumes, dtype=float)
 
-    return pd.DataFrame(
+    return pd.DataFrame(  # type: ignore[no-any-return]
         {
             "open": close,
             "high": high,
@@ -62,7 +62,7 @@ def create_flat_cho_data(symbol: str, days: int = 50, price: float = 100.0) -> p
         },
         index=dates,
     )
-    return df
+    return df  # type: ignore[no-any-return]
 
 
 class TestChaikinOscillatorStrategy:

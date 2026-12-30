@@ -53,7 +53,7 @@ def create_flat_eom_data(
         },
         index=dates,
     )
-    return df
+    return df  # type: ignore[no-any-return]
 
 
 class TestEaseOfMovementStrategy:

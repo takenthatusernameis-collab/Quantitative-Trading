@@ -18,7 +18,7 @@ def create_st_data(
     deterministic.
     """
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame(
+    return pd.DataFrame(  # type: ignore[no-any-return]
         {
             "close": closes,
             "high": [c + 1.0 for c in closes],
@@ -349,7 +349,7 @@ def _frame(
     )
     if duplicate_at is not None:
         df = pd.concat([df, df.iloc[[duplicate_at]]])
-    return df
+    return df  # type: ignore[no-any-return]
 
 
 def _deterministic_frames() -> dict[str, pd.DataFrame]:

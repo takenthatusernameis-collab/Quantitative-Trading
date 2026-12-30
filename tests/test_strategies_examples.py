@@ -1972,7 +1972,7 @@ def create_cvi_data(symbol: str, ranges: list[float], close: float = 100.0) -> p
         },
         index=dates,
     )
-    return frame
+    return frame  # type: ignore[no-any-return]
 
 
 def _cvi_buy_cross_ranges() -> list[float]:
@@ -9604,7 +9604,7 @@ class TestExamplesRemainingCoverage:
     def _ohlcv_no_volume(self, closes: list[float]) -> pd.DataFrame:
         df = self._ohlcv(closes)
         df = df.drop(columns=["volume"])
-        return df
+        return df  # type: ignore[no-any-return]
 
     # --- MovingAverageCrossover: incremental "window still growing" arm (lines 124/128) ---
     def test_ma_incremental_growing_window(self) -> None:

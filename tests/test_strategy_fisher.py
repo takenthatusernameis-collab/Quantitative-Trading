@@ -28,7 +28,7 @@ def create_trending_data(symbol: str, days: int = 100, trend: float = 0.001) -> 
         },
         index=dates,
     )
-    return df
+    return df  # type: ignore[no-any-return]
 
 
 def create_fisher_bullish_data(symbol: str, periods: int = 80) -> pd.DataFrame:

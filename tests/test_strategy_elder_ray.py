@@ -38,7 +38,7 @@ def create_elder_ray_data(
     else:
         volume = np.asarray(volumes, dtype=float)
 
-    return pd.DataFrame(
+    return pd.DataFrame(  # type: ignore[no-any-return]
         {
             "open": close,
             "high": high,

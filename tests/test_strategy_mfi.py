@@ -55,7 +55,7 @@ def create_flat_mfi_data(
         },
         index=dates,
     )
-    return df
+    return df  # type: ignore[no-any-return]
 
 
 class TestMoneyFlowIndexStrategy:

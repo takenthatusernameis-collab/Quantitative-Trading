@@ -14,7 +14,7 @@ def create_chop_data(symbol: str, closes: Sequence[float], band: float = 1.0) ->
     high = [c + band for c in closes]
     low = [c - band for c in closes]
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"high": high, "low": low, "close": closes}, index=dates)
+    return pd.DataFrame({"high": high, "low": low, "close": closes}, index=dates)  # type: ignore[no-any-return]
 
 
 class TestChoppinessIndexStrategy:
