@@ -2,6 +2,7 @@
 
 import os
 import pickle
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
@@ -69,6 +70,19 @@ def test_cache_key_order_independent() -> None:
     b = p._cache_key(["AAPL", "MSFT"], None, None, "1d")
     assert a == b
     assert "AAPL,MSFT" in a
+
+
+def test_get_yf_caches_when_yfinance_is_importable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The successful lazy-import path (self._yf = yf) is unreachable when the
+    # real yfinance package is absent, so inject a fake module into sys.modules.
+    fake = _fake_yf()
+    monkeypatch.setitem(sys.modules, "yfinance", fake)
+    p = YFinanceProvider(cache_dir="")
+    p._yf = None
+    assert p._get_yf() is fake
+    assert p._yf is fake
 
 
 def test_fetch_success_and_missing_and_error(tmp_path: Path) -> None:

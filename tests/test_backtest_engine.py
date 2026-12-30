@@ -5544,6 +5544,18 @@ class TestBacktestWindowTrimming:
         )["AAPL"]
         assert trimmed.index.tolist() == index[1:4].tolist()
 
+    def test_restrict_frames_trims_tz_aware_index_with_naive_bounds(self) -> None:
+        # Naive bounds must be localized to the timezone-aware index (tz_localize),
+        # not converted; the tz-aware-bounds test above covers the tz_convert path.
+        index = pd.date_range("2024-01-01", periods=5, freq="D", tz="UTC")
+        frame = pd.DataFrame({"close": [1.0, 2.0, 3.0, 4.0, 5.0]}, index=index)
+        trimmed = _restrict_frames_to_range(
+            {"AAPL": frame},
+            pd.Timestamp("2024-01-02"),
+            pd.Timestamp("2024-01-04"),
+        )["AAPL"]
+        assert trimmed.index.tolist() == index[1:4].tolist()
+
     def test_restrict_frames_interprets_aware_bounds_as_utc_for_naive_index(self) -> None:
         frame = self._frame()
         trimmed = _restrict_frames_to_range(
