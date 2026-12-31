@@ -799,26 +799,29 @@ class Strategy(ABC):
         """Create strategy instance from configuration dictionary.
 
         The supported top-level keys are ``type`` (required), ``name``
-                (optional), and ``parameters`` (a mapping of strategy parameters).
-                Flat parameter keys at the top level are also accepted and merged
-                into ``parameters``, which take precedence when a key appears in
-                both, so a direct-construction-style config behaves the same as
-                passing those keywords to the constructor. Unknown top-level keys
-                and flat keys the target strategy does not accept raise ``ValueError``
-                instead of silently falling back to the strategy defaults.
+        (optional), and ``parameters`` (a mapping of strategy parameters).
+        Flat parameter keys at the top level are also accepted and merged
+        into ``parameters``; nested ``parameters`` take precedence when a key
+        appears in both, so a direct-construction-style config behaves the same
+        as passing those keywords to the constructor. Unknown top-level keys
+        and flat keys the target strategy does not accept raise ``ValueError``
+        instead of silently falling back to the strategy defaults; unknown keys
+        inside a nested ``parameters`` mapping raise ``TypeError`` from the
+        constructor.
 
-                Args:
-                    config: Dictionary with 'name' (optional), 'type' (strategy key),
-                        'parameters' (dict of strategy parameters), and optionally
-                        flat parameter keys at the top level.
+        Args:
+            config: Dictionary with 'name' (optional), 'type' (strategy key),
+                'parameters' (dict of strategy parameters), and optionally
+                flat parameter keys at the top level.
 
-                Returns:
-                    Strategy instance.
+        Returns:
+            Strategy instance.
 
-                Raises:
-                    ValueError: If the config does not contain a 'type' key or
-                        contains a key the strategy does not accept.
-                    TypeError: If 'parameters' is not a mapping.
+        Raises:
+            ValueError: If the config does not contain a 'type' key or
+                contains a top-level/flat key the strategy does not accept.
+            TypeError: If 'parameters' is not a mapping or contains a key
+                the strategy constructor does not accept.
 
         """
         from quant_trading.strategies.factory import create_strategy, get_strategy

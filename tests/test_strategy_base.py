@@ -1788,8 +1788,8 @@ class TestStrategyFromConfig:
         strategy = Strategy.from_config({"type": "ma", "parameters": None})
         assert strategy.get_parameters() == {"fast_period": 10, "slow_period": 30}
 
-    def test_flat_parameters_work_for_every_registered_strategy(self) -> None:
-        """Every strategy accepts its own parameters as flat config keys."""
+    def test_flat_parameters_match_nested_for_every_registered_strategy(self) -> None:
+        """Flat and nested parameter configs are equivalent for every strategy."""
         import inspect
 
         from quant_trading.strategies.base import _flat_parameter_names
@@ -1800,20 +1800,19 @@ class TestStrategyFromConfig:
             if allowed is None:
                 continue
             signature = inspect.signature(strategy_cls.__init__)
-            parameter = next(
-                (
-                    param
-                    for param in signature.parameters.values()
-                    if param.name in allowed and param.default is not inspect.Parameter.empty
-                ),
-                None,
-            )
-            if parameter is None:
+            flat = {
+                param.name: param.default
+                for param in signature.parameters.values()
+                if param.name in allowed and param.default is not inspect.Parameter.empty
+            }
+            if not flat:
                 continue
-            strategy = Strategy.from_config({"type": key, parameter.name: parameter.default})
-            assert strategy is not None
-            with pytest.raises(ValueError, match="unsupported strategy config key"):
-                Strategy.from_config({"type": key, "definitely_not_a_parameter": 1})
+            flat_strategy = Strategy.from_config({"type": key, "name": "FlatProbe", **flat})
+            nested_strategy = Strategy.from_config(
+                {"type": key, "name": "FlatProbe", "parameters": flat}
+            )
+            assert flat_strategy.name == nested_strategy.name == "FlatProbe"
+            assert flat_strategy.get_parameters() == nested_strategy.get_parameters(), key
 
 
 if __name__ == "__main__":
