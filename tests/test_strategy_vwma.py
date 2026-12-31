@@ -199,20 +199,19 @@ class TestVolumeWeightedMovingAverageCrossover:
         volumes[-2] = float("nan")
         assert strategy.generate_signals({"AAPL": ohlcv_with_volume("AAPL", closes, volumes)}) == []
 
-    def test_zero_close_produces_signal(self) -> None:
-        """Test generate_signals produces a signal when the last close is zero (death cross)."""
+    def test_zero_close_is_rejected(self) -> None:
+        """A zero last close yields no signal.
+
+        _invalid_price rejects zero prices, so even though constant volume
+        makes VWMA == SMA and a drop to zero would otherwise be a death cross,
+        no signal is emitted because the limit price must be strictly positive.
+        """
         strategy = VolumeWeightedMovingAverageCrossover(fast_period=2, slow_period=3)
-        # With constant volume, VWMA = SMA. A drop to zero creates a death cross.
         closes = [100.0] * 20 + [0.0]
         signals = strategy.generate_signals(
             {"AAPL": ohlcv_with_volume("AAPL", closes, [1_000_000.0] * len(closes))}
         )
-        assert len(signals) == 1
-        signal = signals[0]
-        assert signal.symbol == "AAPL"
-        assert signal.action == "sell"
-        assert signal.price == pytest.approx(0.0)
-        assert signal.metadata.get("crossover_type") == "death_cross"
+        assert signals == []
 
     def test_missing_columns_are_skipped(self) -> None:
         """Test that a frame without close or volume columns cannot produce signals."""

@@ -749,19 +749,19 @@ class TestMovingAverageCrossover:
         assert signal.metadata["crossover_type"] == "golden_cross"
         assert signal.metadata["slow_ma"] == 0.0
 
-    def test_death_cross_with_a_zero_slow_ma_uses_the_fallback_strength(self) -> None:
-        """A death cross on a zero slow MA falls back to a 0.5 strength."""
+    def test_death_cross_with_negative_price_is_rejected(self) -> None:
+        """A death cross with a non-positive last close yields no signal.
+
+        _invalid_price rejects zero/negative prices, so even when the MAs would
+        cross downward (slow MA == 0, fallback strength would be 0.5), no signal
+        is emitted because the limit price must be strictly positive.
+        """
         strategy = MovingAverageCrossover(fast_period=1, slow_period=2)
         closes = [0.0, 0.0, 10.0, -10.0]
         data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
         signals = strategy.generate_signals(data)
 
-        assert len(signals) == 1
-        signal = signals[0]
-        assert signal.action == "sell"
-        assert signal.strength == 0.5
-        assert signal.metadata["crossover_type"] == "death_cross"
-        assert signal.metadata["slow_ma"] == 0.0
+        assert signals == []
 
     def test_generate_signals_incremental_path_growing_windows(self) -> None:
         """Incremental updates work while windows are still growing."""
