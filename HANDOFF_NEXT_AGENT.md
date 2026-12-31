@@ -89,6 +89,21 @@
 - **What remains unresolved:** gated items (a)/(b)/(c); dead-branch candidate still unverifiable under coverage. Recommend running coverage via `coverage run -m pytest` instead of pytest-cov, or a Python 3.11/3.12 venv, then re-evaluate `providers.py:1125`.
 - **Constraints:** Do NOT implement (a)/(b)/(c) or regenerate `baseline.json` without explicit controller approval; do NOT commit without approval.
 
+### CURRENT SESSION (2026-12-31, verification probe)
+
+- **Task executed:** Inspected repository state; verified all lint/type/test surfaces green. No prior agent assignment pending. Gated items (a)/(b)/(c) still require controller approval and were not touched.
+- **What changed:** None (no code change). HANDOFF updated only.
+- **What was actually verified:**
+  - `git status --porcelain`: clean, HEAD `cc8f61e`.
+  - `ruff check quant_trading examples`: All checks passed.
+  - `mypy quant_trading`: Success, no issues in 44 source files.
+  - `pytest tests/test_data_providers.py tests/test_walk_forward.py`: 160 passed.
+  - `pytest --doctest-modules examples/`: 20 passed, 2 skipped.
+  - `pytest tests/test_readme_cli_commands.py tests/test_readme_cli.py`: passed.
+  - `pytest tests/test_optional_extras_readme_commands.py`: 2 passed.
+- **What remains unresolved:** gated items (a)/(b)/(c); `baseline.json` stale but gate green when run alone — do NOT regenerate without approval.
+- **Precise next task:** Await controller approval for gated items, or identify a new deterministic blocker (e.g., inspect `examples/` for untested CLI paths or add property-based invariants). Do NOT implement (a)/(b)/(c) or regenerate `baseline.json` without approval; do NOT commit without approval.
+
 ### CURRENT SESSION (2026-12-29, dead-branch removal at LazySyntheticProvider._ensure_initialized)
 
 - **Assignment executed:** None from controller. No gated item (a)/(b)/(c) approved, no commit permission granted. Per the standing handoff, option (3) was used: a new bounded, approval-free, high-value task was identified from the codebase and implemented/verified (not committed).
