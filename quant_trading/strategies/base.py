@@ -14,6 +14,23 @@ import pandas as pd
 
 __all__ = ["BaseStrategy", "Position", "Signal", "Strategy", "StrategyManager"]
 
+_RESERVED_STRATEGY_ATTRIBUTES = frozenset(
+    {
+        "name",
+        "parameters",
+        "signals",
+        "positions",
+        "validate_parameters",
+        "generate_signals",
+        "set_parameter",
+        "get_parameters",
+        "update_positions",
+        "from_config",
+        "description",
+        "category",
+    }
+)
+
 
 def _finite(value: Any, default: float = 0.0) -> float:
     """Convert a value to a finite float, falling back to ``default``.
@@ -694,9 +711,16 @@ class Strategy(ABC):
             None.
 
         Raises:
-            ValueError: If validation fails after the tentative update.
+            ValueError: If ``key`` is a reserved strategy attribute, or if
+                validation fails after the tentative update.
 
         """
+        if key in _RESERVED_STRATEGY_ATTRIBUTES:
+            raise ValueError(
+                f"cannot set reserved strategy attribute {key!r} via set_parameter; "
+                "use the strategy constructor or update its parameters"
+            )
+
         # Store old values for rollback on validation failure. The parameter
         # entry is restored only when the key existed before the tentative
         # update; a key that was absent is removed. Distinguishing "absent"
@@ -735,6 +759,12 @@ class Strategy(ABC):
     def from_config(cls, config: dict[str, Any]) -> "Strategy":
         """Create strategy instance from configuration dictionary.
 
+        The supported top-level keys are ``type`` (required), ``name``
+        (optional), and ``parameters`` (a mapping of strategy parameters).
+        Flat parameter keys at the top level are rejected rather than silently
+        ignored, so a direct-construction-style config fails loudly instead of
+        falling back to the strategy defaults.
+
         Args:
             config: Dictionary with 'name' (optional), 'type' (strategy key),
                    and 'parameters' (dict of strategy parameters).
@@ -743,16 +773,29 @@ class Strategy(ABC):
             Strategy instance.
 
         Raises:
-            ValueError: If the config does not contain a 'type' key.
+            ValueError: If the config does not contain a 'type' key or contains
+                an unsupported top-level key.
+            TypeError: If 'parameters' is not a mapping.
 
         """
         from quant_trading.strategies.factory import create_strategy
+
+        unsupported = set(config) - {"type", "name", "parameters"}
+        if unsupported:
+            raise ValueError(
+                f"unsupported strategy config key(s): {', '.join(sorted(unsupported))}; "
+                "expected 'type', optional 'name', and 'parameters'"
+            )
 
         strategy_type = config.get("type")
         if not strategy_type:
             raise ValueError("Strategy config must contain 'type' key")
 
         parameters = config.get("parameters", {})
+        if parameters is None:
+            parameters = {}
+        if not isinstance(parameters, dict):
+            raise TypeError("'parameters' must be a mapping")
         name = config.get("name", strategy_type)
 
         return create_strategy(strategy_type, name=name, **parameters)

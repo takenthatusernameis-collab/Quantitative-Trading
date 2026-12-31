@@ -1456,6 +1456,46 @@ class TestStrategySetParameter:
         assert strategy.parameters["exit_period"] is None
         assert strategy.exit_period == 20
 
+    def test_set_parameter_rejects_reserved_attributes_without_mutation(self) -> None:
+        """set_parameter rejects reserved base attributes and leaves state intact."""
+        from quant_trading.strategies.examples import MovingAverageCrossover
+
+        strategy = MovingAverageCrossover(name="Original", fast_period=5, slow_period=20)
+        original_name = strategy.name
+        original_parameters = dict(strategy.parameters)
+        original_positions = dict(strategy.positions)
+        original_generate = strategy.generate_signals
+
+        for key in (
+            "name",
+            "parameters",
+            "signals",
+            "positions",
+            "generate_signals",
+            "set_parameter",
+            "get_parameters",
+            "update_positions",
+            "from_config",
+            "description",
+            "category",
+        ):
+            with pytest.raises(ValueError, match="reserved strategy attribute"):
+                strategy.set_parameter(key, {})
+
+        assert strategy.name == original_name
+        assert strategy.parameters == original_parameters
+        assert strategy.positions == original_positions
+        assert strategy.generate_signals == original_generate
+
+    def test_set_parameter_allows_new_non_attribute_keys(self) -> None:
+        """set_parameter still permits new non-attribute keys (design contract)."""
+        from quant_trading.strategies.examples import MovingAverageCrossover
+
+        strategy = MovingAverageCrossover(name="Original", fast_period=5, slow_period=20)
+        strategy.set_parameter("custom_note", "keep")
+        assert strategy.parameters["custom_note"] == "keep"
+        assert strategy.get_parameters()["custom_note"] == "keep"
+
 
 class TestStrategyManager:
     """Tests for StrategyManager class."""
@@ -1677,6 +1717,34 @@ class TestStrategyFromConfig:
         """from_config raises ValueError when the config lacks a 'type' key."""
         with pytest.raises(ValueError, match="must contain 'type' key"):
             Strategy.from_config({"name": "NoType", "parameters": {}})
+
+    def test_from_config_rejects_flat_parameters(self) -> None:
+        """from_config rejects flat top-level parameter keys instead of defaulting."""
+        with pytest.raises(ValueError, match="unsupported strategy config key"):
+            Strategy.from_config({"type": "ma", "fast_period": 5, "slow_period": 20})
+
+    def test_from_config_rejects_unknown_top_level_key(self) -> None:
+        """from_config rejects unknown top-level keys instead of ignoring them."""
+        with pytest.raises(ValueError, match="unsupported strategy config key"):
+            Strategy.from_config({"type": "ma", "bogus": 1})
+
+    def test_from_config_rejects_non_mapping_parameters(self) -> None:
+        """from_config raises TypeError when 'parameters' is not a mapping."""
+        with pytest.raises(TypeError, match="'parameters' must be a mapping"):
+            Strategy.from_config({"type": "ma", "parameters": []})
+
+    def test_from_config_treats_null_parameters_as_empty(self) -> None:
+        """from_config treats an explicit null 'parameters' as an empty mapping."""
+        strategy = Strategy.from_config({"type": "ma", "parameters": None})
+        assert strategy.get_parameters() == {"fast_period": 10, "slow_period": 30}
+
+    def test_from_config_rejects_flat_parameters_for_all_registered_strategies(self) -> None:
+        """No registered strategy silently ignores flat top-level parameters."""
+        from quant_trading.strategies.factory import get_registry
+
+        for key in get_registry().get_all():
+            with pytest.raises(ValueError, match="unsupported strategy config key"):
+                Strategy.from_config({"type": key, "fast_period": 5})
 
 
 if __name__ == "__main__":
