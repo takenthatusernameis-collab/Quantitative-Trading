@@ -194,12 +194,20 @@ def test_yfinance_fetch_many_disk_cache(tmp_path: Any) -> None:
     provider._yf = FakeYf(frames)  # type: ignore[assignment]
 
     req = {"symbols": ["AAPL"], "start": start, "end": end, "interval": "1d"}
-    provider.fetch_many([req])
+    first = provider.fetch_many([req])
     assert len(cast(FakeYf, provider._yf).download_calls) == 1
 
-    provider.fetch_many([req])
+    second = provider.fetch_many([req])
     assert len(cast(FakeYf, provider._yf).download_calls) == 1
     assert any("group" in p.name for p in tmp_path.glob("*.pkl"))
+
+    key = provider._request_key(["AAPL"], start, end, "1d")
+    assert key in second
+    cached = second[key]
+    assert set(cached.data) == {"AAPL"}
+    assert not cached.missing
+    assert not cached.errors
+    assert cached.data["AAPL"].data.equals(first[key].data["AAPL"].data)
 
 
 def test_data_manager_fetch_many_delegates_to_provider_fetch_many() -> None:
