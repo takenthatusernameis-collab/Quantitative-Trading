@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
-from quant_trading.data.providers import FetchResult
+from quant_trading.data.providers import FetchResult, MarketData
 from quant_trading.data.yfinance_provider import YFinanceProvider
 
 
@@ -431,12 +431,27 @@ def test_fetch_many_no_cache_dir(tmp_path: Path) -> None:
 
 
 def test_fetch_many_cache_hit(tmp_path: Path) -> None:
-    """fetch_many returns a cached group result without calling yfinance."""
+    """fetch_many serves a populated cached group result without calling yfinance."""
     p = YFinanceProvider(cache_dir=str(tmp_path))
     p._yf = MagicMock()  # type: ignore[assignment]
-    key = p._group_cache_key(["AAPL"], None, None, "1d")
+    symbols = ["AAPL", "MSFT", "GOOG"]
+    cached = FetchResult()
+    cached.data["AAPL"] = MarketData(
+        symbol="AAPL",
+        data=_hist_df(),
+        source="yfinance",
+        fetched_at=datetime.now(),
+    )
+    cached.errors["MSFT"] = RuntimeError("boom")
+    cached.missing.append("GOOG")
+    key = p._group_cache_key(symbols, None, None, "1d")
     with open(p._cache_path(key), "wb") as f:
-        pickle.dump(FetchResult(), f)
-    res = p.fetch_many([{"symbols": ["AAPL"], "start": None, "end": None, "interval": "1d"}])
+        pickle.dump(cached, f)
+    res = p.fetch_many([{"symbols": symbols, "start": None, "end": None, "interval": "1d"}])
     p._yf.download.assert_not_called()  # type: ignore[attr-defined]
-    assert next(iter(res.values())) is not None
+    result = next(iter(res.values()))
+    assert list(result.data) == ["AAPL"]
+    assert result.data["AAPL"].data.equals(_hist_df())
+    assert list(result.errors) == ["MSFT"]
+    assert isinstance(result.errors["MSFT"], RuntimeError)
+    assert result.missing == ["GOOG"]
