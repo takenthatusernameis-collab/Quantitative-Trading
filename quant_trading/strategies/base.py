@@ -826,6 +826,8 @@ class Strategy(ABC):
         """
         from quant_trading.strategies.factory import create_strategy, get_strategy
 
+        if not isinstance(config, dict):
+            raise TypeError("'config' must be a mapping, got " f"{type(config).__name__}")
         strategy_type = config.get("type")
         if not strategy_type:
             raise ValueError("Strategy config must contain 'type' key")

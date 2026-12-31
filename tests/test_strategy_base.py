@@ -1718,6 +1718,12 @@ class TestStrategyFromConfig:
         with pytest.raises(ValueError, match="must contain 'type' key"):
             Strategy.from_config({"name": "NoType", "parameters": {}})
 
+    def test_from_config_non_mapping_raises_type_error(self) -> None:
+        """from_config rejects non-mapping configs with a clear TypeError."""
+        for bad in (None, "ma", [1, 2], 42, (1, 2)):
+            with pytest.raises(TypeError, match="'config' must be a mapping"):
+                Strategy.from_config(bad)
+
     def test_from_config_accepts_flat_parameters(self) -> None:
         """from_config accepts direct-construction-style flat parameter keys."""
         from quant_trading.strategies.examples import MovingAverageCrossover

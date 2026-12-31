@@ -1966,3 +1966,17 @@
 - **Approaches already failed / not repeated:** implementing gated (b)/(c) without approval; re-running the identical suite without a new hypothesis (this session fuzzed the flat-parameter contract and surfaced/verified the docstring defect); trusting stale coverage claims.
 - **Precise next task:** Await controller approval for gated item (b) or (c), or identify a genuinely NEW deterministic blocker/gap (none currently known). Do NOT implement (b)/(c), do NOT regenerate `baseline.json`, do NOT commit without explicit controller approval, and do NOT re-touch protected strategies. Committed flat-parameter work is in `9ab9bf4`/`0dfe01d`; this session's hardening changes remain uncommitted in `base.py` and `tests/test_strategy_base.py` plus this handoff entry.
 - **Constraints/evidence:** HEAD `0dfe01d27afbd514de15c60cf94ededf6519a4f8` == `origin/main`; working tree has uncommitted `quant_trading/strategies/base.py` and `tests/test_strategy_base.py` plus this handoff entry. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0, coverage 7.18.1, pyarrow 27.0.0. Invoke tools via `python3 -m <tool>`; remove gitignored `build/` before `mypy .` if present.
+
+### CURRENT SESSION (2026-12-31, from_config non-mapping robustness guard)
+
+- **Assignment executed:** None from controller; no gated item (b)/(c) approved and no commit permission. The committed flat-parameter contract (9ab9bf4/0dfe01d) raised `AttributeError` for non-dict configs instead of a clean error. Added a small, approval-free robustness guard consistent with the existing input-validation hardening.
+- **What changed (2 files):**
+  - `quant_trading/strategies/base.py`: `Strategy.from_config` now raises `TypeError("'config' must be a mapping, got ...")` when `config` is not a dict, before any attribute access.
+  - `tests/test_strategy_base.py`: added `test_from_config_non_mapping_raises_type_error` (None, str, list, int, tuple all raise TypeError).
+- **What was actually verified:**
+  - `python3 -m ruff check` clean; `black --check` clean; `mypy` clean on `base.py`.
+  - `tests/test_strategy_base.py -k from_config`: 11 passed.
+  - Edge probes: unknown type -> ValueError; empty config -> ValueError; parameters not dict -> TypeError; unknown flat -> ValueError; unknown nested -> TypeError; all still behave as documented.
+- **What remains unresolved:** gated (b) SuperTrend/KAMA/CCI vectorization and (c) parquet CI/extra setup unchanged, not started. `baseline.json` stale but its key-coverage gate passes alone — do NOT regenerate. No other non-gated bounded implementation gap known.
+- **Precise next task:** Await controller approval for (b) or (c), or identify a genuinely NEW deterministic blocker/gap (none currently known). Do NOT implement (b)/(c), do NOT regenerate `baseline.json`, do NOT commit without explicit controller approval, and do NOT re-touch protected strategies. This guard plus its test remain uncommitted in `base.py` and `tests/test_strategy_base.py`.
+- **Constraints/evidence:** HEAD `c9b51fb` == `origin/main`; working tree has uncommitted `quant_trading/strategies/base.py` and `tests/test_strategy_base.py` plus this handoff entry. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0, coverage 7.18.1. Invoke tools via `python3 -m <tool>`; remove gitignored `build/` before `mypy .` if present.
