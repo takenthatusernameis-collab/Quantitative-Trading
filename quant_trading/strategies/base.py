@@ -1,6 +1,7 @@
 """Base strategy classes and interfaces."""
 
 import functools
+import inspect
 import math
 import numbers
 from abc import ABC, abstractmethod
@@ -30,6 +31,44 @@ _RESERVED_STRATEGY_ATTRIBUTES = frozenset(
         "category",
     }
 )
+
+
+def _flat_parameter_names(strategy_cls: type[Any]) -> frozenset[str] | None:
+    """Return the parameter names accepted as flat config keys for a class.
+
+    Returns ``None`` when the constructor takes ``**kwargs`` but names no
+    strategy parameters of its own, in which case flat keys cannot be
+    validated up front and are forwarded to the constructor instead.
+
+    Args:
+        strategy_cls: Strategy class to inspect.
+
+    Returns:
+        The explicit parameter names, or ``None`` for permissive constructors.
+
+    Examples:
+        >>> from quant_trading.strategies.examples import MovingAverageCrossover
+        >>> _flat_parameter_names(MovingAverageCrossover) == {"fast_period", "slow_period"}
+        True
+
+    """
+    signature = inspect.signature(strategy_cls.__init__)
+    names = {
+        param.name
+        for param in signature.parameters.values()
+        if param.name not in ("self", "name", "parameters")
+        and param.kind
+        in (
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            inspect.Parameter.KEYWORD_ONLY,
+        )
+    }
+    has_var_keyword = any(
+        param.kind is inspect.Parameter.VAR_KEYWORD for param in signature.parameters.values()
+    )
+    if not has_var_keyword or names:
+        return frozenset(names)
+    return None
 
 
 def _finite(value: Any, default: float = 0.0) -> float:
@@ -760,32 +799,29 @@ class Strategy(ABC):
         """Create strategy instance from configuration dictionary.
 
         The supported top-level keys are ``type`` (required), ``name``
-        (optional), and ``parameters`` (a mapping of strategy parameters).
-        Flat parameter keys at the top level are rejected rather than silently
-        ignored, so a direct-construction-style config fails loudly instead of
-        falling back to the strategy defaults.
+                (optional), and ``parameters`` (a mapping of strategy parameters).
+                Flat parameter keys at the top level are also accepted and merged
+                into ``parameters``, which take precedence when a key appears in
+                both, so a direct-construction-style config behaves the same as
+                passing those keywords to the constructor. Unknown top-level keys
+                and flat keys the target strategy does not accept raise ``ValueError``
+                instead of silently falling back to the strategy defaults.
 
-        Args:
-            config: Dictionary with 'name' (optional), 'type' (strategy key),
-                   and 'parameters' (dict of strategy parameters).
+                Args:
+                    config: Dictionary with 'name' (optional), 'type' (strategy key),
+                        'parameters' (dict of strategy parameters), and optionally
+                        flat parameter keys at the top level.
 
-        Returns:
-            Strategy instance.
+                Returns:
+                    Strategy instance.
 
-        Raises:
-            ValueError: If the config does not contain a 'type' key or contains
-                an unsupported top-level key.
-            TypeError: If 'parameters' is not a mapping.
+                Raises:
+                    ValueError: If the config does not contain a 'type' key or
+                        contains a key the strategy does not accept.
+                    TypeError: If 'parameters' is not a mapping.
 
         """
-        from quant_trading.strategies.factory import create_strategy
-
-        unsupported = set(config) - {"type", "name", "parameters"}
-        if unsupported:
-            raise ValueError(
-                f"unsupported strategy config key(s): {', '.join(sorted(unsupported))}; "
-                "expected 'type', optional 'name', and 'parameters'"
-            )
+        from quant_trading.strategies.factory import create_strategy, get_strategy
 
         strategy_type = config.get("type")
         if not strategy_type:
@@ -796,6 +832,23 @@ class Strategy(ABC):
             parameters = {}
         if not isinstance(parameters, dict):
             raise TypeError("'parameters' must be a mapping")
+
+        flat_keys = set(config) - {"type", "name", "parameters"}
+        if flat_keys:
+            strategy_cls = get_strategy(strategy_type)
+            if strategy_cls is not None:
+                allowed = _flat_parameter_names(strategy_cls)
+                if allowed is not None:
+                    unknown = flat_keys - allowed
+                    if unknown:
+                        raise ValueError(
+                            f"unsupported strategy config key(s): "
+                            f"{', '.join(sorted(unknown))}; "
+                            f"'{strategy_type}' accepts flat parameters: "
+                            f"{', '.join(sorted(allowed))}"
+                        )
+            parameters = {**{key: config[key] for key in flat_keys}, **parameters}
+
         name = config.get("name", strategy_type)
 
         return create_strategy(strategy_type, name=name, **parameters)

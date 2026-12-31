@@ -2445,6 +2445,40 @@ class TestCreateStrategy:
 
             os.unlink(config_path)
 
+    def test_create_strategy_from_config_flat_parameters(self) -> None:
+        """create_strategy accepts flat top-level parameter keys in a config file."""
+        import yaml
+
+        config = {
+            "type": "ma",
+            "name": "FlatMA",
+            "fast_period": 15,
+            "slow_period": 40,
+        }
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as f:
+            yaml.dump(config, f)
+            config_path = f.name
+
+        try:
+            args = argparse.Namespace(strategy="ma", strategy_config=config_path)
+            strategy = create_strategy(args)
+            assert isinstance(strategy, MovingAverageCrossover)
+            assert strategy.fast_period == 15
+            assert strategy.slow_period == 40
+            assert strategy.name == "FlatMA"
+        finally:
+            import os
+
+            os.unlink(config_path)
+
+    def test_create_strategy_from_config_rejects_unknown_flat_key(self, tmp_path: Path) -> None:
+        """create_strategy rejects a flat key the strategy does not accept."""
+        config_path = tmp_path / "bad_flat.yaml"
+        config_path.write_text("type: ma\n" "name: BadFlat\n" "definitely_not_a_parameter: 5\n")
+        args = argparse.Namespace(strategy="ma", strategy_config=str(config_path))
+        with pytest.raises(ValueError, match="unsupported strategy config key"):
+            create_strategy(args)
+
     def test_create_strategy_from_config_rsi(self) -> None:
         """create_strategy respects parameters from YAML for RSI."""
         import yaml

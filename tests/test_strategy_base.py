@@ -7,7 +7,7 @@ from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from fractions import Fraction
 from types import MappingProxyType
-from typing import cast
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -1718,10 +1718,60 @@ class TestStrategyFromConfig:
         with pytest.raises(ValueError, match="must contain 'type' key"):
             Strategy.from_config({"name": "NoType", "parameters": {}})
 
-    def test_from_config_rejects_flat_parameters(self) -> None:
-        """from_config rejects flat top-level parameter keys instead of defaulting."""
+    def test_from_config_accepts_flat_parameters(self) -> None:
+        """from_config accepts direct-construction-style flat parameter keys."""
+        from quant_trading.strategies.examples import MovingAverageCrossover
+
+        strategy = Strategy.from_config({"type": "ma", "fast_period": 5, "slow_period": 20})
+        ma_strategy = cast(MovingAverageCrossover, strategy)
+        assert ma_strategy.fast_period == 5
+        assert ma_strategy.slow_period == 20
+        assert strategy.get_parameters() == {"fast_period": 5, "slow_period": 20}
+
+    def test_from_config_flat_parameters_do_not_override_nested(self) -> None:
+        """Nested 'parameters' take precedence over flat keys with the same name."""
+        from quant_trading.strategies.examples import MovingAverageCrossover
+
+        strategy = Strategy.from_config(
+            {
+                "type": "ma",
+                "fast_period": 5,
+                "slow_period": 20,
+                "parameters": {"fast_period": 3, "slow_period": 7},
+            }
+        )
+        ma_strategy = cast(MovingAverageCrossover, strategy)
+        assert ma_strategy.fast_period == 3
+        assert ma_strategy.slow_period == 7
+
+    def test_from_config_rejects_unknown_flat_key(self) -> None:
+        """from_config rejects a flat key the strategy does not accept."""
         with pytest.raises(ValueError, match="unsupported strategy config key"):
-            Strategy.from_config({"type": "ma", "fast_period": 5, "slow_period": 20})
+            Strategy.from_config({"type": "ma", "definitely_not_a_parameter": 5})
+
+    def test_from_config_flat_key_for_unknown_strategy_raises(self) -> None:
+        """Flat keys do not hide an unknown strategy type."""
+        with pytest.raises(ValueError, match="Unknown strategy"):
+            Strategy.from_config({"type": "definitely_not_registered", "fast_period": 5})
+
+    def test_from_config_flat_key_for_permissive_constructor(self) -> None:
+        """A permissive **kwargs constructor accepts flat keys it cannot name."""
+        from quant_trading.strategies.factory import get_registry
+
+        class PermissiveStrategy(Strategy):
+            def __init__(self, name: str = "permissive", **kwargs: Any) -> None:
+                super().__init__(name=name, parameters=kwargs)
+
+            def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+                return []
+
+        registry = get_registry()
+        registry.register("test_permissive_flat", PermissiveStrategy)
+        try:
+            strategy = Strategy.from_config({"type": "test_permissive_flat", "custom_note": "keep"})
+            assert strategy.get_parameters() == {"custom_note": "keep"}
+        finally:
+            registry.unregister("test_permissive_flat")
 
     def test_from_config_rejects_unknown_top_level_key(self) -> None:
         """from_config rejects unknown top-level keys instead of ignoring them."""
@@ -1738,13 +1788,32 @@ class TestStrategyFromConfig:
         strategy = Strategy.from_config({"type": "ma", "parameters": None})
         assert strategy.get_parameters() == {"fast_period": 10, "slow_period": 30}
 
-    def test_from_config_rejects_flat_parameters_for_all_registered_strategies(self) -> None:
-        """No registered strategy silently ignores flat top-level parameters."""
+    def test_flat_parameters_work_for_every_registered_strategy(self) -> None:
+        """Every strategy accepts its own parameters as flat config keys."""
+        import inspect
+
+        from quant_trading.strategies.base import _flat_parameter_names
         from quant_trading.strategies.factory import get_registry
 
-        for key in get_registry().get_all():
+        for key, strategy_cls in get_registry().get_all().items():
+            allowed = _flat_parameter_names(strategy_cls)
+            if allowed is None:
+                continue
+            signature = inspect.signature(strategy_cls.__init__)
+            parameter = next(
+                (
+                    param
+                    for param in signature.parameters.values()
+                    if param.name in allowed and param.default is not inspect.Parameter.empty
+                ),
+                None,
+            )
+            if parameter is None:
+                continue
+            strategy = Strategy.from_config({"type": key, parameter.name: parameter.default})
+            assert strategy is not None
             with pytest.raises(ValueError, match="unsupported strategy config key"):
-                Strategy.from_config({"type": key, "fast_period": 5})
+                Strategy.from_config({"type": key, "definitely_not_a_parameter": 1})
 
 
 if __name__ == "__main__":

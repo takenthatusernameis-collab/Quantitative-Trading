@@ -1641,12 +1641,22 @@ def create_strategy(args: argparse.Namespace):
                 f"a mapping, got {type(parameters).__name__}"
             )
 
+        flat_parameters = {
+            key: value
+            for key, value in strategy_config.items()
+            if key not in {"type", "name", "parameters"}
+        }
+        merged_parameters = {
+            **flat_parameters,
+            **(parameters if isinstance(parameters, dict) else {}),
+        }
+
         from quant_trading.strategies.base import Strategy
 
         try:
             _validate_strategy_parameter_ordering(
                 strategy_config.get("type"),
-                parameters if isinstance(parameters, dict) else {},
+                merged_parameters,
             )
             return Strategy.from_config(strategy_config)
         except (TypeError, AttributeError, ValueError) as e:
