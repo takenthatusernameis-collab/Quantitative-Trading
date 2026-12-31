@@ -602,12 +602,27 @@ def test_fetch_cache_hit_returns_cached(tmp_path: Any) -> None:
     start = datetime(2024, 1, 1)
     end = datetime(2024, 1, 15)
     cached = FetchResult()
-    cached.data["AAPL"] = _make_market_data("AAPL", start, end)
+    cached.data["AAPL"] = MarketData(
+        symbol="AAPL",
+        data=_make_frame("AAPL", start, end),
+        source="yfinance",
+        fetched_at=datetime(2024, 1, 10, 15, 30),
+        metadata={"currency": "USD", "exchange": "XNAS"},
+    )
     key = provider._cache_key(["AAPL"], start, end, "1d")
     provider._save_cache(provider._cache_path(key), cached)
     provider._yf = FakeTickerYf()  # type: ignore[assignment]
     result = provider.fetch(["AAPL"], start=start, end=end, interval="1d")
-    assert "AAPL" in result.data
+    assert set(result.data) == {"AAPL"}
+    assert result.missing == []
+    assert result.errors == {}
+    expected = cached.data["AAPL"]
+    served = result.data["AAPL"]
+    assert served.symbol == expected.symbol
+    assert served.data.equals(expected.data)
+    assert served.source == expected.source
+    assert served.fetched_at == expected.fetched_at
+    assert served.metadata == expected.metadata
     assert cast(FakeTickerYf, provider._yf).ticker_calls == []
 
 
