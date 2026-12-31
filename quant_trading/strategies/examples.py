@@ -11371,8 +11371,6 @@ class ChandeKrollStopStrategy(Strategy):
                 )
             ):
                 continue
-            if _invalid_price(short_current) or _invalid_price(long_current):
-                continue
 
             timestamp = df.index[-1]
             base_metadata = {

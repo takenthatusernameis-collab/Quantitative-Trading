@@ -763,6 +763,26 @@ class TestMovingAverageCrossover:
 
         assert signals == []
 
+    def test_death_cross_with_zero_slow_ma_uses_fallback_strength(self) -> None:
+        """A death cross with a zero slow MA falls back to a 0.5 strength.
+
+        The last close is positive (valid), but the slow moving average at the
+        final bar is zero, so the relative strength cannot be computed and the
+        fallback 0.5 strength is used (examples.py:382).
+        """
+        strategy = MovingAverageCrossover(fast_period=2, slow_period=3)
+        closes = [100.0, 100.0, 100.0, -10.0, 10.0, -20.0, 10.0]
+        data = {"AAPL": ohlcv_from_closes("AAPL", closes, high_factor=1.001, low_factor=0.999)}
+        signals = strategy.generate_signals(data)
+
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal.action == "sell"
+        assert signal.strength == 0.5
+        assert signal.metadata["crossover_type"] == "death_cross"
+        assert signal.metadata["slow_ma"] == 0.0
+        assert signal.price == pytest.approx(10.0)
+
     def test_generate_signals_incremental_path_growing_windows(self) -> None:
         """Incremental updates work while windows are still growing."""
         strategy = MovingAverageCrossover(fast_period=5, slow_period=10)
