@@ -83,6 +83,42 @@ __all__ = [
 ]
 
 
+def _invalid_price(price: Any) -> bool:
+    """Return whether ``price`` is unusable as a signal price.
+
+    A signal price must be a finite, strictly positive number. This helper
+    treats ``None``, NaN, infinities, and zero/negative values as invalid so
+    built-in strategies never emit signals with a non-positive limit price,
+    which the backtest engine would reject or misinterpret.
+
+    Args:
+        price: Candidate price (typically the last close).
+
+    Returns:
+        ``True`` when ``price`` is ``None``, non-finite, or not strictly
+        positive; ``False`` otherwise.
+
+    Examples:
+        >>> _invalid_price(100.0)
+        False
+        >>> _invalid_price(0.0)
+        True
+        >>> _invalid_price(-1.0)
+        True
+        >>> _invalid_price(float("nan"))
+        True
+        >>> _invalid_price(None)
+        True
+    """
+    if price is None:
+        return True
+    try:
+        value = float(price)
+    except (TypeError, ValueError, OverflowError):
+        return True
+    return not math.isfinite(value) or value <= 0
+
+
 def _validate_init_param(value: Any, name: str, predicate: Any, message: str) -> None:
     """Validate a numeric strategy parameter at construction time.
 
@@ -272,8 +308,8 @@ class MovingAverageCrossover(Strategy):
             close = df["close"]
             current_price = close.iloc[-1]
             # The signal is emitted at the last close, so a close that is not a
-            # number is rejected before anything is derived from it.
-            if pd.isna(current_price):
+            # finite positive number is rejected before anything is derived.
+            if _invalid_price(current_price):
                 continue
 
             state = self._ma_state.get(symbol)
@@ -502,7 +538,7 @@ class VolumeWeightedMovingAverageCrossover(Strategy):
             close = pd.to_numeric(df["close"], errors="coerce")
             volume = pd.to_numeric(df["volume"], errors="coerce")
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or pd.isna(volume.iloc[-1]):
+            if _invalid_price(current_price) or pd.isna(volume.iloc[-1]):
                 continue
 
             close_volume = close * volume
@@ -668,7 +704,7 @@ class VWMAEnvelopeStrategy(Strategy):
             volume = pd.to_numeric(df["volume"], errors="coerce")
             current_price = float(close.iloc[-1])
             prev_price = float(close.iloc[-2])
-            if pd.isna(current_price) or pd.isna(prev_price) or current_price == 0:
+            if _invalid_price(current_price) or _invalid_price(prev_price):
                 continue
 
             close_volume = close * volume
@@ -873,7 +909,7 @@ class RSIStrategy(Strategy):
                 "last_close": float(current_price),
                 "curr_rsi": float(current_rsi) if pd.notna(current_rsi) else current_rsi,
             }
-            if pd.isna(current_rsi) or pd.isna(prev_rsi) or pd.isna(current_price):
+            if pd.isna(current_rsi) or pd.isna(prev_rsi) or _invalid_price(current_price):
                 continue
             timestamp = df.index[-1]
 
@@ -1061,11 +1097,10 @@ class BollingerBandsStrategy(Strategy):
             timestamp = df.index[-1]
 
             if (
-                pd.isna(current_price)
+                _invalid_price(current_price)
                 or pd.isna(current_upper)
                 or pd.isna(current_lower)
                 or pd.isna(current_sma)
-                or current_price == 0
                 or current_lower == 0
                 or current_upper == 0
             ):
@@ -1223,7 +1258,7 @@ class BollingerPercentBStrategy(Strategy):
 
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
 
             sma = close.rolling(window=self.period).mean()
@@ -1503,11 +1538,10 @@ class SuperTrendStrategy(Strategy):
             timestamp = df.index[-1]
 
             if (
-                pd.isna(current_price)
+                _invalid_price(current_price)
                 or pd.isna(current_supertrend)
                 or pd.isna(current_trend)
                 or pd.isna(prev_trend)
-                or current_price == 0
             ):
                 continue
 
@@ -1698,8 +1732,7 @@ class MACDStrategy(Strategy):
                 or pd.isna(signal_current)
                 or pd.isna(signal_prev)
                 or pd.isna(hist_current)
-                or pd.isna(current_price)
-                or current_price == 0
+                or _invalid_price(current_price)
             ):
                 continue
 
@@ -1951,9 +1984,7 @@ class MACDHistogramStrategy(Strategy):
             hist_current = float(histogram.iloc[-1])
             hist_prev = float(histogram.iloc[-2])
             current_price = float(close.iloc[-1])
-            if pd.isna(hist_current) or pd.isna(hist_prev) or pd.isna(current_price):
-                continue
-            if current_price == 0:
+            if pd.isna(hist_current) or pd.isna(hist_prev) or _invalid_price(current_price):
                 continue
 
             timestamp = df.index[-1]
@@ -2129,13 +2160,13 @@ class DonchianChannelStrategy(Strategy):
 
             # Skip if any required values are NaN or zero (avoid division by zero)
             if (
-                pd.isna(current_price)
+                _invalid_price(current_price)
                 or pd.isna(current_upper)
                 or pd.isna(current_lower)
                 or pd.isna(current_middle)
                 or pd.isna(current_exit_upper)
                 or pd.isna(current_exit_lower)
-                or pd.isna(prev_price)
+                or _invalid_price(prev_price)
                 or pd.isna(prev_upper)
                 or pd.isna(prev_lower)
                 or pd.isna(prev_middle)
@@ -2417,6 +2448,8 @@ class AroonStrategy(Strategy):
             prev_aroon_up = aroon_up.iloc[-2]
             prev_aroon_down = aroon_down.iloc[-2]
             current_price = close.iloc[-1]
+            if _invalid_price(current_price):
+                continue
             timestamp = df.index[-1]
 
             # Skip if any values are NaN (insufficient data for calculation)
@@ -2629,11 +2662,11 @@ class KeltnerChannelStrategy(Strategy):
 
             # Skip if any required values are NaN or zero (avoid division by zero)
             if (
-                pd.isna(current_price)
+                _invalid_price(current_price)
                 or pd.isna(current_ema)
                 or pd.isna(current_upper)
                 or pd.isna(current_lower)
-                or pd.isna(prev_price)
+                or _invalid_price(prev_price)
                 or pd.isna(prev_ema)
                 or pd.isna(prev_upper)
                 or pd.isna(prev_lower)
@@ -2875,7 +2908,13 @@ class StochasticOscillatorStrategy(Strategy):
             timestamp = df.index[-1]
 
             # Skip if any values are NaN
-            if pd.isna(current_k) or pd.isna(current_d) or pd.isna(prev_k) or pd.isna(prev_d):
+            if (
+                pd.isna(current_k)
+                or pd.isna(current_d)
+                or pd.isna(prev_k)
+                or pd.isna(prev_d)
+                or _invalid_price(current_price)
+            ):
                 continue
 
             # Bullish crossover in oversold territory: %K crosses above %D when both are oversold
@@ -3081,14 +3120,14 @@ class IchimokuCloudStrategy(Strategy):
 
             # Skip if any values are NaN or zero (avoid division by zero)
             if (
-                pd.isna(current_price)
+                _invalid_price(current_price)
                 or pd.isna(current_tenkan)
                 or pd.isna(current_kijun)
                 or pd.isna(current_senkou_a)
                 or pd.isna(current_senkou_b)
                 or pd.isna(prev_tenkan)
                 or pd.isna(prev_kijun)
-                or current_kijun == 0
+                or _invalid_price(current_kijun)
             ):
                 continue
 
@@ -3211,14 +3250,13 @@ class VWAPStrategy(Strategy):
             prev_vwap = vwap.iloc[-2]
             timestamp = df.index[-1]
 
-            # Skip if VWAP is NaN or zero (insufficient data / degenerate input)
+            # Skip if VWAP or price is NaN, non-finite, or non-positive
             if (
                 not np.isfinite(current_vwap)
                 or not np.isfinite(prev_vwap)
-                or not np.isfinite(current_price)
+                or _invalid_price(current_price)
                 or not np.isfinite(prev_price)
                 or current_vwap == 0
-                or current_price == 0
             ):
                 continue
 
@@ -3402,12 +3440,11 @@ class AnchoredVWAPStrategy(Strategy):
             if (
                 not np.isfinite(current_vwap)
                 or not np.isfinite(prev_vwap)
-                or not np.isfinite(current_price)
+                or _invalid_price(current_price)
                 or not np.isfinite(prev_price)
                 or current_vwap == 0
-                or current_price == 0
                 or prev_vwap == 0
-                or prev_price == 0
+                or _invalid_price(prev_price)
             ):
                 continue
 
@@ -3570,8 +3607,8 @@ class VWAPBandsStrategy(Strategy):
                 )
             ):
                 continue
-            # Skip zero price to avoid division by zero in strength calculation
-            if current_price == 0.0:
+            # Skip non-positive price to avoid division by zero in strength calculation
+            if _invalid_price(current_price):
                 continue
 
             timestamp = df.index[-1]
@@ -3831,8 +3868,7 @@ class ParabolicSARStrategy(Strategy):
                 pd.isna(current_sar)
                 or pd.isna(current_trend)
                 or pd.isna(prev_trend)
-                or pd.isna(current_price)
-                or current_price == 0
+                or _invalid_price(current_price)
             ):
                 continue
 
@@ -3988,7 +4024,7 @@ class EMACrossover(Strategy):
                 or pd.isna(current_slow)
                 or pd.isna(prev_fast)
                 or pd.isna(prev_slow)
-                or pd.isna(current_price)
+                or _invalid_price(current_price)
             ):
                 continue
 
@@ -4129,7 +4165,7 @@ class MomentumStrategy(Strategy):
             prev_price = close.iloc[-(self.period + 1)]
             timestamp = df.index[-1]
 
-            if pd.isna(current_price) or pd.isna(prev_price) or prev_price == 0:
+            if _invalid_price(current_price) or _invalid_price(prev_price):
                 continue
 
             momentum = (current_price / prev_price) - 1.0
@@ -4301,8 +4337,8 @@ class AverageTrueRangeStrategy(Strategy):
             close = df["close"]
             current_price = close.iloc[-1]
             # The signal is emitted at the last close, so a close that is not a
-            # number is rejected before anything is derived from it.
-            if pd.isna(current_price) or current_price == 0:
+            # finite positive number is rejected before anything is derived.
+            if _invalid_price(current_price):
                 continue
 
             atr = self._atr(df)
@@ -4562,7 +4598,7 @@ class ADXStrategy(Strategy):
 
             current_adx = adx.iloc[-1]
             current_price = close.iloc[-1]
-            if pd.isna(current_adx) or pd.isna(current_price):
+            if pd.isna(current_adx) or _invalid_price(current_price):
                 continue  # pragma: no cover
 
             current_plus = plus_di.iloc[-1]
@@ -4724,7 +4760,7 @@ class CCIStrategy(Strategy):
 
             current_cci = cci.iloc[-1]
             current_price = close.iloc[-1]
-            if pd.isna(current_cci) or pd.isna(current_price):
+            if pd.isna(current_cci) or _invalid_price(current_price):
                 continue
 
             timestamp = df.index[-1]
@@ -4847,7 +4883,7 @@ class WilliamsRStrategy(Strategy):
 
             current_williams_r = williams_r.iloc[-1]
             current_price = close.iloc[-1]
-            if pd.isna(current_williams_r) or pd.isna(current_price):
+            if pd.isna(current_williams_r) or _invalid_price(current_price):
                 continue
 
             timestamp = df.index[-1]
@@ -5010,8 +5046,7 @@ class OBVStrategy(Strategy):
                 or pd.isna(current_signal)
                 or pd.isna(prev_obv)
                 or pd.isna(prev_signal)
-                or pd.isna(current_price)
-                or current_price == 0
+                or _invalid_price(current_price)
             ):
                 continue
 
@@ -5173,8 +5208,8 @@ class ChaikinMoneyFlowStrategy(Strategy):
             close = df["close"]
             current_price = close.iloc[-1]
             # The signal is emitted at the last close, so a close that is not a
-            # number is rejected before anything is derived from it.
-            if pd.isna(current_price) or current_price == 0:
+            # finite positive number is rejected before anything is derived.
+            if _invalid_price(current_price):
                 continue
 
             cmf = self._calculate_cmf(df)
@@ -5313,7 +5348,7 @@ class ForceIndexStrategy(Strategy):
 
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
 
             force_index = self._calculate_force_index(df)
@@ -5477,8 +5512,8 @@ class MoneyFlowIndexStrategy(Strategy):
             close = df["close"]
             current_price = close.iloc[-1]
             # The signal is emitted at the last close, so a close that is not a
-            # number is rejected before anything is derived from it.
-            if pd.isna(current_price) or current_price == 0:
+            # finite positive number is rejected before anything is derived.
+            if _invalid_price(current_price):
                 continue
 
             mfi = self._calculate_mfi(df)
@@ -5577,7 +5612,7 @@ class ElderRayStrategy(Strategy):
                 continue
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
             bull_power, bear_power = self._calculate(df)
             curr_bull = bull_power.iloc[-1]
@@ -5668,7 +5703,7 @@ class RateOfChangeStrategy(Strategy):
                 continue
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
             roc = self._calculate(df)
             curr_roc = roc.iloc[-1]
@@ -5803,8 +5838,8 @@ class VolumeRateOfChangeStrategy(Strategy):
             close = df["close"]
             current_price = close.iloc[-1]
             # The signal is emitted at the last close, so a close that is not a
-            # number is rejected before anything is derived from it.
-            if pd.isna(current_price) or current_price == 0:
+            # finite positive number is rejected before anything is derived.
+            if _invalid_price(current_price):
                 continue
 
             vroc = self._calculate_vroc(df)
@@ -5949,7 +5984,7 @@ class ChandeMomentumOscillatorStrategy(Strategy):
 
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
 
             cmo = self._calculate_cmo(df)
@@ -6115,8 +6150,8 @@ class VolumeOscillatorStrategy(Strategy):
             close = df["close"]
             current_price = close.iloc[-1]
             # The signal is emitted at the last close, so a close that is not a
-            # number is rejected before anything is derived from it.
-            if pd.isna(current_price) or current_price == 0:
+            # finite positive number is rejected before anything is derived.
+            if _invalid_price(current_price):
                 continue
 
             vol = self._calculate_vol(df)
@@ -6301,8 +6336,8 @@ class VolumePriceTrendStrategy(Strategy):
             close = df["close"]
             current_price = close.iloc[-1]
             # The signal is emitted at the last close, so a close that is not a
-            # number is rejected before anything is derived from it.
-            if pd.isna(current_price) or current_price == 0:
+            # finite positive number is rejected before anything is derived.
+            if _invalid_price(current_price):
                 continue
 
             vpt = self._calculate_vpt(df)
@@ -6555,7 +6590,7 @@ class KlingerOscillatorStrategy(Strategy):
 
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
 
             _, ko, _ = self._calculate_klinger(df)
@@ -6723,8 +6758,8 @@ class HullMovingAverageStrategy(Strategy):
             close = df["close"]
             current_price = float(close.iloc[-1])
             # The signal is emitted at the last close, so a close that is not a
-            # number is rejected before anything is derived from it.
-            if pd.isna(current_price) or current_price == 0:
+            # finite positive number is rejected before anything is derived.
+            if _invalid_price(current_price):
                 continue
 
             hma = self._hull_moving_average(close)
@@ -6873,7 +6908,7 @@ class ChaikinOscillatorStrategy(Strategy):
                 continue
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
             cho = self._calculate_cho(df)
             current_cho = cho.iloc[-1]
@@ -7024,7 +7059,7 @@ class EaseOfMovementStrategy(Strategy):
 
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
 
             eom = self._calculate_eom(df)
@@ -7139,7 +7174,7 @@ class AwesomeOscillatorStrategy(Strategy):
                 continue
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
             ao = self._calculate_ao(df)
             current_ao = ao.iloc[-1]
@@ -7317,8 +7352,7 @@ class VortexStrategy(Strategy):
                 or pd.isna(current_minus)
                 or pd.isna(prev_plus)
                 or pd.isna(prev_minus)
-                or pd.isna(current_price)
-                or current_price == 0
+                or _invalid_price(current_price)
             ):
                 continue
 
@@ -7419,7 +7453,7 @@ class TrixStrategy(Strategy):
                 continue
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
             trix = self._calculate_trix(df)
             current_trix = trix.iloc[-1]
@@ -7557,7 +7591,7 @@ class UltimateOscillatorStrategy(Strategy):
                 continue
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
             uo = self._calculate_ultimate(df)
             current_uo = uo.iloc[-1]
@@ -7695,7 +7729,7 @@ class PercentagePriceOscillatorStrategy(Strategy):
                 continue
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
             ppo_line, signal_line, histogram = self._calculate_ppo(close)
             current_ppo = ppo_line.iloc[-1]
@@ -7895,7 +7929,7 @@ class PercentageVolumeOscillatorStrategy(Strategy):
                 continue
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
             pvo_line, signal_line, histogram = self._calculate_pvo(df)
             current_pvo = pvo_line.iloc[-1]
@@ -8043,7 +8077,7 @@ class DetrendedPriceOscillatorStrategy(Strategy):
                 continue
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price):
+            if _invalid_price(current_price):
                 continue
             dpo = self._calculate(df)
             curr_dpo = dpo.iloc[-1]
@@ -8208,8 +8242,8 @@ class StochasticMomentumIndexStrategy(Strategy):
             close = df["close"]
             current_price = close.iloc[-1]
             # The signal is emitted at the last close, so a close that is not a
-            # number is rejected before anything is derived from it.
-            if pd.isna(current_price) or current_price == 0:
+            # finite positive number is rejected before anything is derived.
+            if _invalid_price(current_price):
                 continue
 
             smi = self._calculate_smi(df)
@@ -8359,8 +8393,7 @@ class AccumulationDistributionStrategy(Strategy):
                 or pd.isna(current_signal)
                 or pd.isna(prev_adl)
                 or pd.isna(prev_signal)
-                or pd.isna(current_price)
-                or current_price == 0
+                or _invalid_price(current_price)
             ):
                 continue
 
@@ -8478,7 +8511,7 @@ class NegativeVolumeIndexStrategy(Strategy):
                 continue
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
             nvi = self._calculate_nvi(df)
             ema = nvi.ewm(span=self.period, adjust=False).mean()
@@ -8586,7 +8619,7 @@ class PositiveVolumeIndexStrategy(Strategy):
                 continue
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
             pvi = self._calculate_pvi(df)
             ema = pvi.ewm(span=self.period, adjust=False).mean()
@@ -8766,7 +8799,13 @@ class StochRSIStrategy(Strategy):
             prev_d = d_percent.iloc[-2]
             current_price = close.iloc[-1]
             timestamp = df.index[-1]
-            if pd.isna(current_k) or pd.isna(current_d) or pd.isna(prev_k) or pd.isna(prev_d):
+            if (
+                pd.isna(current_k)
+                or pd.isna(current_d)
+                or pd.isna(prev_k)
+                or pd.isna(prev_d)
+                or _invalid_price(current_price)
+            ):
                 continue
             if prev_k <= prev_d and current_k > current_d and current_k < self.oversold:
                 strength = min(1.0, (self.oversold - current_k) / self.oversold + 0.5)
@@ -8943,6 +8982,8 @@ class ChoppinessIndexStrategy(Strategy):
                 continue
 
             current_price = df["close"].iloc[-1]
+            if _invalid_price(current_price):
+                continue
             timestamp = df.index[-1]
 
             # Cross below low threshold - trending market (buy)
@@ -9089,7 +9130,7 @@ class MovingAverageEnvelopeStrategy(Strategy):
             close = df["close"]
             current_price = float(close.iloc[-1])
             prev_price = float(close.iloc[-2])
-            if pd.isna(current_price) or pd.isna(prev_price) or current_price == 0:
+            if _invalid_price(current_price) or _invalid_price(prev_price):
                 continue
 
             sma = close.rolling(window=self.period).mean()
@@ -9282,6 +9323,8 @@ class FisherTransformStrategy(Strategy):
                 continue
 
             current_price = float(df["close"].iloc[-1])
+            if _invalid_price(current_price):
+                continue
             timestamp = df.index[-1]
             strength = float(min(1.0, abs(current_fisher - current_signal) / 2.0 + 0.5))
 
@@ -9438,6 +9481,8 @@ class KSTStrategy(Strategy):
                 continue
 
             current_price = float(df["close"].iloc[-1])
+            if _invalid_price(current_price):
+                continue
             timestamp = df.index[-1]
             strength = float(min(1.0, abs(current_kst - current_signal) / 10.0 + 0.5))
 
@@ -9628,7 +9673,7 @@ class TrueStrengthIndexStrategy(Strategy):
             if "close" not in df.columns:
                 continue
             current_price = df["close"].iloc[-1]
-            if pd.isna(current_price):
+            if _invalid_price(current_price):
                 continue
 
             tsi, signal_line = self._calculate_tsi(df)
@@ -9874,7 +9919,7 @@ class LinearRegressionChannelStrategy(Strategy):
             if "close" not in df.columns:
                 continue
             current_price = df["close"].iloc[-1]
-            if pd.isna(current_price):
+            if _invalid_price(current_price):
                 continue
 
             middle, upper, lower = self._calculate_channel(df)
@@ -10092,7 +10137,7 @@ class RelativeVigorIndexStrategy(Strategy):
             if not required_cols.issubset(df.columns):
                 continue
             current_price = df["close"].iloc[-1]
-            if pd.isna(current_price):
+            if _invalid_price(current_price):
                 continue
 
             rvi, signal_line = self._calculate_rvi(df)
@@ -10246,7 +10291,7 @@ class CoppockCurveStrategy(Strategy):
                 continue
             close = df["close"]
             current_price = close.iloc[-1]
-            if pd.isna(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
             coppock = self._coppock_curve(close)
             curr = coppock.iloc[-1]
@@ -10446,11 +10491,10 @@ class KAMA(Strategy):
             prev_kama = kama.iloc[-2]
 
             if (
-                pd.isna(current_price)
+                _invalid_price(current_price)
                 or pd.isna(current_kama)
-                or pd.isna(prev_price)
+                or _invalid_price(prev_price)
                 or pd.isna(prev_kama)
-                or current_price == 0
             ):
                 continue
 
@@ -10646,9 +10690,7 @@ class BollingerBandWidthStrategy(Strategy):
             bbw_current = float(bbw.iloc[-1])
             bbw_prev = float(bbw.iloc[-2])
             current_price = float(close.iloc[-1])
-            if pd.isna(bbw_current) or pd.isna(bbw_prev) or pd.isna(current_price):
-                continue
-            if current_price == 0:
+            if pd.isna(bbw_current) or pd.isna(bbw_prev) or _invalid_price(current_price):
                 continue
 
             timestamp = df.index[-1]
@@ -10818,7 +10860,7 @@ class ChaikinVolatilityStrategy(Strategy):
 
             close = pd.to_numeric(df["close"], errors="coerce")
             current_price = float(close.iloc[-1]) if len(close) else float("nan")
-            if not np.isfinite(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
 
             cvi = self._calculate_cvi(df)
@@ -11094,7 +11136,7 @@ class ConnorsRSIStrategy(Strategy):
 
             close = pd.to_numeric(df["close"], errors="coerce")
             current_price = float(close.iloc[-1]) if len(close) else float("nan")
-            if not np.isfinite(current_price) or current_price == 0:
+            if _invalid_price(current_price):
                 continue
 
             crsi = self._calculate_crsi(df)
@@ -11308,7 +11350,7 @@ class ChandeKrollStopStrategy(Strategy):
             close = pd.to_numeric(df["close"], errors="coerce")
             current_price = float(close.iloc[-1]) if len(close) else float("nan")
             prev_price = float(close.iloc[-2]) if len(close) > 1 else float("nan")
-            if not np.isfinite(current_price) or not np.isfinite(prev_price):
+            if _invalid_price(current_price) or _invalid_price(prev_price):
                 continue
 
             long_stop, short_stop, atr = self._calculate_stops(df)
@@ -11329,7 +11371,7 @@ class ChandeKrollStopStrategy(Strategy):
                 )
             ):
                 continue
-            if short_current == 0 or long_current == 0:
+            if _invalid_price(short_current) or _invalid_price(long_current):
                 continue
 
             timestamp = df.index[-1]
@@ -11491,6 +11533,8 @@ class KaufmanEfficiencyRatioStrategy(Strategy):
                 continue
 
             current_price = float(close.iloc[-1])
+            if _invalid_price(current_price):
+                continue
             timestamp = df.index[-1]
             if previous_ker <= self.entry_threshold and current_ker > self.entry_threshold:
                 strength = min(
