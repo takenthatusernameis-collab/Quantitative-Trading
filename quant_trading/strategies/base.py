@@ -803,7 +803,10 @@ class Strategy(ABC):
         Flat parameter keys at the top level are also accepted and merged
         into ``parameters``; nested ``parameters`` take precedence when a key
         appears in both, so a direct-construction-style config behaves the same
-        as passing those keywords to the constructor. Unknown top-level keys
+        as passing those keywords to the constructor. A ``name`` key inside
+        nested ``parameters`` is treated as the strategy name (and takes
+        precedence over a top-level ``name``) instead of being passed as a
+        constructor keyword alongside it. Unknown top-level keys
         and flat keys the target strategy does not accept raise ``ValueError``
         instead of silently falling back to the strategy defaults; unknown keys
         inside a nested ``parameters`` mapping raise ``TypeError`` from the
@@ -832,11 +835,12 @@ class Strategy(ABC):
         if not strategy_type:
             raise ValueError("Strategy config must contain 'type' key")
 
-        parameters = config.get("parameters", {})
-        if parameters is None:
-            parameters = {}
-        if not isinstance(parameters, dict):
+        nested_parameters = config.get("parameters", {})
+        if nested_parameters is None:
+            nested_parameters = {}
+        if not isinstance(nested_parameters, dict):
             raise TypeError("'parameters' must be a mapping")
+        parameters = dict(nested_parameters)
 
         flat_keys = set(config) - {"type", "name", "parameters"}
         if flat_keys:
@@ -854,7 +858,13 @@ class Strategy(ABC):
                         )
             parameters = {**{key: config[key] for key in flat_keys}, **parameters}
 
-        name = config.get("name", strategy_type)
+        if "name" in parameters:
+            # 'name' is the strategy name, not a strategy parameter. Nested
+            # configs may carry it inside 'parameters'; pop it so it is not
+            # passed alongside the explicit ``name`` keyword below.
+            name = parameters.pop("name")
+        else:
+            name = config.get("name", strategy_type)
 
         return create_strategy(strategy_type, name=name, **parameters)
 

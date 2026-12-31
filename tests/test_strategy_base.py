@@ -1750,6 +1750,34 @@ class TestStrategyFromConfig:
         assert ma_strategy.fast_period == 3
         assert ma_strategy.slow_period == 7
 
+    def test_from_config_nested_name_is_strategy_name(self) -> None:
+        """A nested 'name' is the strategy name and overrides a top-level name."""
+        from quant_trading.strategies.examples import MovingAverageCrossover
+
+        config: dict[str, Any] = {
+            "type": "ma",
+            "name": "TopLevel",
+            "parameters": {"name": "NestedName", "fast_period": 5, "slow_period": 20},
+        }
+        strategy = Strategy.from_config(config)
+        assert isinstance(strategy, MovingAverageCrossover)
+        assert strategy.name == "NestedName"
+        assert strategy.fast_period == 5
+        assert strategy.slow_period == 20
+        # the caller's config mapping is not mutated
+        assert config["parameters"]["name"] == "NestedName"
+
+    def test_from_config_nested_name_without_top_level_name(self) -> None:
+        """A nested 'name' works when the config has no top-level 'name'."""
+        strategy = Strategy.from_config(
+            {
+                "type": "ma",
+                "parameters": {"name": "NestedOnly", "fast_period": 5, "slow_period": 20},
+            }
+        )
+        assert strategy.name == "NestedOnly"
+        assert strategy.get_parameters() == {"fast_period": 5, "slow_period": 20}
+
     def test_from_config_rejects_unknown_flat_key(self) -> None:
         """from_config rejects a flat key the strategy does not accept."""
         with pytest.raises(ValueError, match="unsupported strategy config key"):

@@ -2471,6 +2471,24 @@ class TestCreateStrategy:
 
             os.unlink(config_path)
 
+    def test_create_strategy_from_config_nested_name(self, tmp_path: Path) -> None:
+        """create_strategy accepts a nested 'name' as the strategy name."""
+        config_path = tmp_path / "nested_name.yaml"
+        config_path.write_text(
+            "type: ma\n"
+            "name: TopLevel\n"
+            "parameters:\n"
+            "  name: NestedMA\n"
+            "  fast_period: 15\n"
+            "  slow_period: 40\n"
+        )
+        args = argparse.Namespace(strategy="ma", strategy_config=str(config_path))
+        strategy = create_strategy(args)
+        assert isinstance(strategy, MovingAverageCrossover)
+        assert strategy.name == "NestedMA"
+        assert strategy.fast_period == 15
+        assert strategy.slow_period == 40
+
     def test_create_strategy_from_config_rejects_unknown_flat_key(self, tmp_path: Path) -> None:
         """create_strategy rejects a flat key the strategy does not accept."""
         config_path = tmp_path / "bad_flat.yaml"
