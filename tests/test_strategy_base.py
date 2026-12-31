@@ -1722,7 +1722,7 @@ class TestStrategyFromConfig:
         """from_config rejects non-mapping configs with a clear TypeError."""
         for bad in (None, "ma", [1, 2], 42, (1, 2)):
             with pytest.raises(TypeError, match="'config' must be a mapping"):
-                Strategy.from_config(bad)
+                Strategy.from_config(cast(Any, bad))
 
     def test_from_config_accepts_flat_parameters(self) -> None:
         """from_config accepts direct-construction-style flat parameter keys."""
