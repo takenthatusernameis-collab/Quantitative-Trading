@@ -15,6 +15,7 @@ silently change a signal.
 import inspect
 import math
 from collections.abc import Callable, Sequence
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -3727,7 +3728,7 @@ def test_every_example_strategy_has_differential_oracle_or_explicit_exception() 
     ``CCIStrategy`` are the only current exemptions; both are gated for
     vectorization, so they are listed explicitly rather than silently ignored.
     """
-    covered = {type(case.values[0]()) for case in _DIFF_CASES}
+    covered = {type(cast(Callable[[], object], case.values[0])()) for case in _DIFF_CASES}
     example_classes = {
         obj
         for obj in vars(examples_module).values()
