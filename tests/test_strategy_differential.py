@@ -21,10 +21,15 @@ import pytest
 
 from quant_trading.strategies.base import Signal, Strategy
 from quant_trading.strategies.examples import (
+    AwesomeOscillatorStrategy,
     ChandeMomentumOscillatorStrategy,
+    CoppockCurveStrategy,
     DonchianChannelStrategy,
+    ElderRayStrategy,
     IchimokuCloudStrategy,
     KeltnerChannelStrategy,
+    KlingerOscillatorStrategy,
+    KSTStrategy,
     MACDHistogramStrategy,
     MACDStrategy,
     ParabolicSARStrategy,
@@ -563,6 +568,184 @@ def _diff_macd_histogram(
     return []
 
 
+def _diff_ema_reference(values: np.ndarray, period: int) -> np.ndarray:
+    """Recursive EMA (alpha = 2 / (period + 1)) that skips leading NaNs like pandas."""
+    alpha = 2.0 / (period + 1.0)
+    out = np.full(len(values), np.nan)
+    state: float | None = None
+    for i, value in enumerate(values):
+        if math.isnan(value):
+            continue
+        if state is None:
+            state = float(value)
+        else:
+            state = (1.0 - alpha) * state + alpha * float(value)
+        out[i] = state
+    return out
+
+
+def _diff_eld_ray(df: pd.DataFrame, period: int) -> list[tuple[str, float, str]]:
+    """Reference Elder Ray bull/bear power zero-cross signal."""
+    if len(df) < period + 2:
+        return []
+    high = df["high"].to_numpy()
+    low = df["low"].to_numpy()
+    close = df["close"].to_numpy()
+    ema = _diff_ema_reference(close, period)
+    bull_power = high - ema
+    bear_power = low - ema
+    previous_bull, current_bull = bull_power[-2], bull_power[-1]
+    previous_bear, current_bear = bear_power[-2], bear_power[-1]
+    if not all(
+        math.isfinite(value) for value in (previous_bull, current_bull, previous_bear, current_bear)
+    ):
+        return []
+    if previous_bull <= 0 and current_bull > 0:
+        strength = min(1.0, abs(current_bull) / (abs(current_bull) + 1.0))
+        return [("buy", strength, "elder_ray_bull_cross")]
+    if previous_bear >= 0 and current_bear < 0:
+        strength = min(1.0, abs(current_bear) / (abs(current_bear) + 1.0))
+        return [("sell", strength, "elder_ray_bear_cross")]
+    return []
+
+
+def _diff_klinger(
+    df: pd.DataFrame, fast_period: int, slow_period: int
+) -> list[tuple[str, float, str]]:
+    """Reference Klinger Oscillator zero-cross signal from the volume force."""
+    if len(df) < slow_period + 2:
+        return []
+    high = df["high"].to_numpy()
+    low = df["low"].to_numpy()
+    close = df["close"].to_numpy()
+    volume = df["volume"].to_numpy()
+    typical_price = (high + low + close) / 3.0
+    previous_typical = np.empty_like(typical_price)
+    previous_typical[0] = np.nan
+    previous_typical[1:] = typical_price[:-1]
+    direction = np.where(
+        typical_price > previous_typical,
+        1.0,
+        np.where(typical_price < previous_typical, -1.0, 0.0),
+    )
+    volume_force = volume * direction * np.abs(typical_price - previous_typical) * 100.0
+    ko = _diff_ema_reference(volume_force, fast_period) - _diff_ema_reference(
+        volume_force, slow_period
+    )
+    previous_ko, current_ko = ko[-2], ko[-1]
+    if not all(math.isfinite(value) for value in (previous_ko, current_ko)):
+        return []
+    if previous_ko <= 0 and current_ko > 0:
+        strength = min(1.0, abs(current_ko) / (abs(current_ko) + 1.0))
+        return [("buy", strength, "klinger_bullish_crossover")]
+    if previous_ko >= 0 and current_ko < 0:
+        strength = min(1.0, abs(current_ko) / (abs(current_ko) + 1.0))
+        return [("sell", strength, "klinger_bearish_crossover")]
+    return []
+
+
+def _diff_sma_reference(values: np.ndarray, window: int) -> np.ndarray:
+    out = np.full(len(values), np.nan)
+    for i in range(len(values)):
+        if i >= window - 1:
+            out[i] = values[i - window + 1 : i + 1].mean()
+    return out
+
+
+def _diff_awesome_oscillator(
+    df: pd.DataFrame, short_period: int, long_period: int
+) -> list[tuple[str, float, str]]:
+    """Reference Awesome Oscillator zero-cross signal (median-price SMAs)."""
+    if len(df) < long_period + 2:
+        return []
+    median_price = (df["high"] + df["low"]) / 2.0
+    short_sma = _diff_sma_reference(median_price.to_numpy(), short_period)
+    long_sma = _diff_sma_reference(median_price.to_numpy(), long_period)
+    ao = short_sma - long_sma
+    previous_ao, current_ao = ao[-2], ao[-1]
+    if not all(math.isfinite(value) for value in (previous_ao, current_ao)):
+        return []
+    if previous_ao <= 0 and current_ao > 0:
+        strength = min(1.0, abs(current_ao) / (abs(current_ao) + 1.0))
+        return [("buy", strength, "ao_cross_above_zero")]
+    if previous_ao >= 0 and current_ao < 0:
+        strength = min(1.0, abs(current_ao) / (abs(current_ao) + 1.0))
+        return [("sell", strength, "ao_cross_below_zero")]
+    return []
+
+
+def _diff_kst(df: pd.DataFrame, signal_period: int) -> list[tuple[str, float, str]]:
+    """Reference Know Sure Thing line/signal-line crossover signal."""
+    if len(df) < 30 + 15 + signal_period:
+        return []
+    close = df["close"].to_numpy()
+
+    def roc(period: int) -> np.ndarray:
+        values = np.full(len(close), np.nan)
+        for i in range(len(close)):
+            if i >= period:
+                values[i] = (close[i] / close[i - period] - 1.0) * 100.0
+        return values
+
+    roc_10 = _diff_sma_reference(roc(10), 10)
+    roc_15 = _diff_sma_reference(roc(15), 10)
+    roc_20 = _diff_sma_reference(roc(20), 10)
+    roc_30 = _diff_sma_reference(roc(30), 15)
+    kst = roc_10 + 2.0 * roc_15 + 3.0 * roc_20 + 4.0 * roc_30
+    signal_line = _diff_sma_reference(kst, signal_period)
+    previous_kst, current_kst = kst[-2], kst[-1]
+    previous_signal, current_signal = signal_line[-2], signal_line[-1]
+    if not all(
+        math.isfinite(value)
+        for value in (previous_kst, current_kst, previous_signal, current_signal)
+    ):
+        return []
+    strength = min(1.0, abs(current_kst - current_signal) / 10.0 + 0.5)
+    if previous_kst <= previous_signal and current_kst > current_signal:
+        return [("buy", strength, "bullish_cross")]
+    if previous_kst >= previous_signal and current_kst < current_signal:
+        return [("sell", strength, "bearish_cross")]
+    return []
+
+
+def _diff_wma_reference(values: np.ndarray, period: int) -> np.ndarray:
+    """Reference weighted moving average with partial initial windows."""
+    out = np.full(len(values), np.nan)
+    for i in range(len(values)):
+        window = values[max(0, i - period + 1) : i + 1]
+        weights = np.arange(period - len(window) + 1, period + 1, dtype=float)
+        out[i] = (weights * window).sum() / weights.sum()
+    return out
+
+
+def _diff_coppock_curve(
+    df: pd.DataFrame, long_period: int, short_period: int, wma_period: int
+) -> list[tuple[str, float, str]]:
+    """Reference Coppock Curve zero-cross signal (ROC sum smoothed by WMA)."""
+    if len(df) < long_period + wma_period + 2:
+        return []
+    close = df["close"].to_numpy()
+
+    def rate_of_change(period: int) -> np.ndarray:
+        values = np.full(len(close), np.nan)
+        for i in range(len(close)):
+            if i >= period and close[i - period] != 0:
+                values[i] = (close[i] - close[i - period]) / close[i - period] * 100.0
+        return values
+
+    combined = rate_of_change(long_period) + rate_of_change(short_period)
+    curve = _diff_wma_reference(combined, wma_period)
+    previous, current = curve[-2], curve[-1]
+    if not all(math.isfinite(value) for value in (previous, current)):
+        return []
+    strength = min(1.0, abs(current) / (abs(current) + 100.0))
+    if previous <= 0 and current > 0:
+        return [("buy", strength, "coppock_cross_above_zero")]
+    if previous >= 0 and current < 0:
+        return [("sell", strength, "coppock_cross_below_zero")]
+    return []
+
+
 _DIFF_CASES = [
     pytest.param(
         lambda: IchimokuCloudStrategy(),
@@ -630,6 +813,51 @@ _DIFF_CASES = [
         lambda: MACDHistogramStrategy(fast_period=12, slow_period=26, signal_period=9),
         lambda df: _diff_macd_histogram(df, 12, 26, 9),
         id="macd-histogram",
+    ),
+    pytest.param(
+        lambda: ElderRayStrategy(period=13),
+        lambda df: _diff_eld_ray(df, 13),
+        id="elder-ray",
+    ),
+    pytest.param(
+        lambda: ElderRayStrategy(period=5),
+        lambda df: _diff_eld_ray(df, 5),
+        id="elder-ray-small",
+    ),
+    pytest.param(
+        lambda: KlingerOscillatorStrategy(fast_period=5, slow_period=20),
+        lambda df: _diff_klinger(df, 5, 20),
+        id="klinger",
+    ),
+    pytest.param(
+        lambda: KlingerOscillatorStrategy(fast_period=3, slow_period=10),
+        lambda df: _diff_klinger(df, 3, 10),
+        id="klinger-small",
+    ),
+    pytest.param(
+        lambda: AwesomeOscillatorStrategy(short_period=5, long_period=34),
+        lambda df: _diff_awesome_oscillator(df, 5, 34),
+        id="awesome-oscillator",
+    ),
+    pytest.param(
+        lambda: KSTStrategy(signal_period=9),
+        lambda df: _diff_kst(df, 9),
+        id="kst",
+    ),
+    pytest.param(
+        lambda: KSTStrategy(signal_period=3),
+        lambda df: _diff_kst(df, 3),
+        id="kst-small",
+    ),
+    pytest.param(
+        lambda: CoppockCurveStrategy(long_period=14, short_period=11, wma_period=10),
+        lambda df: _diff_coppock_curve(df, 14, 11, 10),
+        id="coppock",
+    ),
+    pytest.param(
+        lambda: CoppockCurveStrategy(long_period=6, short_period=3, wma_period=4),
+        lambda df: _diff_coppock_curve(df, 6, 3, 4),
+        id="coppock-small",
     ),
 ]
 
