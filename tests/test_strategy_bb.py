@@ -155,6 +155,36 @@ class TestBollingerBandsStrategy:
         assert signal.metadata["upper_band"] == pytest.approx(sma + 2.0 * std, rel=1e-12)
         assert signal.metadata["lower_band"] == pytest.approx(sma - 2.0 * std, rel=1e-12)
 
+    def test_fast_path_large_offset_matches_pandas_and_cold(self) -> None:
+        """The stateful fast path must match cold recompute and pandas at large offsets.
+
+        Repeated same-length calls take the fast path, which recomputes from the
+        final window. With a large price offset and tiny moves, that path must not
+        reintroduce one-pass cancellation or use stale cached sums: its last-bar
+        bands must equal a fresh cold-path strategy and an independent pandas
+        rolling computation, and it must produce the same signals as the cold path.
+        """
+        closes = [10_000_000.0 + i * 0.001 for i in range(40)]
+        data = {"AAPL": close_only("AAPL", closes)}
+        strategy = BollingerBandsStrategy(period=20, std_dev=2.0)
+
+        cold = strategy.generate_signals(data)
+        fast = strategy.generate_signals(data)  # fast path: same length as cached
+        fresh = BollingerBandsStrategy(period=20, std_dev=2.0).generate_signals(data)
+
+        assert cold and fast and fresh
+        assert_signals_equivalent(fast, fresh)
+        assert_signals_equivalent(cold, fresh)
+
+        window = pd.Series(closes[-20:])
+        sma = float(window.mean())
+        std = float(window.std())
+        signal = fast[-1]
+        assert signal.timestamp == data["AAPL"].index[-1]
+        assert signal.metadata["sma"] == pytest.approx(sma, rel=1e-12)
+        assert signal.metadata["upper_band"] == pytest.approx(sma + 2.0 * std, rel=1e-12)
+        assert signal.metadata["lower_band"] == pytest.approx(sma - 2.0 * std, rel=1e-12)
+
     def test_large_offset_window_mean_is_not_rounded_to_price_level(self) -> None:
         """The window mean must not round to a price level when the variance is tiny.
 
