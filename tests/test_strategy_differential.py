@@ -58,6 +58,7 @@ from quant_trading.strategies.examples import (
     PositiveVolumeIndexStrategy,
     RateOfChangeStrategy,
     RelativeVigorIndexStrategy,
+    RSIStrategy,
     StochasticOscillatorStrategy,
     StochRSIStrategy,
     TrixStrategy,
@@ -2232,6 +2233,29 @@ def _diff_volume_index_signals(
     return []
 
 
+def _diff_rsi_signals(close: pd.Series, period: int, oversold: float, overbought: float):
+    n = len(close)
+    if n < period + 1:
+        return []
+    delta = close.diff()
+    gain = (delta.where(delta > 0, 0)).rolling(window=period).mean()
+    loss = (-delta.where(delta < 0, 0)).rolling(window=period).mean()
+    rs = gain / loss
+    rsi = 100 - (100 / (1 + rs))
+    cur = rsi.iloc[-1]
+    prev = rsi.iloc[-2]
+    if pd.isna(cur) or pd.isna(prev):
+        return []
+    out: list[tuple[str, float, str]] = []
+    if prev <= oversold and cur > oversold:
+        strength = min(1.0, (oversold - prev) / oversold + 0.5)
+        out.append(("buy", strength, "oversold_bounce"))
+    elif prev >= overbought and cur < overbought:
+        strength = min(1.0, (prev - overbought) / (100 - overbought) + 0.5)
+        out.append(("sell", strength, "overbought_rejection"))
+    return out
+
+
 _DIFF_CASES = [
     pytest.param(
         lambda: IchimokuCloudStrategy(),
@@ -2694,6 +2718,16 @@ _DIFF_CASES = [
         lambda: AnchoredVWAPStrategy(),
         lambda df: _diff_anchored_vwap_signals(df),
         id="anchored-vwap-full",
+    ),
+    pytest.param(
+        lambda: RSIStrategy(period=14, oversold=30, overbought=70),
+        lambda df: _diff_rsi_signals(df["close"], 14, 30, 70),
+        id="rsi",
+    ),
+    pytest.param(
+        lambda: RSIStrategy(period=5, oversold=20, overbought=80),
+        lambda df: _diff_rsi_signals(df["close"], 5, 20, 80),
+        id="rsi-small",
     ),
     pytest.param(
         lambda: VWAPBandsStrategy(period=20, std_dev=2.0),
