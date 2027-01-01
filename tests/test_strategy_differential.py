@@ -22,6 +22,7 @@ import pytest
 from quant_trading.strategies.base import Signal, Strategy
 from quant_trading.strategies.examples import (
     KAMA,
+    AccumulationDistributionStrategy,
     AroonStrategy,
     AwesomeOscillatorStrategy,
     ChaikinMoneyFlowStrategy,
@@ -36,6 +37,7 @@ from quant_trading.strategies.examples import (
     ElderRayStrategy,
     FisherTransformStrategy,
     ForceIndexStrategy,
+    HullMovingAverageStrategy,
     IchimokuCloudStrategy,
     KaufmanEfficiencyRatioStrategy,
     KeltnerChannelStrategy,
@@ -44,9 +46,13 @@ from quant_trading.strategies.examples import (
     LinearRegressionChannelStrategy,
     MACDHistogramStrategy,
     MACDStrategy,
+    MomentumStrategy,
     MoneyFlowIndexStrategy,
+    MovingAverageEnvelopeStrategy,
     OBVStrategy,
     ParabolicSARStrategy,
+    PercentagePriceOscillatorStrategy,
+    RateOfChangeStrategy,
     RelativeVigorIndexStrategy,
     StochasticOscillatorStrategy,
     StochRSIStrategy,
@@ -1770,6 +1776,224 @@ def _diff_kaufman_efficiency_ratio(
     return []
 
 
+def _diff_wma(values: np.ndarray, period: int) -> np.ndarray:
+    """Weighted moving average, using partial windows at the start of the series."""
+    out = np.full(len(values), np.nan)
+    for i in range(len(values)):
+        window = values[max(0, i - period + 1) : i + 1]
+        weights = np.arange(period - len(window) + 1, period + 1, dtype=float)
+        out[i] = np.dot(weights, window) / weights.sum()
+    return out
+
+
+def _diff_ema(values: np.ndarray, span: int) -> np.ndarray:
+    """EMA with adjust=False, starting at the first value."""
+    out = np.full(len(values), np.nan)
+    if len(values) == 0:
+        return out
+    alpha = 2.0 / (span + 1.0)
+    out[0] = values[0]
+    for i in range(1, len(values)):
+        out[i] = alpha * values[i] + (1.0 - alpha) * out[i - 1]
+    return out
+
+
+def _diff_ema_series_with_nan(values: pd.Series, span: int) -> np.ndarray:
+    """Recursive EMA that starts at the first non-NaN value (pandas ewm semantics)."""
+    out = np.full(len(values), np.nan)
+    alpha = 2.0 / (span + 1.0)
+    state: float | None = None
+    for i, value in enumerate(values.to_numpy(dtype=float)):
+        if not np.isfinite(value):
+            continue
+        if state is None:
+            state = float(value)
+        else:
+            state = alpha * float(value) + (1.0 - alpha) * state
+        out[i] = state
+    return out
+
+
+def _diff_hull_moving_average(close: pd.Series, period: int) -> np.ndarray:
+    close_values = close.to_numpy(dtype=float)
+    half_period = max(1, period // 2)
+    sqrt_period = max(1, round(period**0.5))
+    raw = 2.0 * _diff_wma(close_values, half_period) - _diff_wma(close_values, period)
+    return _diff_wma(raw, sqrt_period)
+
+
+def _diff_hull_signals(
+    close: np.ndarray,
+    period: int,
+) -> list[tuple[str, float, str | None]]:
+    if len(close) < period + 2:
+        return []
+    hma = _diff_hull_moving_average(pd.Series(close), period)
+    prev_close, curr_close = close[-2], close[-1]
+    prev_hma, curr_hma = hma[-2], hma[-1]
+    if not all(np.isfinite(x) for x in (prev_close, curr_close, prev_hma, curr_hma)):
+        return []
+    if prev_close <= prev_hma and curr_close > curr_hma:
+        strength = min(1.0, abs(curr_close - curr_hma) / (abs(curr_close) + abs(curr_hma)))
+        return [("buy", strength, "hma_bullish_crossover")]
+    if prev_close >= prev_hma and curr_close < curr_hma:
+        strength = min(1.0, abs(curr_hma - curr_close) / (abs(curr_close) + abs(curr_hma)))
+        return [("sell", strength, "hma_bearish_crossover")]
+    return []
+
+
+def _diff_momentum_signals(
+    close: np.ndarray,
+    period: int,
+    threshold: float,
+) -> list[tuple[str, float, str | None]]:
+    if len(close) < period + 1:
+        return []
+    prev = close[-1 - period]
+    curr = close[-1]
+    if not (np.isfinite(prev) and np.isfinite(curr)) or prev == 0:
+        return []
+    momentum = curr / prev - 1.0
+    if momentum > threshold:
+        strength = min(1.0, abs(momentum) / threshold) if threshold > 0 else 1.0
+        return [("buy", strength, "positive_momentum")]
+    if momentum < -threshold:
+        strength = min(1.0, abs(momentum) / threshold) if threshold > 0 else 1.0
+        return [("sell", strength, "negative_momentum")]
+    return []
+
+
+def _diff_roc_signals(
+    close: np.ndarray,
+    period: int,
+) -> list[tuple[str, float, str | None]]:
+    if len(close) < period + 2:
+        return []
+    prev = close[-1 - period]
+    curr = close[-1]
+    if not (np.isfinite(prev) and np.isfinite(curr)) or prev == 0:
+        return []
+    prev_roc = (
+        (close[-2] - close[-2 - period]) / close[-2 - period] * 100.0
+        if close[-2 - period] != 0
+        else np.nan
+    )
+    curr_roc = (curr - prev) / prev * 100.0
+    if not (np.isfinite(prev_roc) and np.isfinite(curr_roc)):
+        return []
+    strength = min(1.0, abs(curr_roc) / (abs(curr_roc) + 100.0))
+    if prev_roc <= 0 and curr_roc > 0:
+        return [("buy", strength, "roc_cross_above_zero")]
+    if prev_roc >= 0 and curr_roc < 0:
+        return [("sell", strength, "roc_cross_below_zero")]
+    return []
+
+
+def _diff_adl_signals(
+    df: pd.DataFrame,
+    signal_period: int,
+) -> list[tuple[str, float, str | None]]:
+    if len(df) < signal_period + 1:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    volume = df["volume"].to_numpy(dtype=float)
+    mfm = np.zeros(len(df))
+    for i in range(len(df)):
+        rng = high[i] - low[i]
+        if rng == 0:
+            mfm[i] = 0.0
+        else:
+            mfm[i] = ((close[i] - low[i]) - (high[i] - close[i])) / rng
+    mfv = mfm * volume
+    adl = np.cumsum(mfv)
+    signal = np.full(len(df), np.nan)
+    for i in range(signal_period - 1, len(df)):
+        signal[i] = adl[i - signal_period + 1 : i + 1].mean()
+    prev_adl, curr_adl = adl[-2], adl[-1]
+    prev_signal, curr_signal = signal[-2], signal[-1]
+    if not all(np.isfinite(x) for x in (prev_adl, curr_adl, prev_signal, curr_signal)):
+        return []
+    if prev_adl <= prev_signal and curr_adl > curr_signal:
+        strength = (
+            0.5
+            if curr_signal == 0
+            else min(1.0, abs(curr_adl - curr_signal) / abs(curr_signal) + 0.5)
+        )
+        return [("buy", strength, "adl_cross_above")]
+    if prev_adl >= prev_signal and curr_adl < curr_signal:
+        strength = (
+            0.5
+            if curr_signal == 0
+            else min(1.0, abs(curr_signal - curr_adl) / abs(curr_signal) + 0.5)
+        )
+        return [("sell", strength, "adl_cross_below")]
+    return []
+
+
+def _diff_ppo_signals(
+    close: np.ndarray,
+    fast_period: int,
+    slow_period: int,
+    signal_period: int,
+    use_zero_line: bool,
+) -> list[tuple[str, float, str | None]]:
+    if len(close) < slow_period + signal_period + 1:
+        return []
+    ema_fast = _diff_ema(close, fast_period)
+    ema_slow = _diff_ema(close, slow_period)
+    ppo = np.full(len(close), np.nan)
+    for i in range(len(close)):
+        if np.isfinite(ema_slow[i]) and ema_slow[i] != 0:
+            ppo[i] = (ema_fast[i] - ema_slow[i]) / ema_slow[i] * 100.0
+    signal_line = _diff_ema_series_with_nan(pd.Series(ppo), signal_period)
+    histogram = ppo - signal_line
+    prev_ppo, curr_ppo = ppo[-2], ppo[-1]
+    prev_signal, curr_signal = signal_line[-2], signal_line[-1]
+    if not all(np.isfinite(x) for x in (prev_ppo, curr_ppo, prev_signal, curr_signal)):
+        return []
+    strength = min(1.0, abs(histogram[-1]) / 2.0 + 0.5)
+    if prev_ppo <= prev_signal and curr_ppo > curr_signal:
+        return [("buy", strength, "ppo_signal_cross_above")]
+    if prev_ppo >= prev_signal and curr_ppo < curr_signal:
+        return [("sell", strength, "ppo_signal_cross_below")]
+    if use_zero_line:
+        if prev_ppo <= 0 and curr_ppo > 0:
+            return [("buy", min(1.0, abs(curr_ppo) / 5.0), "ppo_zero_cross_above")]
+        if prev_ppo >= 0 and curr_ppo < 0:
+            return [("sell", min(1.0, abs(curr_ppo) / 5.0), "ppo_zero_cross_below")]
+    return []
+
+
+def _diff_ma_envelope_signals(
+    close: np.ndarray,
+    period: int,
+    percentage: float,
+) -> list[tuple[str, float, str | None]]:
+    if len(close) < period + 1:
+        return []
+    sma = _diff_sma_reference(close, period)
+    band = percentage / 100.0
+    prev_close, curr_close = close[-2], close[-1]
+    prev_sma, curr_sma = sma[-2], sma[-1]
+    if not all(np.isfinite(x) for x in (prev_close, curr_close, prev_sma, curr_sma)):
+        return []
+    prev_upper, curr_upper = prev_sma * (1.0 + band), curr_sma * (1.0 + band)
+    prev_lower, curr_lower = prev_sma * (1.0 - band), curr_sma * (1.0 - band)
+    if prev_close >= prev_lower and curr_close < curr_lower:
+        strength = (
+            0.5 if prev_lower == 0 else min(1.0, (prev_lower - curr_close) / prev_lower + 0.5)
+        )
+        return [("buy", strength, "lower_envelope_cross")]
+    if prev_close <= prev_upper and curr_close > curr_upper:
+        strength = (
+            0.5 if prev_upper == 0 else min(1.0, (curr_close - prev_upper) / prev_upper + 0.5)
+        )
+        return [("sell", strength, "upper_envelope_cross")]
+    return []
+
+
 _DIFF_CASES = [
     pytest.param(
         lambda: IchimokuCloudStrategy(),
@@ -2106,6 +2330,122 @@ _DIFF_CASES = [
         lambda: KaufmanEfficiencyRatioStrategy(period=10, entry_threshold=0.5, exit_threshold=0.25),
         lambda df: _diff_kaufman_efficiency_ratio(df, 10, 0.5, 0.25),
         id="kaufman-efficiency-ratio-small",
+    ),
+    pytest.param(
+        lambda: HullMovingAverageStrategy(period=16),
+        lambda df: _diff_hull_signals(
+            df["close"].to_numpy(dtype=float),
+            16,
+        ),
+        id="hull-moving-average",
+    ),
+    pytest.param(
+        lambda: HullMovingAverageStrategy(period=10),
+        lambda df: _diff_hull_signals(
+            df["close"].to_numpy(dtype=float),
+            10,
+        ),
+        id="hull-moving-average-small",
+    ),
+    pytest.param(
+        lambda: MomentumStrategy(period=10, threshold=0.01),
+        lambda df: _diff_momentum_signals(
+            df["close"].to_numpy(dtype=float),
+            10,
+            0.01,
+        ),
+        id="momentum",
+    ),
+    pytest.param(
+        lambda: MomentumStrategy(period=5, threshold=0.02),
+        lambda df: _diff_momentum_signals(
+            df["close"].to_numpy(dtype=float),
+            5,
+            0.02,
+        ),
+        id="momentum-small",
+    ),
+    pytest.param(
+        lambda: RateOfChangeStrategy(period=12),
+        lambda df: _diff_roc_signals(
+            df["close"].to_numpy(dtype=float),
+            12,
+        ),
+        id="rate-of-change",
+    ),
+    pytest.param(
+        lambda: RateOfChangeStrategy(period=6),
+        lambda df: _diff_roc_signals(
+            df["close"].to_numpy(dtype=float),
+            6,
+        ),
+        id="rate-of-change-small",
+    ),
+    pytest.param(
+        lambda: AccumulationDistributionStrategy(signal_period=21),
+        lambda df: _diff_adl_signals(df, 21),
+        id="accumulation-distribution",
+    ),
+    pytest.param(
+        lambda: AccumulationDistributionStrategy(signal_period=10),
+        lambda df: _diff_adl_signals(df, 10),
+        id="accumulation-distribution-small",
+    ),
+    pytest.param(
+        lambda: PercentagePriceOscillatorStrategy(fast_period=12, slow_period=26, signal_period=9),
+        lambda df: _diff_ppo_signals(
+            df["close"].to_numpy(dtype=float),
+            12,
+            26,
+            9,
+            False,
+        ),
+        id="ppo",
+    ),
+    pytest.param(
+        lambda: PercentagePriceOscillatorStrategy(fast_period=8, slow_period=16, signal_period=5),
+        lambda df: _diff_ppo_signals(
+            df["close"].to_numpy(dtype=float),
+            8,
+            16,
+            5,
+            False,
+        ),
+        id="ppo-small",
+    ),
+    pytest.param(
+        lambda: PercentagePriceOscillatorStrategy(
+            fast_period=12,
+            slow_period=26,
+            signal_period=9,
+            use_zero_line=True,
+        ),
+        lambda df: _diff_ppo_signals(
+            df["close"].to_numpy(dtype=float),
+            12,
+            26,
+            9,
+            True,
+        ),
+        id="ppo-zero-line",
+    ),
+    pytest.param(
+        lambda: MovingAverageEnvelopeStrategy(period=20, percentage=2.5),
+        lambda df: _diff_ma_envelope_signals(
+            df["close"].to_numpy(dtype=float),
+            20,
+            2.5,
+        ),
+        id="moving-average-envelope",
+    ),
+    pytest.param(
+        lambda: MovingAverageEnvelopeStrategy(period=10, percentage=5.0),
+        lambda df: _diff_ma_envelope_signals(
+            df["close"].to_numpy(dtype=float),
+            10,
+            5.0,
+        ),
+        id="moving-average-envelope-small",
     ),
 ]
 
