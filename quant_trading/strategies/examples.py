@@ -1032,19 +1032,22 @@ class BollingerBandsStrategy(Strategy):
             (3.0, 1.0, [2.0, 3.0, 4.0], 9.0, 29.0)
         """
         last_closes = [float(x) for x in close.iloc[-self.period :].tolist()]
-        s_sum = float(sum(last_closes))
+        s_sum = math.fsum(last_closes)
         s_sumsq = float(sum(x * x for x in last_closes))
         if self.period < 2:
             # A one-bar window has no dispersion (pandas rolling(1).std()
             # is NaN); keep bands NaN so the bar is skipped, matching
             # the full-recompute branch.
             std_val = float("nan")
+            current_sma = s_sum / self.period
         else:
-            mean = s_sum / self.period
-            squared_deviations = sum((x - mean) ** 2 for x in last_closes)
+            first_close = last_closes[0]
+            shifted = [x - first_close for x in last_closes]
+            mean_shifted = math.fsum(shifted) / self.period
+            squared_deviations = sum((x - mean_shifted) ** 2 for x in shifted)
             var = squared_deviations / (self.period - 1)
             std_val = var**0.5
-        current_sma = s_sum / self.period
+            current_sma = first_close + mean_shifted
         return current_sma, std_val, last_closes, s_sum, s_sumsq
 
     def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:

@@ -1,5 +1,8 @@
 """Tests for BollingerBandsStrategy."""
 
+import math
+import statistics
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -151,6 +154,23 @@ class TestBollingerBandsStrategy:
         assert signal.metadata["sma"] == pytest.approx(sma, rel=1e-12)
         assert signal.metadata["upper_band"] == pytest.approx(sma + 2.0 * std, rel=1e-12)
         assert signal.metadata["lower_band"] == pytest.approx(sma - 2.0 * std, rel=1e-12)
+
+    def test_large_offset_window_mean_is_not_rounded_to_price_level(self) -> None:
+        """The window mean must not round to a price level when the variance is tiny.
+
+        With a large offset and a window spanning only adjacent floats, the
+        naive mean can round to the upper float and inflate the variance by
+        orders of magnitude. Shifting by the first close and averaging the
+        exact differences must reproduce the high-precision std of the input
+        floats.
+        """
+        base = 1_724_569_703.7273173
+        upper = math.nextafter(base, math.inf)
+        closes = [base] + [upper] * 20
+        strategy = BollingerBandsStrategy(period=21)
+        _, std, _, _, _ = strategy._bb_last_window(pd.Series(closes))
+        assert std < 1e-6
+        assert std == pytest.approx(float(statistics.stdev(closes)), rel=1e-12, abs=0.0)
 
     def test_large_offset_translation_preserves_signals(self) -> None:
         """A constant price shift must not change signals or bands (offset-adjusted).
