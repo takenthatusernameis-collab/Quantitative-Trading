@@ -23,16 +23,23 @@ from quant_trading.strategies.base import Signal, Strategy
 from quant_trading.strategies.examples import (
     KAMA,
     AccumulationDistributionStrategy,
+    ADXStrategy,
     AnchoredVWAPStrategy,
     AroonStrategy,
+    AverageTrueRangeStrategy,
     AwesomeOscillatorStrategy,
+    BollingerBandsStrategy,
+    BollingerBandWidthStrategy,
+    BollingerPercentBStrategy,
     ChaikinMoneyFlowStrategy,
     ChaikinOscillatorStrategy,
+    ChaikinVolatilityStrategy,
     ChandeKrollStopStrategy,
     ChandeMomentumOscillatorStrategy,
     ChoppinessIndexStrategy,
     ConnorsRSIStrategy,
     CoppockCurveStrategy,
+    DetrendedPriceOscillatorStrategy,
     DonchianChannelStrategy,
     EaseOfMovementStrategy,
     ElderRayStrategy,
@@ -59,15 +66,19 @@ from quant_trading.strategies.examples import (
     RateOfChangeStrategy,
     RelativeVigorIndexStrategy,
     RSIStrategy,
+    StochasticMomentumIndexStrategy,
     StochasticOscillatorStrategy,
     StochRSIStrategy,
     TrixStrategy,
     TrueStrengthIndexStrategy,
     UltimateOscillatorStrategy,
+    VolumeOscillatorStrategy,
+    VolumePriceTrendStrategy,
     VolumeRateOfChangeStrategy,
     VortexStrategy,
     VWAPBandsStrategy,
     VWAPStrategy,
+    VWMAEnvelopeStrategy,
     WilliamsRStrategy,
 )
 
@@ -2256,6 +2267,428 @@ def _diff_rsi_signals(close: pd.Series, period: int, oversold: float, overbought
     return out
 
 
+def _diff_window_mean_std(values: np.ndarray, period: int) -> tuple[np.ndarray, np.ndarray]:
+    """Plain rolling mean and sample standard deviation (ddof=1) via loops."""
+    n = len(values)
+    mean = np.full(n, np.nan, dtype=float)
+    std = np.full(n, np.nan, dtype=float)
+    if period < 1:
+        return mean, std
+    for i in range(period - 1, n):
+        window = values[i - period + 1 : i + 1]
+        mean[i] = float(np.mean(window))
+        if period > 1:
+            std[i] = float(np.std(window, ddof=1))
+    return mean, std
+
+
+def _diff_ema_loop(values: np.ndarray, span: int) -> np.ndarray:
+    """Recursive EMA with adjust=False (alpha = 2 / (span + 1))."""
+    n = len(values)
+    out = np.empty(n, dtype=float)
+    if n == 0:
+        return out
+    alpha = 2.0 / (span + 1.0)
+    out[0] = values[0]
+    for i in range(1, n):
+        out[i] = (1.0 - alpha) * out[i - 1] + alpha * values[i]
+    return out
+
+
+def _diff_ema_loop_nan(values: np.ndarray, span: int) -> np.ndarray:
+    """EMA with adjust=False, skipping NaN observations and carrying state."""
+    n = len(values)
+    out = np.full(n, np.nan, dtype=float)
+    alpha = 2.0 / (span + 1.0)
+    state: float | None = None
+    for i in range(n):
+        value = values[i]
+        if np.isnan(value):
+            out[i] = np.nan
+            continue
+        if state is None:
+            state = float(value)
+        else:
+            state = (1.0 - alpha) * state + alpha * float(value)
+        out[i] = state
+    return out
+
+
+def _diff_atr_signals(df: pd.DataFrame, period: int, multiplier: float):
+    """ATR channel breakout: ATR is an EMA of the true range."""
+    if len(df) < period + 2:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    tr = np.empty(len(df), dtype=float)
+    tr[0] = high[0] - low[0]
+    for i in range(1, len(df)):
+        tr[i] = max(
+            high[i] - low[i],
+            abs(high[i] - close[i - 1]),
+            abs(low[i] - close[i - 1]),
+        )
+    atr = _diff_ema_loop(tr, period)
+    prev_close = close[-2]
+    current_price = close[-1]
+    # The band at bar i is anchored on close[i - 1] but uses ATR[i].
+    prev_upper = close[-3] + multiplier * atr[-2]
+    prev_lower = close[-3] - multiplier * atr[-2]
+    current_upper = close[-2] + multiplier * atr[-1]
+    current_lower = close[-2] - multiplier * atr[-1]
+    if (
+        pd.isna(prev_upper)
+        or pd.isna(prev_lower)
+        or pd.isna(current_upper)
+        or pd.isna(current_lower)
+    ):
+        return []
+    out: list[tuple[str, float, str]] = []
+    if prev_close <= prev_upper and current_price > current_upper:
+        if current_price != 0 or current_upper != 0:
+            strength = min(
+                1.0,
+                abs(current_price - current_upper) / (abs(current_price) + abs(current_upper)),
+            )
+        else:
+            strength = 0.5
+        out.append(("buy", strength, "atr_bullish_breakout"))
+    elif prev_close >= prev_lower and current_price < current_lower:
+        if current_price != 0 or current_lower != 0:
+            strength = min(
+                1.0,
+                abs(current_lower - current_price) / (abs(current_price) + abs(current_lower)),
+            )
+        else:
+            strength = 0.5
+        out.append(("sell", strength, "atr_bearish_breakout"))
+    return out
+
+
+def _diff_adx_signals(df: pd.DataFrame, period: int, threshold: float):
+    """ADX with Wilder smoothing, plus/minus DI, and the ADX recursion."""
+    if len(df) < 2 * period:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    up_move = np.empty(len(df), dtype=float)
+    down_move = np.empty(len(df), dtype=float)
+    up_move[0] = np.nan
+    down_move[0] = np.nan
+    for i in range(1, len(df)):
+        up_move[i] = high[i] - high[i - 1]
+        down_move[i] = low[i - 1] - low[i]
+    plus_dm = np.where((up_move > down_move) & (up_move > 0), up_move, 0.0)
+    minus_dm = np.where((down_move > up_move) & (down_move > 0), down_move, 0.0)
+
+    tr = np.empty(len(df), dtype=float)
+    tr[0] = high[0] - low[0]
+    for i in range(1, len(df)):
+        tr[i] = max(
+            high[i] - low[i],
+            abs(high[i] - close[i - 1]),
+            abs(low[i] - close[i - 1]),
+        )
+
+    def wilder(values: np.ndarray) -> np.ndarray:
+        smoothed = np.full(len(values), np.nan, dtype=float)
+        if len(values) >= period:
+            smoothed[period - 1] = np.nansum(values[:period])
+            for i in range(period, len(values)):
+                smoothed[i] = smoothed[i - 1] - smoothed[i - 1] / period + values[i]
+        return smoothed
+
+    smoothed_tr = wilder(tr)
+    smoothed_plus = wilder(plus_dm)
+    smoothed_minus = wilder(minus_dm)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        plus_di = 100.0 * smoothed_plus / smoothed_tr
+        minus_di = 100.0 * smoothed_minus / smoothed_tr
+        dx = 100.0 * np.abs(plus_di - minus_di) / (plus_di + minus_di)
+    plus_di = np.where(np.isnan(plus_di), 0.0, plus_di)
+    minus_di = np.where(np.isnan(minus_di), 0.0, minus_di)
+    dx = np.where(np.isnan(dx), 0.0, dx)
+
+    adx = dx.copy()
+    first_adx = 2 * period - 1
+    if len(adx) > first_adx:
+        adx[:first_adx] = np.nan
+        adx[first_adx] = dx[period - 1 : 2 * period - 1].mean()
+        for i in range(first_adx + 1, len(adx)):
+            adx[i] = (adx[i - 1] * (period - 1) + dx[i]) / period
+
+    current_adx = adx[-1]
+    if pd.isna(current_adx) or current_adx <= threshold:
+        return []
+    current_plus = plus_di[-1]
+    current_minus = minus_di[-1]
+    strength = min(1.0, max(0.0, (current_adx - threshold) / (100.0 - threshold)))
+    if current_plus > current_minus:
+        return [("buy", strength, "bullish_trend")]
+    if current_minus > current_plus:
+        return [("sell", strength, "bearish_trend")]
+    return []
+
+
+def _diff_bollinger_bands_signals(df: pd.DataFrame, period: int, std_dev: float):
+    if len(df) < period:
+        return []
+    close = df["close"].to_numpy(dtype=float)
+    mean, std = _diff_window_mean_std(close, period)
+    if period < 2 or pd.isna(mean[-1]) or pd.isna(std[-1]):
+        return []
+    upper = mean[-1] + std[-1] * std_dev
+    lower = mean[-1] - std[-1] * std_dev
+    current_price = close[-1]
+    if pd.isna(upper) or pd.isna(lower) or lower == 0 or upper == 0:
+        return []
+    if current_price <= lower * 1.005:
+        strength = min(1.0, (lower - current_price) / lower + 0.5)
+        return [("buy", strength, "lower_band_touch")]
+    if current_price >= upper * 0.995:
+        strength = min(1.0, (current_price - upper) / upper + 0.5)
+        return [("sell", strength, "upper_band_touch")]
+    return []
+
+
+def _diff_bollinger_band_width_signals(
+    df: pd.DataFrame, period: int, std_dev: float, low_threshold: float, high_threshold: float
+):
+    if len(df) < period + 2:
+        return []
+    # Use pandas' stable rolling primitives for the window statistics (same
+    # documented definition), while the BBW formula and threshold logic below
+    # are independent of the production implementation.
+    close_series = pd.Series(df["close"].to_numpy(dtype=float), index=df.index)
+    middle = close_series.rolling(period).mean()
+    rolling_std = close_series.rolling(period).std()
+    upper = middle + std_dev * rolling_std
+    lower = middle - std_dev * rolling_std
+    bbw = (upper - lower) / middle
+    prev, current = bbw.iloc[-2], bbw.iloc[-1]
+    if pd.isna(prev) or pd.isna(current):
+        return []
+    if prev >= low_threshold and current < low_threshold:
+        denom = abs(prev) + abs(current)
+        strength = min(1.0, abs(current) / denom + 0.5) if denom > 0 else 0.5
+        return [("buy", strength, "bbw_below_low_threshold")]
+    if prev <= high_threshold and current > high_threshold:
+        denom = abs(prev) + abs(current)
+        strength = min(1.0, abs(current) / denom + 0.5) if denom > 0 else 0.5
+        return [("sell", strength, "bbw_above_high_threshold")]
+    return []
+
+
+def _diff_bollinger_percent_b_signals(
+    df: pd.DataFrame,
+    period: int,
+    std_dev: float,
+    oversold: float,
+    overbought: float,
+):
+    if len(df) < period + 1:
+        return []
+    # The rolling window values use pandas' stable rolling primitives so the
+    # final strength comparison is not dominated by last-bit rounding; the
+    # %B formula, thresholds, and crossover logic below are independent.
+    close_series = pd.Series(df["close"].to_numpy(dtype=float), index=df.index)
+    mean = close_series.rolling(period).mean()
+    std = close_series.rolling(period).std()
+    upper = mean + std_dev * std
+    lower = mean - std_dev * std
+    width = upper - lower
+    with np.errstate(divide="ignore", invalid="ignore"):
+        pct_b = (close_series - lower) / width.replace(0, np.nan)
+    prev, current = pct_b.iloc[-2], pct_b.iloc[-1]
+    if pd.isna(prev) or pd.isna(current):
+        return []
+    if prev >= oversold and current < oversold:
+        strength = min(1.0, (oversold - current) / oversold) if oversold > 0 else 1.0
+        return [("buy", strength, "percent_b_oversold")]
+    if prev <= overbought and current > overbought:
+        strength = (
+            min(1.0, (current - overbought) / (1.0 - overbought)) if overbought < 1.0 else 1.0
+        )
+        return [("sell", strength, "percent_b_overbought")]
+    return []
+
+
+def _diff_chaikin_volatility_signals(df: pd.DataFrame, period: int, change_period: int):
+    if len(df) < period + change_period + 2:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    hl_range = high - low
+    smooth = _diff_ema_loop(hl_range, period)
+    prev_smooth = np.full(len(smooth), np.nan, dtype=float)
+    if len(smooth) > change_period:
+        prev_smooth[change_period:] = smooth[:-change_period]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cvi = (smooth - prev_smooth) / prev_smooth * 100.0
+    current = float(cvi[-1])
+    previous = float(cvi[-2])
+    if not np.isfinite(current) or not np.isfinite(previous):
+        return []
+    strength = min(1.0, abs(current) / (abs(current) + 1.0))
+    if previous <= 0 and current > 0:
+        return [("buy", strength, "cvi_cross_above_zero")]
+    if previous >= 0 and current < 0:
+        return [("sell", strength, "cvi_cross_below_zero")]
+    return []
+
+
+def _diff_dpo_signals(df: pd.DataFrame, period: int):
+    shift = period // 2 + 1
+    if len(df) < period + shift + 2:
+        return []
+    close = df["close"].to_numpy(dtype=float)
+    sma = np.full(len(close), np.nan, dtype=float)
+    for i in range(period - 1, len(close)):
+        sma[i] = float(np.mean(close[i - period + 1 : i + 1]))
+    dpo = close - np.concatenate([np.full(shift, np.nan), sma[:-shift]])
+    current = float(dpo[-1])
+    previous = float(dpo[-2])
+    if pd.isna(current) or pd.isna(previous):
+        return []
+    if previous <= 0 and current > 0:
+        strength = min(1.0, abs(current) / (abs(current) + 5.0))
+        return [("buy", strength, "dpo_cross_above_zero")]
+    if previous >= 0 and current < 0:
+        strength = min(1.0, abs(current) / (abs(current) + 5.0))
+        return [("sell", strength, "dpo_cross_below_zero")]
+    return []
+
+
+def _diff_smi_signals(df: pd.DataFrame, k_period: int, signal_period: int):
+    if len(df) < k_period + signal_period + 2:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    lowest_low = np.full(len(close), np.nan, dtype=float)
+    highest_high = np.full(len(close), np.nan, dtype=float)
+    for i in range(k_period - 1, len(close)):
+        lowest_low[i] = np.min(low[i - k_period + 1 : i + 1])
+        highest_high[i] = np.max(high[i - k_period + 1 : i + 1])
+    span = highest_high - lowest_low
+    k_percent = np.where(span != 0, 100.0 * (close - lowest_low) / span, np.nan)
+    first_valid = k_period - 1
+    d_percent = np.full(len(close), np.nan, dtype=float)
+    d_percent[first_valid:] = _diff_ema_loop_nan(k_percent[first_valid:], signal_period)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        smi = (k_percent - d_percent) / d_percent * 100.0
+    current = float(smi[-1])
+    previous = float(smi[-2])
+    if pd.isna(current) or pd.isna(previous):
+        return []
+    strength = min(1.0, abs(current) / (abs(current) + 100.0))
+    if previous <= 0 and current > 0:
+        return [("buy", strength, "smi_cross_above_zero")]
+    if previous >= 0 and current < 0:
+        return [("sell", strength, "smi_cross_below_zero")]
+    return []
+
+
+def _diff_vwma_envelope_signals(df: pd.DataFrame, period: int, percentage: float):
+    if len(df) < period + 1:
+        return []
+    close = df["close"].to_numpy(dtype=float)
+    volume = df["volume"].to_numpy(dtype=float)
+    band = percentage / 100.0
+
+    def vwma(index: int) -> float:
+        start = index - period + 1
+        volume_sum = float(np.sum(volume[start : index + 1]))
+        if volume_sum == 0:
+            return float("nan")
+        return float(np.sum(close[start : index + 1] * volume[start : index + 1]) / volume_sum)
+
+    current_vwma = vwma(len(df) - 1)
+    prev_vwma = vwma(len(df) - 2)
+    if pd.isna(current_vwma) or pd.isna(prev_vwma):
+        return []
+    current_price = close[-1]
+    prev_price = close[-2]
+    current_upper = current_vwma * (1.0 + band)
+    current_lower = current_vwma * (1.0 - band)
+    prev_upper = prev_vwma * (1.0 + band)
+    prev_lower = prev_vwma * (1.0 - band)
+    if prev_price >= prev_lower and current_price < current_lower:
+        strength = min(1.0, (prev_lower - current_price) / prev_lower + 0.5) if prev_lower else 0.5
+        return [("buy", strength, "lower_envelope_cross")]
+    if prev_price <= prev_upper and current_price > current_upper:
+        strength = min(1.0, (current_price - prev_upper) / prev_upper + 0.5) if prev_upper else 0.5
+        return [("sell", strength, "upper_envelope_cross")]
+    return []
+
+
+def _diff_volume_oscillator_signals(df: pd.DataFrame, fast_period: int, slow_period: int):
+    if len(df) < slow_period + 2:
+        return []
+    volume = df["volume"].to_numpy(dtype=float)
+    fast = _diff_ema_loop(volume, fast_period)
+    slow = _diff_ema_loop(volume, slow_period)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        vol = (fast - slow) / slow * 100.0
+    current = float(vol[-1])
+    previous = float(vol[-2])
+    if pd.isna(current) or pd.isna(previous):
+        return []
+    strength = min(1.0, abs(current) / (abs(current) + 100.0))
+    if previous <= 0 and current > 0:
+        return [("buy", strength, "vol_cross_above_zero")]
+    if previous >= 0 and current < 0:
+        return [("sell", strength, "vol_cross_below_zero")]
+    return []
+
+
+def _diff_volume_price_trend_signals(df: pd.DataFrame, fast_period: int, slow_period: int):
+    if len(df) < slow_period + 2:
+        return []
+    close = df["close"].to_numpy(dtype=float)
+    volume = df["volume"].to_numpy(dtype=float)
+    increment = np.zeros(len(close), dtype=float)
+    for i in range(1, len(close)):
+        previous_close = close[i - 1]
+        if previous_close != 0:
+            increment[i] = volume[i] * (close[i] - previous_close) / previous_close
+    vpt = np.cumsum(increment)
+    fast = _diff_ema_loop(vpt, fast_period)
+    slow = _diff_ema_loop(vpt, slow_period)
+    fast_current = float(fast[-1])
+    fast_previous = float(fast[-2])
+    slow_current = float(slow[-1])
+    slow_previous = float(slow[-2])
+    if (
+        pd.isna(fast_current)
+        or pd.isna(fast_previous)
+        or pd.isna(slow_current)
+        or pd.isna(slow_previous)
+    ):
+        return []
+    if fast_previous <= slow_previous and fast_current > slow_current:
+        if fast_current != 0 or slow_current != 0:
+            strength = min(
+                1.0,
+                abs(fast_current - slow_current) / (abs(fast_current) + abs(slow_current)),
+            )
+        else:
+            strength = 0.5
+        return [("buy", strength, "vpt_bullish_crossover")]
+    if fast_previous >= slow_previous and fast_current < slow_current:
+        if fast_current != 0 or slow_current != 0:
+            strength = min(
+                1.0,
+                abs(slow_current - fast_current) / (abs(fast_current) + abs(slow_current)),
+            )
+        else:
+            strength = 0.5
+        return [("sell", strength, "vpt_bearish_crossover")]
+    return []
+
+
 _DIFF_CASES = [
     pytest.param(
         lambda: IchimokuCloudStrategy(),
@@ -2775,6 +3208,136 @@ _DIFF_CASES = [
         lambda: NegativeVolumeIndexStrategy(period=20),
         lambda df: _diff_volume_index_signals(df, 20, False),
         id="negative-volume-index",
+    ),
+    pytest.param(
+        lambda: ADXStrategy(period=14, threshold=25.0),
+        lambda df: _diff_adx_signals(df, 14, 25.0),
+        id="adx",
+    ),
+    pytest.param(
+        lambda: ADXStrategy(period=5, threshold=20.0),
+        lambda df: _diff_adx_signals(df, 5, 20.0),
+        id="adx-small",
+    ),
+    pytest.param(
+        lambda: AverageTrueRangeStrategy(period=14, atr_multiplier=2.0),
+        lambda df: _diff_atr_signals(df, 14, 2.0),
+        id="atr",
+    ),
+    pytest.param(
+        lambda: AverageTrueRangeStrategy(period=5, atr_multiplier=1.5),
+        lambda df: _diff_atr_signals(df, 5, 1.5),
+        id="atr-small",
+    ),
+    pytest.param(
+        lambda: BollingerBandsStrategy(period=20, std_dev=2.0),
+        lambda df: _diff_bollinger_bands_signals(df, 20, 2.0),
+        id="bbands",
+    ),
+    pytest.param(
+        lambda: BollingerBandsStrategy(period=5, std_dev=1.5),
+        lambda df: _diff_bollinger_bands_signals(df, 5, 1.5),
+        id="bbands-small",
+    ),
+    pytest.param(
+        lambda: BollingerBandWidthStrategy(
+            period=20,
+            std_dev=2.0,
+            low_threshold=0.05,
+            high_threshold=0.15,
+        ),
+        lambda df: _diff_bollinger_band_width_signals(df, 20, 2.0, 0.05, 0.15),
+        id="bbw",
+    ),
+    pytest.param(
+        lambda: BollingerBandWidthStrategy(
+            period=5,
+            std_dev=1.0,
+            low_threshold=0.02,
+            high_threshold=0.08,
+        ),
+        lambda df: _diff_bollinger_band_width_signals(df, 5, 1.0, 0.02, 0.08),
+        id="bbw-small",
+    ),
+    pytest.param(
+        lambda: BollingerPercentBStrategy(
+            period=20,
+            std_dev=2.0,
+            oversold=0.2,
+            overbought=0.8,
+        ),
+        lambda df: _diff_bollinger_percent_b_signals(df, 20, 2.0, 0.2, 0.8),
+        id="bbp",
+    ),
+    pytest.param(
+        lambda: BollingerPercentBStrategy(
+            period=5,
+            std_dev=1.5,
+            oversold=0.3,
+            overbought=0.7,
+        ),
+        lambda df: _diff_bollinger_percent_b_signals(df, 5, 1.5, 0.3, 0.7),
+        id="bbp-small",
+    ),
+    pytest.param(
+        lambda: ChaikinVolatilityStrategy(period=10, change_period=10),
+        lambda df: _diff_chaikin_volatility_signals(df, 10, 10),
+        id="cvi",
+    ),
+    pytest.param(
+        lambda: ChaikinVolatilityStrategy(period=5, change_period=5),
+        lambda df: _diff_chaikin_volatility_signals(df, 5, 5),
+        id="cvi-small",
+    ),
+    pytest.param(
+        lambda: DetrendedPriceOscillatorStrategy(period=20),
+        lambda df: _diff_dpo_signals(df, 20),
+        id="dpo",
+    ),
+    pytest.param(
+        lambda: DetrendedPriceOscillatorStrategy(period=10),
+        lambda df: _diff_dpo_signals(df, 10),
+        id="dpo-small",
+    ),
+    pytest.param(
+        lambda: StochasticMomentumIndexStrategy(k_period=5, signal_period=3),
+        lambda df: _diff_smi_signals(df, 5, 3),
+        id="smi",
+    ),
+    pytest.param(
+        lambda: StochasticMomentumIndexStrategy(k_period=7, signal_period=4),
+        lambda df: _diff_smi_signals(df, 7, 4),
+        id="smi-small",
+    ),
+    pytest.param(
+        lambda: VWMAEnvelopeStrategy(period=20, percentage=2.5),
+        lambda df: _diff_vwma_envelope_signals(df, 20, 2.5),
+        id="vwma-envelope",
+    ),
+    pytest.param(
+        lambda: VWMAEnvelopeStrategy(period=10, percentage=5.0),
+        lambda df: _diff_vwma_envelope_signals(df, 10, 5.0),
+        id="vwma-envelope-small",
+    ),
+    pytest.param(
+        lambda: VolumeOscillatorStrategy(fast_period=5, slow_period=20),
+        lambda df: _diff_volume_oscillator_signals(df, 5, 20),
+        id="volume-oscillator",
+    ),
+    pytest.param(
+        lambda: VolumeOscillatorStrategy(fast_period=3, slow_period=10),
+        lambda df: _diff_volume_oscillator_signals(df, 3, 10),
+        id="volume-oscillator-small",
+    ),
+    pytest.param(
+        lambda: VolumePriceTrendStrategy(fast_period=5, slow_period=13),
+        lambda df: _diff_volume_price_trend_signals(df, 5, 13),
+        id="volume-price-trend",
+    ),
+    pytest.param(
+        lambda: VolumePriceTrendStrategy(fast_period=3, slow_period=8),
+        lambda df: _diff_volume_price_trend_signals(df, 3, 8),
+        id="volume-price-trend-small",
     ),
 ]
 
