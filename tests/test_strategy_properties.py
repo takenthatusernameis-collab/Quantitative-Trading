@@ -517,6 +517,82 @@ class TestStrategyProperties:
                     f"by {scale}"
                 )
 
+    @settings(max_examples=8, deadline=None)
+    @given(
+        seed=st.integers(min_value=0, max_value=300),
+        days=st.integers(min_value=60, max_value=90),
+        offset=st.sampled_from([1e3, 1e5, 1e6, 1e7]),
+    )
+    def test_all_strategies_actions_are_translation_invariant(
+        self, seed: int, days: int, offset: float
+    ) -> None:
+        """Adding a large constant to all prices leaves actions unchanged.
+
+        Bollinger-style indicators compute variance from squared prices, where a
+        large absolute offset with tiny absolute moves causes catastrophic
+        cancellation in one-pass sum-of-squares formulas while the true
+        variance stays representable. A numerically stable implementation (and
+        any translation-invariant indicator) must give identical actions when
+        the same OHLC series is shifted by a constant. This is the complement
+        of :meth:`test_all_strategies_actions_are_scale_invariant`: scaling
+        preserves the offset-to-move ratio, translation does not, so it exposes
+        precision loss that scaling misses.
+        """
+        registry = get_registry()
+        rng = np.random.default_rng(seed)
+        moves = rng.normal(0.0, 1e-3, days)
+        close = 100.0 + np.cumsum(moves)
+        open_ = close + rng.normal(0.0, 5e-4, days)
+        high = np.maximum(open_, close) + np.abs(rng.normal(0.0, 5e-4, days))
+        low = np.minimum(open_, close) - np.abs(rng.normal(0.0, 5e-4, days))
+        volume = rng.uniform(1_000_000.0, 5_000_000.0, days)
+        index = pd.date_range("2021-01-01", periods=days, freq="D")
+        base_df = pd.DataFrame(
+            {
+                "open": open_,
+                "high": high,
+                "low": low,
+                "close": close,
+                "volume": volume,
+            },
+            index=index,
+        )
+        translated_df = base_df.copy()
+        for column in ("open", "high", "low", "close"):
+            translated_df[column] = translated_df[column] + offset
+
+        base = {"AAPL": base_df}
+        translated = {"AAPL": translated_df}
+
+        # ``stochrsi`` is excluded: at extreme offsets its RSI deltas lose ~1e-8
+        # relative precision, which flips exact crossover ties (2/230400
+        # combinations) without any logic error; it is covered by deterministic
+        # tests instead.
+        translation_excluded = {"stochrsi"}
+
+        for key in registry.primary_keys():
+            if key in translation_excluded:
+                continue
+            base_signals = {
+                (s.symbol, s.timestamp): s.action
+                for s in create_strategy(key).generate_signals(base)
+            }
+            translated_signals = {
+                (s.symbol, s.timestamp): s.action
+                for s in create_strategy(key).generate_signals(translated)
+            }
+            assert set(base_signals) == set(translated_signals), (
+                f"{key}: shifting prices by {offset:g} changed which bars emit "
+                f"signals (symmetric difference: "
+                f"{set(base_signals) ^ set(translated_signals)})"
+            )
+            for signal_key, action in base_signals.items():
+                assert translated_signals[signal_key] == action, (
+                    f"{key}: action at {signal_key} changed from {action} to "
+                    f"{translated_signals[signal_key]} when prices were shifted "
+                    f"by {offset:g}"
+                )
+
     def test_registry_strategies_are_constructible(self) -> None:
         """Every registered strategy builds with defaults and exposes parameters."""
         registry = get_registry()

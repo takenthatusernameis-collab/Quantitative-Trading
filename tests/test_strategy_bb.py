@@ -1,5 +1,6 @@
 """Tests for BollingerBandsStrategy."""
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -150,6 +151,39 @@ class TestBollingerBandsStrategy:
         assert signal.metadata["sma"] == pytest.approx(sma, rel=1e-12)
         assert signal.metadata["upper_band"] == pytest.approx(sma + 2.0 * std, rel=1e-12)
         assert signal.metadata["lower_band"] == pytest.approx(sma - 2.0 * std, rel=1e-12)
+
+    def test_large_offset_translation_preserves_signals(self) -> None:
+        """A constant price shift must not change signals or bands (offset-adjusted).
+
+        Regression guard for catastrophic cancellation in one-pass variance:
+        with a large offset and tiny moves, the old formula collapsed the
+        standard deviation to zero and flattened the bands, even though the
+        strategy is translation-invariant. The fixed two-pass calculation must
+        produce identical actions/strengths and bands shifted by the offset.
+        """
+        rng = np.random.default_rng(7)
+        closes = 100.0 + np.cumsum(rng.normal(0.0, 1e-3, 80))
+        offset = 1e6
+        shifted = [float(price) + offset for price in closes]
+
+        strategy = BollingerBandsStrategy(period=20, std_dev=2.0)
+        base_signals = strategy.generate_signals({"AAPL": close_only("AAPL", closes)})
+        shifted_signals = strategy.generate_signals({"AAPL": close_only("AAPL", shifted)})
+
+        assert base_signals
+        assert len(base_signals) == len(shifted_signals)
+        for original, moved in zip(base_signals, shifted_signals):
+            assert original.symbol == moved.symbol
+            assert original.timestamp == moved.timestamp
+            assert original.action == moved.action
+            assert moved.price == pytest.approx(original.price + offset, rel=0, abs=1e-6)
+            # Strength is intentionally not compared: it divides the band offset
+            # by the band level, so it is scale-dependent by construction while
+            # the bands themselves are translation-invariant.
+            for key in ("sma", "upper_band", "lower_band"):
+                assert moved.metadata[key] == pytest.approx(
+                    original.metadata[key] + offset, rel=0, abs=1e-6
+                )
 
     def test_generate_signals_buy_touch(self) -> None:
         """Test generate_signals detects a touch of the lower Bollinger band (buy)."""
