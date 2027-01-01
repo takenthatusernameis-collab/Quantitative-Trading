@@ -1040,9 +1040,9 @@ class BollingerBandsStrategy(Strategy):
             # the full-recompute branch.
             std_val = float("nan")
         else:
-            var = (s_sumsq - (s_sum * s_sum) / self.period) / (self.period - 1)
-            if var < 0:
-                var = 0.0
+            mean = s_sum / self.period
+            squared_deviations = sum((x - mean) ** 2 for x in last_closes)
+            var = squared_deviations / (self.period - 1)
             std_val = var**0.5
         current_sma = s_sum / self.period
         return current_sma, std_val, last_closes, s_sum, s_sumsq

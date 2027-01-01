@@ -107,11 +107,11 @@ class TestBollingerBandsStrategy:
 
         assert_signals_equivalent(strategy.generate_signals(data), expected)
 
-    def test_constant_large_offset_window_clamps_negative_variance(self) -> None:
+    def test_constant_large_offset_window_has_zero_variance(self) -> None:
         """A constant window with a large offset has zero variance, not NaN.
 
-        The naive sum-of-squares variance can go negative from floating-point
-        cancellation at large offsets; the helper clamps it to zero.
+        The stable two-pass calculation preserves that result at large offsets
+        (where the old one-pass sum-of-squares formula could lose precision).
         """
         strategy = BollingerBandsStrategy(period=5)
         sma, std, last_closes, s_sum, s_sumsq = strategy._bb_last_window(pd.Series([1e12] * 10))
@@ -121,6 +121,35 @@ class TestBollingerBandsStrategy:
         assert last_closes == [1e12] * 5
         assert s_sum == pytest.approx(5e12)
         assert s_sumsq == pytest.approx(5e24)
+
+    def test_large_offset_small_variance_uses_stable_std(self) -> None:
+        """Large price offsets must not lose variance to cancellation.
+
+        The previous one-pass sum-of-squares formula returned std=0 for a
+        linearly rising window around 1e6 with 0.001 steps; the stable
+        two-pass calculation must match pandas.
+        """
+        closes = [1_000_000.0 + i * 0.001 for i in range(25)]
+        strategy = BollingerBandsStrategy(period=5)
+        _, std, _, _, _ = strategy._bb_last_window(pd.Series(closes))
+        expected = float(pd.Series(closes[-5:]).std())
+        assert std == pytest.approx(expected, rel=1e-12, abs=1e-15)
+        assert std > 0.0
+
+    def test_large_offset_bands_match_pandas(self) -> None:
+        """Strategy bands for large offsets with small moves must match pandas."""
+        closes = [10_000_000.0 + i * 0.001 for i in range(40)]
+        data = {"AAPL": close_only("AAPL", closes)}
+        strategy = BollingerBandsStrategy(period=20, std_dev=2.0)
+        signals = strategy.generate_signals(data)
+        assert signals
+        signal = signals[-1]
+        window = pd.Series(closes[-20:])
+        sma = float(window.mean())
+        std = float(window.std())
+        assert signal.metadata["sma"] == pytest.approx(sma, rel=1e-12)
+        assert signal.metadata["upper_band"] == pytest.approx(sma + 2.0 * std, rel=1e-12)
+        assert signal.metadata["lower_band"] == pytest.approx(sma - 2.0 * std, rel=1e-12)
 
     def test_generate_signals_buy_touch(self) -> None:
         """Test generate_signals detects a touch of the lower Bollinger band (buy)."""
