@@ -21,29 +21,40 @@ import pytest
 
 from quant_trading.strategies.base import Signal, Strategy
 from quant_trading.strategies.examples import (
+    KAMA,
+    AroonStrategy,
     AwesomeOscillatorStrategy,
     ChaikinMoneyFlowStrategy,
     ChaikinOscillatorStrategy,
+    ChandeKrollStopStrategy,
     ChandeMomentumOscillatorStrategy,
     ChoppinessIndexStrategy,
+    ConnorsRSIStrategy,
     CoppockCurveStrategy,
     DonchianChannelStrategy,
     EaseOfMovementStrategy,
     ElderRayStrategy,
+    FisherTransformStrategy,
     ForceIndexStrategy,
     IchimokuCloudStrategy,
+    KaufmanEfficiencyRatioStrategy,
     KeltnerChannelStrategy,
     KlingerOscillatorStrategy,
     KSTStrategy,
+    LinearRegressionChannelStrategy,
     MACDHistogramStrategy,
     MACDStrategy,
     MoneyFlowIndexStrategy,
     OBVStrategy,
     ParabolicSARStrategy,
     RelativeVigorIndexStrategy,
+    StochasticOscillatorStrategy,
     StochRSIStrategy,
+    TrixStrategy,
     TrueStrengthIndexStrategy,
     UltimateOscillatorStrategy,
+    VortexStrategy,
+    WilliamsRStrategy,
 )
 
 
@@ -1194,6 +1205,571 @@ def _diff_choppiness(
     return []
 
 
+def _diff_aroon(df: pd.DataFrame, period: int) -> list[tuple[str, float, str]]:
+    """Reference Aroon crossover signal using last-occurrence windows."""
+    if len(df) < period + 1:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    n = len(df)
+
+    def periods_since(values: np.ndarray, use_min: bool) -> np.ndarray:
+        out = np.full(n, np.nan)
+        for i in range(period - 1, n):
+            window = values[i - period + 1 : i + 1]
+            if np.isnan(window).any():
+                continue
+            target = window.min() if use_min else window.max()
+            for offset in range(period - 1, -1, -1):
+                if window[offset] == target:
+                    out[i] = period - 1 - offset
+                    break
+        return out
+
+    aroon_up = ((period - periods_since(high, False)) / period) * 100.0
+    aroon_down = ((period - periods_since(low, True)) / period) * 100.0
+    previous_up, current_up = aroon_up[-2], aroon_up[-1]
+    previous_down, current_down = aroon_down[-2], aroon_down[-1]
+    if not all(
+        math.isfinite(value)
+        for value in (
+            previous_up,
+            current_up,
+            previous_down,
+            current_down,
+            close[-1],
+        )
+    ):
+        return []
+    if previous_up <= previous_down and current_up > current_down:
+        strength = min(1.0, (current_up - current_down) / 100.0 * 2.0 + 0.5)
+        return [("buy", strength, "bullish")]
+    if previous_down <= previous_up and current_down > current_up:
+        strength = min(1.0, (current_down - current_up) / 100.0 * 2.0 + 0.5)
+        return [("sell", strength, "bearish")]
+    return []
+
+
+def _diff_stochastic(
+    df: pd.DataFrame,
+    k_period: int,
+    d_period: int,
+    oversold: float,
+    overbought: float,
+    use_midline: bool,
+) -> list[tuple[str, float, str]]:
+    """Reference Stochastic %K/%D crossover signal (loop-based windows)."""
+    if len(df) < k_period + d_period + 1:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    n = len(close)
+    k_percent = np.full(n, np.nan)
+    for i in range(k_period - 1, n):
+        window_high = high[i - k_period + 1 : i + 1]
+        window_low = low[i - k_period + 1 : i + 1]
+        highest = window_high.max()
+        lowest = window_low.min()
+        denominator = highest - lowest
+        if denominator != 0:
+            k_percent[i] = 100.0 * (close[i] - lowest) / denominator
+    d_percent = np.full(n, np.nan)
+    for i in range(k_period + d_period - 2, n):
+        d_percent[i] = k_percent[i - d_period + 1 : i + 1].mean()
+    current_k, current_d = k_percent[-1], d_percent[-1]
+    previous_k, previous_d = k_percent[-2], d_percent[-2]
+    if not all(math.isfinite(value) for value in (current_k, current_d, previous_k, previous_d)):
+        return []
+    if previous_k <= previous_d and current_k > current_d and current_k < oversold:
+        strength = min(1.0, (oversold - current_k) / oversold + 0.5)
+        return [("buy", strength, "oversold_crossover")]
+    if previous_k >= previous_d and current_k < current_d and current_k > overbought:
+        strength = min(
+            1.0,
+            (current_k - overbought) / (100.0 - overbought) + 0.5,
+        )
+        return [("sell", strength, "overbought_crossover")]
+    if use_midline:
+        if previous_k <= 50 and current_k > 50:
+            strength = min(1.0, abs(current_k - 50.0) / 50.0 * 0.5 + 0.3)
+            return [("buy", strength, "midline_cross_up")]
+        if previous_k >= 50 and current_k < 50:
+            strength = min(1.0, abs(50.0 - current_k) / 50.0 * 0.5 + 0.3)
+            return [("sell", strength, "midline_cross_down")]
+    return []
+
+
+def _diff_williams_r(
+    df: pd.DataFrame,
+    period: int,
+    overbought: float,
+    oversold: float,
+) -> list[tuple[str, float, str]]:
+    """Reference Williams %R level signal (loop-based highest/lowest)."""
+    if len(df) < period:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    n = len(close)
+    williams_r = np.full(n, np.nan)
+    for i in range(period - 1, n):
+        window_high = high[i - period + 1 : i + 1]
+        window_low = low[i - period + 1 : i + 1]
+        highest = window_high.max()
+        lowest = window_low.min()
+        denominator = highest - lowest
+        if denominator != 0:
+            williams_r[i] = (highest - close[i]) / denominator * -100.0
+    current = williams_r[-1]
+    price = close[-1]
+    if not (math.isfinite(current) and math.isfinite(price)):
+        return []
+    if current < oversold:
+        strength = max(0.0, min(1.0, (oversold - current) / 100.0))
+        return [("buy", strength, "oversold")]
+    if current > overbought:
+        strength = max(0.0, min(1.0, (current - overbought) / 100.0))
+        return [("sell", strength, "overbought")]
+    return []
+
+
+def _diff_trix(df: pd.DataFrame, period: int) -> list[tuple[str, float, str]]:
+    """Reference TRIX zero-cross signal (recursive triple EMA)."""
+    if len(df) < period * 3 + 2:
+        return []
+    close = df["close"].to_numpy(dtype=float)
+    ema1 = _diff_ema_reference(close, period)
+    ema2 = _diff_ema_reference(ema1, period)
+    ema3 = _diff_ema_reference(ema2, period)
+    trix = np.full(len(close), np.nan)
+    for i in range(1, len(close)):
+        if ema3[i - 1] != 0:
+            trix[i] = (ema3[i] / ema3[i - 1] - 1.0) * 100.0
+    previous, current = trix[-2], trix[-1]
+    price = close[-1]
+    if not all(math.isfinite(value) for value in (previous, current, price)):
+        return []
+    if previous <= 0 and current > 0:
+        strength = min(1.0, abs(current) / (abs(current) + 1.0))
+        return [("buy", strength, "trix_cross_above_zero")]
+    if previous >= 0 and current < 0:
+        strength = min(1.0, abs(current) / (abs(current) + 1.0))
+        return [("sell", strength, "trix_cross_below_zero")]
+    return []
+
+
+def _diff_vortex(df: pd.DataFrame, period: int) -> list[tuple[str, float, str]]:
+    """Reference Vortex line crossover signal (loop-based rolling sums)."""
+    if len(df) < period + 2:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    n = len(close)
+    vm_plus = np.full(n, np.nan)
+    vm_minus = np.full(n, np.nan)
+    true_range = np.full(n, np.nan)
+    for i in range(1, n):
+        vm_plus[i] = abs(high[i] - low[i - 1])
+        vm_minus[i] = abs(low[i] - high[i - 1])
+        true_range[i] = max(
+            high[i] - low[i],
+            abs(high[i] - close[i - 1]),
+            abs(low[i] - close[i - 1]),
+        )
+    vip_plus = np.full(n, np.nan)
+    vip_minus = np.full(n, np.nan)
+    for i in range(period - 1, n):
+        plus_sum = vm_plus[i - period + 1 : i + 1].sum()
+        minus_sum = vm_minus[i - period + 1 : i + 1].sum()
+        range_sum = true_range[i - period + 1 : i + 1].sum()
+        if range_sum != 0:
+            vip_plus[i] = float(plus_sum) / float(range_sum)
+            vip_minus[i] = float(minus_sum) / float(range_sum)
+    current_plus, current_minus = vip_plus[-1], vip_minus[-1]
+    previous_plus, previous_minus = vip_plus[-2], vip_minus[-2]
+    price = close[-1]
+    if not all(
+        math.isfinite(value)
+        for value in (
+            current_plus,
+            current_minus,
+            previous_plus,
+            previous_minus,
+            price,
+        )
+    ):
+        return []
+    if previous_plus <= previous_minus and current_plus > current_minus:
+        strength = min(1.0, (current_plus - current_minus) + 0.5)
+        return [("buy", strength, "vortex_up_cross_above_down")]
+    if previous_minus <= previous_plus and current_minus > current_plus:
+        strength = min(1.0, (current_minus - current_plus) + 0.5)
+        return [("sell", strength, "vortex_down_cross_above_up")]
+    return []
+
+
+def _diff_fisher_transform(df: pd.DataFrame, period: int) -> list[tuple[str, float, str]]:
+    """Reference Fisher Transform crossover signal (loop-based Ehlers)."""
+    if len(df) < period + 2:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    n = len(close)
+    median = (high + low) / 2.0
+    lowest = np.full(n, np.nan)
+    highest = np.full(n, np.nan)
+    for i in range(period - 1, n):
+        window = median[i - period + 1 : i + 1]
+        lowest[i] = window.min()
+        highest[i] = window.max()
+    span = highest - lowest
+    normalized = np.full(n, np.nan)
+    for i in range(n):
+        if span[i] == 0 or not math.isfinite(span[i]):
+            continue
+        normalized[i] = (2.0 * (median[i] - lowest[i]) / span[i] - 1.0).clip(-0.999, 0.999)
+    fisher_values = np.full(n, np.nan)
+    previous_value = 0.0
+    previous_fisher = 0.0
+    for i, value in enumerate(normalized):
+        if not math.isfinite(value):
+            continue
+        previous_value = min(0.999, max(-0.999, 0.33 * 2.0 * value + 0.67 * previous_value))
+        previous_fisher = (
+            0.5 * math.log((1.0 + previous_value) / (1.0 - previous_value)) + 0.5 * previous_fisher
+        )
+        fisher_values[i] = previous_fisher
+    signal_line = np.full(n, np.nan)
+    signal_line[1:] = fisher_values[:-1]
+    current_fisher = fisher_values[-1]
+    previous_fisher_value = fisher_values[-2]
+    current_signal = signal_line[-1]
+    previous_signal = signal_line[-2]
+    if not all(
+        math.isfinite(value)
+        for value in (
+            current_fisher,
+            previous_fisher_value,
+            current_signal,
+            previous_signal,
+        )
+    ):
+        return []
+    if not (math.isfinite(close[-1]) and close[-1] != 0):
+        return []
+    strength = min(1.0, abs(current_fisher - current_signal) / 2.0 + 0.5)
+    if previous_fisher_value <= previous_signal and current_fisher > current_signal:
+        return [("buy", strength, "bullish_cross")]
+    if previous_fisher_value >= previous_signal and current_fisher < current_signal:
+        return [("sell", strength, "bearish_cross")]
+    return []
+
+
+def _linear_regression_at(
+    values: np.ndarray,
+    end: int,
+    period: int,
+    num_std: float,
+) -> tuple[float, float, float]:
+    """OLS channel values for the window ending at ``end``."""
+    window = values[end - period + 1 : end + 1]
+    x = np.arange(period, dtype=float)
+    x_mean = x.mean()
+    x_centered = x - x_mean
+    x_var = (x_centered * x_centered).sum()
+    mean = window.mean()
+    slope = (x_centered * (window - mean)).sum() / x_var
+    intercept = mean - slope * x_mean
+    residuals = window - (intercept + slope * x)
+    residuals -= residuals.mean()
+    sse = (residuals * residuals).sum()
+    residual_std = math.sqrt(max(sse, 0.0) / (period - 1))
+    middle = intercept + slope * (period - 1)
+    return middle, middle + num_std * residual_std, middle - num_std * residual_std
+
+
+def _diff_linear_regression_channel(
+    df: pd.DataFrame, period: int, num_std: float
+) -> list[tuple[str, float, str]]:
+    """Reference Linear Regression Channel pullback/rally signal."""
+    if len(df) < period + 1 or period == 1:
+        return []
+    values = df["close"].to_numpy(dtype=float)
+    middle, upper, lower = _linear_regression_at(values, len(values) - 1, period, num_std)
+    if not all(math.isfinite(value) for value in (middle, upper, lower)):
+        return []
+    previous_middle, _, _ = _linear_regression_at(values, len(values) - 2, period, num_std)
+    slope = middle - previous_middle
+    if not math.isfinite(slope):
+        return []
+    previous_price = values[-2]
+    current_price = values[-1]
+    if slope > 0 and previous_price >= lower and current_price < lower:
+        width = upper - lower
+        strength = min(1.0, (lower - current_price) / width + 0.5) if width > 0 else 0.5
+        return [("buy", strength, "uptrend_pullback")]
+    if slope < 0 and previous_price <= upper and current_price > upper:
+        width = upper - lower
+        strength = min(1.0, (current_price - upper) / width + 0.5) if width > 0 else 0.5
+        return [("sell", strength, "downtrend_rally")]
+    return []
+
+
+def _diff_kama(
+    df: pd.DataFrame,
+    period: int,
+    fast_period: int,
+    slow_period: int,
+) -> list[tuple[str, float, str]]:
+    """Reference KAMA price-cross signal (loop-based efficiency ratio)."""
+    if len(df) < period + 2:
+        return []
+    close = df["close"].to_numpy(dtype=float)
+    n = len(close)
+    fastest = 2.0 / (fast_period + 1.0)
+    slowest = 2.0 / (slow_period + 1.0)
+    kama = np.full(n, np.nan)
+    kama[period] = close[period]
+    for i in range(period + 1, n):
+        direction = abs(close[i] - close[i - period])
+        volatility = sum(abs(close[j] - close[j - 1]) for j in range(i - period + 1, i + 1))
+        efficiency = direction / volatility if volatility != 0 else np.nan
+        if not math.isfinite(efficiency):
+            kama[i] = np.nan
+            continue
+        smoothing = (efficiency * (fastest - slowest) + slowest) ** 2
+        kama[i] = kama[i - 1] + smoothing * (close[i] - kama[i - 1])
+    previous_price, current_price = close[-2], close[-1]
+    previous_kama, current_kama = kama[-2], kama[-1]
+    if not all(
+        math.isfinite(value)
+        for value in (
+            previous_price,
+            current_price,
+            previous_kama,
+            current_kama,
+        )
+    ):
+        return []
+    if previous_price <= previous_kama and current_price > current_kama:
+        strength = (
+            min(1.0, abs(current_price - current_kama) / current_price * 10.0 + 0.5)
+            if current_price
+            else 0.5
+        )
+        return [("buy", strength, "cross_above_kama")]
+    if previous_price >= previous_kama and current_price < current_kama:
+        strength = (
+            min(1.0, abs(current_price - current_kama) / current_price * 10.0 + 0.5)
+            if current_price
+            else 0.5
+        )
+        return [("sell", strength, "cross_below_kama")]
+    return []
+
+
+def _diff_rsi_loop(values: np.ndarray, period: int) -> np.ndarray:
+    """Reference simple moving-average RSI (not Wilder)."""
+    n = len(values)
+    out = np.full(n, np.nan)
+    gains = np.zeros(n)
+    losses = np.zeros(n)
+    for i in range(1, n):
+        delta = values[i] - values[i - 1]
+        if delta > 0:
+            gains[i] = delta
+        elif delta < 0:
+            losses[i] = -delta
+    for i in range(period, n):
+        gain = gains[i - period + 1 : i + 1].mean()
+        loss = losses[i - period + 1 : i + 1].mean()
+        if loss == 0:
+            out[i] = 100.0 if gain > 0 else np.nan
+        else:
+            out[i] = 100.0 - 100.0 / (1.0 + gain / loss)
+    return out
+
+
+def _diff_streak_loop(close: np.ndarray) -> np.ndarray:
+    """Reference consecutive up/down streak lengths (signed)."""
+    n = len(close)
+    streak = np.zeros(n)
+    previous_sign = 0
+    run = 0
+    for i in range(1, n):
+        delta = close[i] - close[i - 1]
+        if delta > 0:
+            sign = 1
+        elif delta < 0:
+            sign = -1
+        else:
+            sign = 0
+        if sign == 0:
+            run = 0
+        else:
+            if sign == previous_sign:
+                run += 1
+            else:
+                run = 1
+            previous_sign = sign
+        streak[i] = sign * run if sign != 0 else 0.0
+    return streak
+
+
+def _diff_percent_rank_loop(close: np.ndarray, period: int) -> np.ndarray:
+    """Reference percent rank of the current return within a rolling window."""
+    n = len(close)
+    returns = np.full(n, np.nan)
+    for i in range(1, n):
+        if close[i - 1] != 0:
+            returns[i] = close[i] / close[i - 1] - 1.0
+    out = np.full(n, np.nan)
+    for i in range(period, n):
+        window = returns[i - period : i]
+        valid = window[~np.isnan(window)]
+        current = returns[i]
+        if math.isnan(current) or len(valid) == 0:
+            out[i] = 50.0
+        else:
+            out[i] = np.count_nonzero(window <= current) / len(valid) * 100.0
+    return out
+
+
+def _diff_connors_rsi(
+    df: pd.DataFrame,
+    rsi_period: int,
+    streak_period: int,
+    rank_period: int,
+    oversold: float,
+    overbought: float,
+) -> list[tuple[str, float, str]]:
+    """Reference Connors RSI threshold-cross signal."""
+    if len(df) < max(rsi_period, streak_period, rank_period) + 2:
+        return []
+    close = df["close"].to_numpy(dtype=float)
+    rsi_price = _diff_rsi_loop(close, rsi_period)
+    streak = _diff_streak_loop(close)
+    rsi_streak = _diff_rsi_loop(streak, streak_period)
+    percent_rank = _diff_percent_rank_loop(close, rank_period)
+    crsi = (rsi_price + rsi_streak + percent_rank) / 3.0
+    current, previous = float(crsi[-1]), float(crsi[-2])
+    if not (math.isfinite(current) and math.isfinite(previous)):
+        return []
+    price = close[-1]
+    if not (math.isfinite(price) and price != 0):
+        return []
+    strength = min(1.0, abs(current - 50.0) / 50.0)
+    if previous >= oversold and current < oversold:
+        return [("buy", strength, "crsi_oversold_bounce")]
+    if previous <= overbought and current > overbought:
+        return [("sell", strength, "crsi_overbought_rejection")]
+    return []
+
+
+def _diff_chande_kroll_stop(
+    df: pd.DataFrame,
+    period: int,
+    smooth_period: int,
+    atr_period: int,
+    multiplier: float,
+) -> list[tuple[str, float, str]]:
+    """Reference Chande Kroll Stop breakout/breakdown signal."""
+    if len(df) < max(period, atr_period) + smooth_period + 1:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    n = len(close)
+    true_range = np.full(n, np.nan)
+    for i in range(n):
+        candidates = [high[i] - low[i]]
+        if i > 0:
+            candidates.extend([abs(high[i] - close[i - 1]), abs(low[i] - close[i - 1])])
+        true_range[i] = max(candidates)
+    atr = np.full(n, np.nan)
+    for i in range(atr_period - 1, n):
+        atr[i] = true_range[i - atr_period + 1 : i + 1].mean()
+    first_high_stop = np.full(n, np.nan)
+    first_low_stop = np.full(n, np.nan)
+    for i in range(period - 1, n):
+        highest = high[i - period + 1 : i + 1].max()
+        lowest = low[i - period + 1 : i + 1].min()
+        first_high_stop[i] = highest - multiplier * atr[i]
+        first_low_stop[i] = lowest + multiplier * atr[i]
+    long_stop = np.full(n, np.nan)
+    short_stop = np.full(n, np.nan)
+    for i in range(smooth_period - 1, n):
+        window_high = first_high_stop[i - smooth_period + 1 : i + 1]
+        window_low = first_low_stop[i - smooth_period + 1 : i + 1]
+        if not (np.isnan(window_high).any() or np.isnan(window_low).any()):
+            long_stop[i] = window_high.max()
+            short_stop[i] = window_low.min()
+    previous_price, current_price = close[-2], close[-1]
+    current_long, previous_long = long_stop[-1], long_stop[-2]
+    current_short, previous_short = short_stop[-1], short_stop[-2]
+    if not all(
+        math.isfinite(value)
+        for value in (
+            previous_price,
+            current_price,
+            current_long,
+            previous_long,
+            current_short,
+            previous_short,
+        )
+    ):
+        return []
+    if previous_price <= previous_short and current_price > current_short:
+        strength = min(1.0, abs(current_price - current_short) / current_short)
+        return [("buy", strength, "short_stop_breakout")]
+    if previous_price >= previous_long and current_price < current_long:
+        strength = min(1.0, abs(current_price - current_long) / current_long)
+        return [("sell", strength, "long_stop_breakdown")]
+    return []
+
+
+def _diff_kaufman_efficiency_ratio(
+    df: pd.DataFrame,
+    period: int,
+    entry_threshold: float,
+    exit_threshold: float,
+) -> list[tuple[str, float, str]]:
+    """Reference Kaufman Efficiency Ratio hysteresis-band signal."""
+    if len(df) < period + 2:
+        return []
+    close = df["close"].to_numpy(dtype=float)
+    n = len(close)
+    ker = np.full(n, np.nan)
+    for i in range(period, n):
+        net = abs(close[i] - close[i - period])
+        path = sum(abs(close[j] - close[j - 1]) for j in range(i - period + 1, i + 1))
+        if path == 0:
+            ker[i] = 0.0
+        elif math.isfinite(path):
+            ker[i] = net / path
+    current, previous = ker[-1], ker[-2]
+    if not (math.isfinite(current) and math.isfinite(previous)):
+        return []
+    if previous <= entry_threshold and current > entry_threshold:
+        strength = min(
+            1.0,
+            (current - entry_threshold) / entry_threshold + 0.5,
+        )
+        return [("buy", strength, "ker_cross_above_entry")]
+    if previous >= exit_threshold and current < exit_threshold:
+        strength = min(
+            1.0,
+            (exit_threshold - current) / exit_threshold + 0.5,
+        )
+        return [("sell", strength, "ker_cross_below_exit")]
+    return []
+
+
 _DIFF_CASES = [
     pytest.param(
         lambda: IchimokuCloudStrategy(),
@@ -1415,6 +1991,121 @@ _DIFF_CASES = [
         lambda: ChoppinessIndexStrategy(period=7),
         lambda df: _diff_choppiness(df, 7, 38.2, 61.8),
         id="choppiness-small",
+    ),
+    pytest.param(
+        lambda: AroonStrategy(period=14),
+        lambda df: _diff_aroon(df, 14),
+        id="aroon",
+    ),
+    pytest.param(
+        lambda: AroonStrategy(period=25),
+        lambda df: _diff_aroon(df, 25),
+        id="aroon-25",
+    ),
+    pytest.param(
+        lambda: StochasticOscillatorStrategy(),
+        lambda df: _diff_stochastic(df, 14, 3, 20, 80, False),
+        id="stochastic",
+    ),
+    pytest.param(
+        lambda: StochasticOscillatorStrategy(use_midline=True),
+        lambda df: _diff_stochastic(df, 14, 3, 20, 80, True),
+        id="stochastic-midline",
+    ),
+    pytest.param(
+        lambda: StochasticOscillatorStrategy(k_period=5, d_period=3),
+        lambda df: _diff_stochastic(df, 5, 3, 20, 80, False),
+        id="stochastic-small",
+    ),
+    pytest.param(
+        lambda: WilliamsRStrategy(),
+        lambda df: _diff_williams_r(df, 14, -20, -80),
+        id="williams-r",
+    ),
+    pytest.param(
+        lambda: WilliamsRStrategy(period=7),
+        lambda df: _diff_williams_r(df, 7, -20, -80),
+        id="williams-r-small",
+    ),
+    pytest.param(
+        lambda: TrixStrategy(period=14),
+        lambda df: _diff_trix(df, 14),
+        id="trix",
+    ),
+    pytest.param(
+        lambda: TrixStrategy(period=5),
+        lambda df: _diff_trix(df, 5),
+        id="trix-small",
+    ),
+    pytest.param(
+        lambda: VortexStrategy(period=14),
+        lambda df: _diff_vortex(df, 14),
+        id="vortex",
+    ),
+    pytest.param(
+        lambda: VortexStrategy(period=5),
+        lambda df: _diff_vortex(df, 5),
+        id="vortex-small",
+    ),
+    pytest.param(
+        lambda: FisherTransformStrategy(period=9),
+        lambda df: _diff_fisher_transform(df, 9),
+        id="fisher-transform",
+    ),
+    pytest.param(
+        lambda: FisherTransformStrategy(period=5),
+        lambda df: _diff_fisher_transform(df, 5),
+        id="fisher-transform-small",
+    ),
+    pytest.param(
+        lambda: LinearRegressionChannelStrategy(period=20, num_std=2.0),
+        lambda df: _diff_linear_regression_channel(df, 20, 2.0),
+        id="linear-regression-channel",
+    ),
+    pytest.param(
+        lambda: LinearRegressionChannelStrategy(period=8, num_std=1.5),
+        lambda df: _diff_linear_regression_channel(df, 8, 1.5),
+        id="linear-regression-channel-small",
+    ),
+    pytest.param(
+        lambda: KAMA(period=10, fast_period=2, slow_period=30),
+        lambda df: _diff_kama(df, 10, 2, 30),
+        id="kama",
+    ),
+    pytest.param(
+        lambda: KAMA(period=5, fast_period=2, slow_period=15),
+        lambda df: _diff_kama(df, 5, 2, 15),
+        id="kama-small",
+    ),
+    pytest.param(
+        lambda: ConnorsRSIStrategy(rsi_period=3, streak_period=2, rank_period=60),
+        lambda df: _diff_connors_rsi(df, 3, 2, 60, 20, 80),
+        id="connors-rsi",
+    ),
+    pytest.param(
+        lambda: ConnorsRSIStrategy(rsi_period=5, streak_period=3, rank_period=40),
+        lambda df: _diff_connors_rsi(df, 5, 3, 40, 20, 80),
+        id="connors-rsi-small",
+    ),
+    pytest.param(
+        lambda: ChandeKrollStopStrategy(period=10, smooth_period=9, atr_period=9, multiplier=1.0),
+        lambda df: _diff_chande_kroll_stop(df, 10, 9, 9, 1.0),
+        id="chande-kroll-stop",
+    ),
+    pytest.param(
+        lambda: ChandeKrollStopStrategy(period=5, smooth_period=3, atr_period=5, multiplier=1.5),
+        lambda df: _diff_chande_kroll_stop(df, 5, 3, 5, 1.5),
+        id="chande-kroll-stop-small",
+    ),
+    pytest.param(
+        lambda: KaufmanEfficiencyRatioStrategy(period=20),
+        lambda df: _diff_kaufman_efficiency_ratio(df, 20, 0.30, 0.15),
+        id="kaufman-efficiency-ratio",
+    ),
+    pytest.param(
+        lambda: KaufmanEfficiencyRatioStrategy(period=10, entry_threshold=0.5, exit_threshold=0.25),
+        lambda df: _diff_kaufman_efficiency_ratio(df, 10, 0.5, 0.25),
+        id="kaufman-efficiency-ratio-small",
     ),
 ]
 
