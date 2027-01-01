@@ -43,6 +43,7 @@ from quant_trading.strategies.examples import (
     DonchianChannelStrategy,
     EaseOfMovementStrategy,
     ElderRayStrategy,
+    EMACrossover,
     FisherTransformStrategy,
     ForceIndexStrategy,
     HullMovingAverageStrategy,
@@ -56,6 +57,7 @@ from quant_trading.strategies.examples import (
     MACDStrategy,
     MomentumStrategy,
     MoneyFlowIndexStrategy,
+    MovingAverageCrossover,
     MovingAverageEnvelopeStrategy,
     NegativeVolumeIndexStrategy,
     OBVStrategy,
@@ -75,6 +77,7 @@ from quant_trading.strategies.examples import (
     VolumeOscillatorStrategy,
     VolumePriceTrendStrategy,
     VolumeRateOfChangeStrategy,
+    VolumeWeightedMovingAverageCrossover,
     VortexStrategy,
     VWAPBandsStrategy,
     VWAPStrategy,
@@ -122,7 +125,12 @@ def _diff_rows_equal(
     got: Sequence[tuple[str, float, str | None]],
     expected: Sequence[tuple[str, float, str | None]],
 ) -> bool:
-    """Compare signal rows, allowing tiny floating-point differences in strength."""
+    """Compare signal rows, allowing tiny floating-point differences in strength.
+
+    The absolute tolerance covers near-zero strengths, where a last-bit difference
+    in the indicator inputs is amplified by the fast/slow difference in the
+    strength numerator.
+    """
     if len(got) != len(expected):
         return False
     for (got_action, got_strength, got_type), (
@@ -132,7 +140,7 @@ def _diff_rows_equal(
     ) in zip(got, expected):
         if got_action != exp_action or got_type != exp_type:
             return False
-        if not math.isclose(got_strength, exp_strength, rel_tol=1e-12, abs_tol=1e-15):
+        if not math.isclose(got_strength, exp_strength, rel_tol=1e-12, abs_tol=1e-12):
             return False
     return True
 
@@ -2689,6 +2697,118 @@ def _diff_volume_price_trend_signals(df: pd.DataFrame, fast_period: int, slow_pe
     return []
 
 
+def _diff_window_mean(values: np.ndarray, window: int, end: int) -> float:
+    start = end - window + 1
+    if start < 0:
+        return float("nan")
+    return float(np.mean(values[start : end + 1]))
+
+
+def _diff_crossover_strength(fast: float, slow: float, denominator: float) -> float:
+    if denominator == 0:
+        return 0.5
+    return min(1.0, abs(fast - slow) / abs(denominator) * 10.0)
+
+
+def _diff_ma_crossover_signals(
+    df: pd.DataFrame, fast_period: int, slow_period: int
+) -> list[tuple[str, float, str | None]]:
+    close = df["close"].to_numpy(dtype=float)
+    if len(close) < slow_period:
+        return []
+    fast = np.array(
+        [_diff_window_mean(close, fast_period, i) for i in range(len(close))], dtype=float
+    )
+    slow = np.array(
+        [_diff_window_mean(close, slow_period, i) for i in range(len(close))], dtype=float
+    )
+    prev_fast, curr_fast = fast[-2], fast[-1]
+    prev_slow, curr_slow = slow[-2], slow[-1]
+    if not all(np.isfinite(x) for x in (prev_fast, curr_fast, prev_slow, curr_slow)):
+        return []
+    if prev_fast <= prev_slow and curr_fast > curr_slow:
+        return [("buy", _diff_crossover_strength(curr_fast, curr_slow, curr_slow), "golden_cross")]
+    if prev_fast >= prev_slow and curr_fast < curr_slow:
+        return [("sell", _diff_crossover_strength(curr_fast, curr_slow, curr_slow), "death_cross")]
+    return []
+
+
+def _diff_ema_adjust_true(values: np.ndarray, span: int) -> np.ndarray:
+    """EMA with pandas adjust=True semantics, masked to min_periods=span."""
+    out = np.full(len(values), np.nan)
+    if len(values) == 0:
+        return out
+    alpha = 2.0 / (span + 1.0)
+    num = 0.0
+    den = 0.0
+    for i, value in enumerate(values):
+        if i == 0:
+            num = float(value)
+            den = 1.0
+        else:
+            num = float(value) + (1.0 - alpha) * num
+            den = 1.0 + (1.0 - alpha) * den
+        out[i] = num / den
+    for i in range(min(span - 1, len(out))):
+        out[i] = np.nan
+    return out
+
+
+def _diff_ema_crossover_signals(
+    df: pd.DataFrame, fast_period: int, slow_period: int
+) -> list[tuple[str, float, str | None]]:
+    close = df["close"].to_numpy(dtype=float)
+    if len(close) < slow_period:
+        return []
+    fast = _diff_ema_adjust_true(close, fast_period)
+    slow = _diff_ema_adjust_true(close, slow_period)
+    prev_fast, curr_fast = fast[-2], fast[-1]
+    prev_slow, curr_slow = slow[-2], slow[-1]
+    price = close[-1]
+    if (
+        not all(np.isfinite(x) for x in (prev_fast, curr_fast, prev_slow, curr_slow, price))
+        or price <= 0
+    ):
+        return []
+    if prev_fast <= prev_slow and curr_fast > curr_slow:
+        strength = min(1.0, (curr_fast - curr_slow) / price * 10.0 + 0.5)
+        return [("buy", strength, "ema_crossover_bullish")]
+    if prev_fast >= prev_slow and curr_fast < curr_slow:
+        strength = min(1.0, (curr_slow - curr_fast) / price * 10.0 + 0.5)
+        return [("sell", strength, "ema_crossover_bearish")]
+    return []
+
+
+def _diff_vwma(values: np.ndarray, volumes: np.ndarray, window: int) -> np.ndarray:
+    out = np.full(len(values), np.nan)
+    for i in range(window - 1, len(values)):
+        numerator = float(np.sum(values[i - window + 1 : i + 1] * volumes[i - window + 1 : i + 1]))
+        denominator = float(np.sum(volumes[i - window + 1 : i + 1]))
+        if denominator != 0:
+            out[i] = numerator / denominator
+    return out
+
+
+def _diff_vwma_crossover_signals(
+    df: pd.DataFrame, fast_period: int, slow_period: int
+) -> list[tuple[str, float, str | None]]:
+    close = df["close"].to_numpy(dtype=float)
+    volume = df["volume"].to_numpy(dtype=float)
+    if len(close) < slow_period + 1:
+        return []
+    fast = _diff_vwma(close, volume, fast_period)
+    slow = _diff_vwma(close, volume, slow_period)
+    prev_fast, curr_fast = fast[-2], fast[-1]
+    prev_slow, curr_slow = slow[-2], slow[-1]
+    if not all(np.isfinite(x) for x in (prev_fast, curr_fast, prev_slow, curr_slow)):
+        return []
+    if prev_fast <= prev_slow and curr_fast > curr_slow:
+        return [("buy", _diff_crossover_strength(curr_fast, curr_slow, curr_slow), "golden_cross")]
+    if prev_fast >= prev_slow and curr_fast < curr_slow:
+        return [("sell", _diff_crossover_strength(curr_fast, curr_slow, curr_slow), "death_cross")]
+    return []
+
+
 _DIFF_CASES = [
     pytest.param(
         lambda: IchimokuCloudStrategy(),
@@ -3338,6 +3458,36 @@ _DIFF_CASES = [
         lambda: VolumePriceTrendStrategy(fast_period=3, slow_period=8),
         lambda df: _diff_volume_price_trend_signals(df, 3, 8),
         id="volume-price-trend-small",
+    ),
+    pytest.param(
+        lambda: MovingAverageCrossover(fast_period=10, slow_period=30),
+        lambda df: _diff_ma_crossover_signals(df, 10, 30),
+        id="ma-crossover",
+    ),
+    pytest.param(
+        lambda: MovingAverageCrossover(fast_period=3, slow_period=5),
+        lambda df: _diff_ma_crossover_signals(df, 3, 5),
+        id="ma-crossover-small",
+    ),
+    pytest.param(
+        lambda: EMACrossover(fast_period=12, slow_period=26),
+        lambda df: _diff_ema_crossover_signals(df, 12, 26),
+        id="ema-crossover",
+    ),
+    pytest.param(
+        lambda: EMACrossover(fast_period=5, slow_period=10),
+        lambda df: _diff_ema_crossover_signals(df, 5, 10),
+        id="ema-crossover-small",
+    ),
+    pytest.param(
+        lambda: VolumeWeightedMovingAverageCrossover(fast_period=10, slow_period=30),
+        lambda df: _diff_vwma_crossover_signals(df, 10, 30),
+        id="vwma-crossover",
+    ),
+    pytest.param(
+        lambda: VolumeWeightedMovingAverageCrossover(fast_period=5, slow_period=20),
+        lambda df: _diff_vwma_crossover_signals(df, 5, 20),
+        id="vwma-crossover-small",
     ),
 ]
 
