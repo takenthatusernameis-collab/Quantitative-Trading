@@ -23,6 +23,7 @@ from quant_trading.strategies.base import Signal, Strategy
 from quant_trading.strategies.examples import (
     KAMA,
     AccumulationDistributionStrategy,
+    AnchoredVWAPStrategy,
     AroonStrategy,
     AwesomeOscillatorStrategy,
     ChaikinMoneyFlowStrategy,
@@ -49,9 +50,12 @@ from quant_trading.strategies.examples import (
     MomentumStrategy,
     MoneyFlowIndexStrategy,
     MovingAverageEnvelopeStrategy,
+    NegativeVolumeIndexStrategy,
     OBVStrategy,
     ParabolicSARStrategy,
     PercentagePriceOscillatorStrategy,
+    PercentageVolumeOscillatorStrategy,
+    PositiveVolumeIndexStrategy,
     RateOfChangeStrategy,
     RelativeVigorIndexStrategy,
     StochasticOscillatorStrategy,
@@ -59,7 +63,10 @@ from quant_trading.strategies.examples import (
     TrixStrategy,
     TrueStrengthIndexStrategy,
     UltimateOscillatorStrategy,
+    VolumeRateOfChangeStrategy,
     VortexStrategy,
+    VWAPBandsStrategy,
+    VWAPStrategy,
     WilliamsRStrategy,
 )
 
@@ -1994,6 +2001,237 @@ def _diff_ma_envelope_signals(
     return []
 
 
+def _diff_vwap_signals(
+    df: pd.DataFrame,
+) -> list[tuple[str, float, str | None]]:
+    """Reference cumulative VWAP price-crossover signal."""
+    if len(df) < 2:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    volume = df["volume"].to_numpy(dtype=float)
+    typical_price = (high + low + close) / 3.0
+    vwap = np.cumsum(typical_price * volume) / np.cumsum(volume)
+    prev_price, current_price = close[-2], close[-1]
+    prev_vwap, current_vwap = vwap[-2], vwap[-1]
+    if (
+        not all(
+            math.isfinite(value) for value in (prev_price, current_price, prev_vwap, current_vwap)
+        )
+        or current_vwap == 0
+    ):
+        return []
+    if prev_price <= prev_vwap and current_price > current_vwap:
+        return [
+            (
+                "buy",
+                min(1.0, (current_price - current_vwap) / current_vwap * 10.0),
+                "price_above_vwap",
+            )
+        ]
+    if prev_price >= prev_vwap and current_price < current_vwap:
+        return [
+            (
+                "sell",
+                min(1.0, (current_vwap - current_price) / current_vwap * 10.0),
+                "price_below_vwap",
+            )
+        ]
+    return []
+
+
+def _diff_anchored_vwap_signals(
+    df: pd.DataFrame,
+    anchor_date: str | None = None,
+) -> list[tuple[str, float, str | None]]:
+    """Reference anchored VWAP crossover signal (None anchors the full history)."""
+    if len(df) < 2:
+        return []
+    data = df if anchor_date is None else df[df.index >= anchor_date]
+    if len(data) < 2:
+        return []
+    high = data["high"].to_numpy(dtype=float)
+    low = data["low"].to_numpy(dtype=float)
+    close = data["close"].to_numpy(dtype=float)
+    volume = data["volume"].to_numpy(dtype=float)
+    typical_price = (high + low + close) / 3.0
+    vwap = np.cumsum(typical_price * volume) / np.cumsum(volume)
+    prev_price, current_price = df["close"].iloc[-2], df["close"].iloc[-1]
+    prev_vwap, current_vwap = vwap[-2], vwap[-1]
+    if (
+        not all(
+            math.isfinite(value) for value in (prev_price, current_price, prev_vwap, current_vwap)
+        )
+        or current_vwap == 0
+        or prev_vwap == 0
+    ):
+        return []
+    if prev_price <= prev_vwap and current_price > current_vwap:
+        return [
+            (
+                "buy",
+                min(1.0, (current_price - current_vwap) / current_vwap * 10.0),
+                "price_above_anchored_vwap",
+            )
+        ]
+    if prev_price >= prev_vwap and current_price < current_vwap:
+        return [
+            (
+                "sell",
+                min(1.0, (current_vwap - current_price) / current_vwap * 10.0),
+                "price_below_anchored_vwap",
+            )
+        ]
+    return []
+
+
+def _diff_vwap_bands_signals(
+    df: pd.DataFrame,
+    period: int,
+    std_dev: float,
+) -> list[tuple[str, float, str | None]]:
+    """Reference VWAP band crossover signal."""
+    if len(df) < period + 1:
+        return []
+    high = df["high"].to_numpy(dtype=float)
+    low = df["low"].to_numpy(dtype=float)
+    close = df["close"].to_numpy(dtype=float)
+    volume = df["volume"].to_numpy(dtype=float)
+    typical_price = (high + low + close) / 3.0
+    vwap = np.cumsum(typical_price * volume) / np.cumsum(volume)
+    std = np.full(len(df), np.nan)
+    for index in range(period - 1, len(df)):
+        window = typical_price[index - period + 1 : index + 1]
+        std[index] = np.std(window, ddof=1)
+    upper_band = vwap + std * std_dev
+    lower_band = vwap - std * std_dev
+    prev_price, current_price = close[-2], close[-1]
+    prev_upper, current_upper = upper_band[-2], upper_band[-1]
+    prev_lower, current_lower = lower_band[-2], lower_band[-1]
+    current_vwap = vwap[-1]
+    if not all(
+        math.isfinite(value)
+        for value in (
+            prev_price,
+            current_price,
+            prev_upper,
+            current_upper,
+            prev_lower,
+            current_lower,
+            current_vwap,
+        )
+    ):
+        return []
+    if prev_price >= prev_lower and current_price < current_lower:
+        strength = (
+            0.5 if prev_lower == 0 else min(1.0, (prev_lower - current_price) / prev_lower + 0.5)
+        )
+        return [("buy", strength, "lower_band_cross")]
+    if prev_price <= prev_upper and current_price > current_upper:
+        strength = (
+            0.5 if prev_upper == 0 else min(1.0, (current_price - prev_upper) / prev_upper + 0.5)
+        )
+        return [("sell", strength, "upper_band_cross")]
+    return []
+
+
+def _diff_vroc_signals(
+    df: pd.DataFrame,
+    period: int,
+) -> list[tuple[str, float, str | None]]:
+    """Reference Volume Rate of Change zero-cross signal."""
+    if len(df) < period + 2:
+        return []
+    volume = df["volume"].to_numpy(dtype=float)
+    prior_volume = np.full(len(volume), np.nan)
+    prior_volume[period:] = volume[:-period]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        vroc = np.where(prior_volume != 0, (volume - prior_volume) / prior_volume * 100.0, np.nan)
+    prev_vroc, current_vroc = vroc[-2], vroc[-1]
+    if not (math.isfinite(prev_vroc) and math.isfinite(current_vroc)):
+        return []
+    strength = min(1.0, abs(current_vroc) / (abs(current_vroc) + 100.0))
+    if prev_vroc <= 0 and current_vroc > 0:
+        return [("buy", strength, "vroc_cross_above_zero")]
+    if prev_vroc >= 0 and current_vroc < 0:
+        return [("sell", strength, "vroc_cross_below_zero")]
+    return []
+
+
+def _diff_pvo_signals(
+    df: pd.DataFrame,
+    fast_period: int,
+    slow_period: int,
+    signal_period: int,
+    use_zero_line: bool,
+) -> list[tuple[str, float, str | None]]:
+    """Reference Percentage Volume Oscillator crossover signal."""
+    if len(df) < slow_period + signal_period + 1:
+        return []
+    volume = df["volume"].to_numpy(dtype=float)
+    fast_ema = _diff_ema(volume, fast_period)
+    slow_ema = _diff_ema(volume, slow_period)
+    pvo_line = np.full(len(df), np.nan)
+    for index in range(len(df)):
+        if np.isfinite(slow_ema[index]) and slow_ema[index] != 0:
+            pvo_line[index] = (fast_ema[index] - slow_ema[index]) / slow_ema[index] * 100.0
+    signal_line = _diff_ema_series_with_nan(pd.Series(pvo_line), signal_period)
+    histogram = pvo_line - signal_line
+    prev_pvo, current_pvo = pvo_line[-2], pvo_line[-1]
+    prev_signal, current_signal = signal_line[-2], signal_line[-1]
+    if not all(
+        math.isfinite(value) for value in (prev_pvo, current_pvo, prev_signal, current_signal)
+    ):
+        return []
+    strength = min(1.0, abs(histogram[-1]) / 2.0 + 0.5)
+    if prev_pvo <= prev_signal and current_pvo > current_signal:
+        return [("buy", strength, "pvo_signal_cross_above")]
+    if prev_pvo >= prev_signal and current_pvo < current_signal:
+        return [("sell", strength, "pvo_signal_cross_below")]
+    if use_zero_line:
+        if prev_pvo <= 0 and current_pvo > 0:
+            return [("buy", min(1.0, abs(current_pvo) / 5.0), "pvo_zero_cross_above")]
+        if prev_pvo >= 0 and current_pvo < 0:
+            return [("sell", min(1.0, abs(current_pvo) / 5.0), "pvo_zero_cross_below")]
+    return []
+
+
+def _diff_volume_index_signals(
+    df: pd.DataFrame,
+    period: int,
+    positive: bool,
+) -> list[tuple[str, float, None]]:
+    """Reference NVI/PVI crossover signal against an EMA of the volume index."""
+    if len(df) < period + 2:
+        return []
+    close = df["close"].to_numpy(dtype=float)
+    volume = df["volume"].to_numpy(dtype=float)
+    index = np.full(len(df), 1000.0)
+    for bar in range(1, len(df)):
+        changed = volume[bar] > volume[bar - 1] if positive else volume[bar] < volume[bar - 1]
+        if changed and close[bar - 1] != 0:
+            index[bar] = index[bar - 1] * (1.0 + (close[bar] - close[bar - 1]) / close[bar - 1])
+        else:
+            index[bar] = index[bar - 1]
+    ema = _diff_ema(index, period)
+    prev_index, current_index = index[-2], index[-1]
+    prev_ema, current_ema = ema[-2], ema[-1]
+    if not all(
+        math.isfinite(value) for value in (prev_index, current_index, prev_ema, current_ema)
+    ):
+        return []
+    strength = min(
+        1.0,
+        abs(current_index - current_ema) / (abs(current_index) + abs(current_ema) + 1e-12),
+    )
+    if prev_index <= prev_ema and current_index > current_ema:
+        return [("buy", strength, None)]
+    if prev_index >= prev_ema and current_index < current_ema:
+        return [("sell", strength, None)]
+    return []
+
+
 _DIFF_CASES = [
     pytest.param(
         lambda: IchimokuCloudStrategy(),
@@ -2447,6 +2685,63 @@ _DIFF_CASES = [
         ),
         id="moving-average-envelope-small",
     ),
+    pytest.param(
+        lambda: VWAPStrategy(),
+        lambda df: _diff_vwap_signals(df),
+        id="vwap",
+    ),
+    pytest.param(
+        lambda: AnchoredVWAPStrategy(),
+        lambda df: _diff_anchored_vwap_signals(df),
+        id="anchored-vwap-full",
+    ),
+    pytest.param(
+        lambda: VWAPBandsStrategy(period=20, std_dev=2.0),
+        lambda df: _diff_vwap_bands_signals(df, 20, 2.0),
+        id="vwap-bands",
+    ),
+    pytest.param(
+        lambda: VWAPBandsStrategy(period=5, std_dev=1.0),
+        lambda df: _diff_vwap_bands_signals(df, 5, 1.0),
+        id="vwap-bands-small",
+    ),
+    pytest.param(
+        lambda: VolumeRateOfChangeStrategy(period=14),
+        lambda df: _diff_vroc_signals(df, 14),
+        id="volume-rate-of-change",
+    ),
+    pytest.param(
+        lambda: VolumeRateOfChangeStrategy(period=5),
+        lambda df: _diff_vroc_signals(df, 5),
+        id="volume-rate-of-change-small",
+    ),
+    pytest.param(
+        lambda: PercentageVolumeOscillatorStrategy(fast_period=12, slow_period=26, signal_period=9),
+        lambda df: _diff_pvo_signals(df, 12, 26, 9, False),
+        id="pvo",
+    ),
+    pytest.param(
+        lambda: PercentageVolumeOscillatorStrategy(
+            fast_period=12, slow_period=26, signal_period=9, use_zero_line=True
+        ),
+        lambda df: _diff_pvo_signals(df, 12, 26, 9, True),
+        id="pvo-zero-line",
+    ),
+    pytest.param(
+        lambda: PercentageVolumeOscillatorStrategy(fast_period=5, slow_period=13, signal_period=3),
+        lambda df: _diff_pvo_signals(df, 5, 13, 3, False),
+        id="pvo-small",
+    ),
+    pytest.param(
+        lambda: PositiveVolumeIndexStrategy(period=20),
+        lambda df: _diff_volume_index_signals(df, 20, True),
+        id="positive-volume-index",
+    ),
+    pytest.param(
+        lambda: NegativeVolumeIndexStrategy(period=20),
+        lambda df: _diff_volume_index_signals(df, 20, False),
+        id="negative-volume-index",
+    ),
 ]
 
 
@@ -2519,4 +2814,47 @@ def test_degenerate_series_match_independent_reference(
             failures.append((label, got, expected))
     assert not failures, "degenerate-series mismatches:\n" + "\n".join(
         f"{label}\n  got={got}\n  expected={expected}" for label, got, expected in failures
+    )
+
+
+@pytest.mark.parametrize("anchor_date", [None, "2020-01-10"])
+def test_anchored_vwap_anchor_matches_reference(anchor_date: str | None) -> None:
+    """Compare anchored VWAP across lengths and degenerate series with a date index."""
+    rng = np.random.default_rng(271828)
+    failures: list[tuple[object, list[tuple], list[tuple]]] = []
+    for n in range(130):
+        df = _diff_make_ohlcv(n, rng)
+        got = _diff_signal_rows(
+            AnchoredVWAPStrategy(anchor_date=anchor_date).generate_signals({"AAA": df})
+        )
+        expected = _diff_anchored_vwap_signals(df, anchor_date)
+        if not _diff_rows_equal(got, expected):
+            failures.append((n, got, expected))
+
+    series = [
+        np.full(60, 100.0),
+        np.linspace(100.0, 200.0, 60),
+        np.concatenate([np.linspace(100.0, 150.0, 30), np.linspace(150.0, 100.0, 30)]),
+        rng.normal(100.0, 1.0, 60),
+    ]
+    for label, closes in zip(("flat", "linear", "zigzag", "noisy"), series):
+        frame = pd.DataFrame(
+            {
+                "open": closes,
+                "high": np.maximum(closes, closes * 1.001),
+                "low": np.minimum(closes, closes * 0.999),
+                "close": closes,
+                "volume": np.full(len(closes), 1000.0),
+            },
+            index=pd.date_range("2020-01-01", periods=len(closes), freq="D"),
+        )
+        got = _diff_signal_rows(
+            AnchoredVWAPStrategy(anchor_date=anchor_date).generate_signals({"AAA": frame})
+        )
+        expected = _diff_anchored_vwap_signals(frame, anchor_date)
+        if not _diff_rows_equal(got, expected):
+            failures.append((label, got, expected))
+
+    assert not failures, "anchored VWAP mismatches:\n" + "\n".join(
+        f"{case}\n  got={got}\n  expected={expected}" for case, got, expected in failures
     )
