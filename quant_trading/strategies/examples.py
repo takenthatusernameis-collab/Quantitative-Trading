@@ -9851,40 +9851,32 @@ class LinearRegressionChannelStrategy(Strategy):
 
         x = np.arange(self.period, dtype=float)
         x_mean = x.mean()
-        x_var = ((x - x_mean) ** 2).sum()
+        x_centered = x - x_mean
+        x_var = (x_centered * x_centered).sum()
 
         values = close.to_numpy(dtype=float)
-        finite = np.isfinite(values)
-        filled = np.where(finite, values, 0.0)
-        cumulative = np.concatenate(([0.0], np.cumsum(filled)))
-        valid_cumulative = np.concatenate(([0.0], np.cumsum(finite)))
-        positions = np.arange(n)
-        valid = positions >= self.period - 1
-        starts = np.maximum(positions + 1 - self.period, 0)
-        right_edges = positions + 1
-        counts = valid_cumulative[right_edges] - valid_cumulative[starts]
-        complete = valid & (counts == self.period)
-        window_sums = np.where(complete, cumulative[right_edges] - cumulative[starts], np.nan)
-        means = window_sums / self.period
-
-        weighted_sums: np.ndarray = np.full(n, np.nan)
-        weighted_sums[self.period - 1 :] = np.correlate(filled, x, mode="valid")
-        weighted_sums = np.where(complete, weighted_sums, np.nan)
-        covariances = weighted_sums - self.period * x_mean * means
-        slopes = covariances / x_var
-        intercepts = means - slopes * x_mean
-
-        sse = np.full(n, np.nan)
         ends = np.arange(self.period - 1, n)
+        slopes = np.full(n, np.nan)
+        intercepts = np.full(n, np.nan)
+        sse = np.full(n, np.nan)
+
         max_chunk_elements = 4_000_000
         chunk_size = max(1, min(4096, max_chunk_elements // self.period))
         for start in range(0, len(ends), chunk_size):
-            chunk_ends = ends[start : start + 4096]
+            chunk_ends = ends[start : start + chunk_size]
             windows = values[chunk_ends[:, None] - self.period + 1 + np.arange(self.period)]
-            predictions = intercepts[chunk_ends, None] + slopes[chunk_ends, None] * x
-            residuals = windows - predictions
+            valid = np.isfinite(windows).all(axis=1)
+            means = windows.mean(axis=1)
+            centered = windows - means[:, None]
+            covariances = (centered * x_centered).sum(axis=1)
+            slopes_chunk = covariances / x_var
+            intercepts_chunk = means - slopes_chunk * x_mean
+            residuals = centered - slopes_chunk[:, None] * x_centered
             residuals -= residuals.mean(axis=1, keepdims=True)
-            sse[chunk_ends] = np.sum(residuals * residuals, axis=1)
+            sse_chunk = np.sum(residuals * residuals, axis=1)
+            slopes[chunk_ends] = np.where(valid, slopes_chunk, np.nan)
+            intercepts[chunk_ends] = np.where(valid, intercepts_chunk, np.nan)
+            sse[chunk_ends] = np.where(valid, sse_chunk, np.nan)
 
         residual_stds = pd.Series(
             np.sqrt(np.clip(sse, 0.0, None) / (self.period - 1)),
