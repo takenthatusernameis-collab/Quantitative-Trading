@@ -176,6 +176,8 @@ class TestBollingerBandsStrategy:
             assert original.symbol == moved.symbol
             assert original.timestamp == moved.timestamp
             assert original.action == moved.action
+            assert moved.price is not None
+            assert original.price is not None
             assert moved.price == pytest.approx(original.price + offset, rel=0, abs=1e-6)
             # Strength is intentionally not compared: it divides the band offset
             # by the band level, so it is scale-dependent by construction while
