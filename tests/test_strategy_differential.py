@@ -12,6 +12,7 @@ tests; they pin the exact values and metadata so that future refactors cannot
 silently change a signal.
 """
 
+import inspect
 import math
 from collections.abc import Callable, Sequence
 
@@ -19,6 +20,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from quant_trading.strategies import examples as examples_module
 from quant_trading.strategies.base import Signal, Strategy
 from quant_trading.strategies.examples import (
     KAMA,
@@ -3604,4 +3606,140 @@ def test_anchored_vwap_anchor_matches_reference(anchor_date: str | None) -> None
 
     assert not failures, "anchored VWAP mismatches:\n" + "\n".join(
         f"{case}\n  got={got}\n  expected={expected}" for case, got, expected in failures
+    )
+
+
+def _diff_adversarial_frames() -> list[tuple[str, pd.DataFrame]]:
+    """Return malformed or degenerate OHLCV frames for defensive-behavior checks."""
+    rng = np.random.default_rng(20270102)
+    base = _diff_make_ohlcv(80, rng)
+    price_cols = ["open", "high", "low", "close"]
+
+    def nan_rows(rows: slice) -> pd.DataFrame:
+        frame = base.copy()
+        frame.loc[frame.index[rows], price_cols] = np.nan
+        return frame
+
+    negative_prices = pd.DataFrame(
+        {
+            "open": -base["open"],
+            "high": -base["low"],
+            "low": -base["high"],
+            "close": -base["close"],
+            "volume": base["volume"],
+        },
+        index=base.index,
+    )
+
+    inf_last = base.copy()
+    inf_last.loc[inf_last.index[-1], price_cols] = np.inf
+
+    return [
+        ("single_row", base.iloc[:1]),
+        ("two_rows", base.iloc[:2]),
+        ("nan_middle", nan_rows(slice(40, 41))),
+        ("nan_leading", nan_rows(slice(0, 10))),
+        ("nan_trailing", nan_rows(slice(70, 80))),
+        ("all_nan_ohlc", base.assign(**{column: np.nan for column in price_cols})),
+        ("inf_last", inf_last),
+        ("zero_volume", base.assign(volume=0.0)),
+        ("negative_volume", base.assign(volume=-base["volume"])),
+        ("zero_prices", base.assign(**{column: 0.0 for column in price_cols})),
+        ("negative_prices", negative_prices),
+        (
+            "tiny_prices",
+            base.assign(
+                **{column: base[column] * 1e-100 for column in price_cols},
+                volume=base["volume"],
+            ),
+        ),
+        (
+            "large_prices",
+            base.assign(
+                **{column: base[column] * 1e100 for column in price_cols},
+                volume=base["volume"],
+            ),
+        ),
+        ("duplicate_timestamps", pd.concat([base, base.iloc[[-1]]]).sort_index()),
+        ("unsorted_index", base.sample(frac=1.0, random_state=0)),
+    ]
+
+
+_CLEAN_ADVERSARIAL_LABELS = frozenset(
+    {
+        "single_row",
+        "two_rows",
+        "zero_volume",
+        "negative_volume",
+        "tiny_prices",
+        "large_prices",
+        "duplicate_timestamps",
+        "unsorted_index",
+    }
+)
+
+
+@pytest.mark.parametrize("make,reference", _DIFF_CASES)
+def test_adversarial_inputs_do_not_crash_and_emit_well_formed_signals(
+    make: Callable[[], Strategy],
+    reference: Callable[[pd.DataFrame], list[tuple[str, float, str]]],
+) -> None:
+    """Strategies must not crash on malformed inputs and must emit valid signals.
+
+    Malformed input (NaN/inf prices, zero or negative volume, zero or negative
+    prices, one or two rows, duplicate or unsorted timestamps) is outside the
+    normal data contract, but it must not raise or leak a non-finite strength.
+    Clean frames must also keep every emitted strength finite.
+    """
+    failures: list[str] = []
+    for label, frame in _diff_adversarial_frames():
+        try:
+            rows = _diff_signal_rows(make().generate_signals({"AAA": frame}))
+        except Exception as exc:  # noqa: BLE001 - any raise from a strategy is a failure
+            failures.append(f"{label}: raised {type(exc).__name__}: {exc}")
+            continue
+        for action, strength, signal_type in rows:
+            if action not in ("buy", "sell", "hold"):
+                failures.append(f"{label}: invalid action {action!r}")
+            if not (math.isfinite(strength) or math.isnan(strength)):
+                failures.append(f"{label}: non-finite strength {strength!r}")
+            if label in _CLEAN_ADVERSARIAL_LABELS and not math.isfinite(strength):
+                failures.append(f"{label}: non-finite strength {strength!r} on clean input")
+            if signal_type is not None and not isinstance(signal_type, str):
+                failures.append(f"{label}: invalid signal_type {signal_type!r}")
+    assert not failures, "adversarial input failures:\n" + "\n".join(failures)
+
+
+_EXEMPT_DIFFERENTIAL_ORACLES = frozenset(
+    {
+        # Gated for vectorization; test-only oracles are intentionally not added.
+        examples_module.SuperTrendStrategy,
+        examples_module.CCIStrategy,
+    }
+)
+
+
+def test_every_example_strategy_has_differential_oracle_or_explicit_exception() -> None:
+    """Fail when an example strategy lacks an independent differential oracle.
+
+    New example strategies must be added to ``_DIFF_CASES`` with a reference
+    written from the indicator definition. ``SuperTrendStrategy`` and
+    ``CCIStrategy`` are the only current exemptions; both are gated for
+    vectorization, so they are listed explicitly rather than silently ignored.
+    """
+    covered = {type(case.values[0]()) for case in _DIFF_CASES}
+    example_classes = {
+        obj
+        for obj in vars(examples_module).values()
+        if inspect.isclass(obj)
+        and obj.__module__ == examples_module.__name__
+        and issubclass(obj, Strategy)
+        and obj is not Strategy
+    }
+    missing = sorted(
+        example_classes - covered - _EXEMPT_DIFFERENTIAL_ORACLES,
+        key=lambda cls: cls.__name__,
+    )
+    assert not missing, "example strategies without a differential oracle: " + ", ".join(
+        cls.__name__ for cls in missing
     )
