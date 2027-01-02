@@ -1070,11 +1070,18 @@ class TestPortfolioNonFiniteSanitization:
         portfolio.add_holding("AAPL", 0, 100.0)
         assert portfolio.total_value == 0.0
 
-    def test_add_holding_overflow_keeps_total_value_finite(self) -> None:
-        """An overflowing buy leaves total_value finite (0.0) rather than inf."""
+    def test_add_holding_overflow_is_no_op(self) -> None:
+        """An overflowing buy leaves the portfolio unchanged instead of wiping cash."""
         portfolio = Portfolio(cash=1e308, initial_capital=1e308)
+        cash_before = portfolio.cash
+        total_before = portfolio.total_value
+
         portfolio.add_holding("AAPL", 1e308, 1e308)
-        assert portfolio.total_value == 0.0
+
+        assert "AAPL" not in portfolio.holdings
+        assert portfolio.cash == cash_before
+        assert portfolio.total_value == total_before
+        assert np.isfinite(portfolio.total_value)
 
     def test_remove_holding_overflow_keeps_total_value_finite(self) -> None:
         """An overflowing sale leaves total_value finite (0.0) rather than inf."""
@@ -1306,12 +1313,16 @@ class TestHoldingPlainTypeCoercion:
         assert holding.market_value == 0.0
         assert type(holding.market_value) is float
 
-    def test_update_price_huge_product_sanitizes_to_zero(self) -> None:
-        """update_price with a finite but huge product zeroes inf market value."""
-        holding = Holding(symbol="AAPL", quantity=1e308, avg_cost=100.0, current_price=100.0)
-        holding.update_price(1e308)
-        assert holding.current_price == 1e308
-        assert holding.market_value == 0.0
+    def test_update_price_finite_overflow_keeps_last_consistent_value(self) -> None:
+        """A finite price whose product overflows keeps the last consistent value."""
+        holding = Holding(symbol="AAPL", quantity=1e154, avg_cost=100.0, current_price=100.0)
+        value_before = holding.market_value
+        assert value_before > 0.0 and np.isfinite(value_before)
+
+        holding.update_price(1e308)  # 1e154 * 1e308 overflows to inf
+
+        assert holding.current_price == 100.0
+        assert holding.market_value == value_before
 
     def test_pnl_fields_are_plain_float(self) -> None:
         """Unrealized PnL/PnL% from coerced fields are plain floats."""

@@ -837,9 +837,7 @@ class Portfolio:
         # value overflows to a non-finite float: leave the holding and cash
         # untouched (the same no-op path as unusable inputs).
         if not (
-            isfinite(gross)
-            and isfinite(cash_effect)
-            and isfinite(abs(remaining_quantity) * price)
+            isfinite(gross) and isfinite(cash_effect) and isfinite(abs(remaining_quantity) * price)
         ):
             return 0.0
 
