@@ -11,6 +11,7 @@ from typing import Any, cast
 
 import numpy as np
 import pytest
+import yaml
 
 from quant_trading.config.settings import (
     BacktestConfig,
@@ -974,6 +975,78 @@ class TestConfigSerialization:
         restored = Config.from_dict({"logging_level": "DEBUG", "unknown": 1})
         assert restored.logging_level == "DEBUG"
         assert not hasattr(restored, "unknown")
+
+
+class TestConfigNestedDictConstruction:
+    """``Config`` must accept mappings for nested fields, matching ``update``."""
+
+    @staticmethod
+    def _from_nested(nested: dict[str, Any]) -> Config:
+        return Config(**nested)
+
+    @pytest.mark.parametrize(
+        "field,sub_fields",
+        [
+            ("data", {"provider": "synthetic", "offline": True}),
+            ("backtest", {"initial_capital": 50000.0, "commission": 0.0}),
+            ("risk", {"max_position_size": 0.25, "max_leverage": 2.0}),
+            ("portfolio", {"max_positions": 3, "rebalance_frequency": "weekly"}),
+        ],
+    )
+    def test_constructor_normalizes_nested_mapping(
+        self, field: str, sub_fields: dict[str, Any]
+    ) -> None:
+        config = self._from_nested({field: sub_fields})
+        assert (
+            type(getattr(config, field)).__name__
+            == {
+                "data": "DataConfig",
+                "backtest": "BacktestConfig",
+                "risk": "RiskConfig",
+                "portfolio": "PortfolioConfig",
+            }[field]
+        )
+        for key, value in sub_fields.items():
+            assert getattr(getattr(config, field), key) == value
+
+    def test_to_dict_then_reconstruct_via_dunder_kwargs(self) -> None:
+        config = Config(
+            data=DataConfig(provider="synthetic"),
+            backtest=BacktestConfig(initial_capital=50000.0),
+            risk=RiskConfig(max_position_size=0.25),
+            portfolio=PortfolioConfig(max_positions=3),
+            logging_level="DEBUG",
+            output_dir="./out",
+        )
+        restored = Config(**config.to_dict())
+        assert restored == config
+
+    def test_yaml_mapping_then_reconstruct_via_dunder_kwargs(self) -> None:
+        config = Config(
+            data=DataConfig(provider="synthetic", offline=True),
+            backtest=BacktestConfig(initial_capital=25000.0),
+            risk=RiskConfig(max_position_size=0.2),
+            portfolio=PortfolioConfig(max_positions=4),
+        )
+        path = os.path.join(tempfile.mkdtemp(), "config.yaml")
+        config.to_yaml(path)
+        restored = Config(**yaml.safe_load(Path(path).read_text()))
+        assert restored == config
+
+    def test_nested_mapping_round_trips_through_serialization(self) -> None:
+        config = self._from_nested(
+            {"backtest": {"initial_capital": 50000.0}, "risk": {"max_leverage": 2.0}}
+        )
+        assert Config.from_dict(config.to_dict()) == config
+        path = os.path.join(tempfile.mkdtemp(), "config.yaml")
+        config.to_yaml(path)
+        assert Config.from_yaml(path) == config
+
+    def test_wrong_nested_type_rejected(self) -> None:
+        with pytest.raises(TypeError, match=r"invalid config field Config.backtest:"):
+            Config(backtest=5)  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match=r"invalid config field Config.data:"):
+            Config(data="synthetic")  # type: ignore[arg-type]
 
 
 class TestConfigPlainTypeCoercion:

@@ -931,6 +931,43 @@ class Config:
     logging_level: str = "INFO"
     output_dir: str = "./output"
 
+    def __post_init__(self) -> None:
+        """Normalize nested configuration mappings into sub-config objects.
+
+        The generated constructor accepted raw mappings for the nested fields
+        (and :meth:`from_dict`/``update`` always pass sub-config instances).
+        Without normalization, ``Config(backtest={...})`` or
+        ``Config(**config.to_dict())`` stored a ``dict`` that broke
+        :meth:`to_dict`, :meth:`to_yaml` and attribute access.
+
+        Raises:
+            TypeError: If a nested field is neither a sub-config nor a mapping.
+
+        Examples:
+            >>> from quant_trading.config.settings import Config
+            >>> config = Config(backtest={"initial_capital": 50000})
+            >>> type(config.backtest).__name__
+            'BacktestConfig'
+            >>> config.backtest.initial_capital
+            50000.0
+
+        """
+        nested: dict[str, type[Any]] = {
+            "data": DataConfig,
+            "backtest": BacktestConfig,
+            "risk": RiskConfig,
+            "portfolio": PortfolioConfig,
+        }
+        for name, expected in nested.items():
+            value = getattr(self, name)
+            if isinstance(value, dict):
+                setattr(self, name, expected.from_dict(value))
+            elif not isinstance(value, expected):
+                raise TypeError(
+                    f"invalid config field Config.{name}: expected {expected.__name__} "
+                    f"or mapping, got {type(value).__name__}"
+                )
+
     def to_dict(self) -> dict[str, Any]:
         """Convert the configuration to a plain, JSON-safe dictionary.
 
