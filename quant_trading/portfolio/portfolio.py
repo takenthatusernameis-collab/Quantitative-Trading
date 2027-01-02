@@ -634,8 +634,9 @@ class Portfolio:
         attribute mutation, ``cash`` is likewise sanitized in place
         (unusable values become ``0.0``) before cash accounting and the
         total-value refresh. A trade whose notional, resulting position value,
-        or cash effect overflows to a non-finite float is rejected as unusable:
-        the portfolio is left unchanged rather than wiping cash or storing a
+        cash effect, or fee-inclusive per-unit cost/average-cost basis
+        overflows to a non-finite float is rejected as unusable: the
+        portfolio is left unchanged rather than wiping cash or storing a
         position with a non-representable value.
 
         Returns:
@@ -716,6 +717,13 @@ class Portfolio:
         if holding is None or existing_quantity == 0:
             # Open a new position, replacing a stale zero-quantity entry.
             entry_price = price * (1 + commission + slippage) if quantity > 0 else price
+            if not isfinite(entry_price):
+                # The fee-inclusive unit cost is not representable even when
+                # the total cash effect is (tiny quantity, huge price/fees);
+                # reject the trade so the position is not created with a
+                # zeroed or infinite basis.
+                self._refresh_total_value()
+                return
             self.holdings[symbol] = Holding(
                 symbol=symbol,
                 quantity=new_quantity,
@@ -726,14 +734,22 @@ class Portfolio:
         elif (existing_quantity > 0) == (quantity > 0):
             # Add to the open position and average its cost basis.
             if quantity > 0:
-                holding.avg_cost = (
+                new_avg_cost = (
                     existing_avg_cost * existing_quantity
                     + price * (1 + commission + slippage) * quantity
                 ) / new_quantity
             else:
-                holding.avg_cost = (
+                new_avg_cost = (
                     existing_avg_cost * abs(existing_quantity) + price * abs(quantity)
                 ) / abs(new_quantity)
+            if not isfinite(new_avg_cost):
+                # The weighted cost basis is not representable even when the
+                # trade notional and resulting position value are finite
+                # (huge legacy basis plus a large add), so leave the position
+                # unchanged rather than storing an infinite average cost.
+                self._refresh_total_value()
+                return
+            holding.avg_cost = new_avg_cost
             holding.quantity = new_quantity
             holding.update_price(price)
         else:

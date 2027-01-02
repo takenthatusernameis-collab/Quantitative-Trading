@@ -633,6 +633,49 @@ class TestPortfolio:
         assert portfolio.cash == cash_before
         assert np.isfinite(portfolio.total_value)
 
+    def test_add_holding_overflow_entry_price_is_no_op(self) -> None:
+        """A non-representable fee-inclusive unit cost is a no-op.
+
+        The total cash effect stays finite for a tiny quantity at a huge
+        price with huge fees, but the per-unit cost basis is not
+        representable; creating the position would zero its basis, so the
+        trade must be rejected instead.
+        """
+        portfolio = Portfolio(cash=1e308, initial_capital=1e308)
+        cash_before = portfolio.cash
+        total_before = portfolio.total_value
+
+        portfolio.add_holding("AAPL", 1e-308, 1e200, commission=1e200)
+
+        assert "AAPL" not in portfolio.holdings
+        assert portfolio.cash == cash_before
+        assert portfolio.total_value == total_before
+        assert np.isfinite(portfolio.total_value)
+
+    def test_add_holding_overflow_average_cost_is_no_op(self) -> None:
+        """Adding to a huge cost basis cannot overflow the weighted average."""
+        portfolio = Portfolio(cash=1e308, initial_capital=1e308)
+        portfolio.add_holding("AAPL", 1, 1e308)
+        holding = portfolio.holdings["AAPL"]
+        quantity_before = holding.quantity
+        avg_cost_before = holding.avg_cost
+        price_before = holding.current_price
+        value_before = holding.market_value
+        cash_before = portfolio.cash
+        total_before = portfolio.total_value
+
+        # A $1e308 basis plus a $1e308 add overflows the weighted cost basis,
+        # while the new position value ($1e308) and cash effect are finite.
+        portfolio.add_holding("AAPL", 1e308, 1.0)
+
+        assert portfolio.holdings["AAPL"].quantity == quantity_before
+        assert portfolio.holdings["AAPL"].avg_cost == avg_cost_before
+        assert portfolio.holdings["AAPL"].current_price == price_before
+        assert portfolio.holdings["AAPL"].market_value == value_before
+        assert portfolio.cash == cash_before
+        assert portfolio.total_value == total_before
+        assert np.isfinite(portfolio.holdings["AAPL"].avg_cost)
+
     def test_remove_holding_overflow_is_no_op(self) -> None:
         """A sale whose gross value overflows leaves the position unchanged."""
         portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
