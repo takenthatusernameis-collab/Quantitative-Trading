@@ -22,7 +22,7 @@ def create_ppo_zero_line_data(symbol: str, direction: str) -> pd.DataFrame:
         closes = closes[:54] + [80.5]
     close = np.asarray(closes, dtype=float)
     dates = pd.date_range("2023-01-01", periods=len(close), freq="D")
-    return pd.DataFrame(
+    df: pd.DataFrame = pd.DataFrame(
         {
             "open": close,
             "high": close,
@@ -32,6 +32,7 @@ def create_ppo_zero_line_data(symbol: str, direction: str) -> pd.DataFrame:
         },
         index=dates,
     )
+    return df
 
 
 class TestPercentagePriceOscillatorStrategy:

@@ -24,7 +24,8 @@ def create_cvi_data(symbol: str, ranges: list[float], close: float = 100.0) -> p
         },
         index=dates,
     )
-    return frame
+    result: pd.DataFrame = frame
+    return result
 
 
 def _buy_cross_ranges() -> list[float]:

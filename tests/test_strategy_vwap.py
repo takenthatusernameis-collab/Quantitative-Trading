@@ -15,7 +15,7 @@ def create_vwap_data(closes: list[float], volumes: list[float] | None = None) ->
     dates = pd.date_range("2023-01-01", periods=len(close), freq="D")
     high = close + 1.0
     low = close - 1.0
-    return pd.DataFrame(
+    df: pd.DataFrame = pd.DataFrame(
         {
             "high": high,
             "low": low,
@@ -24,6 +24,7 @@ def create_vwap_data(closes: list[float], volumes: list[float] | None = None) ->
         },
         index=dates,
     )
+    return df
 
 
 class TestVWAPStrategy:

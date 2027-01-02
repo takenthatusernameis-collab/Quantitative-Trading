@@ -92,10 +92,11 @@ from quant_trading.strategies.examples import (
 def _diff_make_ohlcv(n: int, rng: np.random.Generator) -> pd.DataFrame:
     """Build a deterministic random OHLCV frame with strictly positive prices."""
     if n == 0:
-        return pd.DataFrame(
+        df: pd.DataFrame = pd.DataFrame(
             {"open": [], "high": [], "low": [], "close": [], "volume": []},
             index=pd.DatetimeIndex([]),
         )
+        return df
     close = 100.0 + np.cumsum(rng.normal(0.0, 1.0, n))
     close = np.abs(close) + 10.0
     high = np.maximum(close, close * (1.0 + rng.uniform(0.0, 0.01, n)))
@@ -106,10 +107,11 @@ def _diff_make_ohlcv(n: int, rng: np.random.Generator) -> pd.DataFrame:
     open_[0] = close[0]
     volume = rng.integers(1000, 100000, n).astype(float)
     index = pd.date_range("2020-01-01", periods=n, freq="D")
-    return pd.DataFrame(
+    df = pd.DataFrame(
         {"open": open_, "high": high, "low": low, "close": close, "volume": volume},
         index=index,
     )
+    return df
 
 
 def _diff_signal_rows(signals: list[Signal]) -> list[tuple[str, float, str | None]]:
@@ -3619,7 +3621,8 @@ def _diff_adversarial_frames() -> list[tuple[str, pd.DataFrame]]:
     def nan_rows(rows: slice) -> pd.DataFrame:
         frame = base.copy()
         frame.loc[frame.index[rows], price_cols] = np.nan
-        return frame
+        result: pd.DataFrame = frame
+        return result
 
     negative_prices = pd.DataFrame(
         {

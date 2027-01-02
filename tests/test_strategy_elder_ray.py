@@ -38,7 +38,7 @@ def create_elder_ray_data(
     else:
         volume = np.asarray(volumes, dtype=float)
 
-    return pd.DataFrame(
+    df: pd.DataFrame = pd.DataFrame(
         {
             "open": close,
             "high": high,
@@ -48,6 +48,7 @@ def create_elder_ray_data(
         },
         index=dates,
     )
+    return df
 
 
 class TestElderRayStrategy:

@@ -13,7 +13,8 @@ def create_sar_data(
 ) -> pd.DataFrame:
     """Create deterministic OHLC data for Parabolic SAR tests."""
     dates = pd.date_range("2023-01-01", periods=len(closes), freq="D")
-    return pd.DataFrame({"high": highs, "low": lows, "close": closes}, index=dates)
+    df: pd.DataFrame = pd.DataFrame({"high": highs, "low": lows, "close": closes}, index=dates)
+    return df
 
 
 class TestParabolicSARStrategy:

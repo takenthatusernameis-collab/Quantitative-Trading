@@ -26,7 +26,8 @@ def create_trending_data(symbol: str, days: int = 100, trend: float = 0.001) -> 
         },
         index=dates,
     )
-    return df
+    result: pd.DataFrame = df
+    return result
 
 
 def create_mean_reverting_data(symbol: str, days: int = 100) -> pd.DataFrame:
@@ -49,7 +50,8 @@ def create_mean_reverting_data(symbol: str, days: int = 100) -> pd.DataFrame:
         },
         index=dates,
     )
-    return df
+    result: pd.DataFrame = df
+    return result
 
 
 def create_aroon_bullish_data(symbol: str, days: int = 50) -> pd.DataFrame:
@@ -96,7 +98,8 @@ def create_aroon_bullish_data(symbol: str, days: int = 50) -> pd.DataFrame:
         },
         index=dates,
     )
-    return df
+    result: pd.DataFrame = df
+    return result
 
 
 def create_aroon_bearish_data(symbol: str, days: int = 50) -> pd.DataFrame:
@@ -143,7 +146,8 @@ def create_aroon_bearish_data(symbol: str, days: int = 50) -> pd.DataFrame:
         },
         index=dates,
     )
-    return df
+    result: pd.DataFrame = df
+    return result
 
 
 class TestAroonStrategy:

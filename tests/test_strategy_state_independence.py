@@ -70,7 +70,8 @@ def _perturb(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
     values = modified[column].to_numpy(dtype=float).copy()
     values[row] = rng.uniform(0.5, 2.0) * values[row]
     modified[column] = values
-    return modified
+    result: pd.DataFrame = modified
+    return result
 
 
 def _check_history_independence(key: str, df: pd.DataFrame) -> None:

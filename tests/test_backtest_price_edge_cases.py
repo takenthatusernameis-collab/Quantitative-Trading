@@ -112,7 +112,7 @@ def _frame(case: str, n: int = 120) -> pd.DataFrame:
     elif case == "negative_volume":
         volume = -volume
 
-    return pd.DataFrame(
+    df: pd.DataFrame = pd.DataFrame(
         {
             "open": open_,
             "high": high,
@@ -122,6 +122,7 @@ def _frame(case: str, n: int = 120) -> pd.DataFrame:
         },
         index=pd.date_range("2020-01-01", periods=n, freq="D"),
     )
+    return df
 
 
 def _config() -> Config:
@@ -243,7 +244,7 @@ class _AlwaysShort(Strategy):
 def _constant_frame(price: float, n: int = 60) -> pd.DataFrame:
     """Build a flat OHLCV frame at an exact price."""
     close = np.full(n, price)
-    return pd.DataFrame(
+    df: pd.DataFrame = pd.DataFrame(
         {
             "open": close,
             "high": close * 1.0001,
@@ -253,6 +254,7 @@ def _constant_frame(price: float, n: int = 60) -> pd.DataFrame:
         },
         index=pd.date_range("2020-01-01", periods=n, freq="D"),
     )
+    return df
 
 
 def _capital_config(capital: float) -> Config:

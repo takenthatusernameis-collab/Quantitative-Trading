@@ -55,7 +55,8 @@ def create_flat_mfi_data(
         },
         index=dates,
     )
-    return df
+    result: pd.DataFrame = df
+    return result
 
 
 class TestMoneyFlowIndexStrategy:

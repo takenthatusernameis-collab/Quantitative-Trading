@@ -53,7 +53,8 @@ def create_flat_eom_data(
         },
         index=dates,
     )
-    return df
+    result: pd.DataFrame = df
+    return result
 
 
 class TestEaseOfMovementStrategy:

@@ -16,7 +16,7 @@ def create_williams_r_data(symbol: str, closes: list[float]) -> pd.DataFrame:
     """
     close = np.asarray(closes, dtype=float)
     dates = pd.date_range(end=datetime.now(), periods=len(close), freq="D")
-    return pd.DataFrame(
+    df: pd.DataFrame = pd.DataFrame(
         {
             "high": close + 2.0,
             "low": close - 2.0,
@@ -25,6 +25,7 @@ def create_williams_r_data(symbol: str, closes: list[float]) -> pd.DataFrame:
         },
         index=dates,
     )
+    return df
 
 
 def create_oversold_data(symbol: str, period: int = 14) -> pd.DataFrame:

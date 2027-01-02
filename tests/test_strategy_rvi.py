@@ -28,7 +28,7 @@ def create_rvi_data(
     if lows is None:
         lows = [c - 1.0 for c in closes]
     dates = pd.date_range("2023-01-01", periods=n, freq="D")
-    return pd.DataFrame(
+    df: pd.DataFrame = pd.DataFrame(
         {
             "open": list(opens),
             "high": list(highs),
@@ -37,6 +37,7 @@ def create_rvi_data(
         },
         index=dates,
     )
+    return df
 
 
 class TestRelativeVigorIndexStrategy:

@@ -23,7 +23,7 @@ def _ohlc(close: np.ndarray) -> pd.DataFrame:
     index = pd.date_range("2020-01-01", periods=len(close), freq="D")
     high = np.maximum(close + np.abs(close) * 0.01 + 1.0, close)
     low = np.minimum(close - np.abs(close) * 0.01 - 1.0, close)
-    return pd.DataFrame(
+    df: pd.DataFrame = pd.DataFrame(
         {
             "open": close,
             "high": high,
@@ -33,6 +33,7 @@ def _ohlc(close: np.ndarray) -> pd.DataFrame:
         },
         index=index,
     )
+    return df
 
 
 def _assert_valid_signal(signal) -> None:

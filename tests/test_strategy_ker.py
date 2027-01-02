@@ -28,7 +28,8 @@ def _reference_ker(close: pd.Series, period: int) -> pd.Series:
     path = close.diff().abs().rolling(window=period).sum()
     ker = net / path
     ker = ker.mask(path == 0, 0.0)
-    return ker.replace([np.inf, -np.inf], np.nan)
+    result: pd.Series = ker.replace([np.inf, -np.inf], np.nan)
+    return result
 
 
 def _assert_ker_equals_reference(

@@ -5523,7 +5523,7 @@ class TestBacktestWindowTrimming:
     def _frame() -> pd.DataFrame:
         index = pd.date_range("2024-01-01", periods=10, freq="D")
         closes = 100.0 + np.arange(10, dtype=float)
-        return pd.DataFrame(
+        df: pd.DataFrame = pd.DataFrame(
             {
                 "open": closes,
                 "high": closes + 1.0,
@@ -5533,6 +5533,7 @@ class TestBacktestWindowTrimming:
             },
             index=index,
         )
+        return df
 
     def test_restrict_frames_trims_tz_aware_bounds_against_tz_aware_index(self) -> None:
         index = pd.date_range("2024-01-01", periods=5, freq="D", tz="UTC")
@@ -5648,7 +5649,7 @@ class TestBacktestDataNormalization:
     def _frame() -> pd.DataFrame:
         index = pd.date_range("2020-01-01", periods=80, freq="D")
         closes = 100 + np.cumsum(np.random.default_rng(1).normal(0, 1, 80))
-        return pd.DataFrame(
+        df: pd.DataFrame = pd.DataFrame(
             {
                 "open": closes,
                 "high": closes * 1.005,
@@ -5658,6 +5659,7 @@ class TestBacktestDataNormalization:
             },
             index=index,
         )
+        return df
 
     def test_duplicate_timestamps_match_deduplicated_frame(self) -> None:
         frame = self._frame()
