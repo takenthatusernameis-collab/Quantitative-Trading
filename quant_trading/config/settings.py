@@ -31,6 +31,7 @@ import math
 import numbers
 import os
 import typing
+from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, is_dataclass
 from datetime import datetime
 from typing import Any
@@ -960,8 +961,8 @@ class Config:
         }
         for name, expected in nested.items():
             value = getattr(self, name)
-            if isinstance(value, dict):
-                setattr(self, name, expected.from_dict(value))
+            if isinstance(value, Mapping):
+                setattr(self, name, expected.from_dict(dict(value)))
             elif not isinstance(value, expected):
                 raise TypeError(
                     f"invalid config field Config.{name}: expected {expected.__name__} "

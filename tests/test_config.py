@@ -7,6 +7,7 @@ from datetime import datetime
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, cast
 
 import numpy as np
@@ -1047,6 +1048,32 @@ class TestConfigNestedDictConstruction:
             Config(backtest=5)  # type: ignore[arg-type]
         with pytest.raises(TypeError, match=r"invalid config field Config.data:"):
             Config(data="synthetic")  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        "field,sub_fields",
+        [
+            ("data", {"provider": "synthetic", "offline": True}),
+            ("backtest", {"initial_capital": 50000.0, "commission": 0.0}),
+            ("risk", {"max_position_size": 0.25, "max_leverage": 2.0}),
+            ("portfolio", {"max_positions": 3, "rebalance_frequency": "weekly"}),
+        ],
+    )
+    def test_mapping_proxy_nested_mapping_normalizes(
+        self, field: str, sub_fields: dict[str, object]
+    ) -> None:
+        """Non-dict mappings (e.g. MappingProxyType) are accepted and normalized."""
+        nested = cast(dict[str, Any], {field: MappingProxyType(sub_fields)})
+        config = Config(**nested)
+        expected_type = {
+            "data": "DataConfig",
+            "backtest": "BacktestConfig",
+            "risk": "RiskConfig",
+            "portfolio": "PortfolioConfig",
+        }[field]
+        assert type(getattr(config, field)).__name__ == expected_type
+        for key, value in sub_fields.items():
+            assert getattr(getattr(config, field), key) == value
+        assert Config(**config.to_dict()) == config
 
 
 class TestConfigPlainTypeCoercion:
