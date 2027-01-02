@@ -18,6 +18,7 @@ Examples:
 
 """
 
+import math
 import numbers
 from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
@@ -626,6 +627,17 @@ class RandomSearch(BaseOptimizer):
 
         def record(params: dict[str, Any], score: float, result: Any) -> None:
             nonlocal best_score, best_params, best_result
+            # Mirror the sequential path: a non-finite objective score (NaN or
+            # +/-inf) is a failed evaluation, not a candidate. Recording it
+            # raw would leak NaN/inf into all_results, poison best selection,
+            # and break sorting or JSON serialization of the result.
+            try:
+                finite = math.isfinite(score)
+            except (TypeError, ValueError):
+                finite = False
+            if not finite:
+                score = float("-inf")
+                result = None
             all_results.append(
                 {
                     "params": params,
