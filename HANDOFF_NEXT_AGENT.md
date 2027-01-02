@@ -185,6 +185,16 @@
 - **Precise next task:** The default suite is fully green and mypy is clean, so no non-gated implementation gap is known. Next session should either (1) await controller approval for gated items — (a) direct-strategy input-validation contract is the smallest bounded candidate — or (2) identify a NEW deterministic blocker. Do NOT implement (a)/(b)/(c), do NOT regenerate `baseline.json`, and do NOT commit anything without explicit controller approval; do NOT re-touch protected strategies.
 - **Constraints/evidence:** HEAD `9ae2e432c4ca1b32a103afacb0c1da83ce8ef6a0`; working tree has uncommitted comment removals in 10 files plus this handoff edit (do NOT commit without approval). Env: Python 3.14.4, pytest 9.2.0, mypy 2.5.0, ruff 0.17.8, black 26.12.0; scipy/scikit-optimize/matplotlib now installed so previously skipped doctests run. Invoke tools via `python -m <tool>` (console scripts live in `/home/runner/work/_temp/kilo-home/.local/bin`, not PATH).
 
+### CURRENT SESSION (2027-01-02, environment verification)
+
+- **Assignment executed:** None from controller; no gated item approved. Verified current tree is fully green.
+- **What was verified:**
+  - `git status --porcelain`: clean, HEAD matches origin/main.
+  - `tests/test_repository_integrity.py::test_repository_is_mypy_clean`: 1 passed.
+  - `tests/test_optimization.py`: 524 passed.
+- **What remains unresolved:** gated items (a)/(b)/(c) require controller approval; do NOT implement or regenerate baseline.json without approval; do NOT commit without approval.
+- **Precise next task:** Await controller approval for gated items (a) direct-strategy input-validation contract, (b) SuperTrend/KAMA/CCI vectorization, (c) parquet CI/extra setup. No unblocked bounded code task remains (coverage 100%, suite green, mypy clean).
+
 ### CURRENT SESSION (2026-12-29, strategy factory aliases_for coverage)
 
 - **Assignment executed:** None from controller. No gated item (a)/(b)/(c) approved, no commit permission. Per the standing handoff, option (2) was used: identified a NEW deterministic blocker — `quant_trading/strategies/factory.py` `StrategyRegistry.aliases_for` (lines 210-213) was never called and showed as a coverage gap (93%).
