@@ -239,6 +239,12 @@ class Holding:
     def update_price(self, price: float) -> None:
         """Update current price and recalculate market value.
 
+        A non-finite price or quantity keeps the last price and reports a
+        zero market value; a finite price whose product with the quantity is
+        not representable leaves the last consistent price and market value
+        unchanged, so the invariant ``market_value == quantity *
+        current_price`` holds whenever the value is finite.
+
         Args:
             price: New current price per unit.
 
@@ -252,12 +258,19 @@ class Holding:
         """
         coerced_price = _coerce_finite_float(price)
         coerced_quantity = _coerce_finite_float(self.quantity)
-        if coerced_price is not None and coerced_quantity is not None:
-            self.current_price = coerced_price
-            market_value = coerced_quantity * coerced_price
-            self.market_value = market_value if isfinite(market_value) else 0.0
-        else:
+        if coerced_price is None or coerced_quantity is None:
+            # Non-finite price or quantity: keep the last price and report a
+            # zero market value, matching the sanitization contract.
             self.market_value = 0.0
+            return
+        market_value = coerced_quantity * coerced_price
+        if not isfinite(market_value):
+            # The new price times the position is not representable as a
+            # finite float. Keep the last consistent price/market value
+            # instead of marking the position at 0 with a new price.
+            return
+        self.current_price = coerced_price
+        self.market_value = market_value
 
     def to_position(self) -> Position:
         """Convert to a Position object.
@@ -620,7 +633,10 @@ class Portfolio:
         the same no-op path as a zero or non-finite trade. After direct
         attribute mutation, ``cash`` is likewise sanitized in place
         (unusable values become ``0.0``) before cash accounting and the
-        total-value refresh.
+        total-value refresh. A trade whose notional, resulting position value,
+        or cash effect overflows to a non-finite float is rejected as unusable:
+        the portfolio is left unchanged rather than wiping cash or storing a
+        position with a non-representable value.
 
         Returns:
             None.
@@ -669,43 +685,62 @@ class Portfolio:
             )
 
         if holding is None or existing_quantity == 0:
+            executed = quantity
+            new_quantity = quantity
+        elif (existing_quantity > 0) == (quantity > 0):
+            executed = quantity
+            new_quantity = existing_quantity + quantity
+        else:
+            # Reduce the open position. The executed quantity is capped at the
+            # size of the position, so a reduction can never open or flip a
+            # position.
+            size = min(abs(quantity), abs(existing_quantity))
+            executed = -copysign(size, existing_quantity)
+            new_quantity = existing_quantity + executed
+
+        # Reject a trade whose notional, resulting position value, or cash
+        # effect overflows to a non-finite float. Such a trade would wipe cash
+        # or leave a position with a stale/zero market value, making the
+        # portfolio inconsistent, so it takes the same no-op path as an
+        # unusable input instead of mutating anything.
+        trade_value = abs(executed) * price
+        position_value = new_quantity * price
+        if executed > 0:
+            cash_delta = executed * price * (1 + commission + slippage)
+        else:
+            cash_delta = abs(executed) * price * (1 - commission - slippage)
+        if not (isfinite(trade_value) and isfinite(position_value) and isfinite(cash_delta)):
+            self._refresh_total_value()
+            return
+
+        if holding is None or existing_quantity == 0:
             # Open a new position, replacing a stale zero-quantity entry.
             entry_price = price * (1 + commission + slippage) if quantity > 0 else price
             self.holdings[symbol] = Holding(
                 symbol=symbol,
-                quantity=quantity,
+                quantity=new_quantity,
                 avg_cost=entry_price,
                 current_price=price,
-                market_value=quantity * price,
+                market_value=new_quantity * price,
             )
-            executed = quantity
         elif (existing_quantity > 0) == (quantity > 0):
             # Add to the open position and average its cost basis.
             if quantity > 0:
-                total_qty = existing_quantity + quantity
                 holding.avg_cost = (
                     existing_avg_cost * existing_quantity
                     + price * (1 + commission + slippage) * quantity
-                ) / total_qty
+                ) / new_quantity
             else:
-                total_qty = existing_quantity + quantity
                 holding.avg_cost = (
                     existing_avg_cost * abs(existing_quantity) + price * abs(quantity)
-                ) / abs(total_qty)
-            holding.quantity = total_qty
+                ) / abs(new_quantity)
+            holding.quantity = new_quantity
             holding.update_price(price)
-            executed = quantity
         else:
-            # Reduce the open position. The executed quantity is capped at the
-            # size of the position, so a reduction can never open or flip a
-            # position, and the remaining basis is left untouched.
-            size = min(abs(quantity), abs(existing_quantity))
-            executed = -copysign(size, existing_quantity)
-            remaining = existing_quantity + executed
-            if remaining == 0:
+            if new_quantity == 0:
                 del self.holdings[symbol]
             else:
-                holding.quantity = remaining
+                holding.quantity = new_quantity
                 holding.update_price(price)
 
         coerced_cash = _coerce_finite_float(self.cash)
@@ -740,7 +775,9 @@ class Portfolio:
         Returns:
             Net cash effect of the trade: the proceeds of a sale for a long
             position, the (negative) cost of covering for a short position, or
-            0.0 when the symbol is not held or ``quantity`` is zero.
+            0.0 when the symbol is not held, ``quantity`` is zero, or the
+            sale/cover would overflow to a non-finite value (in which case the
+            holding and cash are left unchanged).
 
         Examples:
             >>> from quant_trading.portfolio.portfolio import Portfolio
@@ -795,6 +832,16 @@ class Portfolio:
             # Covering a short position costs cash.
             remaining_quantity = existing_quantity + size
             cash_effect = -gross * (1 + commission + slippage)
+
+        # Reject a sale/cover whose gross, cash effect, or remaining position
+        # value overflows to a non-finite float: leave the holding and cash
+        # untouched (the same no-op path as unusable inputs).
+        if not (
+            isfinite(gross)
+            and isfinite(cash_effect)
+            and isfinite(abs(remaining_quantity) * price)
+        ):
+            return 0.0
 
         if remaining_quantity == 0:
             del self.holdings[symbol]

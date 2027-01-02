@@ -81,6 +81,14 @@ class TestHolding:
         assert holding.current_price == 100.0
         assert holding.market_value == 0.0
 
+    def test_update_price_finite_overflow_keeps_last_value(self) -> None:
+        """A finite price whose value overflows keeps the last consistent price."""
+        holding = Holding(symbol="AAPL", quantity=100, avg_cost=100.0, current_price=100.0)
+        holding.update_price(1e308)  # 100 * 1e308 overflows to inf
+
+        assert holding.current_price == 100.0
+        assert holding.market_value == 10000.0
+
 
 class TestPortfolio:
     """Tests for the Portfolio dataclass."""
@@ -263,6 +271,17 @@ class TestPortfolio:
         portfolio.add_holding("AAPL", 100, 100.0)
         portfolio.update_prices({"UNKNOWN": 99.0})
         assert portfolio.holdings["AAPL"].current_price == 100.0
+
+    def test_update_prices_finite_overflow_keeps_last_value(self) -> None:
+        """update_prices skips a price that would overflow the position value."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        portfolio.update_prices({"AAPL": 1e308})  # 100 * 1e308 overflows
+
+        holding = portfolio.holdings["AAPL"]
+        assert holding.current_price == 100.0
+        assert holding.market_value == 10000.0
+        assert portfolio.total_value == pytest.approx(100000.0)
 
     def test_get_positions(self) -> None:
         """get_positions returns Position objects for all holdings."""
@@ -563,6 +582,76 @@ class TestPortfolio:
 
         assert "AAPL" not in portfolio.holdings
         assert portfolio.cash == pytest.approx(cash_before)
+
+    def test_add_holding_overflow_notional_is_no_op(self) -> None:
+        """A trade whose notional overflows leaves the portfolio unchanged."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        cash_before = portfolio.cash
+        total_before = portfolio.total_value
+
+        # 1e308 shares at $100 costs 1e310, which overflows to inf.
+        portfolio.add_holding("AAPL", 1e308, 100.0)
+
+        assert "AAPL" not in portfolio.holdings
+        assert portfolio.cash == cash_before
+        assert portfolio.total_value == total_before
+        assert np.isfinite(portfolio.total_value)
+        assert portfolio.summary()["total_value"] == total_before
+
+    def test_add_holding_overflow_resulting_position_is_no_op(self) -> None:
+        """A trade that overflows the resulting position value is a no-op."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        # 1e308 shares at $1e-308 costs $1, so the first trade is valid.
+        portfolio.add_holding("AAPL", 1e308, 1e-308)
+        assert "AAPL" in portfolio.holdings
+        cash_before = portfolio.cash
+        holding = portfolio.holdings["AAPL"]
+        quantity_before = holding.quantity
+        price_before = holding.current_price
+        value_before = holding.market_value
+
+        # Adding another 1e308 shares makes the resulting position
+        # 1e308 + 1e308 = inf, so the resulting value is not representable.
+        portfolio.add_holding("AAPL", 1e308, 1e-308)
+
+        assert portfolio.holdings["AAPL"].quantity == quantity_before
+        assert portfolio.holdings["AAPL"].current_price == price_before
+        assert portfolio.holdings["AAPL"].market_value == value_before
+        assert portfolio.cash == cash_before
+        assert portfolio.total_value == pytest.approx(cash_before + value_before)
+
+    def test_add_holding_overflow_cash_effect_is_no_op(self) -> None:
+        """A finite notional with an overflowing cash effect is a no-op."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        cash_before = portfolio.cash
+
+        # The trade itself is $100, but the $1e308 commission makes the cash
+        # effect overflow to inf.
+        portfolio.add_holding("AAPL", 1, 100.0, commission=1e308)
+
+        assert "AAPL" not in portfolio.holdings
+        assert portfolio.cash == cash_before
+        assert np.isfinite(portfolio.total_value)
+
+    def test_remove_holding_overflow_is_no_op(self) -> None:
+        """A sale whose gross value overflows leaves the position unchanged."""
+        portfolio = Portfolio(cash=100000.0, initial_capital=100000.0)
+        portfolio.add_holding("AAPL", 100, 100.0)
+        cash_before = portfolio.cash
+        holding = portfolio.holdings["AAPL"]
+        quantity_before = holding.quantity
+        price_before = holding.current_price
+        value_before = holding.market_value
+
+        # Selling 100 shares at $1e308 grosses $1e310, which overflows.
+        effect = portfolio.remove_holding("AAPL", 100, 1e308)
+
+        assert effect == 0.0
+        assert portfolio.holdings["AAPL"].quantity == quantity_before
+        assert portfolio.holdings["AAPL"].current_price == price_before
+        assert portfolio.holdings["AAPL"].market_value == value_before
+        assert portfolio.cash == cash_before
+        assert portfolio.total_value == pytest.approx(cash_before + value_before)
 
 
 if __name__ == "__main__":
