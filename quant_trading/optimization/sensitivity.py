@@ -118,7 +118,16 @@ class SensitivityConfig:
             >>> config = SensitivityConfig(dpi=200, figure_size=(12, 8))
             >>> config.dpi, config.figure_size
             (200, (12, 8))
+            >>> SensitivityConfig(include_charts="yes")  # doctest: +ELLIPSIS
+            Traceback (most recent call last):
+                ...
+            ValueError: invalid include_charts: the value must be a bool (got 'yes')
         """
+        if not isinstance(self.include_charts, bool):
+            raise ValueError(  # noqa: TRY004
+                f"invalid include_charts: the value must be a bool "
+                f"(got {self.include_charts!r})"
+            )
         if (
             isinstance(self.dpi, bool)
             or not isinstance(self.dpi, numbers.Real)

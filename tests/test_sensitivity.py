@@ -472,6 +472,17 @@ class TestSensitivityConfig:
         restored = SensitivityConfig.from_dict({"figure_size": [12, 8]})
         assert restored.figure_size == (12, 8)
 
+    def test_sensitivity_config_rejects_invalid_include_charts(self):
+        """Construction rejects non-bool include_charts values."""
+        for bad in ("yes", 1, 0, None, ["yes"], object()):
+            with pytest.raises(ValueError, match="invalid include_charts"):
+                SensitivityConfig(include_charts=bad)
+
+    def test_sensitivity_config_accepts_bool_include_charts(self):
+        """Construction accepts boolean include_charts values."""
+        assert SensitivityConfig(include_charts=True).include_charts is True
+        assert SensitivityConfig(include_charts=False).include_charts is False
+
     def test_sensitivity_config_rejects_invalid_dpi(self):
         """Construction rejects non-finite, out-of-range, bool, and non-numeric dpi."""
         for bad in (0, -1, float("nan"), float("inf"), float("-inf"), True, "high", None):
@@ -516,6 +527,17 @@ class TestSensitivityConfig:
         for good in ((10, 6), (12, 8), [12, 8], (1, 1)):
             config = SensitivityConfig(figure_size=good)
             assert config.figure_size == tuple(good)
+
+    def test_sensitivity_config_from_dict_rejects_invalid_include_charts(self):
+        """from_dict rejects non-bool include_charts values."""
+        for bad in ("yes", 1, 0, None, ["yes"], object()):
+            with pytest.raises(ValueError, match="invalid include_charts"):
+                SensitivityConfig.from_dict({"include_charts": bad})
+
+    def test_sensitivity_config_from_dict_accepts_bool_include_charts(self):
+        """from_dict accepts boolean include_charts values."""
+        assert SensitivityConfig.from_dict({"include_charts": True}).include_charts is True
+        assert SensitivityConfig.from_dict({"include_charts": False}).include_charts is False
 
     def test_sensitivity_config_from_dict_rejects_invalid_dpi(self):
         """from_dict rejects non-finite, non-numeric, boolean, and out-of-range dpi."""
