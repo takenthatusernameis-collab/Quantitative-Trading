@@ -321,3 +321,35 @@ def test_moderately_small_price_still_trades_with_finite_quantity() -> None:
         assert trade.price > 0.0
         assert math.isfinite(float(trade.quantity))
         assert trade.quantity > 0.0
+
+
+def test_finite_quantity_near_float_max_is_allowed() -> None:
+    """A quantity near the float maximum is finite and must still trade."""
+    frame = _constant_frame(1e-296)
+    result = run_backtest(
+        _BuyOnce(),
+        [SYMBOL],
+        START,
+        END,
+        config=_capital_config(1e12),
+        data_manager=DataManager([_DictDataProvider({SYMBOL: frame})]),
+    )
+    assert math.isfinite(result.final_value)
+    assert len(result.trades) > 0
+    trade = result.trades.iloc[0]
+    assert math.isfinite(float(trade.quantity))
+    assert trade.quantity > 0.0
+
+
+def test_overflow_one_decade_below_boundary_raises_clear_error() -> None:
+    """Only the division itself overflowing to inf must raise, not finite sizes."""
+    frame = _constant_frame(1e-297)
+    with pytest.raises(ValueError, match="not finite"):
+        run_backtest(
+            _BuyOnce(),
+            [SYMBOL],
+            START,
+            END,
+            config=_capital_config(1e12),
+            data_manager=DataManager([_DictDataProvider({SYMBOL: frame})]),
+        )
