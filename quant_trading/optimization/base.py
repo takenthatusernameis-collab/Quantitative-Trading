@@ -1027,9 +1027,10 @@ class OptimizationResult:
         non-dict values are passed through unchanged. ISO-8601 timestamps
         (as emitted by :meth:`to_dict` through JSON) are accepted.
 
-        Invalid ``best_score`` values (booleans, non-numeric, NaN, ±inf) are
-        rejected with a clear ``ValueError`` rather than silently coerced to
-        defaults. This matches the behavior of direct construction.
+        Invalid ``best_score`` values (booleans, non-numeric, NaN) are rejected with
+        a clear ``ValueError`` rather than silently coerced to defaults.
+        ``±inf`` is accepted as a sentinel ("no valid result found" or
+        "unbounded optimum"), matching direct construction and ``__post_init__``.
 
         Args:
             data: Dictionary previously produced by :meth:`to_dict`.
@@ -1047,6 +1048,15 @@ class OptimizationResult:
             ... )
             >>> restored.best_params, restored.best_score
             ({'x': 1}, 1.0)
+            >>> restored = OptimizationResult.from_dict(
+            ...     {"best_score": float("inf")}
+            ... )
+            >>> restored.best_score
+            inf
+            >>> OptimizationResult.from_dict({"best_score": float("nan")})
+            Traceback (most recent call last):
+                ...
+            ValueError: invalid best_score: the value must be finite or infinite (got nan)
 
         """
         best_result_raw = data.get("best_result")
