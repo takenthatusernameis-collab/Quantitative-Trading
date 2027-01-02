@@ -2601,8 +2601,7 @@
 
 ### CURRENT SESSION (2027-01-02, state verification)
 - **Assignment executed:** None from controller; no gated item (a)/(b)/(c) approved and no commit permission. Inspected repository for a NEW bounded, approval-free, high-value task.
-- **What changed:** Nothing. `git status --porcelain` clean; `python -m ruff check .` -> All checks passed. No new deterministic blocker or coverage gap found (100% coverage, green suite, all guards green, no TODO/FIXME markers).
-- **What was actually verified (fresh, current tree):** ruff clean across repo; working tree clean at HEAD `4e5dfb6` == `origin/main`.
-- **What remains unresolved:** gated items (a)/(b)/(c) require controller approval; `baseline.json` stale but gate green alone — do NOT regenerate.
-- **Precise next task:** Await controller approval for gated items — if approved, (a) direct-strategy input-validation contract is the smallest bounded candidate. Do NOT implement (a)/(b)/(c), do NOT regenerate `baseline.json`, do NOT commit, do NOT re-touch protected strategies without explicit controller approval.
-- **Constraints/evidence:** HEAD `4e5dfb6` == `origin/main`; working tree clean. Env: Python 3.14.4, pytest 9.2.0, ruff 0.17.8, black 26.12.0, mypy 2.5.0, coverage 7.18.1, pyarrow 27.0.0. Invoke tools via `python -m <tool>`.
+- **What changed:** Nothing. `git status --porcelain` clean; working tree clean at HEAD `1c8114f` == `origin/main`. No new deterministic blocker or coverage gap found.
+- **What remains unresolved:** gated items (a) direct-strategy input-validation contract, (b) SuperTrend/KAMA/CCI vectorization, (c) parquet CI/extra setup require controller approval; `baseline.json` stale but gate green alone — do NOT regenerate.
+- **Precise next task:** Await controller approval for gated items — if approved, (a) is the smallest bounded candidate. Do NOT implement (a)/(b)/(c), do NOT regenerate `baseline.json`, do NOT commit, do NOT re-touch protected strategies without explicit controller approval.
+- **Constraints/evidence:** HEAD `1c8114f` == `origin/main`; working tree clean. Invoke tools via `python -m <tool>` or `/tmp/kilo-venv/bin/python -m <tool>`.
