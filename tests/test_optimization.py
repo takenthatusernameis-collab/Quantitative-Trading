@@ -3447,6 +3447,89 @@ def test_random_search_parallel_non_finite_objective_end_to_end() -> None:
     assert result.best_params == {}
 
 
+def test_grid_search_parallel_non_finite_objective_is_sanitized() -> None:
+    """A NaN/inf objective score from a worker is recorded as a failure.
+
+    Regression: ``GridSearch._run_parallel`` recorded the raw score and
+    result, unlike the sequential path (which maps any non-finite score to
+    ``-inf`` with a ``None`` result) and unlike the parallel path after the
+    RandomSearch fix. The raw NaN poisoned best selection inputs, sorting, and
+    JSON serialization, and ``+inf`` could become ``best_score``.
+    """
+    grid = ParameterGrid().add(ParameterSpace("x", values=[1, 2], param_type=int))
+
+    class _DummyStrategy(Strategy):
+        def generate_signals(self, data: Any) -> list[Signal]:
+            return []
+
+    optimizer = GridSearch(
+        strategy_cls=_DummyStrategy,
+        param_grid=grid,
+        n_jobs=2,
+        verbose=False,
+    )
+    start = datetime(2024, 1, 1)
+    end = datetime(2024, 1, 31)
+    combinations = [{"x": 1}, {"x": 2}]
+
+    def run_with(score: Any) -> tuple[list[dict[str, Any]], float, dict[str, Any], Any]:
+        good = MagicMock()
+        good.result.return_value = ({"x": 1}, 1.0, None)
+        bad_result = MagicMock()
+        bad_result.total_return_pct = 0.5
+        bad_result.metrics.sharpe_ratio = 1.0
+        bad = MagicMock()
+        bad.result.return_value = ({"x": 2}, score, bad_result)
+        with (
+            patch("quant_trading.optimization.grid_search.ProcessPoolExecutor") as executor,
+            patch("quant_trading.optimization.grid_search.as_completed", return_value=[good, bad]),
+        ):
+            executor.return_value.__enter__.return_value.submit.side_effect = [good, bad]
+            return optimizer._run_parallel(
+                len(combinations), [], float("-inf"), {}, None, start, end
+            )
+
+    for score in (float("nan"), float("inf"), float("-inf"), None, "not a number"):
+        all_results, best_score, best_params, _ = run_with(score)
+        assert [r["score"] for r in all_results] == [1.0, float("-inf")]
+        # The failed evaluation contributes no metrics, matching the sequential path.
+        assert all_results[1]["total_return_pct"] is None
+        assert all_results[1]["sharpe_ratio"] is None
+        assert best_score == 1.0
+        assert best_params == {"x": 1}
+
+
+def test_grid_search_parallel_non_finite_objective_end_to_end() -> None:
+    """A real worker returning NaN produces -inf/None entries, not NaN scores."""
+    symbols = ["AAPL"]
+    mock_data = {"AAPL": create_test_data("AAPL", days=60)}
+    provider = MockDataProvider(mock_data)
+    data_manager = DataManager([provider])
+
+    param_grid = ParameterGrid()
+    param_grid.add(ParameterSpace("fast_period", values=[5, 10], param_type=int))
+    param_grid.add(ParameterSpace("slow_period", values=[20, 30], param_type=int))
+
+    optimizer = GridSearch(
+        strategy_cls=MovingAverageCrossover,
+        param_grid=param_grid,
+        objective=_nan_objective,
+        symbols=symbols,
+        start=datetime(2026, 1, 15) - timedelta(days=50),
+        end=datetime(2026, 1, 15),
+        initial_capital=100000.0,
+        data_manager=data_manager,
+        n_jobs=2,
+    )
+
+    result = optimizer.run()
+    assert len(result.all_results) == 4
+    assert all(r["score"] == float("-inf") for r in result.all_results)
+    assert all(r["total_return_pct"] is None for r in result.all_results)
+    assert result.best_score == float("-inf")
+    assert result.best_params == {}
+
+
 @skip_if_no_yfinance
 def test_grid_search_parallel_error_handling_quiet() -> None:
     """Test GridSearch parallel path catches worker errors silently (verbose=False)."""
