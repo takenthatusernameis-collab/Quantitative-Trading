@@ -634,10 +634,10 @@ class Portfolio:
         attribute mutation, ``cash`` is likewise sanitized in place
         (unusable values become ``0.0``) before cash accounting and the
         total-value refresh. A trade whose notional, resulting position value,
-        cash effect, or fee-inclusive per-unit cost/average-cost basis
-        overflows to a non-finite float is rejected as unusable: the
-        portfolio is left unchanged rather than wiping cash or storing a
-        position with a non-representable value.
+        cash effect, fee-inclusive per-unit cost/average-cost basis, or
+        resulting cash balance would overflow to a non-finite float is
+        rejected as unusable: the portfolio is left unchanged rather than
+        wiping cash or storing a position with a non-representable value.
 
         Returns:
             None.
@@ -650,6 +650,14 @@ class Portfolio:
             100.0
             >>> portfolio.cash
             90000.0
+
+        A finite credit that would overflow the cash balance is rejected as
+        a no-op instead of sanitizing the portfolio to zero::
+
+            >>> portfolio = Portfolio(cash=1e308, initial_capital=1e308)
+            >>> portfolio.add_holding("AAA", -1e154, 1e154)
+            >>> portfolio.cash, portfolio.total_value, portfolio.holdings
+            (1e+308, 1e+308, {})
 
         """
         holding = self.holdings.get(symbol)
@@ -714,6 +722,20 @@ class Portfolio:
             self._refresh_total_value()
             return
 
+        cash = _coerce_finite_float(self.cash)
+        cash = cash if cash is not None else 0.0
+        if executed > 0:
+            new_cash = cash - executed * price * (1 + commission + slippage)
+        else:
+            new_cash = cash + abs(executed) * price * (1 - commission - slippage)
+        if not isfinite(new_cash):
+            # The notional, position value, and cash effect are finite, but
+            # applying the trade would drive the cash balance non-finite.
+            # Reject it so a finite cash/holdings pair is not sanitized to
+            # zero by the refresh below.
+            self._refresh_total_value()
+            return
+
         if holding is None or existing_quantity == 0:
             # Open a new position, replacing a stale zero-quantity entry.
             entry_price = price * (1 + commission + slippage) if quantity > 0 else price
@@ -759,15 +781,7 @@ class Portfolio:
                 holding.quantity = new_quantity
                 holding.update_price(price)
 
-        coerced_cash = _coerce_finite_float(self.cash)
-        self.cash = coerced_cash if coerced_cash is not None else 0.0
-        if executed > 0:
-            # A buy debits cash, fees included.
-            self.cash -= executed * price * (1 + commission + slippage)
-        else:
-            # A sell credits cash, fees deducted.
-            self.cash += abs(executed) * price * (1 - commission - slippage)
-
+        self.cash = new_cash
         self._refresh_total_value()
 
     def remove_holding(
@@ -792,8 +806,8 @@ class Portfolio:
             Net cash effect of the trade: the proceeds of a sale for a long
             position, the (negative) cost of covering for a short position, or
             0.0 when the symbol is not held, ``quantity`` is zero, or the
-            sale/cover would overflow to a non-finite value (in which case the
-            holding and cash are left unchanged).
+            sale/cover or resulting cash balance would overflow to a non-finite
+            value (in which case the holding and cash are left unchanged).
 
         Examples:
             >>> from quant_trading.portfolio.portfolio import Portfolio
@@ -809,6 +823,18 @@ class Portfolio:
             0.0
             >>> portfolio.holdings["AAPL"].current_price
             110.0
+
+        A finite sale credit that would overflow the cash balance is rejected
+        as a no-op::
+
+            >>> portfolio = Portfolio(cash=1e308, initial_capital=1e308)
+            >>> portfolio.add_holding("AAA", 1e154, 1e-100)
+            >>> portfolio.update_prices({"AAA": 1e154})
+            >>> cash = portfolio.cash
+            >>> portfolio.remove_holding("AAA", 1e154, 1e154)
+            0.0
+            >>> portfolio.cash == cash and "AAA" in portfolio.holdings
+            True
 
         """
         holding = self.holdings.get(symbol)
@@ -857,15 +883,22 @@ class Portfolio:
         ):
             return 0.0
 
+        cash = _coerce_finite_float(self.cash)
+        cash = cash if cash is not None else 0.0
+        new_cash = cash + cash_effect
+        if not isfinite(new_cash):
+            # The sale/cover amount is finite, but applying it would drive
+            # the cash balance non-finite. Reject it so a finite cash/holdings
+            # pair is not sanitized to zero by the refresh below.
+            return 0.0
+
         if remaining_quantity == 0:
             del self.holdings[symbol]
         else:
             holding.quantity = remaining_quantity
             holding.update_price(price)
 
-        coerced_cash = _coerce_finite_float(self.cash)
-        self.cash = coerced_cash if coerced_cash is not None else 0.0
-        self.cash += cash_effect
+        self.cash = new_cash
         self._refresh_total_value()
         return cash_effect
 

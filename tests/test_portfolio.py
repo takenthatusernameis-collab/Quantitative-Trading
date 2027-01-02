@@ -1126,6 +1126,36 @@ class TestPortfolioNonFiniteSanitization:
         assert portfolio.total_value == total_before
         assert np.isfinite(portfolio.total_value)
 
+    def test_add_holding_cash_credit_overflow_is_no_op(self) -> None:
+        """A finite credit that would overflow cash leaves the portfolio unchanged."""
+        portfolio = Portfolio(cash=1e308, initial_capital=1e308)
+        cash_before = portfolio.cash
+        total_before = portfolio.total_value
+
+        portfolio.add_holding("AAA", -1e154, 1e154)
+
+        assert "AAA" not in portfolio.holdings
+        assert portfolio.cash == cash_before
+        assert portfolio.total_value == total_before
+        assert np.isfinite(portfolio.total_value)
+
+    def test_remove_holding_cash_credit_overflow_is_no_op(self) -> None:
+        """A finite sale credit that would overflow cash leaves the sale undone."""
+        portfolio = Portfolio(cash=1e308, initial_capital=1e308)
+        portfolio.add_holding("AAA", 1e154, 1e-100)
+        portfolio.update_prices({"AAA": 1e154})
+        cash_before = portfolio.cash
+        market_value_before = portfolio.holdings["AAA"].market_value
+        total_before = portfolio.total_value
+
+        assert portfolio.remove_holding("AAA", 1e154, 1e154) == 0.0
+
+        assert "AAA" in portfolio.holdings
+        assert portfolio.holdings["AAA"].market_value == market_value_before
+        assert portfolio.cash == cash_before
+        assert portfolio.total_value == total_before
+        assert np.isfinite(portfolio.total_value)
+
     def test_remove_holding_overflow_keeps_total_value_finite(self) -> None:
         """An overflowing sale leaves total_value finite (0.0) rather than inf."""
         portfolio = Portfolio(cash=0.0, initial_capital=0.0)
