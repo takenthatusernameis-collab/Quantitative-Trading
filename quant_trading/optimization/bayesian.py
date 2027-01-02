@@ -32,6 +32,11 @@ from .base import (
     ParameterGrid,
 )
 
+# Acquisition function names accepted by scikit-optimize. Validated here so an
+# unsupported name fails at construction instead of surfacing as an error result
+# from ``gp_minimize`` after the run has started.
+_VALID_ACQ_FUNCS: tuple[str, ...] = ("gp_hedge", "EI", "LCB", "MES", "PVRS", "PI", "EIps", "PIps")
+
 
 def _convert_to_native(obj: Any) -> Any:
     """Convert numpy types to native Python types.
@@ -141,11 +146,19 @@ class BayesianOptimizerConfig:
             >>> BayesianOptimizerConfig(n_initial_points=-1)  # doctest: +ELLIPSIS
             Traceback (most recent call last):
             ...
-            ValueError: invalid n_initial_points: the value must be non-negative and finite ...
+            ValueError: invalid n_initial_points: the value must be at least 1 and finite ...
+            >>> BayesianOptimizerConfig(n_initial_points=0)  # doctest: +ELLIPSIS
+            Traceback (most recent call last):
+            ...
+            ValueError: invalid n_initial_points: the value must be at least 1 and finite ...
             >>> BayesianOptimizerConfig(n_calls=0)  # doctest: +ELLIPSIS
             Traceback (most recent call last):
             ...
             ValueError: invalid n_calls: the value must be at least 1 and finite ...
+            >>> BayesianOptimizerConfig(acq_func="bogus")  # doctest: +ELLIPSIS
+            Traceback (most recent call last):
+            ...
+            ValueError: invalid acq_func: the value must be one of gp_hedge, EI, LCB, MES, PVRS, PI, EIps, PIps ...
             >>> BayesianOptimizerConfig(acq_func="")  # doctest: +ELLIPSIS
             Traceback (most recent call last):
             ...
@@ -177,10 +190,10 @@ class BayesianOptimizerConfig:
             isinstance(self.n_initial_points, bool)
             or not isinstance(self.n_initial_points, numbers.Real)
             or not math.isfinite(self.n_initial_points)
-            or self.n_initial_points < 0
+            or self.n_initial_points < 1
         ):
             raise ValueError(
-                f"invalid n_initial_points: the value must be non-negative and finite "
+                f"invalid n_initial_points: the value must be at least 1 and finite "
                 f"(got {self.n_initial_points})"
             )
         if (
@@ -196,6 +209,11 @@ class BayesianOptimizerConfig:
             raise ValueError(
                 f"invalid acq_func: the value must be a non-empty string "
                 f"(got {self.acq_func!r})"
+            )
+        if self.acq_func not in _VALID_ACQ_FUNCS:
+            raise ValueError(
+                f"invalid acq_func: the value must be one of "
+                f"{', '.join(_VALID_ACQ_FUNCS)} (got {self.acq_func!r})"
             )
         if not isinstance(self.acq_optimizer, str) or not self.acq_optimizer:
             raise ValueError(
@@ -420,6 +438,9 @@ class BayesianOptimizer(BaseOptimizer):
             verbose: Whether to print progress.
 
         Raises:
+            ValueError: If ``n_initial_points`` is less than 1 or greater than
+                ``n_calls``, if ``acq_func`` is not a supported acquisition
+                function name, or if any other Bayesian parameter is invalid.
             ImportError: If ``scikit-optimize`` is not installed.
 
         """
@@ -458,10 +479,10 @@ class BayesianOptimizer(BaseOptimizer):
             isinstance(n_initial_points, bool)
             or not isinstance(n_initial_points, numbers.Real)
             or not math.isfinite(n_initial_points)
-            or n_initial_points < 0
+            or n_initial_points < 1
         ):
             raise ValueError(
-                f"invalid n_initial_points: the value must be non-negative and finite "
+                f"invalid n_initial_points: the value must be at least 1 and finite "
                 f"(got {n_initial_points})"
             )
         if (
@@ -476,6 +497,11 @@ class BayesianOptimizer(BaseOptimizer):
         if not isinstance(acq_func, str) or not acq_func:
             raise ValueError(
                 f"invalid acq_func: the value must be a non-empty string " f"(got {acq_func!r})"
+            )
+        if acq_func not in _VALID_ACQ_FUNCS:
+            raise ValueError(
+                f"invalid acq_func: the value must be one of "
+                f"{', '.join(_VALID_ACQ_FUNCS)} (got {acq_func!r})"
             )
         if not isinstance(acq_optimizer, str) or not acq_optimizer:
             raise ValueError(

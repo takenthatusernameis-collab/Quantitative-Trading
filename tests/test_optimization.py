@@ -912,6 +912,33 @@ def test_bayesian_config_rejects_n_initial_points_above_n_calls() -> None:
 
 
 @skip_if_no_skopt
+@pytest.mark.parametrize("n_initial_points", [0, -1])
+def test_bayesian_config_rejects_non_positive_n_initial_points(
+    n_initial_points: Any,
+) -> None:
+    """``n_initial_points`` must be at least 1 (scikit-optimize requires > 0)."""
+    with pytest.raises(ValueError, match="invalid n_initial_points"):
+        BayesianOptimizerConfig(n_initial_points=n_initial_points, n_calls=5)
+
+
+@skip_if_no_skopt
+@pytest.mark.parametrize("acq_func", ["bogus", "ei", "lcb", "EI ", " gp_hedge"])
+def test_bayesian_config_rejects_unknown_acq_func(acq_func: str) -> None:
+    with pytest.raises(ValueError, match="invalid acq_func"):
+        BayesianOptimizerConfig(n_calls=5, n_initial_points=1, acq_func=acq_func)
+
+
+@skip_if_no_skopt
+@pytest.mark.parametrize(
+    "acq_func",
+    ["gp_hedge", "EI", "LCB", "MES", "PVRS", "PI", "EIps", "PIps"],
+)
+def test_bayesian_config_accepts_valid_acq_func(acq_func: str) -> None:
+    config = BayesianOptimizerConfig(n_calls=5, n_initial_points=1, acq_func=acq_func)
+    assert config.acq_func == acq_func
+
+
+@skip_if_no_skopt
 @pytest.mark.parametrize("field", ["n_initial_points", "n_calls", "random_state"])
 @pytest.mark.parametrize("value", [2.5, 1.5, 3.0001])
 def test_bayesian_optimizer_rejects_fractional_int_fields(field: str, value: float) -> None:
@@ -5652,6 +5679,22 @@ class TestBayesianOptimizerInitValidation:
         with pytest.raises(ValueError, match="invalid acq_func"):
             cls(**kwargs, acq_func=acq_func)
 
+    @pytest.mark.parametrize("n_initial_points", [0, -1])
+    def test_rejects_non_positive_n_initial_points(self, n_initial_points: Any) -> None:
+        kwargs, cls = _bayesian_optimizer_minimal_kwargs()
+        cls = cast(type[BayesianOptimizer], cls)
+        kwargs.pop("n_initial_points", None)
+        with pytest.raises(ValueError, match="invalid n_initial_points"):
+            cls(**kwargs, n_initial_points=n_initial_points)
+
+    @pytest.mark.parametrize("acq_func", ["bogus", "ei", "lcb", "EI ", " gp_hedge"])
+    def test_rejects_unknown_acq_func(self, acq_func: str) -> None:
+        kwargs, cls = _bayesian_optimizer_minimal_kwargs()
+        cls = cast(type[BayesianOptimizer], cls)
+        kwargs.pop("acq_func", None)
+        with pytest.raises(ValueError, match="invalid acq_func"):
+            cls(**kwargs, acq_func=acq_func)
+
     @pytest.mark.parametrize("acq_optimizer", ["", 123, None, [], {}])
     def test_rejects_invalid_acq_optimizer(self, acq_optimizer: Any) -> None:
         kwargs, cls = _bayesian_optimizer_minimal_kwargs()
@@ -5662,10 +5705,14 @@ class TestBayesianOptimizerInitValidation:
     @pytest.mark.parametrize(
         "acq_func,acq_optimizer",
         [
-            ("EI", "auto"),
-            ("PI", "sampling"),
-            ("LCB", "lbfgs"),
             ("gp_hedge", "auto"),
+            ("EI", "auto"),
+            ("LCB", "auto"),
+            ("MES", "auto"),
+            ("PVRS", "auto"),
+            ("PI", "auto"),
+            ("EIps", "auto"),
+            ("PIps", "auto"),
         ],
     )
     def test_accepts_valid_acq_func_and_acq_optimizer(
