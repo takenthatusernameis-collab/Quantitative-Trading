@@ -129,6 +129,42 @@ def _coerce_finite_float(value: Any) -> float | None:
     return result if math.isfinite(result) else None
 
 
+def _require_finite_order_quantity(
+    quantity: float,
+    *,
+    symbol: str,
+    action: str,
+    price: float,
+) -> None:
+    """Raise when a computed order size is NaN or infinite.
+
+    Args:
+        quantity: The computed order quantity.
+        symbol: Symbol being traded, used in the error message.
+        action: Action being executed, used in the error message.
+        price: Execution price, used in the error message.
+
+    Raises:
+        ValueError: If ``quantity`` is NaN or infinite.
+
+    Examples:
+        >>> try:
+        ...     _require_finite_order_quantity(
+        ...         float("inf"), symbol="AAA", action="buy", price=1.0
+        ...     )
+        ... except ValueError as exc:
+        ...     print(exc)
+        Cannot execute a buy for 'AAA': computed quantity inf is not finite at price 1.0.
+
+    """
+    if math.isfinite(quantity):
+        return
+    raise ValueError(
+        f"Cannot execute a {action} for {symbol!r}: computed quantity "
+        f"{quantity!r} is not finite at price {price!r}."
+    )
+
+
 def _iso(value: datetime | None) -> str | None:
     """Return ISO-8601 string for a datetime, or None for anything else.
 
@@ -2193,6 +2229,8 @@ class BacktestEngine:
             if quantity <= 0:
                 return
 
+        _require_finite_order_quantity(quantity, symbol=symbol, action="buy", price=price)
+
         self.portfolio.add_holding(
             symbol,
             quantity,
@@ -2249,6 +2287,7 @@ class BacktestEngine:
         # ``strength > 1`` would record a trade larger than the position it
         # actually closed.
         quantity = min(holding.quantity * _plain_signal_strength(signal), holding.quantity)
+        _require_finite_order_quantity(quantity, symbol=symbol, action="sell", price=price)
         if quantity <= 0:
             return
 
@@ -2320,6 +2359,8 @@ class BacktestEngine:
             return
 
         quantity = available_value / price
+        _require_finite_order_quantity(quantity, symbol=symbol, action="short", price=price)
+
         self.portfolio.add_holding(
             symbol,
             -quantity,
@@ -2387,6 +2428,8 @@ class BacktestEngine:
             )
             if quantity <= 0:
                 return
+
+        _require_finite_order_quantity(quantity, symbol=symbol, action="cover", price=price)
 
         avg_cost = holding.avg_cost
         self.portfolio.remove_holding(

@@ -25,7 +25,7 @@ from quant_trading.config.settings import (
     RiskConfig,
 )
 from quant_trading.data.providers import DataManager, DataProvider, FetchResult, MarketData
-from quant_trading.strategies.base import Strategy
+from quant_trading.strategies.base import Signal, Strategy
 from quant_trading.strategies.examples import (
     MoneyFlowIndexStrategy,
     MovingAverageCrossover,
@@ -195,3 +195,129 @@ def test_degenerate_prices_and_volumes_keep_accounting_finite(
         assert trade.commission >= 0.0
         assert math.isfinite(float(trade.slippage))
         assert trade.slippage >= 0.0
+
+
+class _BuyOnce(Strategy):
+    """Buy the first symbol once and then stay quiet."""
+
+    def __init__(self) -> None:
+        super().__init__(name="BuyOnce")
+        self._bought = False
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        signals: list[Signal] = []
+        for symbol, frame in data.items():
+            if self._bought or frame.empty:
+                continue
+            signals.append(
+                Signal(
+                    symbol=symbol,
+                    action="buy",
+                    strength=1.0,
+                    price=float(frame["close"].iloc[-1]),
+                )
+            )
+            self._bought = True
+        return signals
+
+
+class _AlwaysShort(Strategy):
+    """Short every symbol on every bar."""
+
+    def __init__(self) -> None:
+        super().__init__(name="AlwaysShort")
+
+    def generate_signals(self, data: dict[str, pd.DataFrame]) -> list[Signal]:
+        return [
+            Signal(
+                symbol=symbol,
+                action="short",
+                strength=1.0,
+                price=float(frame["close"].iloc[-1]),
+            )
+            for symbol, frame in data.items()
+            if not frame.empty
+        ]
+
+
+def _constant_frame(price: float, n: int = 60) -> pd.DataFrame:
+    """Build a flat OHLCV frame at an exact price."""
+    close = np.full(n, price)
+    return pd.DataFrame(
+        {
+            "open": close,
+            "high": close * 1.0001,
+            "low": close * 0.9999,
+            "close": close,
+            "volume": np.full(n, 1000.0),
+        },
+        index=pd.date_range("2020-01-01", periods=n, freq="D"),
+    )
+
+
+def _capital_config(capital: float) -> Config:
+    """Build a permissive config for overflow tests."""
+    return Config(
+        backtest=BacktestConfig(
+            initial_capital=capital,
+            commission=0.0,
+            slippage=0.0,
+            enable_stop_exits=False,
+        ),
+        risk=RiskConfig(
+            max_position_size=1.0,
+            max_portfolio_risk=1.0,
+            stop_loss_pct=0.05,
+            take_profit_pct=0.15,
+            max_drawdown=0.2,
+        ),
+        portfolio=PortfolioConfig(max_positions=5, min_position_size=0.0),
+    )
+
+
+def test_extreme_price_long_overflow_raises_clear_error() -> None:
+    """A price so low that the order size overflows raises, not inf."""
+    frame = _constant_frame(1e-298)
+    with pytest.raises(ValueError, match="not finite"):
+        run_backtest(
+            _BuyOnce(),
+            [SYMBOL],
+            START,
+            END,
+            config=_capital_config(1e12),
+            data_manager=DataManager([_DictDataProvider({SYMBOL: frame})]),
+        )
+
+
+def test_extreme_price_short_overflow_raises_clear_error() -> None:
+    """The same guard covers short entries, which have no cash fallback."""
+    frame = _constant_frame(1e-298)
+    with pytest.raises(ValueError, match="not finite"):
+        run_backtest(
+            _AlwaysShort(),
+            [SYMBOL],
+            START,
+            END,
+            config=_capital_config(1e12),
+            data_manager=DataManager([_DictDataProvider({SYMBOL: frame})]),
+        )
+
+
+def test_moderately_small_price_still_trades_with_finite_quantity() -> None:
+    """A tiny but representable price must not be rejected by the guard."""
+    frame = _constant_frame(1e-100)
+    result = run_backtest(
+        _BuyOnce(),
+        [SYMBOL],
+        START,
+        END,
+        config=_capital_config(1e12),
+        data_manager=DataManager([_DictDataProvider({SYMBOL: frame})]),
+    )
+    assert math.isfinite(result.final_value)
+    assert len(result.trades) > 0
+    for _, trade in result.trades.iterrows():
+        assert math.isfinite(float(trade.price))
+        assert trade.price > 0.0
+        assert math.isfinite(float(trade.quantity))
+        assert trade.quantity > 0.0
